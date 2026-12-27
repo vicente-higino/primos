@@ -10,6 +10,10 @@ import { currentMenu } from "../server/menu.ts"
 import { defaultConfig } from "../src/store/config.ts"
 import { dispatch } from "../server/delivery.ts"
 import { setStopped } from "../server/messaging/live/inbox.ts"
+import { correct } from "../server/messaging/live/correct.ts"
+import { command } from "../server/messaging/live/inbox.ts"
+import { conversation } from "../server/messaging/live/view.ts"
+import type { WhatsappOrder } from "../src/whatsapp/model.ts"
 import { agentHours } from "../server/messaging/live/view.ts"
 import { graceMs, tellOrders } from "../server/messaging/live/orderNotices.ts"
 import { sendDue } from "../server/messaging/live/send.ts"
@@ -496,6 +500,63 @@ test("orders from real conversations", { skip: !isolated }, async t => {
       await reset(); state.script = wrong; const asked = await w.say("1 linguiça com milho pagar no crédito", rui); assert.match(asked, /só com milho ou completo\?/)
       const before = state.calls; await w.say(/^[SC]/.test(answer) ? button(asked, answer) : answer, rui); assert.equal(await off(), left, answer); assert.equal(state.calls, before)
     }
+    await reset()
+  })
+
+  await t.test("the team corrects an order: back to the customer, or straight to the kitchen", async () => {
+    const id = (await w.chat(rui)).id, by = { actor: "gerente", deviceId: "test", assign: true }, menu = await currentMenu(), product = (name: string) => menu.items.find(i => i.name === name)!
+    const reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const line = (name: string, more = {}) => ({ id: crypto.randomUUID(), productId: product(name).id, name, quantity: 1, changes: {}, ...more })
+    const send = async (to: WhatsappOrder["send"], change: Partial<WhatsappOrder> = {}) => {
+      const { draft, version } = (await conversation(id))!, before = state.phone.length
+      const result = await correct({ ...draft, chatId: id, version, send: to, ...change }, by, await w.deps.read(), state.now()); await sendDue(w.deps)
+      return { ...result, said: state.phone.slice(before).map(p => p.body).join("\n") }
+    }
+    // What the agent got wrong comes ready to edit, and goes back with its own summary and buttons.
+    await reset(); state.script = (_, at) => ({ edits: [item(at("X-tudo")), item(at("Guaravita"))], type: "Pickup", payment: 2 }); const wrong = await w.say("um x-tudo e uma guaravita pra retirar no pix", rui)
+    const view = (await conversation(id))!; assert.deepEqual(view.draft.lines.map(l => l.name), ["X-tudo", "Guaravita"]); assert.equal(view.draft.type, "Pickup"); assert.ok(view.methods.some(m => m.id === view.draft.method))
+    await command({ action: "take", chatId: id, version: view.version }, by, await w.deps.read())
+    const fixed = await send("customer", { lines: [line("X-tudo", { quantity: 2, changes: { "-Ovo": "remove" } })] })
+    assert.match(fixed.said, /^A equipe ajustou o seu pedido\.\n\nConfira o seu pedido:/); assert.match(fixed.said, /2× X-tudo · R\$ 42,00[^]*Sem ovo/i); assert.doesNotMatch(fixed.said, /Guaravita/)
+    const chat = await w.chat(rui); assert.deepEqual([chat.state, chat.assignee], ["agent", null])
+    // The old button no longer confirms the wrong one. The new one makes the order.
+    const count = () => db.order.count({ where: { waQuote: { chatId: id } } }), had = await count()
+    await w.say(codeOf(wrong), rui); assert.equal(await count(), had)
+    const last = state.phone.at(-1)!.body; assert.match(await w.say(codeOf(last), rui), /Pedido confirmado/); assert.equal(await count(), had + 1)
+
+    // What is missing, the agent asks.
+    await reset(); const asks = await send("customer", { lines: [line("X-tudo")], type: "Delivery", address: null }); assert.match(asks.said, /A equipe ajustou[^]*Qual é o endereço/)
+
+    // Registered on somebody's word: in the kitchen, under their name, and the customer is told.
+    await reset(); const made = await send("kitchen", { lines: [line("X-tudo"), line("Guaravita", { quantity: 2 })], type: "Pickup", method: "cash", tender: "", name: "Rui" })
+    assert.ok(made.number && made.told); assert.match(made.said, new RegExp("Pedido confirmado! O número é \\*#" + made.number)); assert.match(made.said, /1× X-tudo/)
+    const order = await db.order.findFirstOrThrow({ where: { number: made.number! }, include: { lines: true, events: true, waQuote: true } })
+    assert.equal(order.source, "WhatsApp"); assert.equal(order.total.toNumber(), 21 + 2 * 4); assert.equal(order.waQuote?.chatId, id); assert.ok(order.events.some(e => e.actor === "gerente"))
+    const after = await w.chat(rui); assert.deepEqual([after.state, after.assignee, after.cart], ["human", "gerente", null])
+
+    // A stale screen, something missing or a payment only the customer can make change nothing.
+    await reset(); const total = await count(), full = { lines: [line("X-tudo")], type: "Pickup" as const, method: "pix", name: "Rui" }
+    await assert.rejects(send("kitchen", { ...full, version: 1 }), /A conversa mudou/)
+    await assert.rejects(send("kitchen", { ...full, method: null }), /Escolha a forma de pagamento/)
+    await assert.rejects(send("kitchen", { ...full, type: null }), /Escolha entrega ou retirada/)
+    await assert.rejects(send("kitchen", { ...full, lines: [line("X-tudo", { productId: "nada" })] }), /Confira os itens/)
+    await assert.rejects(send("kitchen", { ...full, method: "cash", tender: "5" }), /Confira o troco/)
+    await db.waChat.update({ where: { id }, data: { assignee: "ana", state: "human" } })
+    await assert.rejects(correct({ ...(await conversation(id))!.draft, ...full, address: null, area: null, tender: "", chatId: id, version: (await w.chat(rui)).version, send: "kitchen" }, { ...by, assign: false }, await w.deps.read()), /Conversa com ana/)
+    assert.equal(await count(), total)
+
+    // An address the map does not know: the area chosen by hand gives the fee.
+    await reset(); const place = { street: "Rua Que Não Existe", number: "12", complement: "", district: "Centro", reference: "" }, away = { ...full, type: "Delivery" as const, address: place }
+    await assert.rejects(send("kitchen", away), /Escolha a área de entrega/)
+    const far = await send("kitchen", { ...away, area: "b" }); assert.match(far.said, /Entrega: R\$ 9,00/); assert.match(far.said, /Rua Que Não Existe, 12/)
+    assert.equal((await db.delivery.findFirstOrThrow({ where: { order: { number: far.number! } } })).fee.toNumber(), 9)
+
+    // Closed, the agent could not take it. The team still can. With the agent off, the customer is told by phone.
+    await reset(); const shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } })
+    await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 } })
+    try { await assert.rejects(send("customer", full), /Abra o caixa ou registre/) } finally { await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } }) }
+    const quiet = await correct({ ...(await conversation(id))!.draft, ...full, address: null, area: null, tender: "", chatId: id, version: (await w.chat(rui)).version, send: "kitchen" }, by, null)
+    assert.ok(quiet.number); assert.equal(quiet.told, false)
     await reset()
   })
 

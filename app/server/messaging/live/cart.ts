@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { WaChat } from "../../../generated/prisma/client.ts"
-import { locate, type DeliveryPlan, type Point } from "../../../src/areas.ts"
+import { locate, quote as quoteArea, type DeliveryPlan, type Point } from "../../../src/areas.ts"
 import { cents } from "../../../src/cash.ts"
 import type { MenuItem } from "../../../src/catalog.ts"
 import { phoneKey } from "../../../src/customers.ts"
@@ -38,6 +38,8 @@ export type LiveCart = {
   /** The street found at that location, until they say it is theirs. Null when it is not. */
   near?: Pick<LiveAddress, "street" | "district" | "city"> | null
   method?: string; tender?: number | "exact"; name?: string; asked?: Asked
+  /** Chosen by the team, when the map cannot tell or the point is in more than one. */
+  area?: string
   /** What to take off a line, should they want only what they named. */
   only?: { line: string; remove: string[] }
   /** They asked what the delivery costs, and it depends on an address still to come. */
@@ -48,7 +50,7 @@ export type LiveCart = {
 export const emptyCart = (): LiveCart => ({ lines: [] })
 export const cartOf = (chat: Pick<WaChat, "cart">) => (chat.cart as LiveCart | null) ?? emptyCart()
 
-export const dropPoint = (cart: LiveCart) => { delete cart.point; delete cart.pin; delete cart.near }
+export const dropPoint = (cart: LiveCart) => { delete cart.area; delete cart.point; delete cart.pin; delete cart.near }
 export const dropPlace = (cart: LiveCart) => { delete cart.address; dropPoint(cart) }
 /** Which location a button is about. */
 export const pinKey = ({ point }: LiveCart) => point ? point.lat.toFixed(6) + "," + point.lng.toFixed(6) : ""
@@ -195,6 +197,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       // Another street makes the old number, district and position wrong.
       next.address = { street: street ?? before!.street, number: number ?? before?.number ?? "", district: said("district", 60) ?? before?.district ?? "",
         complement: said("complement", 60) ?? before?.complement ?? "", reference: said("reference", 120) ?? before?.reference ?? "", city: before?.city ?? "" }
+      delete next.area
       // A location sent before the address stays with it. Another street is another place.
       if (street && old?.street && bare(street) !== bare(old.street)) dropPoint(next)
       else if (!next.pin && (street || number || said("district", 60))) delete next.point
@@ -278,6 +281,8 @@ export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
   if (cart.type !== "Delivery") return null
   const plan = await deliveryPlan(), address = cart.address
   if (!plan.version) return { body: words.lost, hand: "Entrega sem áreas configuradas" }
+  // The team has settled it.
+  if (cart.area && address?.street && address.number && plan.areas.some(a => a.active && a.id === cart.area)) return null
   if (cart.pin && cart.point) {
     if (cart.pin === "said" && address?.street && address.number && await farApart(cart.point, address)) return { body: words.where(address.street + ", " + address.number), asked: "where", choices: taps.where(pinKey(cart)) }
     if (!address?.street) {
@@ -370,7 +375,8 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
     if (error instanceof MenuInvalid) return { body: words.refusedItem(error.message.replace(/ Confira o estoque\.$/, "")), asked: "items" }
     return { body: words.lost, hand: "Item ou opção inválida" }
   }
-  const area = cart.type === "Delivery" && cart.address ? areaAt(plan, { areas: {} }, cart.point ?? null) : null
+  const chosen = cart.area ? quoteArea(plan, cart.point, cart.area) : null
+  const area = cart.type !== "Delivery" || !cart.address ? null : chosen?.area ? { area: { id: chosen.area.id, name: chosen.area.name, minutes: chosen.minutes, feeCents: chosen.feeCents, minimumCents: 0 } } : areaAt(plan, { areas: {} }, cart.point ?? null)
   if (area && !("area" in area)) return { body: words.pin, asked: "pin", choices: [taps.human] }
   const feeCents = area ? area.area.feeCents : 0, areaId = area && area.area.id !== "default" ? area.area.id : null
   const { pricing } = await priceSale(tx, { source: "WhatsApp", orderType: cart.type, method: method.method, areaId, feeCents },

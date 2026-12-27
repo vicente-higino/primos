@@ -1,14 +1,14 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 import { settingField } from "../../../src/settings.ts"
-import { outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
 import { drawerOpen, serviceHours } from "./agent.ts"
-import type { LiveCart } from "./cart.ts"
+import { cartOf, type LiveCart } from "./cart.ts"
 import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
-import { payingOf } from "./payments.ts"
+import { payingOf, payOptions } from "./payments.ts"
 import type { Choice } from "./words.ts"
 import { eligible, windowMs } from "./inbox.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
@@ -60,6 +60,19 @@ export async function inbox(demo: boolean, assign: boolean): Promise<WhatsappVie
 }
 
 const page = 60
+function draftOf(cart: LiveCart): OrderDraft {
+  const { address, tender } = cart
+  return { lines: cart.lines, type: cart.type ?? null, address: address ? { street: address.street, number: address.number, complement: address.complement, district: address.district, reference: address.reference } : null,
+    area: cart.area ?? null, method: cart.method ?? null, tender: typeof tender === "number" ? (tender / 100).toFixed(2).replace(".", ",") : "", name: cart.name ?? "" }
+}
+async function methodsOf(): Promise<OrderMethod[]> {
+  const found = new Map<string, OrderMethod>()
+  for (const type of ["Delivery", "Pickup"] as const) for (const m of await db.$transaction(tx => payOptions(tx, type))) {
+    const known = found.get(m.id) ?? { id: m.id, name: m.name, cash: m.category === "cash", ahead: !!m.ahead, types: [] }
+    known.types.push(type); found.set(m.id, known)
+  }
+  return [...found.values()]
+}
 export async function conversation(id: number, before?: Date): Promise<ChatView | null> {
   const chat = await db.waChat.findUnique({ where: { id }, select: { ...shape, cart: true } })
   if (!chat) return null
@@ -73,7 +86,7 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
   const [summary] = await rowsOf([row]), paying = await payingOf(id)
-  return { ...summary, openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
+  return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => [l.quantity + "× " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), l.notes].filter(Boolean).join(" · ")),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString() }, order, entries: entries.slice(-page), more: entries.length > page,

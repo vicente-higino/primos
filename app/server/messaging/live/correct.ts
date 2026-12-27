@@ -1,0 +1,93 @@
+import { Prisma } from "../../../generated/prisma/client.ts"
+import type { WhatsappOrder } from "../../../src/whatsapp/model.ts"
+import { db } from "../../db.ts"
+import { DeliveryError } from "../../delivery.ts"
+import { CrmError } from "../../crm/common.ts"
+import { ordersChanged } from "../../live.ts"
+import { readyLoad } from "../../load.ts"
+import { MenuInvalid } from "../../menu.ts"
+import { createOrder } from "../../orders.ts"
+import { PaymentError } from "../../payments/config.ts"
+import { offer, openNow } from "./agent.ts"
+import { cartOf, nextStep, resolvePlace, tenderOf, type Answer, type Asked, type LiveCart } from "./cart.ts"
+import type { LiveConfig } from "./config.ts"
+import { conflict, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
+import { payingOf } from "./payments.ts"
+import { taps, words } from "./words.ts"
+
+type By = { actor: string; deviceId: string; assign: boolean }
+/** What is missing, said to the team. The customer hears the question itself. */
+const missing: Partial<Record<Asked, string>> = {
+  items: "Confira os itens do pedido.", choice: "Falta uma escolha em um dos itens.", type: "Escolha entrega ou retirada.", address: "Falta o endereço, ou a entrega não chega nele. Confira ou escolha a área.",
+  number: "Falta o número da casa.", district: "Essa rua existe em mais de um bairro. Informe o bairro.", pin: "Não encontrei esse endereço no mapa. Escolha a área de entrega.",
+  near: "Falta o endereço.", where: "A localização enviada fica longe do endereço. Confira e escolha a área.", payment: "Escolha a forma de pagamento.", change: "Confira o troco: o valor não cobre o total ou é alto demais.", name: "Falta o nome do cliente.",
+}
+const explain = (answer: Answer) => answer.asked ? missing[answer.asked] ?? answer.body : answer.hand ? "Confira o pedido: " + answer.hand.toLowerCase() + "." : answer.body
+
+/** The order as the team left it. A location the customer sent stays while the address is the same. */
+function cartFrom(old: LiveCart, input: WhatsappOrder): LiveCart {
+  const { address, type } = input, same = !!address && old.address?.street === address.street && old.address.number === address.number && old.address.district === address.district
+  return { lines: input.lines.map(l => ({ id: l.id, productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}) })), ...(type ? { type } : {}),
+    ...(type === "Delivery" && address?.street ? { address: { ...address, city: same ? old.address!.city : "" }, ...(input.area ? { area: input.area } : {}) } : {}),
+    // Whoever corrects has already seen where it is.
+    ...(type === "Delivery" && old.point && (same || (!old.address && old.pin)) ? { point: old.point, ...(old.pin ? { pin: address?.street ? "sure" as const : old.pin } : {}) } : {}),
+    ...(input.method ? { method: input.method } : {}), ...(input.tender ? { tender: tenderOf(input.tender) ?? "exact" } : input.send === "kitchen" || old.tender === "exact" ? { tender: "exact" as const } : {}), ...(input.name ? { name: input.name } : {}) }
+}
+
+/**
+ * The team corrects what the agent took down (owner request, 2026-12-27). `customer`: the agent takes the chat back with
+ * this order, and sends its summary or asks what is still missing. `kitchen`: the order is made now, on the word of whoever
+ * registers it, and the customer is told its number. Prices, stock and areas follow the same rules as the agent.
+ */
+export async function correct(input: WhatsappOrder, by: By, current: LiveConfig | null, now = Date.now()): Promise<{ number: string | null; told: boolean }> {
+  await readyLoad()
+  const before = await db.waChat.findUnique({ where: { id: input.chatId } }) ?? conflict()
+  const cart = cartFrom(cartOf(before), input)
+  // Before the transaction: it reads the map. What it finds is kept, and an area chosen by hand settles any doubt.
+  const tried = structuredClone(cart), place = await resolvePlace(tried)
+  if (!place) Object.assign(cart, { address: tried.address, point: tried.point })
+  const doubt = place && !(cart.area && cart.address?.street && cart.address.number) ? place : null
+  try {
+    const result = await db.$transaction(async tx => {
+      const stopped = await readStopped(tx), chat = await lockChat(tx, input.chatId) ?? conflict(), config = current?.account === chat.account ? current : null
+      if (chat.version !== input.version) conflict()
+      if (chat.mutedAt) conflict("O atendente nunca responde este contato. Toque antes em Voltar a atender.")
+      if (chat.assignee && chat.assignee !== by.actor && !by.assign) conflict("Conversa com " + chat.assignee + ". Peça para devolver.")
+      if (await payingOf(chat.id, tx)) conflict("Há um pagamento aberto nesta conversa. Assuma o atendimento e tente de novo em um minuto.")
+      const reaches = !!config && !stopped && (!config.phones || config.phones.has(chat.phone)) && now <= +(chat.inboundAt ?? 0) + windowMs
+      const json = (value: LiveCart) => value as unknown as Prisma.InputJsonValue
+      const take = async (data: Prisma.WaChatUpdateInput) => {
+        await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, "Pedido corrigido pela equipe", undefined, now)
+        return tx.waChat.update({ where: { id: chat.id }, data: { ...data, reason: "", misses: 0, version: { increment: 1 } } })
+      }
+      if (input.send === "customer") {
+        if (!config || stopped) conflict("O atendente está desligado ou parado. Registre o pedido você.")
+        if (chat.withdrawnAt) conflict("O cliente não quer ser atendido por IA. Registre o pedido você.")
+        if (!reaches) conflict("O WhatsApp não aceita mais mensagens nesta conversa. Registre o pedido você.")
+        if (!(await openNow(tx, now)).open) conflict("O atendente está respondendo que o restaurante está fechado. Abra o caixa ou registre o pedido você.")
+        const step = await nextStep(tx, chat, cart, now, doubt)
+        if ("body" in step && step.hand) return conflict(explain(step))
+        await take({ state: "agent", assignee: null, cart: json({ ...cart, asked: "body" in step ? step.asked : undefined }) })
+        await note(tx, chat.id, by.actor, "Corrigiu o pedido e devolveu ao atendente")
+        // Somebody of the team has just read it, so it needs no approval.
+        if ("body" in step) await say(tx, { mode: "on" }, chat, { kind: "agent", body: words.corrected + "\n\n" + step.body, choices: step.choices, actor: by.actor }, now)
+        else await offer(tx, { mode: "on" }, chat, cart, step, now, words.corrected)
+        return { number: null, told: true }
+      }
+      const step = await nextStep(tx, chat, cart, now, doubt)
+      if ("body" in step) return conflict(explain(step))
+      if (step.ahead) return conflict("Pix ou cartão agora é pago pelo cliente. Envie para ele confirmar ou escolha outra forma.")
+      const saved = await createOrder(tx, step.order, { actor: by.actor, deviceId: by.deviceId }, false, undefined, undefined, null, step.agreed)
+      await take({ state: "human", assignee: by.actor, cart: Prisma.DbNull })
+      await tx.waQuote.create({ data: { id: step.order.id, chatId: chat.id, cart: json(cart), summary: step.summary, totalCents: step.totalCents, state: "used", orderId: saved.id, expiresAt: new Date(now), createdAt: new Date(now) } })
+      await note(tx, chat.id, by.actor, "Registrou o pedido #" + saved.number)
+      if (reaches) await say(tx, { mode: "on" }, chat, { kind: "order", key: "order:" + step.order.id, choices: [taps.human], actor: by.actor, body: words.ordered(saved.number, step.totalCents, step.when, !!step.order.delivery, step.pay) + "\n\n" + step.summary }, now)
+      return { number: saved.number, told: reaches }
+    }, { timeout: 20_000, maxWait: 15_000 })
+    ordersChanged()
+    return result
+  } catch (error) {
+    if (error instanceof MenuInvalid || error instanceof DeliveryError || error instanceof CrmError || error instanceof PaymentError) return conflict(error.message)
+    throw error
+  }
+}

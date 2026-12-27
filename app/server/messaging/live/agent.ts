@@ -483,7 +483,7 @@ const explained = (error: unknown) => error instanceof MenuInvalid || error inst
 class Changed extends Error {}
 
 /** Shows the order with its own buttons. The ones of any earlier summary stop confirming in the same transaction. */
-async function offer(tx: Tx, config: LiveConfig, chat: WaChat, cart: LiveCart, priced: Priced, now: number, lead = "") {
+export async function offer(tx: Tx, config: Pick<LiveConfig, "mode">, chat: WaChat, cart: LiveCart, priced: Priced, now: number, lead = "") {
   await voidQuotes(tx, chat.id)
   const quote = await tx.waQuote.create({ data: { id: priced.order.id, chatId: chat.id, cart: cart as unknown as Prisma.InputJsonValue, summary: priced.summary, totalCents: priced.totalCents,
     expiresAt: new Date(now + quoteLife), createdAt: new Date(now) } })

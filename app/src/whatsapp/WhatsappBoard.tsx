@@ -11,7 +11,8 @@ import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHeading } from "../ui"
 import { useReport } from "../useReport"
 import AgentClosed from "./AgentClosed"
-import { chatStates, outboundStates, returnHours, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
+import WhatsappOrder from "./WhatsappOrder"
+import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
 const phoneText = (phone: string) => phone.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")
@@ -28,7 +29,7 @@ function useCommand(done: () => void) {
     catch (reason) { setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Confira a conversa antes de repetir."); return false }
     finally { setBusy(false); done() }
   }
-  return { busy, blocked: busy || !online, error, setError, command: (body: WhatsappCommand) => send("/api/whatsapp", body), stop: (stopped: boolean) => send("/api/whatsapp/stop", { stopped }) }
+  return { busy, blocked: busy || !online, error, setError, refresh: done, command: (body: WhatsappCommand) => send("/api/whatsapp", body), stop: (stopped: boolean) => send("/api/whatsapp/stop", { stopped }) }
 }
 type Call = ReturnType<typeof useCommand>
 
@@ -87,7 +88,7 @@ function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access:
 }
 
 function Thread({ id, health, agents, access, call, refresh, back, openOrder }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; openOrder: (order: { id: string; number: string }) => void }) {
-  const { orders, staff, clock } = useLive(), [before, setBefore] = useState(""), [body, setBody] = useState(""), [login, setLogin] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | (Entry & { from: "agent" | "staff" })>()
+  const { orders, staff, clock, menu, online } = useLive(), [before, setBefore] = useState(""), [body, setBody] = useState(""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | (Entry & { from: "agent" | "staff" })>()
   const { data: chat, failed } = useReport<ChatView>(`/api/whatsapp/chat?id=${id}${before ? "&before=" + encodeURIComponent(before) : ""}`, true, refresh, orders)
   const log = useRef<HTMLDivElement>(null), draft = useRef(""), last = chat?.entries.at(-1)?.id
   useEffect(() => { if (log.current && !before) log.current.scrollTop = log.current.scrollHeight }, [last, before])
@@ -99,8 +100,13 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
     event.preventDefault()
     if (!body.trim() || call.blocked) return
     // Kept until the server answers, so a second tap after a lost answer sends nothing twice.
-    draft.current ||= crypto.randomUUID()
+    draft.current ||= newId()
     if (await call.command({ action: "reply", chatId: chat!.id, id: draft.current, body })) { setBody(""); draft.current = "" }
+  }
+  /** The agent leaves the chat first, or both would change the same order. */
+  async function edit() {
+    setSaid("")
+    if ((mine && chat!.state === "human") || await call.command({ action: "take", ...base })) setAsk("order")
   }
   /** Enter sends, as in WhatsApp, and Shift+Enter starts a line. Held down, it sends once. */
   function keys(event: KeyboardEvent<HTMLElement>) {
@@ -123,6 +129,10 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
         {chat.state !== "agent" && !chat.withdrawn && on && access["messaging.automate"] && <Button variant="outlined" disabled={call.blocked} onClick={() => void call.command({ action: "resume", ...base })}>Voltar ao atendente virtual</Button>}
       </>}
     </div>
+    {said && <Notice severity="success">{said}</Notice>}
+    {may && !chat.muted && !health.demo && menu && access["orders.create"] && <div className="flex flex-wrap items-center gap-3 border-0 border-t border-solid border-rule p-3">
+      <Button variant="outlined" disabled={call.blocked || !online || !!chat.paying} onClick={() => void edit()}>{chat.cart.length ? "Corrigir pedido" : "Montar pedido"}</Button>
+    </div>}
     {call.error && !ask && <Notice severity="error">{call.error}</Notice>}
     {chat.paying && <p role="status" className="m-0 border-0 border-t border-solid border-rule p-3"><strong>Esperando o pagamento de {money(chat.paying.cents / 100)}</strong> até {at(chat.paying.until)}. O pedido entra na cozinha sozinho quando o Mercado Pago confirmar.</p>}
     {(chat.quote || chat.cart.length > 0) && <details className="border-0 border-t border-solid border-rule px-3">
@@ -167,7 +177,8 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
         <Submit busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsk(undefined)}>Nunca atender</Submit>
       </form>
     </Dialog>}
-    {ask && ask !== "erase" && ask !== "mute" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
+    {ask === "order" && menu && <WhatsappOrder chat={chat} menu={menu} canSend={on && open && !chat.withdrawn && access["messaging.automate"]} close={() => setAsk(undefined)} done={message => { setAsk(undefined); setSaid(message); call.refresh() }} />}
+    {ask && ask !== "erase" && ask !== "mute" && ask !== "order" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
       <form onSubmit={event => { event.preventDefault(); void call.command({ action: "resend", chatId: chat.id, outboundId: ask.outboundId }).then(ok => { if (ok) setAsk(undefined) }) }}>
         <p>Confira antes no celular do restaurante. Se a mensagem estiver lá, o cliente vai receber duas.</p>
         <p className="rounded-md border border-solid border-rule p-3 whitespace-pre-wrap">{ask.body}</p>

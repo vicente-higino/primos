@@ -192,7 +192,7 @@ export function record(config: LiveConfig, event: LiveEvent, now = Date.now()) {
   })
 }
 
-const conflict = (message = "A conversa mudou. Atualize e tente de novo."): never => { throw new InputError(message, 409) }
+export const conflict = (message = "A conversa mudou. Atualize e tente de novo."): never => { throw new InputError(message, 409) }
 type Staff = { actor: string; assign: boolean }
 export const eligible = { enabled: true, role: { archivedAt: null, OR: [{ system: true }, { permissions: { hasEvery: ["orders.view", "messaging.view", "messaging.reply"] } }] } } satisfies Prisma.StaffWhereInput
 
