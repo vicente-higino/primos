@@ -405,6 +405,51 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("closed, only a new order is refused, and questions are answered", async () => {
+    const id = (await w.chat(rui)).id, shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } })
+    const reset = async (consentAt: Date | null = null) => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", misses: 0, consentAt } }) }
+    const pin = async (lat: number, lng: number) => { const before = state.phone.length; await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: lat, longitude: lng } } })); await w.step(); return state.phone.slice(before).map(p => p.body).join("\n") }
+    const shut = /Estamos fechados agora\./, link = "https://pedidos.exemplo-primos.com.br"
+    await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 } })
+    try {
+      // Before any question about AI: none is asked, and what needs no model is told.
+      w.values.WA_LIVE_CONSENT = "ask"; await reset()
+      const calls = state.calls, price = await w.say("quanto custa o x-tudo?", rui)
+      assert.match(price, /^X-tudo · R\$ 21,00\n\nEstamos fechados agora\./); assert.doesNotMatch(price, /Quer pedir/)
+      assert.match(await w.say("quanto fica a entrega pra Longe?", rui), /^A entrega para Longe custa R\$ 9,00\.\n\nEstamos fechados/)
+      assert.match(await w.say("quanto custa a entrega?", rui), /vai de R\$ 5,00 a R\$ 9,00[^]*Estamos fechados/)
+      const menu = await w.say("me manda o cardápio", rui); assert.match(menu, /\*Sanduíches\*:/); assert.match(menu, shut); assert.doesNotMatch(menu, /O que você vai querer/)
+      assert.match(await w.say(button(menu, "Sanduíches"), rui), /R\$[^]*Estamos fechados/)
+      for (const other of ["oi", "que horas vocês abrem?", "quero um x-tudo"]) assert.match(await w.say(other, rui), /^Estamos fechados agora\./)
+      assert.equal(state.calls, calls); assert.equal((await w.chat(rui)).consentAt, null)
+
+      // After they agreed, the model reads what the words alone do not tell. Nothing of an order is kept.
+      w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      state.script = () => ({ intent: "menu" }); assert.match(await w.say("me fala do x-bacon", rui), /^X-bacon · R\$[^]*Estamos fechados/)
+      state.script = () => ({ intent: "status" }); assert.match(await w.say("e aquele lanche de ontem", rui), /Não encontrei pedido[^]*Estamos fechados/)
+      state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 2 })], type: "Pickup", payment: 1 })
+      assert.match(await w.say("me vê dois x-tudo pra retirar", rui), /^Estamos fechados agora\./); assert.deepEqual((await w.chat(rui)).cart, { lines: [] })
+      state.script = () => "garbage"; assert.match(await w.say("blá", rui), /^Estamos fechados agora\./)
+      assert.equal((await w.chat(rui)).state, "agent", "nobody of the team is called for it")
+
+      // The fee by a location, by an address, and where nobody delivers.
+      await reset(); assert.match(await pin(-22.75, -43.48), /^A entrega até a sua localização custa R\$ 5,00\.\n\nEstamos fechados/)
+      await reset(); await w.say("quanto custa a entrega?", rui); state.script = () => ({ address: { ...place, street: "Rua Que Não Existe" } })
+      assert.match(await w.say("Rua Que Não Existe 12, Centro", rui), /mandar a localização/)
+      const told = await pin(-22.75, -43.48); assert.match(told, /Rua Que Não Existe, 12 custa R\$ 5,00\.\n\nEstamos fechados/); assert.doesNotMatch(told, /O que você vai querer/)
+      await reset(); assert.match(await pin(-23.9, -45), /^Ainda não entregamos nesse endereço\.\n\nEstamos fechados/)
+
+      // The link of the store, once in a while and not under every answer.
+      await reset(); state.store = link
+      assert.ok((await w.say("oi", rui)).includes(link)); state.script = () => ({ intent: "unclear" }); assert.ok(!(await w.say("hum", rui)).includes(link))
+      // A person can still be asked for.
+      await w.say("quero falar com um atendente", rui); assert.equal((await w.chat(rui)).state, "waiting")
+    } finally {
+      state.store = null; w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
+    }
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.

@@ -95,7 +95,7 @@ const list = [
     "Se o aviso disser **Nenhum caixa aberto**, toque em **Abrir caixa** no **Caixa**.",
     "Se disser **Fora do horário**, confira os dias e horas em **Gestão → Loja online → Horários**. Depois publique em **Situação**.",
     "Quando o aviso sumir, o atendente já recebe pedidos. O cliente precisa escrever de novo.",
-  ] },
+  ], wrong: "Fechado, ele só recusa pedidos. Cardápio, preços, taxa de entrega e horário continuam sendo respondidos." },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
     "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",

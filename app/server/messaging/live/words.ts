@@ -52,6 +52,7 @@ export const words = {
   near: (street: string, district: string) => `Recebi a sua localização, perto de ${street}${district ? ", " + district : ""}. É nessa rua? Se for, me diz só o número.`,
   located: "Recebi a sua localização. Falta o endereço: qual é a rua, o número e o bairro?",
   where: (address: string) => `A localização que você mandou fica longe de ${address}. Onde eu entrego?`,
+  outsideNow: "Ainda não entregamos nesse endereço.",
   outside: "Ainda não entregamos nesse endereço. Quer retirar aqui? Se for outro endereço, é só escrever.",
   borderline: "Esse endereço fica no limite entre duas áreas de entrega. Vou chamar alguém da equipe para confirmar a taxa.",
   method: (names: string[]) => `Como vai pagar: ${list(names)}?`,
@@ -75,9 +76,10 @@ export const words = {
   fee: (cents: number, where = "") => cents ? `A entrega${where} custa ${reais(cents)}.` : `A entrega${where} é grátis.`,
   feeAt: (cents: number) => cents ? `A entrega até a sua localização custa ${reais(cents)}.` : "A entrega até a sua localização é grátis.",
   fees: (from: number, to: number) => `A entrega vai de ${from ? reais(from) : "grátis"} a ${reais(to)}, conforme o endereço.`,
+  feeRange: ({ from, to }: { from: number; to: number }): string => from === to ? words.fee(from) : words.fees(from, to),
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
-  asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
-    + (items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
+  asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
+    + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
   topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
@@ -86,6 +88,7 @@ export const words = {
   closed: (when: string | null) => "Estamos fechados agora." + (when ? ` Abrimos ${when}.` : " Mande a mensagem de novo quando abrirmos."),
   open: (until: number | null) => "Estamos abertos" + (until ? " até " + timeText(until) : "") + ". O que você vai querer?",
   status: (number: string, state: string) => `O pedido #${number} ${state}.`,
+  noOrderNow: "Não encontrei pedido em andamento feito por aqui.",
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",

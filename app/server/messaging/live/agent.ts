@@ -160,19 +160,21 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     // A "sim" to a question that never reached them agrees to nothing.
     const asked = await db.waOutbound.count({ where: { chatId: chat.id, state: left, body: { in: [words.consent, words.consentAgain] }, createdAt: { gt: chat.withdrawnAt ?? new Date(0) } } }) > 0
     const ask = [taps.agree, taps.human]
-    if (!asked) return { do: "answer", body: words.consent, choices: ask }
+    // Closed, there is no order to write down, so nothing is asked. What needs no model is still answered.
+    if (!asked) return open.open ? { do: "answer", body: words.consent, choices: ask } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
     if (agreed || last.choice === taps.agree.id || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
       // The order they had already written is not asked for again.
       const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
       text = [...before.filter(m => m.kind === "text").map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
-      if (!open.open) return { do: "answer", body: words.closed(open.when), consent: true }
+      if (!open.open) { const next = await whileClosed(deps, config, claimed, text, link, sent, true); return next.do === "answer" ? { ...next, consent: true } : next }
       if (!text && !sent) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
       const next = await takeOrder(deps, config, claimed, text, sent)
       return next.do === "answer" || next.do === "order" ? { ...next, consent: true } : next
     }
     if (/^(nao|n|nunca|prefiro nao)\b/.test(simple(last.body))) return { do: "hand", reason: reasons.refused, body: words.refused }
+    if (!open.open) return whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
     return { do: "answer", body: words.consentAgain, choices: ask, miss: true }
   }
   const paying = await payingOf(chat.id)
@@ -216,12 +218,50 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     return { do: "hand", reason: "Sobre o pedido #" + order.number + ", em andamento", body: words.handoff }
   }
   if (isDiscard(text)) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
-  if (!open.open) return { do: "answer", body: words.closed(open.when) }
+  if (!open.open) return whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined)
   if (!pin && !said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
   if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
   if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
   return takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!))
+}
+
+const asksPrice = (text: string) => /\?|\b(quanto|quantos|qto|qnto|precos?|valor(es)?|custam?|tem|teria|qual|quais)\b/.test(normalize(text))
+const asksHours = (text: string) => /\b(horas?|horarios?|abrem?|abre[mn]?|abert[oa]s?|abrir|fecham?|fechad[oa]s?|funcionam?|funcionamento|atendem|atendendo)\b/.test(normalize(text))
+/** Closed, only a new order is refused (owner request, 2026-12-27). Whatever can be told is told, and then when it opens. */
+async function whileClosed(deps: Deps, config: LiveConfig, claimed: Claim, text: string, link: string | null, pin?: WaMessage, agreed = false, tapped?: string): Promise<Outcome> {
+  const { chat, open } = claimed, own = cartOf(chat), shut = words.closed(open.open ? null : open.when), items = async () => (await db.$transaction(tx => sale(tx))).menu.items
+  const told = (body: string, more: { choices?: Choice[]; cart?: LiveCart } = {}): Outcome => ({ do: "answer", body: body + "\n\n" + shut, keepQuote: true, ...more })
+  const only = async (): Promise<Outcome> => {
+    const seen = !link || await db.waOutbound.count({ where: { chatId: chat.id, body: { contains: link }, state: left, createdAt: { gt: new Date(deps.now() - 30 * minute) } } }) > 0
+    return { do: "answer", body: shut + (seen ? "" : "\n\n" + words.storeClosed(link!)) }
+  }
+  const menu = async (category: number | string | null) => { const { body, choices } = await menuText(link, category); return link ? told(words.storeClosed(link).replace(/^Enquanto isso, veja/, "Veja")) : told(body.replace(/\s*O que você vai querer\?$/, ""), { choices }) }
+  const prices = async () => { const named = quoted(text, await items()); return named.length ? told(words.asked(named, link, true), link ? {} : { choices: [taps.menu] }) : null }
+  if (tapped?.startsWith("menu:")) return menu(tapped.slice(5) || null)
+  if (!text && !pin) return only()
+  if (isMenuAsk(text)) return menu(null)
+  const fee = feeAsk(text)
+  // An address still to come was asked for to tell the fee. Reading one needs the model.
+  if (fee || pin || (own.fee && agreed && !asksPrice(text) && !asksHours(text))) {
+    if (fee && !pin && !agreed) { const next = await tellFee(own, fee.place); return next?.do === "answer" && !next.cart ? told(next.body) : told(words.feeRange(feeSpan(await deliveryPlan()))) }
+    const next = await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: { ...own, fee: true } as unknown as Prisma.JsonObject } }, pin && !agreed ? "" : text, pin)
+    if (next.do === "answer") return told(next.body, next.cart ? { cart: { ...next.cart, lines: own.lines } } : {})
+    if (next.do !== "order") return only()
+    const { cart, answer, lead } = next, kept = { ...cart, lines: own.lines }
+    if (lead) { delete kept.fee; return told(lead, { cart: kept }) }
+    if (answer && !answer.hand && next.place) return cart.type ? { do: "answer", body: answer.body, choices: answer.choices, cart: { ...kept, asked: answer.asked }, keepQuote: true } : told(words.outsideNow, { cart: { ...kept, asked: undefined, fee: undefined } })
+    return only()
+  }
+  const asked = asksPrice(text) ? await prices() : null
+  if (asked) return asked
+  if (asksHours(text) || isGreeting(text) || !agreed) return only()
+  const d = await interpret(deps, config, claimed, text, own, await recentTurns(chat, claimed.messages[0].id, deps.now()))
+  if ("failed" in d) return only()
+  if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff + "\n\n" + shut }
+  if (d.intent === "status") return told(words.noOrderNow, { choices: [taps.human] })
+  if (d.intent === "menu") return await prices() ?? menu(d.category)
+  return only()
 }
 
 /** While a code or link is open, only paying, changing or giving up make sense. The provider is asked before anything is given up. */
