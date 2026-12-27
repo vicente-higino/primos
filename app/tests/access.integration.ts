@@ -185,7 +185,9 @@ test("a night cashier's access, approvals, sessions and screens", { skip: !isola
       const { corrections: [row] } = await db.order.findUniqueOrThrow({ where: { id: order.id }, include: { corrections: true } })
       assert.deepEqual([row.actor, row.approvedBy], ["nina", "sara"])
       const events = await db.managementEvent.findMany()
-      assert.ok(!events.some(e => /4826|9157|0000/.test(e.detail + e.target)), "PINs never logged")
+      // Without the random ids, which now and then hold the same four digits.
+      const logged = events.map(e => e.detail + " " + e.target).join("\n").replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "")
+      assert.doesNotMatch(logged, /4826|9157|0000/, "PINs never logged")
     })
 
     await t.test("an expired or ended session is refused everywhere and never comes back", async () => {
