@@ -1,6 +1,6 @@
 # WhatsApp ordering for real customers
 
-**Release candidate, 27 December 2026. Off by default. Never run with a real customer, the real provider or the real model.** The [personal pilot](whatsapp-pilot.md) proved the idea with one tester. This is a separate path that shares none of its settings, keys or tables. The [simulation](whatsapp-demo.md) and the pilot are unchanged and still refuse anything but a demonstration database. This one refuses a demonstration.
+**Release candidate, 27 December 2026. Off by default. Never run with a real customer or the real provider. The real model has read only 14 fictional messages.** The [personal pilot](whatsapp-pilot.md) proved the idea with one tester. This is a separate path that shares none of its settings, keys or tables. The [simulation](whatsapp-demo.md) and the pilot are unchanged and still refuse anything but a demonstration database. This one refuses a demonstration.
 
 ## How a message becomes an order
 
@@ -72,7 +72,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] Cloudflare's own protections let the provider in: no Access application and no bot challenge on that name.
 - [ ] New keys, none reused from the pilot. The pilot's webhook, temporary tunnel and stopped Docker containers confirmed inactive or removed by their owner.
 - [ ] Spending: OpenAI project with a hard limit, Action Connect plan with a card, and the limits in Gestão.
-- [ ] `node scripts/whatsapp-model.ts --pay` with the owner's key. **The real model has never seen this form.** Accept only if every ✖ is understood.
+- [x] `node --env-file=.env scripts/whatsapp-model.ts --pay`, with `WA_EVAL_OPENAI_KEY` in `app/.env`. Run once on 2026-12-27 with the owner's approval: 14 of 14, US$ 0.0051. It covers single first messages, not whole conversations. Repeat after changing the instructions, the form or the model, and accept only if every ✖ is understood.
 - [ ] The buttons on Android, iPhone and WhatsApp Web: consent, delivery or pickup, payment, confirming, and an old **Confirmar pedido** tapped after a change.
 - [ ] The restaurant's own menu: ask for the ten best sellers, a half-and-half pizza and a combo, in **Equipe aprova cada resposta**.
 - [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone.
