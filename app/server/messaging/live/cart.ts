@@ -23,7 +23,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { paidExtra } from "./prices.ts"
+import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
@@ -78,6 +78,14 @@ const tidy = (text: string, size: number) => text.replace(/[\p{Cc}\p{Cf}]+/gu, "
 /** Things that cost money or safety are never a note to the kitchen. */
 const notNote = /\b(extra|adicion\w*|acrescent\w*|mais|dobr\w*|com|sem|tira\w*|troc\w*|alerg\w*|gratis|brinde|desconto)\b/
 
+/** "Calabresa" is not "Calabresa com alho": the shorter name wins when the rest of the longer one was never written. */
+function asWritten<T extends { label: string }>(option: T, options: T[], text: string): T {
+  const words = (label: string) => plain(label).split(" "), said = new Set(words(text)), has = (label: string) => words(label).every(w => said.has(w))
+  if (has(option.label)) return option
+  const own = new Set(words(option.label)), shorter = options.filter(o => o !== option && has(o.label) && words(o.label).every(w => own.has(w)))
+  return shorter.length === 1 ? shorter[0] : option
+}
+
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
 function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[]): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
@@ -87,7 +95,7 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     changes["-" + name] = "remove"
   }
   for (const pick of edit.choices) {
-    const group = product.groups[pick.group - 1], option = group?.options[pick.option - 1]
+    const group = product.groups[pick.group - 1], picked = group?.options[pick.option - 1], option = picked && asWritten(picked, group.options, text)
     if (!option) return { body: words.items, asked: "items" }
     if (option.stockOut) return { body: words.refusedItem(`${option.label} está em falta hoje.`), asked: "choice" }
     if (group.halves) for (const key of pick.half === "both" ? halfKeys : [halfKeys[pick.half === "first" ? 0 : 1]]) {
@@ -135,12 +143,15 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   delete next.asked
   const later: Answer[] = [], leads: string[] = []
   const removed = new Set<string>()
+  const which = (names: string[]): Answer => ({ body: words.which(names), asked: "choice", choices: taps.say(names) })
+  /** "Uma pizza" without a size names several products. Asking which is better than asking for everything again. */
+  const unsure = (): Answer => { const names = [...new Set(namedIn(text, products).map(p => p.name))]; return names.length > 1 && names.length <= 8 ? which(names) : { body: words.items, asked: "items" } }
   for (const edit of d.edits) {
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
     if (edit.op !== "add" && !old) { later.push({ body: words.line, asked: "line" }); continue }
     if (edit.op === "remove") { removed.add(old!.id); continue }
     const product = edit.product === null ? undefined : products[edit.product - 1]
-    if (!product || edit.quantity === null) { later.push({ body: product ? words.quantity : words.items, asked: "items" }); continue }
+    if (!product || edit.quantity === null) { later.push(product ? { body: words.quantity, asked: "items" } : unsure()); continue }
     // Heard again from the conversation, not asked for again.
     if (edit.op === "add" && cart.lines.some(l => l.productId === product.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, product.name)) continue
     const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads)
@@ -188,7 +199,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
   if (d.doubt) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
-    if (about === "product" && some.length > 1) later.push({ body: words.which([...new Set(some.map(p => p.name))]), asked: "choice", choices: taps.say([...new Set(some.map(p => p.name))]) })
+    if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if (about === "removal" && one) later.push({ body: words.without(one.name, one.removable), asked: "choice" })
     else if (about === "addon" && one) later.push({ body: words.addon(one.name, one.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" })
     else if (about === "missing" && wrote(text, said)) later.push({ body: words.unknown(tidy(said, 40)), asked: "items", choices: [taps.menu] })
@@ -197,7 +208,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else if (about === "payment") {
       const some = askedAbout(text, methods)
       later.push(payQuestion(some.length > 1 ? some : methods))
-    } else later.push({ body: words.items, asked: "items" })
+    } else later.push(unsure())
   }
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
   const lead = leads.length ? [...new Set(leads)].join("\n") : undefined

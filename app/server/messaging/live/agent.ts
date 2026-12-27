@@ -309,7 +309,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   const { products, methods } = await db.$transaction(async tx => ({ products: await sale(tx), methods: await payOptions(tx, cart.type) }))
   const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods, history.filter(t => t.from === "customer").map(t => t.text).join("\n"))
-  if (answer && d.doubt) next.before = text.slice(0, 500)
+  if (answer && (d.doubt || answer.asked === "choice")) next.before = text.slice(0, 500)
   else delete next.before
   return go(next, answer, lead)
 }

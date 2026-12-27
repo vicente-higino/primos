@@ -30,6 +30,9 @@ const about: [text: string, expected: Expected][] = [
 ]
 const context: [text: string, expected: Expected][] = [
   ["me vê dois", { history: ["C: quanto custa o x-bacon?", "R: X-bacon\n\nQuer pedir? É só escrever o item e a quantidade."], lines: ["2 X-bacon"] }],
+  ["quero 2", { history: ["C: quanto tá a guaravita", "R: Guaravita\n\nQuer pedir? É só escrever o item e a quantidade."], lines: ["2 Guaravita"] }],
+  ["pode mandar um", { history: ["C: tem x-egg?", "R: X-egg\n\nQuer pedir? É só escrever o item e a quantidade."], lines: ["1 X-egg"] }],
+  ["me vê um", { history: ["C: quanto é o x-tudo e o x-egg?", "R: X-tudo\nX-egg\n\nQuer pedir? É só escrever o item e a quantidade."], lines: [], asks: /X-tudo|X-egg|itens/ }],
   ["quero o segundo", { history: ["C: quanto é o x-tudo e o x-egg?", "R: X-tudo\nX-egg\n\nQuer pedir? É só escrever o item e a quantidade."], lines: ["1 X-egg"] }],
   ["quero um desse, mas sem cebola", { history: ["C: quanto tá o x-tudo", "R: X-tudo\n\nQuer pedir? É só escrever o item e a quantidade."], lines: ["1 X-tudo -Cebola crua"] }],
   ["mais um igual", { history: ["C: um x-egg", "R: É para entrega ou retirada?"], has: [["X-egg", 1]], lines: ["1 X-egg", "1 X-egg"] }],
@@ -87,7 +90,7 @@ else {
       expect("preços", told && namedIn(text, items).map(i => i.name).sort().join("|") === [...e.prices].sort().join("|"), { intent: choice.intent, edits: choice.edits.length, doubt: choice.doubt?.about ?? null, named: namedIn(text, items).map(i => i.name) })
     }
     if (e.see) return `· ${text}\n    ${JSON.stringify({ intent: choice.intent, itens: cart.lines.map(show), doubt: choice.doubt?.about ?? null, resposta: answer?.body ?? null })}`
-    return wrong.length ? `✖ ${text}\n    ${wrong.join("\n    ")}` : "✔ " + text
+    return wrong.length ? `✖ ${text}\n    ${wrong.join("\n    ")}\n    ${JSON.stringify({ intent: choice.intent, edits: choice.edits, doubt: choice.doubt })}` : "✔ " + text
   }))
   console.log(results.join("\n"))
   console.log(`${results.filter(r => r.startsWith("✔")).length} de ${results.filter(r => !r.startsWith("·")).length} · US$ ${(spent / 1e6).toFixed(4)}`)

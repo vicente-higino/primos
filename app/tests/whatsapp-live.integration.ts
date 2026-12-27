@@ -369,6 +369,19 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     state.script = order({ quantity: 2 }); await w.say("tá demorando hein", rui); assert.deepEqual(await lines(), ["2 X-bacon"])
     await w.say("mais dois", rui); assert.deepEqual(await lines(), ["2 X-bacon", "2 X-bacon"])
 
+    // The flavour they wrote, and not a longer name that begins the same. Without a size, the question is which.
+    const gigante = (await currentMenu()).items.find(i => i.name === "Pizza Gigante 45cm")!, flavours = gigante.groups.findIndex(g => g.halves), flavour = (label: string) => gigante.groups[flavours].options.findIndex(o => o.label === label) + 1
+    const half = (label: string, side: "first" | "second") => ({ group: flavours + 1, option: flavour(label), quantity: 1, half: side })
+    const halves: Script = script((_, at) => ({ edits: [item(at("Pizza Gigante 45cm"), { choices: [half("Calabresa com alho", "first"), half("Portuguesa", "second")] })] }))
+    const chosen = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines[0].changes["1ª metade"]
+    await reset(); state.script = halves; await w.say("uma pizza gigante meia calabresa meia portuguesa", rui); assert.equal(await chosen(), "Calabresa")
+    await reset(); state.script = halves; await w.say("uma gigante meia calabresa com alho meia portuguesa", rui); assert.equal(await chosen(), "Calabresa com alho")
+    for (const doubt of [null, { about: "product" as const, products: [], text: null }]) {
+      await reset(); state.script = script(() => ({ edits: doubt ? [] : [{ ...item(1), product: null }], doubt }))
+      assert.match(await w.say("quero uma pizza de calabresa", rui), /^Qual deles: Pizza Gigante 45cm/)
+      assert.equal(((await w.chat(rui)).cart as { before?: string }).before, "quero uma pizza de calabresa")
+    }
+
     // An address they had written counts only word for word, and never replaces one.
     await reset(); state.script = script(() => ({ intent: "unrelated" })); await w.say("moro na Rua Que Não Existe 12, Centro", rui)
     const address = { ...place, street: "Rua Que Não Existe" }
