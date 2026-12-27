@@ -16,6 +16,9 @@ export const taps = {
   /** Under a code or a link to pay. The id says which request, so an old button never cancels a newer one. */
   paying: (id: string): Choice[] => [{ id: "paid:" + id, title: "Já paguei" }, { id: "stop:" + id, title: "Mudar pedido" }, taps.human],
   again: (id: string): Choice => ({ id: "again:" + id, title: "Tentar de novo" }), otherPay: (id: string): Choice => ({ id: "other:" + id, title: "Pagar de outro jeito" }),
+  /** About a location they sent. The id says which one, so a button under an older location decides nothing. */
+  near: (at: string): Choice[] => [{ id: "near:" + at, title: "Sim, é nessa rua" }, { id: "elsewhere:" + at, title: "É outra rua" }, taps.human],
+  where: (at: string): Choice[] => [{ id: "here:" + at, title: "Na localização" }, { id: "written:" + at, title: "No endereço escrito" }, taps.human],
   /** Reads as if the customer had written it. Too many to show stay in the text. */
   say: (texts: string[]): Choice[] | undefined => texts.length <= 10 ? texts.map(title => ({ id: "say:" + title.slice(0, 190), title })) : undefined,
   category: (names: string[]): Choice[] | undefined => names.length <= 10 ? names.map(title => ({ id: "menu:" + title.slice(0, 190), title })) : undefined,
@@ -46,6 +49,9 @@ export const words = {
   number: (street: string) => `Qual é o número na ${street}?`,
   district: (street: string, districts: string[]) => `Encontrei ${street} em mais de um bairro. Qual é o seu: ${list(districts)}?`,
   pin: "Não encontrei esse endereço com certeza. Pode mandar a localização? Toque no clipe de anexo, em Localização e em \"Enviar localização atual\". Se não estiver em casa agora, chame a equipe.",
+  near: (street: string, district: string) => `Recebi a sua localização, perto de ${street}${district ? ", " + district : ""}. É nessa rua? Se for, me diz só o número.`,
+  located: "Recebi a sua localização. Falta o endereço: qual é a rua, o número e o bairro?",
+  where: (address: string) => `A localização que você mandou fica longe de ${address}. Onde eu entrego?`,
   outside: "Ainda não entregamos nesse endereço. Quer retirar aqui? Se for outro endereço, é só escrever.",
   borderline: "Esse endereço fica no limite entre duas áreas de entrega. Vou chamar alguém da equipe para confirmar a taxa.",
   method: (names: string[]) => `Como vai pagar: ${list(names)}?`,
@@ -67,6 +73,7 @@ export const words = {
   menu: (groups: { name: string; items: string[] }[]) => "Hoje temos:\n" + groups.map(g => `*${g.name}*: ${some(g.items, 14)}`).join("\n") + "\n\nO que você vai querer?",
   /** Before any offer: the summary shows what is left of it. */
   fee: (cents: number, where = "") => cents ? `A entrega${where} custa ${reais(cents)}.` : `A entrega${where} é grátis.`,
+  feeAt: (cents: number) => cents ? `A entrega até a sua localização custa ${reais(cents)}.` : "A entrega até a sua localização é grátis.",
   fees: (from: number, to: number) => `A entrega vai de ${from ? reais(from) : "grátis"} a ${reais(to)}, conforme o endereço.`,
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
   asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")

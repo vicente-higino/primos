@@ -18,7 +18,7 @@ import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
-import { applyDecision, askedAbout, cartOf, nextStep, payQuestion, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
+import { applyDecision, askedAbout, cartOf, dropPlace, dropPoint, nearAddress, nextStep, payQuestion, pinKey, placeAsks, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
 import { lateAfter, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
@@ -158,11 +158,12 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     if (agreed || last.choice === taps.agree.id || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
       // The order they had already written is not asked for again.
       const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
-      const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
-      text = [...before.map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
+      const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
+      const sent = before.findLast(m => m.kind === "location")
+      text = [...before.filter(m => m.kind === "text").map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
       if (!open.open) return { do: "answer", body: words.closed(open.when), consent: true }
-      if (!text) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
-      const next = await takeOrder(deps, config, claimed, text)
+      if (!text && !sent) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
+      const next = await takeOrder(deps, config, claimed, text, sent)
       return next.do === "answer" || next.do === "order" ? { ...next, consent: true } : next
     }
     if (/^(nao|n|nunca|prefiro nao)\b/.test(simple(last.body))) return { do: "hand", reason: reasons.refused, body: words.refused }
@@ -195,7 +196,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     }
     // Thanks after an order, or an "ok" to nothing, need no answer.
     if (!cartOf(chat).asked && spoken.every(isThanks) || (order && spoken.every(isAck))) return { do: "silent" }
-    if (spoken.some(isConfirm)) {
+    if (spoken.some(isConfirm) && cartOf(chat).asked !== "near") {
       // It ran out, or there is nothing to confirm. Whatever was chosen is shown again.
       if (cartOf(chat).lines.length) return takeOrder(deps, config, claimed, "")
       return { do: "answer", body: words.noQuote + " " + words.items, choices: [taps.menu], miss: true }
@@ -210,10 +211,10 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   }
   if (isDiscard(text)) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (!open.open) return { do: "answer", body: words.closed(open.when) }
-  if (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
+  if (!pin && !said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
-  if (!said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
-  if (isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
+  if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
+  if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
   return takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!))
 }
 
@@ -244,24 +245,27 @@ async function whilePaying(paying: Paying, { chat, messages, text }: Claim): Pro
 const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.count({ where: { chatId, key: { startsWith: "primos:quote:" + quoteId }, state: left } }) > 0
 
 async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: string, pin?: WaMessage, tapped: string[] = []): Promise<Outcome> {
-  const { chat } = claimed, cart = structuredClone(cartOf(chat))
+  const { chat } = claimed, cart = structuredClone(cartOf(chat)), settling = !!pin || placeAsks.has(cart.asked)
   const go = async (next: LiveCart, answer?: Answer, note?: string): Promise<Outcome> => {
     const place = await resolvePlace(next)
-    if (!next.fee || answer) return { do: "order", cart: next, place, answer, lead: note }
-    // They asked for the fee, so what the address still lacks comes before the items.
-    if (place) return { do: "order", cart: next, place, answer: place, lead: note }
-    const told = await feeHere(next)
+    // While the address is being settled, what it still lacks comes before the items.
+    if (!next.fee || answer) return { do: "order", cart: next, place, answer: answer ?? (settling && place ? place : undefined), lead: note }
+    // A location is enough for the fee, unless the address says another place.
+    const told = place && (!next.pin || place.hand || place.asked === "where") ? null : await feeHere(next)
+    if (place) { if (told) delete next.fee; return { do: "order", cart: next, place, answer: place, lead: [note, told].filter(Boolean).join("\n") || undefined } }
     if (told) delete next.fee
     return { do: "order", cart: next, place, lead: [note, told].filter(Boolean).join("\n") || undefined }
   }
   for (const choice of tapped) await tap(cart, choice)
-  if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.type = "Delivery"; if (!text) return go(cart) }
+  if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.pin = "said"; delete cart.near; cart.type = "Delivery"; if (!text) return go(cart) }
   if (!text) return go(cart)
   // Before the short answers: "quanto custa a entrega" would pass for a name.
   const fee = feeAsk(text)
+  // "Quanto fica a entrega aqui?", with the location.
+  if (fee && pin && !fee.place) { cart.fee = true; return go(cart) }
   if (fee) {
     const told = await tellFee(cart, fee.place)
-    if (told) return told
+    if (told) return pin && told.do === "answer" ? { cart, ...told, keepQuote: undefined } : told
     cart.fee = true
   }
   const quick = await local(cart, text)
@@ -281,15 +285,17 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // "Quanto custa a pizza?" may come back with a doubt about the size, but nobody ordered anything yet.
   if (d.intent === "menu" && !d.edits.length && (nothing || d.doubt?.about === "product")) {
     const { menu } = await db.$transaction(tx => sale(tx)), named = quoted(text, menu.items)
-    if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named, link), ...link ? {} : { choices: [taps.menu] }, keepQuote: true } }
+    if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named, link), ...link ? {} : { choices: [taps.menu] }, ...pin ? { cart } : { keepQuote: true } } }
   }
+  if (nothing && pin) return go(cart)
   if (nothing) {
     if (d.intent === "hours") return { do: "answer", body: words.open(claimed.open.open ? claimed.open.until : null), keepQuote: true }
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
     if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
     if (d.intent === "unrelated") return lost(words.onlyOrders, [taps.menu, taps.human])
     // Nothing understood: the exact question again, never a generic sentence.
-    const step = await db.$transaction(tx => nextStep(tx, chat, structuredClone(cart), deps.now()))
+    const copy = structuredClone(cart), place = await resolvePlace(copy)
+    const step = place && settling ? place : await db.$transaction(tx => nextStep(tx, chat, copy, deps.now(), place))
     return "body" in step ? lost(step.body, step.choices) : lost(words.line)
   }
   const { products, methods } = await db.$transaction(async tx => ({ products: await sale(tx), methods: await payOptions(tx, cart.type) }))
@@ -301,9 +307,10 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
 
 /** The fee of the address in the cart, once there is one. */
 async function feeHere(cart: LiveCart) {
-  if (cart.type !== "Delivery" || !cart.address) return null
+  if (cart.type !== "Delivery" || !(cart.address || cart.pin) || cart.asked === "where") return null
   const place = areaAt(await deliveryPlan(), { areas: {} }, cart.point ?? null)
-  return "area" in place ? words.fee(place.area.feeCents, cart.address.street ? " em " + [cart.address.street, cart.address.number].filter(Boolean).join(", ") : "") : null
+  if ("area" in place && !cart.address?.street) return words.feeAt(place.area.feeCents)
+  return "area" in place ? words.fee(place.area.feeCents, cart.address?.street ? " em " + [cart.address.street, cart.address.number].filter(Boolean).join(", ") : "") : null
 }
 /** What the delivery costs, as far as it can be told. Null when an address was written, and has to be read first. */
 async function tellFee(cart: LiveCart, place: string): Promise<Outcome | null> {
@@ -323,18 +330,28 @@ async function tap(cart: LiveCart, choice: string) {
   const [kind, value] = [choice.slice(0, choice.indexOf(":")), choice.slice(choice.indexOf(":") + 1)]
   if (kind === "type" && (value === "Delivery" || value === "Pickup")) {
     cart.type = value
-    if (value === "Pickup") { delete cart.address; delete cart.point }
+    if (value === "Pickup") dropPlace(cart)
   } else if (kind === "pay") {
     const method = (await db.$transaction(tx => payOptions(tx, cart.type))).find(m => m.id === value)
     if (method) { cart.method = method.id; if (method.category !== "cash") delete cart.tender }
   } else if (kind === "change" && value === "exact") cart.tender = "exact"
+  else if (["near", "elsewhere", "here", "written"].includes(kind) && cart.pin && value === pinKey(cart)) aboutPin(cart, kind)
   else if (kind === "other") { delete cart.method; delete cart.tender }
+}
+
+/** What they said about the location they sent, only while it is still in question. */
+function aboutPin(cart: LiveCart, said: string) {
+  if (said === "near" && !cart.address?.street) cart.address = nearAddress(cart) ?? cart.address
+  else if (said === "elsewhere" && !cart.address?.street) cart.near = null
+  // The address belonged to another place, so it is asked for again.
+  else if (said === "here" && cart.asked === "where") { delete cart.address; cart.pin = "sure" }
+  else if (said === "written" && cart.asked === "where") dropPoint(cart)
 }
 
 /** Short answers to the question just asked, exact enough to need no model. */
 async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
   const phrase = simple(text), methods = await db.$transaction(tx => payOptions(tx, cart.type))
-  if (/^((e |vai ser |quero )?(para |pra )?(retirar|retirada|buscar|levar)|(vou )?(retirar|buscar)( ai)?)$/.test(phrase)) { const next = { ...cart, type: "Pickup" as const }; delete next.address; delete next.point; delete next.asked; return next }
+  if (/^((e |vai ser |quero )?(para |pra )?(retirar|retirada|buscar|levar)|(vou )?(retirar|buscar)( ai)?)$/.test(phrase)) { const next = { ...cart, type: "Pickup" as const }; dropPlace(next); delete next.asked; return next }
   if (/^(e |vai ser |quero )?(para |pra )?(entrega|entregar|delivery)$/.test(phrase)) return { ...cart, type: "Delivery", asked: undefined }
   const method = methods.filter(m => simple(m.name) === phrase.replace(/^(no |em |pago no |pago em |vai ser |cartao de |no cartao de )/, ""))
   if (!method.length && !methods.some(m => m.ahead && ["pix", "cartao", "credito", "debito"].includes(phrase))) method.push(...methods.filter(m => simple(m.base) === phrase))
@@ -342,6 +359,17 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
   if (cart.asked === "change" && /^(para |pra |com |troco (para |pra )?|uma (nota )?de |r\$ ?)*(\d{1,4}([.,]\d{1,2})?( reais)?|exato|certinho|sem troco|nao( precisa)?)$/.test(phrase)) {
     const tender = phrase === "nao" || phrase === "nao precisa" ? "exact" as const : tenderOf(phrase)
     return tender === null ? null : { ...cart, tender, asked: undefined }
+  }
+  const about = (said: string) => { const next = structuredClone(cart); aboutPin(next, said); delete next.asked; return next }
+  if (cart.asked === "near") {
+    const number = /^(?:(?:sim|isso|e|s)(?: mesmo)?[ ,]+)?(?:(?:numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/n|sem numero)$/.exec(phrase)?.[1]
+    if (number) return { ...cart, address: nearAddress(cart, /\d/.test(number) ? number.toUpperCase() : "S/N"), asked: undefined }
+    if (((isAck(text) || isYes(text)) && !isThanks(text)) || /^((sim|isso)[ ,]+)?(e )?(ness[ae]|ess[ae])( rua)?( mesm[ao])?$/.test(phrase) || phrase === "e") return about("near")
+    if (/^(nao[ ,]*)?((nao )?e )?(outra( rua)?|nessa nao|essa nao)?$/.test(phrase)) return about("elsewhere")
+  }
+  if (cart.asked === "where") {
+    if (/^((e|entrega|entregar|pode ser|pode entregar) )?(na |a )?(minha )?localizacao( que (eu )?mandei)?$/.test(phrase)) return about("here")
+    if (/^((e|entrega|entregar|pode ser|pode entregar) )?(no |o )?(meu )?endereco( (escrito|que (eu )?(escrevi|mandei|passei)))?$/.test(phrase)) return about("written")
   }
   if (cart.asked === "number" && cart.address && /^((numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/?n|sem numero)$/.test(phrase)) {
     const number = /\d+[a-z]?/.exec(phrase)?.[0].toUpperCase() ?? "S/N"

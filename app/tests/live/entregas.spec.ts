@@ -74,7 +74,10 @@ test("a departure recorded by mistake is undone from the message and from Mais",
   const { couriers } = await (await page.request.get("/api/queue", { headers })).json()
   const courierId = couriers.find((c: { name: string }) => c.name === name).id
   // Other files leave couriers here, and more than six turn the buttons into a list.
-  for (const c of couriers as { id: number; active: boolean }[]) if (c.active && c.id !== courierId) await send("/api/delivery", { action: "availability", courierId: c.id, active: false })
+  // One still holding a delivery cannot be made unavailable.
+  const held: RestaurantOrder[] = await (await page.request.get("/api/orders", { headers })).json()
+  const busy = new Set(held.filter(o => ["assigned", "dispatched", "failed"].includes(o.delivery?.state ?? "")).map(o => o.delivery!.courierId))
+  for (const c of couriers as { id: number; active: boolean }[]) if (c.active && c.id !== courierId && !busy.has(c.id)) await send("/api/delivery", { action: "availability", courierId: c.id, active: false })
   const numbers: string[] = []
   for (let i = 0; i < 2; i++) {
     const now = new Date().toISOString()

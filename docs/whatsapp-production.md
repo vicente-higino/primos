@@ -77,7 +77,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [x] `node --env-file=.env scripts/whatsapp-model.ts --pay`, with `WA_EVAL_OPENAI_KEY` in `app/.env`. Run once on 2026-12-27 with the owner's approval: 14 of 14, US$ 0.0051. With `--prices`, run once the same day: 8 of 8, US$ 0.0035, including orders that only look like a price question. It showed that "quanto custa a entrega?" was read as another subject and that "quanto é o x-tudo com bacon?" left the bacon out; the server settles both now. Both cover single first messages, not whole conversations. Repeat after changing the instructions, the form or the model, and accept only if every ✖ is understood.
 - [ ] The buttons on Android, iPhone and WhatsApp Web: consent, delivery or pickup, payment, confirming, and an old **Confirmar pedido** tapped after a change.
 - [ ] The restaurant's own menu: ask for the ten best sellers, a half-and-half pizza and a combo, in **Equipe aprova cada resposta**.
-- [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone.
+- [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone, before and after the address.
 - [ ] Phone, linked phone and WhatsApp Web each stop the agent when somebody replies there.
 - [ ] One real Pix and one real card paid in the chat, for a small amount, and one of each given up and refunded.
 - [ ] A real kitchen slip, and one pickup and one delivery followed to the end, with their notices.
@@ -144,5 +144,6 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 - The restaurant's computer must be on. There is no queue elsewhere.
 - One number for each restaurant. Templates are not built, so an order made more than 24 hours after the customer's last message gets no notice. Cancellations and failed deliveries are left to the team.
 - Combos whose parts need a choice are left to the team.
+- A location gives the area and the fee, and the local map suggests its street. The number always comes from the customer. When the written address is known to be more than 500 metres away, the customer chooses between the two. That distance is a default, not an owner decision.
 - An address missing from the local index needs a location or a person. The optional Google search is never used here.
 - The `pg` driver warns about overlapping queries. It comes from Prisma 7.10, which loads three or more relations of one query at once inside a transaction. `pg` 8 queues them safely. Keep `pg` on version 8 until Prisma changes that.
