@@ -38,6 +38,7 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 | Ready and on its way | `live/orderNotices.ts` |
 | Paying in the chat | `live/payments.ts` |
 | Outbox and provider | `live/send.ts`, `live/provider.ts` |
+| Connecting with one key, and the webhook | `live/connect.ts` |
 
 Lock order is always the stop switch (`WaState`), the chat, its messages, then what `createOrder` locks.
 
@@ -70,7 +71,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 
 - [ ] The restaurant owns its Meta portfolio and WhatsApp account and can remove Action Connect. Confirm in Meta's own screens.
 - [ ] Privacy review: what goes to Action Connect, Meta and OpenAI, the legal basis, the wording of the consent question and the retention. Nothing here claims LGPD compliance.
-- [ ] A name for the webhook, such as whatsapp.seudominio.com.br, in the domain Primos already uses. The Cloudflare token is the same one, with the permissions the other tunnels need.
+- [ ] The name for the webhook, which Primos suggests as whatsapp. in the domain it already uses. The Cloudflare token is the same one, with the permissions the other tunnels need.
 - [ ] Cloudflare's own protections let the provider in: no Access application and no bot challenge on that name.
 - [ ] New keys, none reused from the pilot. The pilot's webhook, temporary tunnel and stopped Docker containers confirmed inactive or removed by their owner.
 - [ ] Spending: OpenAI project with a hard limit, Action Connect plan with a card, and the limits in Gestão.
@@ -89,9 +90,9 @@ Only the owner can do these. **Any one missing is a no-go.**
 Each step needs the owner's explicit approval.
 
 1. **Primos.** Update as usual, which saves a copy first. It is in 0.9.21. Its three migrations only add tables and columns. The tunnel exists only in the installed version, as the others.
-2. **Provider.** In Action Connect create a key restricted to the one profile, live, with write access. Do not create the webhook yet, but have a secret ready, or take the one it generates in step 4.
-3. **Settings.** In **Gestão → Integrações → Atendente do WhatsApp** fill in everything with **Desligado**, with only the owner's number in **Quem é atendido**. Save and tap **Conferir conta**. Nothing is sent.
-4. **Webhook.** Choose **Equipe aprova cada resposta** and save. In about a minute the page shows **Webhook na Action Connect** with the whole address. Register it there, limited to the profile and account, with these events: message.received, message.echo, message.sent, message.delivered, message.read, message.failed, message.held, contact.opted_out, account.connected, account.disconnected, account.token_expired, whatsapp.account.status_updated, whatsapp.account.alert_received, whatsapp.account.quality_updated. Save its secret in Primos if it changed. Ask for a test event: **Gestão → Diagnóstico → Avisos do WhatsApp** shows when the last one came.
+2. **Connect.** In **Gestão → Integrações → Atendente do WhatsApp**, paste a full key of the Action Connect account (`ak_live_`) and tap **Conectar** (owner request, 2026-12-27). Primos finds the number and its profile, registers the webhook with a secret it makes up and the events it reads, and creates a key limited to that profile. The pasted key is never saved. It asks only what it cannot tell: which number, when the account has several, and the address, when no other Primos address shows the domain. A key already limited to the one profile also works, if Action Connect lets it register webhooks.
+3. **Settings.** Fill in the OpenAI key and only the owner's number in **Quem é atendido**, with **Desligado**. Save and tap **Conferir conta**. No message is sent.
+4. **Turn on.** Choose **Equipe aprova cada resposta** and save. In about a minute Primos opens the tunnel, checks the webhook and asks the provider for a test event. The page then shows **Avisos chegando**. If the test does not arrive in a minute, it says so: look for an Access application or a bot challenge on that name.
 5. **Canary.** The owner's number alone. Then a week with up to five people who agreed, still approving. Then **Responde sozinho** for the same people.
 6. **Everyone.** Turn it off, write **todos** in **Quem é atendido**, and turn it on. This is a separate approval.
 
@@ -102,9 +103,9 @@ Watch each day of the canary: orders against what was asked, conversations hande
 From the quickest to the most complete. Orders already made stay, and none of these touches them.
 
 1. **WhatsApp → Parar atendente.** Nothing else leaves Primos, at once. Open conversations go to the team, who use the phone.
-2. **Integrações → Atendente virtual → Desligado.** Also closes the tunnel. Action Connect keeps trying for about 51 hours, and on return anything older than ten minutes goes to the team without an answer. Off for longer than a day, pause the webhook there too, or it is turned off after three.
+2. **Integrações → Atendente virtual → Desligado.** Also closes the tunnel. Action Connect keeps trying for about 51 hours, and on return anything older than ten minutes goes to the team without an answer. Off for three days, the provider ends the webhook, and Primos turns it on again when the agent is back.
 3. **Without Primos:** revoke the sending key in Action Connect. No message can leave, whatever runs.
-4. **Provider:** pause or delete the webhook.
+4. **Provider:** pause or delete the webhook. Primos does not turn it on again by itself.
 5. **Previous version of Primos:** it ignores the new tables. Turn the agent off first. No migration has to be undone.
 
 After restoring a copy the agent comes back stopped, with nothing queued and every chat waiting for the team. Conversations since the copy are missing there, but remain on the phone. **Compare the last orders with the phone before resuming**: an order made after the copy exists only in the customer's chat.
@@ -117,7 +118,7 @@ After restoring a copy the agent comes back stopped, with nothing queued and eve
 | Limite mensal da OpenAI atingido | The limit in Gestão | Raise it knowingly, or wait for the next month |
 | A chave de envio foi recusada, O número está desconectado, O plano… | Nothing leaves. Answers wait up to 5 minutes, order numbers up to 24 hours | Fix it at Action Connect, then **Conferir conta** |
 | As mensagens não chegam | The tunnel is down. Customers get no answer, and the provider keeps their messages for about 51 hours | Read the reason in Integrações and tap **Tentar de novo**. Check the internet and the Cloudflare token |
-| Avisos do WhatsApp with an old time | Nothing arrived for a while: a quiet day, or a webhook turned off by the provider | Look at the webhook's log in Action Connect and ask for a test event |
+| Avisos do WhatsApp with an old time | Nothing arrived for a while: a quiet day, or a webhook turned off by the provider | Read the page in Integrações, then the webhook's log in Action Connect |
 | Envio para conferir | It may or may not have arrived | Look on the phone. Never send again without looking |
 | Qualidade do número | Meta's opinion of the number | Yellow: go back to approving. Red: stop |
 
@@ -127,7 +128,9 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 
 **Data.** Cloudflare carries each notice and can read it on the way, as it does for the couriers and the store. Primos keeps conversations for 30 days (1 to 90) and receipts for 30. Action Connect keeps 90 days unless changed there. OpenAI gets what the customer writes, including a typed name or address, and the menu without prices, with `store: false`. It never gets the phone number, totals or button ids. Of earlier messages it gets only the one that led to an open question, such as which size. Card numbers are masked before they are saved. **Apagar conversa**, and anonymizing a customer, remove it from Primos only. Database copies keep what they had. A bare number stays for whoever refused AI, so the refusal lasts.
 
-**Changing keys.** For the webhook secret, change it in both places within a few minutes: what is refused meanwhile is not delivered again by itself, so look at the webhook's log. For the sending or OpenAI key, create the new one, save it, tap **Conferir conta**, and only then revoke the old one.
+**Changing keys.** For the webhook secret and the sending key, tap **Remover** and then **Conectar** with the account's key, which makes both again and keeps the same webhook. Then revoke the old “Primos · atendente do WhatsApp” key in Action Connect. **Conectar de novo** alone keeps the ones that still work. For the OpenAI key, save the new one before revoking the old.
+
+**The webhook while it is on.** Primos looks at it every half hour. It turns it on again when the provider ended it after days of failures, and moves it when the address changes. One paused or deleted by a person stays so, with a warning. Two things are assumed, because the provider's documentation does not say: that `disabled_reason` is empty when a person paused it, and whether a key of one profile may see webhooks. When it may not, the webhook made by **Conectar** goes on working, but moving it, turning it on again and the test need the owner.
 
 ## Defaults chosen here, for the owner to confirm
 

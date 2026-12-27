@@ -1,4 +1,4 @@
-import { settingField, settingGroups, type SettingName } from "../../../src/settings.ts"
+import { connectedFields, settingField, settingGroups, type SettingName } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import type { LiveKeys } from "./events.ts"
 
@@ -12,13 +12,19 @@ const secrets = ["WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_SEND_KEY", "WA_LIVE_OPENAI_K
 /** Credentials of the personal test. One leaked or revoked there must never touch the customers. */
 const testSecrets = ["ACTION_WEBHOOK_SECRET", "WA_RELAY_KEY", "WA_RELAY_TOKEN", "ACTION_REPLY_KEY", "ACTION_CONNECT_KEY", "WA_OPENAI_KEY"] as const
 
+/** The agent's own credentials, and those it must not share. */
+export const ownKeys = (values: Values) => ({ own: secrets.flatMap(name => values[name] || []), test: testSecrets.flatMap(name => values[name] || []) })
+/** Whether this credential is also used somewhere else. */
+export const sharedKey = (values: Values, name: typeof secrets[number]) => { const { own, test } = ownKeys(values); return test.includes(values[name]!) || own.filter(value => value === values[name]).length > 1 }
+
 /** What stops the agent from being turned on, or null. */
 export function liveProblem(values: Values): string | null {
   const wrong = group.needs.find(name => !values[name] || !settingField(name).pattern.test(values[name]!))
+  if (wrong && connectedFields.includes(wrong)) return "Falta conectar a conta da Action Connect."
   if (wrong) return "Falta preencher: " + settingField(wrong).label + "."
-  const own = secrets.map(name => values[name])
+  const { own, test } = ownKeys(values)
   if (new Set(own).size < own.length) return "Cada chave e segredo precisa ser diferente dos outros."
-  if (testSecrets.some(name => values[name] && own.includes(values[name]))) return "Use chaves diferentes das do teste de conexão."
+  if (test.some(value => own.includes(value))) return "Use chaves diferentes das do teste de conexão."
   return null
 }
 

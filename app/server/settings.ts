@@ -120,7 +120,7 @@ export async function settingStates(demo: boolean): Promise<SettingsView["fields
   }))
 }
 
-export async function saveSettings(changes: SettingChanges, by: { actor: string; deviceId: string }) {
+export async function saveSettings(changes: SettingChanges, by: { actor: string; deviceId?: string }) {
   await rows()
   await db.$transaction(async tx => {
     for (const name of settingNames) {

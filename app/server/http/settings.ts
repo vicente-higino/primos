@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { settingField, settingNames, type SettingsView } from "../../src/settings.ts"
+import { settingField, settingNames, type SettingName, type SettingsView } from "../../src/settings.ts"
+import { accountKey, type ConnectAnswer } from "../../src/whatsapp/model.ts"
 import { ordersChanged } from "../live.ts"
 import { managerTunnelStatus, syncManagerTunnel } from "../managerTunnel.ts"
 import { syncTunnel, tunnelStatus } from "../tunnel.ts"
@@ -15,6 +16,7 @@ import { key } from "./common.ts"
 import { inboxAccess } from "./messaging.ts"
 import { checkConnection } from "./actionConnect.ts"
 import { liveConfig, liveProblem } from "../messaging/live/config.ts"
+import { connectAccount, webhookStatus } from "../messaging/live/connect.ts"
 import { checkAccount as checkWhatsapp } from "../messaging/live/provider.ts"
 import { syncWhatsappTunnel, whatsappTunnelStatus } from "../messaging/live/tunnel.ts"
 import { InputError, operator, outside, parse, readJson, trusted, type Api, type RequestContext } from "./context.ts"
@@ -24,6 +26,13 @@ const changes = z.strictObject({
     .refine(values => Object.keys(values).length > 0),
 })
 
+const domainNames = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] as const
+/** One name leads to one place. A second use would take the DNS record of the first. */
+function checkDomains(values: Partial<Record<SettingName, string | null>>, now: Partial<Record<SettingName, string>>) {
+  const used = domainNames.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
+  if (domainNames.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
+}
+
 // Credentials must not cross the LAN, which may use plain HTTP.
 function localOperator(c: RequestContext) {
   const { actor, deviceId } = operator(c, "settings.manage", true)
@@ -32,7 +41,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus(), whatsappTunnel: whatsappTunnelStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus(), whatsappTunnel: whatsappTunnelStatus(), whatsappWebhook: await webhookStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -54,10 +63,8 @@ export function registerSettings(app: Api, demo: boolean) {
       if (value !== null && !settingField(name).pattern.test(value))
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
-    // One name leads to one place. A second use would take the DNS record of the first.
-    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] as const, now = await settingValues()
-    const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
-    if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
+    const now = await settingValues()
+    checkDomains(values, now)
     // The store's map key is sent to every visitor. The one of the address search must never be.
     const [open, own] = (["STORE_MAPS_KEY", "GOOGLE_MAPS_API_KEY"] as const).map(name => values[name] === undefined ? now[name] : values[name])
     if (open && open === own) throw new InputError("O mapa da loja precisa de uma chave só dele. A da busca de endereços não pode aparecer na internet.")
@@ -105,6 +112,21 @@ export function registerSettings(app: Api, demo: boolean) {
     try { account = await checkAccount(token) } catch { throw new InputError("O Mercado Pago não respondeu ou recusou o access token.", 409) }
     if (account.site_id && account.site_id !== "MLB") throw new InputError("Esta conta do Mercado Pago não é do Brasil.", 409)
     return c.json({ name: account.nickname ?? "" })
+  })
+  // Prepares Action Connect with the account's key, which is never saved, logged or returned.
+  app.post("/api/settings/whatsapp-live/connect", async c => {
+    const by = localOperator(c)
+    if (demo) throw new InputError("Esta base é de demonstração e não atende clientes reais.", 409)
+    const body = parse(z.strictObject({ key: z.string().trim().regex(accountKey), account: z.string().regex(settingField("WA_LIVE_ACCOUNT").pattern).optional(), domain: z.string().trim().regex(settingField("WA_LIVE_DOMAIN").pattern).optional() }),
+      await readJson(c), "Confira a chave, que começa com ak_live_, e o endereço.")
+    const now = await settingValues()
+    checkDomains({ WA_LIVE_DOMAIN: body.domain }, now)
+    const result = await connectAccount(body, now, AbortSignal.timeout(40_000), fetch)
+    if (result.ask) return c.json(result satisfies ConnectAnswer)
+    await saveSettings(result.changes, by)
+    void syncWhatsappTunnel()
+    ordersChanged()
+    return c.json({ ask: null, view: await view(c) } satisfies ConnectAnswer)
   })
   // Asks Action Connect about the saved account. Sends nothing, and works while the agent is off.
   app.post("/api/settings/whatsapp-live/check", async c => {

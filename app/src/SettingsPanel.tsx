@@ -1,15 +1,16 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import AiDashboard from "./AiDashboard"
 import { request } from "./api"
 import { LocalMap } from "./LocalMap"
-import { restaurantPoint, cloudflareUses, serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
+import { restaurantPoint, cloudflareUses, connectedFields, serviceState, settingAreas, settingField, settingGroups, type ServiceId, type SettingChanges, type SettingName, type SettingState, type SettingsView } from "./settings"
 import { card, Entry } from "./ManagementHome"
 import { Notice } from "./Shell"
 import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network"
 import { managementPanel, managementRow, reviewContent, stack } from "./styles"
 import { ChoiceGroup, Field, Modal, Loading } from "./ui"
+import { WhatsappConnection } from "./whatsapp/WhatsappConnection"
 
 const endpoint = "/api/settings"
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -66,11 +67,14 @@ function Group({ group, view, online, seeking, update, open }: {
     })
   }
 
+  // Connecting fills these in. The address appears once there is one to change.
+  const shown = (name: SettingName) => !connectedFields.includes(name) && (name !== "WA_LIVE_DOMAIN" || saved(name).state !== "empty")
   const point = restaurantPoint(draft.RESTAURANT_POINT ?? view.fields.RESTAURANT_POINT?.value)
   const copying = group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on"
   // Only the installed version has the token. The store also works without an address, and then needs none.
   const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers", "whatsapp-live"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
   return <section aria-label={group.title} className={managementPanel}>
+    {group.id === "whatsapp-live" && <WhatsappConnection view={view} online={online} update={update} />}
     <form className={stack} onSubmit={submit} noValidate>
       {group.id === "whatsapp" && <Notice severity="warning">Demonstração. Use seu celular pessoal como telefone de teste, com +55 e DDD. O provedor pode receber outras conversas. Só há respostas reais com código do terminal. No teste de pedido, a OpenAI recebe o texto digitado e opções do cardápio. Use apenas dados fictícios. Pode haver cobrança. Para parar, envie PARAR ou remova a chave de resposta.</Notice>}
       {group.id === "restaurant" && <LocalMap areas={[]} points={point ? [point] : []} controls={!locked} mark={({ lat, lng }) => {
@@ -80,7 +84,7 @@ function Group({ group, view, online, seeking, update, open }: {
         setErrors({})
         setResult(undefined)
       }} />}
-      {group.fields.map(name => {
+      {group.fields.filter(shown).map(name => {
         const field = settingField(name), state = saved(name)
         if (name === "NETWORK_ADAPTER") {
           const value = draft[name] ?? state.value ?? "auto", { ways } = view.network
@@ -164,10 +168,10 @@ function Group({ group, view, online, seeking, update, open }: {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
-    {group.id === "whatsapp-live" && view.whatsappTunnel && <TunnelState open="Webhook na Action Connect" path="/action-connect" tunnel={view.whatsappTunnel} local={view.local} retry={() => void run(async () => {
+    {group.id === "whatsapp-live" && view.whatsappTunnel && <TunnelState open="" tunnel={view.whatsappTunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
-    })} />}
+    })}><WebhookState webhook={view.whatsappWebhook} /></TunnelState>}
     {group.id === "store" && <TunnelState open="Endereço dos clientes" tunnel={view.storeTunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
@@ -226,14 +230,21 @@ function NetworkState({ network, local, retry }: { network: NetworkStatus; local
   </div>
 }
 
-function TunnelState({ tunnel, local, open, path = "", retry }: { tunnel: TunnelStatus; local: boolean; open: string; path?: string; retry: () => void }) {
+function TunnelState({ tunnel, local, open, retry, children }: { tunnel: TunnelStatus; local: boolean; open: string; retry: () => void; /** Shown in place of the address. */ children?: ReactNode }) {
   if (tunnel.phase === "off") return null
   return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
     {tunnel.phase === "working" && <Loading row>Conectando à Cloudflare…</Loading>}
     {tunnel.problem && <Notice severity={tunnel.origin ? "warning" : "error"}
       action={local && <Button onClick={retry}>Tentar de novo</Button>}>{tunnel.problem}</Notice>}
-    {tunnel.origin && <Notice severity="success">{open}: <b className="[overflow-wrap:anywhere]">{tunnel.origin}{path}</b></Notice>}
+    {tunnel.origin && (children ?? <Notice severity="success">{open}: <b className="[overflow-wrap:anywhere]">{tunnel.origin}</b></Notice>)}
   </div>
+}
+
+/** Whether the provider's notices really arrive, which an open tunnel does not prove. */
+function WebhookState({ webhook }: { webhook: SettingsView["whatsappWebhook"] }) {
+  if (!webhook || webhook.phase === "off" || webhook.phase === "working") return <Loading row>Conferindo os avisos da Action Connect…</Loading>
+  if (webhook.phase === "failed") return <Notice severity="error">{webhook.problem}</Notice>
+  return <Notice severity="success">{webhook.heardAt ? "Avisos chegando. Último em " + when(webhook.heardAt) + "." : "Webhook cadastrado. Nenhum aviso chegou ainda."}</Notice>
 }
 
 /** The copy of the menu for when this computer is off. */
@@ -286,11 +297,11 @@ export default function SettingsPanel({ service, open, online, refresh }: { serv
     return () => controller.abort()
   }, [listing, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working" || view?.storeCopy.phase === "working" || view?.whatsappTunnel?.phase === "working")
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working" || view?.storeCopy.phase === "working" || view?.whatsappTunnel?.phase === "working" || (view?.whatsappTunnel?.phase === "ready" && view.whatsappWebhook?.phase !== "ready" && view.whatsappWebhook?.phase !== "failed"))
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel, whatsappWebhook }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel, whatsappWebhook })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

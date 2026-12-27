@@ -1,4 +1,5 @@
 import type { CopyStatus, NetworkStatus, TunnelStatus } from "./network.ts"
+import type { WebhookStatus } from "./whatsapp/model.ts"
 
 // Integration settings edited in Gestão → Integrações. The server validates with the same patterns.
 
@@ -69,6 +70,8 @@ export const settingFields = {
   WA_LIVE_SEND_KEY: { label: "Chave de envio", secret: true, pattern: /^rk_live_\S{1,400}$/, invalid: "Use uma chave restrita, que começa com rk_live_." },
   WA_LIVE_WEBHOOK_SECRET: { label: "Segredo do webhook", secret: true, pattern: /^\S{16,512}$/, invalid: "O segredo tem 16 caracteres ou mais, sem espaços." },
   WA_LIVE_DOMAIN: { label: "Endereço para os avisos", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como whatsapp.seudominio.com.br, sem https://.", inputMode: "url" },
+  WA_LIVE_NUMBER: { label: "Número conectado", pattern: /^[^\p{Cc}]{1,120}$/u, invalid: "Confira o número." },
+  WA_LIVE_WEBHOOK: { label: "Webhook", pattern: /^[\w:-]{1,128}@[a-z\d.-]{4,200}$/, invalid: "Confira o webhook." },
   WA_LIVE_OPENAI_KEY: { label: "Chave da OpenAI", secret: true, pattern: /^sk-[\w-]{20,480}$/, invalid: "Use uma chave de API iniciada por sk-." },
   WA_LIVE_CONSENT: { label: "Antes de usar a OpenAI", pattern: /^(ask|notice)$/, invalid: "Escolha uma opção.", initial: "ask", choices: [["ask", "Pedir autorização"], ["notice", "Só avisar"]] },
   WA_LIVE_BUDGET_USD: { label: "Limite da OpenAI por mês (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
@@ -89,7 +92,9 @@ export const connectionSettings: readonly SettingName[] = ["WA_OPENAI_KEY", "ACT
   "NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET",
   // Two computers answering the same customers would be worse than none.
-  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_DOMAIN", "WA_LIVE_OPENAI_KEY"]
+  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_DOMAIN", "WA_LIVE_NUMBER", "WA_LIVE_WEBHOOK", "WA_LIVE_OPENAI_KEY"]
+/** Found or made at Action Connect from the account's key, so nobody types them (owner request, 2026-12-27). */
+export const connectedFields: readonly SettingName[] = ["WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
@@ -114,8 +119,8 @@ export const settingAreas = [
     { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
   ] },
   { name: "WhatsApp", services: [
-    { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
-      "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"],
+    { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_OPENAI_KEY", "WA_LIVE_PHONES", "WA_LIVE_MODE", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
+      "WA_LIVE_DOMAIN", "WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"],
       needs: ["WA_LIVE_PHONES", "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"] },
   ] },
   { name: "Entregas", services: [
@@ -154,6 +159,7 @@ export type SettingsView = {
   managerTunnel: TunnelStatus
   storeTunnel: TunnelStatus
   whatsappTunnel?: TunnelStatus
+  whatsappWebhook?: WebhookStatus
   storeCopy: CopyStatus
 }
 /** null removes the saved value. */
@@ -164,7 +170,7 @@ export function serviceState(id: ServiceId, view: SettingsView): { text: string;
   const { fields, needs } = settingGroups.find(group => group.id === id)!, state = (name: SettingName) => view.fields[name]?.state ?? "empty"
   if (fields.some(name => state(name) === "unreadable")) return { text: "Informe novamente", warn: true }
   const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "managers" ? view.managerTunnel : id === "store" ? view.storeTunnel : id === "whatsapp-live" ? view.whatsappTunnel : undefined
-  if (link?.problem || (id === "store" && view.storeCopy.problem)) return { text: "Com problema", warn: true }
+  if (link?.problem || (id === "whatsapp-live" && view.whatsappWebhook?.problem) || (id === "store" && view.storeCopy.problem)) return { text: "Com problema", warn: true }
   if (link?.phase === "working") return { text: "Conectando…" }
   if (link?.origin && id !== "whatsapp-live") return { text: "Funcionando" }
   if (id === "store") return { text: view.fields.STORE_LISTENER?.value === "on" ? "Ligada neste computador" : "Desligada" }

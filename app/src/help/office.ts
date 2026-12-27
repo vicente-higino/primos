@@ -397,10 +397,9 @@ export const officeGuides = [
     "Envie PARAR para encerrar. Cada teste dura até 15 minutos, com no máximo seis respostas e um pedido.",
   ] },
   { id: "whatsapp-live-setup", title: "Ligar o atendente do WhatsApp", at: ["manager/Integrações"], any: ["settings.manage"], words: "robô ia openai action connect cloudflare túnel webhook clientes", steps: [
-    "Com o token da **Cloudflare** salvo, abra **Atendente do WhatsApp** em **Integrações** e preencha tudo. Deixe em **Desligado**.",
-    "Em **Quem é atendido**, escreva só o seu número. Toque em **Salvar** e em **Conferir conta**.",
-    "Ligado, a tela mostra o endereço para cadastrar como webhook na Action Connect. Peça lá um evento de teste.",
-    "Use **Equipe aprova cada resposta** e faça um pedido pelo seu celular. Confira o pedido, a via da cozinha e a conversa.",
+    "Com o token da **Cloudflare** salvo, abra **Atendente do WhatsApp** em **Integrações**. Cole a **Chave da Action Connect** e toque em **Conectar**. O número e o webhook são preenchidos sozinhos.",
+    "Informe a **Chave da OpenAI**. Em **Quem é atendido**, escreva só o seu número e toque em **Salvar**.",
+    "Escolha **Equipe aprova cada resposta**, toque em **Salvar** e espere a tela dizer que os avisos estão chegando. Faça um pedido pelo seu celular. Confira o pedido, a via da cozinha e a conversa.",
     "Só então escolha **Responde sozinho**. Para atender mais gente, acrescente números. Para abrir a todos, desligue antes.",
   ], wrong: "Para voltar atrás na hora, toque em **Parar atendente** na tela **WhatsApp**, ou escolha **Desligado** aqui." },
   { id: "restaurant-point", title: "Marcar o restaurante para as entregas", at: ["manager/Integrações", "manager/integrations/restaurant"], any: ["settings.manage"], words: "mapa rota saída retorno coordenadas entregador", steps: [
