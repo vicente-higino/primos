@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "../api"
 import { Dialog, Submit } from "../financial/parts"
@@ -102,6 +102,12 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
     draft.current ||= crypto.randomUUID()
     if (await call.command({ action: "reply", chatId: chat!.id, id: draft.current, body })) { setBody(""); draft.current = "" }
   }
+  /** Enter sends, as in WhatsApp, and Shift+Enter starts a line. Held down, it sends once. */
+  function keys(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (!event.repeat) event.currentTarget.closest("form")?.requestSubmit()
+  }
   return <div className="grid min-w-0 content-start">
     <header className="flex flex-wrap items-center gap-3 p-3">
       <Button className="min-[800px]:hidden" onClick={back}>Voltar</Button>
@@ -129,7 +135,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
       {!chat.entries.length && <Empty>As mensagens desta conversa já foram apagadas.</Empty>}
     </div>
     {may && (why ? <p className="m-0 p-3">{why}</p> : <form onSubmit={reply} className="grid gap-3 p-3">
-      <Field label="Resposta" value={body} input={{ maxLength: 1000, enterKeyHint: "send" }} multiline maxRows={5} disabled={call.busy} onChange={event => { draft.current = ""; setBody(event.target.value) }}
+      <Field label="Resposta" value={body} input={{ maxLength: 1000, enterKeyHint: "send", readOnly: call.busy }} multiline maxRows={5} onKeyDown={keys} onChange={event => { draft.current = ""; setBody(event.target.value) }}
         action={<Button type="submit" variant="contained" color="primary" disabled={call.blocked || !body.trim()}>Enviar</Button>} />
       {chat.state !== "human" && <small>Ao enviar, você assume o atendimento.</small>}
     </form>)}
