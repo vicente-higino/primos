@@ -5,6 +5,7 @@ import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
 import type { LiveCart } from "./cart.ts"
+import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
 import { payingOf } from "./payments.ts"
 import type { Choice } from "./words.ts"
@@ -17,12 +18,20 @@ const open = { state: { in: attention }, due: null } satisfies Prisma.WaOutbound
 /** Looked at once a day has passed, a failure is history. */
 const recent = () => new Date(Date.now() - 24 * 3_600_000)
 
+/** The tunnel first: without it, nothing about the webhook can be told. */
+async function link() {
+  const { phase, problem } = whatsappTunnelStatus()
+  if (phase !== "ready" || problem) return { phase, problem }
+  const hook = await webhookStatus()
+  return hook.phase === "failed" ? { phase: hook.phase, problem: hook.problem } : { phase, problem }
+}
+
 export async function health(demo: boolean): Promise<WhatsappHealth> {
   const values = await settingValues(), state = await db.waState.findUniqueOrThrow({ where: { id: 1 } }), mode = (values.WA_LIVE_MODE || "off") as Mode
   const limit = (name: "WA_LIVE_BUDGET_USD" | "WA_LIVE_DAILY_SENDS") => Number((values[name] ?? settingField(name).initial ?? "0").replace(",", ".")) || 0
   return { mode: demo ? "off" : mode, demo, everyone: values.WA_LIVE_PHONES === "todos", problem: mode === "off" ? null : liveProblem(values),
     stopped: state.stopped ? { by: state.stoppedBy, at: iso(state.stoppedAt)! } : null,
-    link: { phase: whatsappTunnelStatus().phase, problem: whatsappTunnelStatus().problem }, heardAt: iso(state.heardAt), sendProblem: state.sendProblem, aiProblem: state.aiProblem, account: state.account, quality: state.quality,
+    link: await link(), heardAt: iso(state.heardAt), sendProblem: state.sendProblem, aiProblem: state.aiProblem, account: state.account, quality: state.quality,
     spentMicroUsd: (await db.waUsage.aggregate({ where: { month: localMonth(new Date()) }, _sum: { microUsd: true } }))._sum.microUsd ?? 0, budgetMicroUsd: Math.round(limit("WA_LIVE_BUDGET_USD") * 1_000_000),
     sends: await db.waOutbound.count({ where: { firstTryAt: { gt: recent() } } }), sendLimit: limit("WA_LIVE_DAILY_SENDS") }
 }

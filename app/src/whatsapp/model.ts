@@ -1,3 +1,5 @@
+import type { SettingsView } from "../settings.ts"
+
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
 export type ChatState = "agent" | "waiting" | "human"
 export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
@@ -40,6 +42,13 @@ export type WhatsappHealth = {
   link: { phase: "off" | "working" | "ready" | "failed"; problem: string }; heardAt: string | null; sendProblem: string; aiProblem: string; account: string; quality: string
   spentMicroUsd: number; budgetMicroUsd: number; sends: number; sendLimit: number
 }
+/** The provider's notices. heardAt: when the last one came. */
+export type WebhookStatus = { phase: "off" | "working" | "ready" | "failed"; problem: string; heardAt: string | null }
+export type WhatsappNumber = { id: string; phone: string; name: string }
+/** ask: what only the owner can tell. Nothing was changed yet. */
+export type ConnectAnswer = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain" } | { ask: null; view: SettingsView }
+export const accountKey = /^(ak|rk)_live_\S{1,400}$/
+
 export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
 /** For the menu and the alert of every general screen. */
 export type WhatsappSummary = { on: boolean; waiting: number; approvals: number; problems: number; alert: string }

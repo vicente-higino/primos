@@ -59,7 +59,7 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     assert.match((await (await save({ STORE_DOMAIN: w.values.WA_LIVE_DOMAIN! })).json()).error, /já é usado por outro endereço/)
     // Taking a key away while it is on stops it.
     assert.equal((await save({ WA_LIVE_SEND_KEY: null })).status, 200)
-    assert.match((await (await send("whatsapp", boss)).json() as WhatsappView).health.problem!, /Chave de envio/)
+    assert.match((await (await send("whatsapp", boss)).json() as WhatsappView).health.problem!, /conectar a conta/)
     assert.equal((await save({ WA_LIVE_SEND_KEY: w.values.WA_LIVE_SEND_KEY!, WA_LIVE_MODE: "on" })).status, 200)
   })
 

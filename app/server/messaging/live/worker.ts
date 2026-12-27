@@ -4,6 +4,7 @@ import { readState } from "../../store/state.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
 import { turn, waitingChats, type Deps } from "./agent.ts"
 import { keepDays, readConfig } from "./config.ts"
+import { keepWebhook } from "./connect.ts"
 import { forgetConversations } from "./inbox.ts"
 import { tellOrders } from "./orderNotices.ts"
 import { tellPayments } from "./payments.ts"
@@ -44,6 +45,7 @@ export function startWhatsapp() {
   loop(3_000, () => tellOrders(deps))
   loop(1_500, () => tellPayments(deps))
   loop(20_000, () => askAbout(deps))
+  loop(5_000, async () => keepWebhook(await readConfig(), signal, fetch, Date.now()))
   loop(3_600_000, async () => forgetConversations(keepDays(await settingValues())))
 }
 export function stopWhatsapp() {

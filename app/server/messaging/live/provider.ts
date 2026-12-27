@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import { decodeJson, readBounded } from "../../http/context.ts"
 import type { LiveConfig } from "./config.ts"
@@ -22,9 +23,19 @@ const refusals: Record<string, string> = {
   idempotency_key_reused: "Envio repetido com outro conteúdo", invalid_request: "O provedor não aceitou a mensagem",
 }
 /** Every sending would fail the same way until someone acts. */
-const blocked: Record<string, string> = {
+export const blocked: Record<string, string> = {
   unauthorized: "A chave de envio foi recusada", api_key_expired: "A chave de envio venceu", read_only_key: "A chave de envio é só de leitura", resource_group_blocked: "A chave não pode enviar mensagens",
   insufficient_scope: "A chave não pode enviar mensagens", plan_limit_reached: "O plano da Action Connect chegou ao limite", organization_paused: "A conta da Action Connect está pausada", account_not_active: "O número está desconectado",
+}
+
+/** One question or change that is not a message. Status 0: no answer. */
+export async function call(key: string, path: string, signal: AbortSignal, send: typeof fetch, method = "GET", body?: object) {
+  try {
+    const response = await send(base + path, { method, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]), body: body && JSON.stringify(body),
+      headers: { authorization: "Bearer " + key, ...(body ? { "content-type": "application/json" } : {}), ...(method === "POST" ? { "Idempotency-Key": randomUUID() } : {}) } })
+    const answer = await readBounded(response.body, 1_048_576).then(decodeJson).catch(() => null)
+    return { status: response.status, code: failure.safeParse(answer).data?.error.code ?? "", body: answer }
+  } catch { return { status: 0, code: "", body: null } }
 }
 
 const cut = (text: string, size: number) => text.length > size ? text.slice(0, size - 1) + "…" : text
