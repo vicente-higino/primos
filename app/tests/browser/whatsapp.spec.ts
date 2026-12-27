@@ -85,7 +85,9 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
 
   await back()
   await tap(button(/^Todas/))
-  await expect(button(/Um nome fictício/)).toBeVisible()
+  await tap(button(/Um nome fictício/))
+  await expect(page.getByText("O atendente virtual volta sozinho 2 horas depois da última resposta da equipe.")).toBeVisible()
+  await back()
   await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })
   await tap(button(/Ana Fictícia/))
   // What the provider took is never shown as delivered.

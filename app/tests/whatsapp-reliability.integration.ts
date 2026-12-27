@@ -477,4 +477,31 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.deepEqual((await db.waChat.findMany()).map(c => [c.phone, c.name, !!c.withdrawnAt]), [[rui, "", true]])
     assert.ok((await db.order.count({ where: { source: "WhatsApp" } })) > 0)
   })
+
+  await t.test("two hours after the team, the agent serves the customer again", async () => {
+    await fresh(); await w.say("oi"); const id = (await w.chat()).id, hours = async (n: number) => {
+      const back = (row: { createdAt: Date }) => new Date(+row.createdAt - n * 3_600_000)
+      for (const row of await db.waMessage.findMany({ where: { chatId: id } })) await db.waMessage.update({ where: { id: row.id }, data: { createdAt: back(row) } })
+      for (const row of await db.waOutbound.findMany({ where: { chatId: id } })) await db.waOutbound.update({ where: { id: row.id }, data: { createdAt: back(row) } })
+      for (const row of await db.waAudit.findMany({ where: { chatId: id } })) await db.waAudit.update({ where: { id: row.id }, data: { createdAt: back(row) } })
+    }
+    // On the phone. Before two hours nothing answers, and each new answer of the team starts them again.
+    await w.say("um x-tudo"); await w.webhook(w.echo("Oi, aqui é a Bia"))
+    await hours(1.5); assert.equal(await w.say("oi?"), ""); await w.webhook(w.echo("Já resolvi")); await hours(1.5); assert.equal(await w.say("obrigado"), "")
+    assert.equal((await w.chat()).state, "human")
+    await hours(1); assert.notEqual(await w.say("oi"), "")
+    const chat = await w.chat(); assert.equal(chat.state, "agent"); assert.equal(chat.reason, ""); assert.equal(chat.assignee, null); assert.equal(chat.cart, null, "a new conversation")
+    assert.ok(await db.waAudit.count({ where: { chatId: id, action: { startsWith: "Voltou sozinho" } } }))
+    // In Primos, by whoever took it.
+    await command({ action: "take", ...await version() }, staff, await deps.read()); await hours(1); assert.equal(await w.say("oi"), "")
+    await hours(1.5); assert.notEqual(await w.say("oi"), ""); assert.equal((await w.chat()).state, "agent")
+    // What only a person may answer, and nobody did, goes to the queue.
+    await w.webhook(w.echo("Oi, aqui é a Bia")); await w.say("tenho alergia a amendoim"); await hours(2.5); assert.equal(await w.say("oi, tem alguém?"), "")
+    assert.deepEqual([(await w.chat()).state, (await w.chat()).reason], ["waiting", "Alergia ou restrição alimentar"])
+    // The queue has no end, and neither has a refusal of AI.
+    await hours(48); assert.equal(await w.say("oi"), ""); assert.equal((await w.chat()).state, "waiting")
+    await fresh(); await w.say("parar"); await w.webhook(w.echo("Oi, aqui é a Bia")); await hours(48); assert.equal(await w.say("oi"), "")
+    assert.notEqual((await w.chat()).state, "agent"); assert.ok((await w.chat()).withdrawnAt)
+    await fresh()
+  })
 })
