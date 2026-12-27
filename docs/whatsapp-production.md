@@ -86,7 +86,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 
 Each step needs the owner's explicit approval.
 
-1. **Primos.** Update as usual, which saves a copy first. The migration `202612260030_whatsapp_live` only adds tables. The tunnel exists only in the installed version, as the others.
+1. **Primos.** Update as usual, which saves a copy first. It is in 0.9.21. Its three migrations only add tables and columns. The tunnel exists only in the installed version, as the others.
 2. **Provider.** In Action Connect create a key restricted to the one profile, live, with write access. Do not create the webhook yet, but have a secret ready, or take the one it generates in step 4.
 3. **Settings.** In **Gestão → Integrações → Atendente do WhatsApp** fill in everything with **Desligado**, with only the owner's number in **Quem é atendido**. Save and tap **Conferir conta**. Nothing is sent.
 4. **Webhook.** Choose **Equipe aprova cada resposta** and save. In about a minute the page shows **Webhook na Action Connect** with the whole address. Register it there, limited to the profile and account, with these events: message.received, message.echo, message.sent, message.delivered, message.read, message.failed, message.held, contact.opted_out, account.connected, account.disconnected, account.token_expired, whatsapp.account.status_updated, whatsapp.account.alert_received, whatsapp.account.quality_updated. Save its secret in Primos if it changed. Ask for a test event: **Gestão → Diagnóstico → Avisos do WhatsApp** shows when the last one came.
