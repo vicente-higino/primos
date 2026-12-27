@@ -44,7 +44,7 @@ export const namedIn = (text: string, items: MenuItem[]) => match(text, items).f
 const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4 }
 const flat = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, " ").trim()
 /** How the customer spoke of an add-on: how many, and whether as more than what comes. The rest of the message says nothing about it. */
-function spoken(product: string, label: string, text: string) {
+export function spoken(product: string, label: string, text: string) {
   const [first, ...others] = flat(label).split(" "), name = first + "s?" + (others.length ? "(?: " + others.join(" ") + ")?" : "")
   const near = new RegExp("\\b(?:(extra|mais|adicional|adiciona|adicionar|acrescenta|acrescentar|coloca|bota|poe|dobro|dobra|duplo|reforca) (?:(?:de|o|a|porcao|pouco) )*)?(?:([2-9]|um|uma|dois|duas|tres|quatro) )?(?:(?:de|porcao|porcoes|fatias?) )*"
     + name + "\\b( extras?\\b| a mais\\b| adiciona(?:l|is)\\b| em dobro\\b| dobrado\\b| reforcado\\b)?", "g")

@@ -451,6 +451,19 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(na |a )?(minha )?localizacao( que (eu )?mandei)?$/.test(phrase)) return about("here")
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(no |o )?(meu )?endereco( (escrito|que (eu )?(escrevi|mandei|passei)))?$/.test(phrase)) return about("written")
   }
+  if (cart.asked === "only" && cart.only) {
+    const { line, remove } = cart.only, all = /^(e |pode ser |quero |o )*(complet[oa]|com tudo|normal|tudo)( mesmo)?$/.test(phrase)
+    if (all || /^(e |pode ser |quero )*(so|somente|apenas)\b/.test(phrase)) {
+      const next = { ...cart, asked: undefined, lines: all ? cart.lines : cart.lines.map(l => l.id === line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(remove.map(name => ["-" + name, "remove"])) } } : l) }
+      delete next.only
+      return next
+    }
+  }
+  // "Completo", after being told that it goes with only what they named.
+  if (/^(e |pode ser |quero |faz )*(o )?(complet[oa]|com tudo)( mesmo)?$/.test(phrase)) {
+    const few = cart.lines.filter(l => Object.keys(l.changes).filter(k => k.startsWith("-")).length > 2)
+    if (few.length === 1) return { ...cart, asked: undefined, lines: cart.lines.map(l => l === few[0] ? { ...l, changes: Object.fromEntries(Object.entries(l.changes).filter(([k]) => !k.startsWith("-"))) } : l) }
+  }
   if (cart.asked === "number" && cart.address && /^((numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/?n|sem numero)$/.test(phrase)) {
     const number = /\d+[a-z]?/.exec(phrase)?.[0].toUpperCase() ?? "S/N"
     return { ...cart, address: { ...cart.address, number }, asked: undefined }

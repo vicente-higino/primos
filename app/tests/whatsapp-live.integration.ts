@@ -480,6 +480,25 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     }
   })
 
+  await t.test("only what was asked for: no add-on of the model's own, and a list means those alone", async () => {
+    const id = (await w.chat(rui)).id, dog = "Cachorro quente (20cm)", reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", misses: 0 } }) }
+    const changes = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines[0].changes, off = async () => Object.keys(await changes()).filter(k => k.startsWith("-")).length
+    const linguica = (await currentMenu()).items.find(i => i.name === dog)!.groups[0].options.findIndex(o => o.label === "Linguiça") + 1
+    // The model as it answered a real message, with three add-ons nobody wrote.
+    const wrong: Script = (_, at) => ({ edits: [item(at(dog), { choices: [{ group: 1, option: linguica, quantity: 1, half: "both" }], extras: [1, 3, 5].map(extra => ({ extra, quantity: 1, half: "both" })) })], type: "Pickup", payment: 3 })
+    await reset(); state.script = wrong; const summary = await w.say("1 linguiça com milho maio batata pagar no crédito", rui)
+    assert.match(summary, /só com maionese, milho e batata palha\. Se quiser completo/); assert.doesNotMatch(summary, /\+ |Bacon|Catupiry|Queijo prato/)
+    assert.match(summary, /Recheio: Linguiça/); assert.match(summary, /Sem ketchup/i); assert.match(summary, /Total: R\$ 21,00/); assert.equal(await off(), 7)
+    // "Completo" brings the recipe back, without the model.
+    const calls = state.calls, whole = await w.say("completo", rui); assert.match(whole, /Total: R\$ 21,00/); assert.doesNotMatch(whole, /Sem ketchup/i); assert.equal(state.calls, calls)
+    // One alone is asked, by button or in words.
+    for (const [answer, left] of [["Só com milho", 9], ["Completo", 0], ["só com milho mesmo", 9], ["completo", 0]] as const) {
+      await reset(); state.script = wrong; const asked = await w.say("1 linguiça com milho pagar no crédito", rui); assert.match(asked, /só com milho ou completo\?/)
+      const before = state.calls; await w.say(/^[SC]/.test(answer) ? button(asked, answer) : answer, rui); assert.equal(await off(), left, answer); assert.equal(state.calls, before)
+    }
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.
