@@ -2,6 +2,7 @@ import { completeDelivery } from "./delivery.ts"
 import { balance, methodTotals } from "./balance.ts"
 import { activeCourtesies, activeReceipts, courtesyTotal, receiptSummary } from "./receipts.ts"
 import { paymentConfig } from "./payments/config.ts"
+import { openCharge, refuseWhileCharging } from "./payments/charging.ts"
 import { lockCredit } from "./payments/credit.ts"
 import { chooseMethod, recordPayment, reversePayment } from "./payments/record.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
@@ -178,6 +179,7 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
       if ((body.correctionCount ?? 0) !== correctionCount)
         throw new CashError("O caixa mudou. Confira as movimentações novamente.")
       if (body.action === "close") {
+        if (await tx.machineCharge.count({ where: { shiftId: id, ...openCharge } })) throw new CashError("Há uma cobrança aberta na maquininha. Conclua ou cancele antes de fechar.")
         if (payments.length !== body.paymentCount) throw new CashError("Os recebimentos mudaram. Confira o caixa novamente.")
         const summary = methodTotals(await paymentConfig(tx), totals, payments, true)
         const closed = await tx.cashShift.update({ where: { id }, data: {
@@ -288,12 +290,14 @@ async function printRepayment(tx: Prisma.TransactionClient, payment: Payment) {
   await repaymentTicket(tx, payment, customer.name, (await lockCredit(tx, payment.customerId!))!.balance)
 }
 
-type PayBody = Extract<CashRequest, { action: "pay" }>
+export type PayBody = Extract<CashRequest, { action: "pay" }>
 
-async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employee, deviceId: string, body: PayBody, deliveryOnly = false) {
+/** What an order still owes and whether it may be received now, with the order locked. `charged`: a card machine already took this money. */
+export async function payable(tx: Prisma.TransactionClient, body: PayBody, staff: Pick<Employee, "login">, deliveryOnly = false, charged = false) {
     const { orderId } = body
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { payments: activeReceipts, courtesies: activeCourtesies } })
+    if (!charged) await refuseWhileCharging(tx, orderId)
     if (order?.onlinePaid) throw new CashError("Pedido pago no iFood. Não há valor a receber.")
     if (!order) throw new CashError("Pedido indisponível.")
     if (order.canceledAt) throw new CashError("Pedido cancelado. Não receba o pagamento.")
@@ -316,12 +320,19 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     if (collection && (job.state !== "delivered" || body.courierId !== job.courierId || (body.method !== job.collection && body.planned !== job.collection)))
       throw new CashError("Confirme a entrega e o recebimento do entregador antes do acerto.")
     const asPlanned = !!collection && body.method === job.collection
-    const chosen = await chooseMethod(tx, body, { login: staff.login, planned: asPlanned, sale: { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"] } })
+    const chosen = await chooseMethod(tx, body, { login: staff.login, planned: asPlanned || charged, sale: { source: order.source, orderType: order.orderType as RestaurantOrder["orderType"] } })
     // A price that holds for one method needs that method. At the door the money already changed hands, so the case only goes to review.
     const other = await totalWith(tx, orderId, body.method)
-    if (other !== null && !collection) throw new CashError(`O desconto deste pedido não vale para ${chosen.row.name}. Em ${chosen.row.name} o total é ${money(other / 100)}. Ajuste em Benefícios antes de receber.`)
+    if (other !== null && !collection && !charged) throw new CashError(`O desconto deste pedido não vale para ${chosen.row.name}. Em ${chosen.row.name} o total é ${money(other / 100)}. Ajuste em Benefícios antes de receber.`)
+    return { order, due, amount, job, collection, asPlanned, chosen, other }
+}
+
+/** `charged` skips what could only refuse money that already arrived, such as a method turned off meanwhile. */
+export async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Pick<Employee, "login">, deviceId: string, body: PayBody, deliveryOnly = false, charged = false) {
+    const { orderId } = body
+    const { order, due, amount, job, collection, asPlanned, chosen, other } = await payable(tx, body, staff, deliveryOnly, charged)
     const tendered = body.method === "cash" ? tenderedAmount(body.tendered) : amount
-    if (asPlanned && job.tendered && !order.payments.length && amount.equals(due) && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo entregador.")
+    if (asPlanned && job?.tendered && !order.payments.length && amount.equals(due) && !tendered.equals(job.tendered)) throw new CashError("Valor diferente do registrado pelo entregador.")
     if (tendered.lt(amount)) throw new CashError("Valor recebido menor que o saldo.")
     const payment = await recordPayment(tx, { orderId, customer: order.customerId }, chosen, { shiftId: id, amount, tendered, deviceId, actor: staff.login })
     if (other !== null) await flagMethod(tx, orderId, body.method)
@@ -329,4 +340,5 @@ async function payOrder(tx: Prisma.TransactionClient, id: number, staff: Employe
     else await syncOrder(tx, orderId, { actor: staff.login, deviceId })
     if (order.awaitingPix && !await startPaid(tx, orderId, { actor: staff.login, deviceId }, chosen.row.category === "pix" ? "Pix recebido" : "Pagamento recebido")) await awaitRest(tx, orderId)
     await receiptTicket(tx, await printableOrder(tx, orderId), payment)
+    return payment
 }

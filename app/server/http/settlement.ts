@@ -1,8 +1,10 @@
 import { z } from "zod"
 import { history, receiptItems, recordCash } from "../cash.ts"
+import { charges, decideCharge, startCharge } from "../payments/machines.ts"
 import { requestRecorded } from "../once.ts"
 import { courierStep, DeliveryConflict, dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
+import { chargeDecisions } from "../../src/machineCharge.ts"
 import { cursor, key, method, money, paidWith, version } from "./common.ts"
 import { forbidden, InputError, operator, parse, readJson, type Api } from "./context.ts"
 
@@ -32,6 +34,8 @@ const cash = z.discriminatedUnion("action", [
   z.object({ action: z.literal("repay"), ...request, shiftId: key, customerId: key, ...paidWith, tendered: money.optional(),
     amountCents: z.int().positive().max(99_999_999), expectedDebtCents: version }),
 ])
+const machineCharge = z.strictObject({ id: z.uuid(), shiftId: key, orderId: z.string().min(1).max(100), ...paidWith, terminalId: z.string().min(1).max(40),
+  amountCents: z.int().positive().optional(), revision: version.optional(), expectedDueCents: version })
 const job = { orderId: z.string(), version }
 const delivery = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), name: z.string() }),
@@ -103,6 +107,25 @@ export function registerSettlement(app: Api) {
     const { actor } = operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
     const { id } = parse(requestPath, c.req.param(), "Registro inválido.")
     return c.json({ recorded: await requestRecorded(id, actor) })
+  })
+  // Charges on a card machine. Whoever may receive may start, cancel and answer for one.
+  app.get("/api/cash/machines", async c => {
+    operator(c, ["cash.operate", "cash.allShifts"])
+    return c.json({ charges: await charges(c.var.device.terminal === "Delivery") })
+  })
+  app.post("/api/cash/machines", async c => {
+    const { staff, deviceId } = operator(c, ["cash.operate", "cash.allShifts"])
+    const { id, ...body } = parse(machineCharge, await readJson(c), "Confira o valor da cobrança.", 409)
+    await startCharge(id, { action: "pay", ...body }, staff, deviceId, c.var.device.terminal)
+    ordersChanged()
+    return c.json({ ok: true }, 201)
+  })
+  app.post("/api/cash/machines/:id", async c => {
+    const { staff, deviceId } = operator(c, ["cash.operate", "cash.allShifts"])
+    const { id } = parse(requestPath, c.req.param(), "Cobrança inválida."), { action } = parse(z.strictObject({ action: z.enum(chargeDecisions) }), await readJson(c))
+    await decideCharge(id, action, staff, deviceId, c.var.device.terminal)
+    ordersChanged()
+    return c.json({ ok: true })
   })
   app.post("/api/cash", async c => {
     const { staff, deviceId, access } = operator(c, ["cash.operate", "cash.allShifts"])

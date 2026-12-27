@@ -4,6 +4,7 @@ import { db } from "../db.ts"
 import { startPaid } from "../store/pix.ts"
 import { repeated } from "../once.ts"
 import { activeCourtesies, activeReceipts, courtesyTotal, receiptSummary } from "../receipts.ts"
+import { refuseWhileCharging } from "./charging.ts"
 import { PaymentError } from "./config.ts"
 
 type By = { actor: string; deviceId: string }
@@ -21,6 +22,7 @@ export function changeCourtesy(command: CourtesyCommand, by: By, approvedBy?: st
   return db.$transaction(async tx => {
     if (await repeated(tx, requestId, by, content)) return
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${command.orderId} FOR UPDATE`
+    await refuseWhileCharging(tx, command.orderId)
     const order = await tx.order.findUnique({ where: { id: command.orderId }, include: { payments: activeReceipts, courtesies: activeCourtesies, delivery: true } })
     if (!order || order.canceledAt || order.status === "completed" || order.revision !== command.revision)
       throw new PaymentError("O pedido mudou. Confira antes de continuar.")

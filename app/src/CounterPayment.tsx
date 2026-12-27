@@ -5,7 +5,9 @@ import CashInput from "./CashInput"
 import { BenefitLines } from "./crm/OrderBenefits"
 import { amountDue, cashSettles, cents, type CashCommand } from "./cash"
 import type { RestaurantOrder } from "./domain"
-import { MethodDetails, MethodPicker, paidWith, payingIssue } from "./PaymentFields"
+import { MethodDetails, MethodPicker, paidWith, payingIssue, TerminalChoice, withTerminal } from "./PaymentFields"
+import type { MachineCharge } from "./machineCharge"
+import type { Charge } from "./MachineCharging"
 import { ledgerLine, stack } from "./styles"
 import { money } from "./ticketLabels"
 import { Field, FilterGroup, Loading } from "./ui"
@@ -50,19 +52,21 @@ function CreditTerms({ customerId, amount, ready }: { customerId?: number; amoun
  * Receives an order's balance, whole or in parts. Each part is recorded as soon as it is received, so an interruption
  * never loses money already taken. Only the part being typed is still undecided.
  */
-export default function CounterPayment({ order, shiftId, submit, finishing, settling }: {
-  order: RestaurantOrder; shiftId: number; submit: Submit; finishing?: boolean
+export default function CounterPayment({ order, shiftId, submit, charge, retry, finishing, settling }: {
+  /** The charge just refused or canceled on a machine. */ retry?: MachineCharge
+ 
+  order: RestaurantOrder; shiftId: number; submit: Submit; /** Sends the amount to a connected card machine. */ charge?: Charge; finishing?: boolean
   /** A courier brought it in another way than the one agreed for the door. */
   settling?: { courierId: number; planned: string }
 }) {
   const { methodsFor, methodName } = usePayments()
   const methods = methodsFor(order)
   const planned = settling ? undefined : order.preferredMethod
-  const [chosen, setMethod] = useState(() => settling ? "" : planned ?? "cash")
+  const [chosen, setMethod] = useState(() => settling ? "" : retry?.methodId ?? planned ?? "cash")
   // Never replaced by another one: with its method gone, the order waits for a choice.
   const method = methods.find(m => m.id === chosen)
-  const [paying, setPaying] = useState<{ terminalId?: string; confirmed?: boolean }>({})
-  const [part, setPart] = useState<string>()
+  const [paying, setPaying] = useState<{ terminalId?: string; confirmed?: boolean }>(() => retry ? { terminalId: retry.terminalId } : {})
+  const [part, setPart] = useState<string | undefined>(() => retry?.part ? reais(retry.cents) : undefined)
   const [received, setReceived] = useState({ value: "", confirmed: false })
   const [creditOk, setCreditOk] = useState(false)
   const expectedDueCents = Math.round(amountDue(order) * 100)
@@ -70,16 +74,23 @@ export default function CounterPayment({ order, shiftId, submit, finishing, sett
   const invalid = !!part && (typed === null || typed <= 0 || typed > expectedDueCents)
   const amount = typed !== null && typed > 0 && typed <= expectedDueCents ? typed : null
   const whole = amount === expectedDueCents
-  const issue = payingIssue(method, paying)
+  // The only connected machine is taken without asking, and another can still be tapped.
+  const connected = method?.terminals.filter(t => t.charges) ?? []
+  const terminalId = withTerminal(method, paying.terminalId) ?? (connected.length === 1 ? connected[0].id : undefined)
+  const [byHand, setByHand] = useState(false)
+  const machine = charge && !settling ? connected.find(t => t.id === terminalId) : undefined
+  const sending = !!machine && !byHand
+  const issue = sending ? "" : payingIssue(method, paying)
   const blocked = amount === null || !!issue || (method!.category === "cash" && !cashSettles(amount, received)) || (method!.category === "customerCredit" && !creditOk)
   const setAmount = (value?: string) => { setPart(value); setReceived({ value: "", confirmed: false }) }
   const parts = order.receipt && (order.receipt.parts ?? [order.receipt])
   return <form className={stack} onSubmit={e => {
     e.preventDefault()
     if (blocked || !method || amount === null) return
-    const cash = method.category === "cash"
-    void submit({ action: "pay", revision: order.revision, shiftId, orderId: order.id, expectedDueCents, ...paidWith(method, paying),
-      ...(whole ? {} : { amountCents: amount }), ...(settling ?? {}), tendered: cash ? received.value : undefined },
+    const cash = method.category === "cash", base = { action: "pay" as const, revision: order.revision, shiftId, orderId: order.id, expectedDueCents, ...(whole ? {} : { amountCents: amount }) }
+    if (sending) return void charge!({ ...base, method: method.id, methodVersion: method.version, terminalId })
+    void submit({ ...base, ...paidWith(method, paying),
+      ...(settling ?? {}), tendered: cash ? received.value : undefined },
       `#${order.number} · ${method.name} ${money(amount / 100)}` + (cash ? ` · Troco ${money(((cents(received.value) ?? 0) - amount) / 100)}` : ""))
   }}>
     <div>
@@ -100,13 +111,15 @@ export default function CounterPayment({ order, shiftId, submit, finishing, sett
       </FilterGroup>
     </div>}
     {planned && !method && chosen === planned && <p role="alert" className="text-danger">{methodName(planned)} não está mais disponível. Escolha outra forma de pagamento.</p>}
-    <MethodPicker label="Forma de pagamento" methods={methods} value={method?.id ?? ""} change={id => { setMethod(id); setPaying({}) }} />
+    <MethodPicker label="Forma de pagamento" methods={methods} value={method?.id ?? ""} change={id => { setMethod(id); setPaying({}); setByHand(false) }} />
     {method?.category === "cash" && amount !== null && <CashInput due={amount} entry={received} update={setReceived} />}
     {method?.category === "customerCredit" && amount !== null && <CreditTerms key={order.customerId} customerId={order.customerId} amount={amount} ready={setCreditOk} />}
-    {method && <MethodDetails method={method} value={paying} update={setPaying} />}
+    {method && (sending ? <TerminalChoice method={method} value={terminalId} change={id => setPaying({ terminalId: id })} />
+      : <MethodDetails method={method} value={paying} update={setPaying} />)}
+    {machine && <Button type="button" onClick={() => { setPaying({ terminalId: machine.id }); setByHand(!byHand) }}>{byHand ? "Cobrar na maquininha" : "Já cobrei: só registrar"}</Button>}
     {/* Always in sight, however many methods or fields come before it. */}
     <div className="sticky -bottom-[22px] z-10 bg-white py-2.5 max-[660px]:-bottom-4">
-      <Button type="submit" fullWidth variant="contained" color="primary" disabled={blocked}>{!method ? "Escolha a forma de pagamento"
+      <Button type="submit" fullWidth variant="contained" color="primary" disabled={blocked}>{!method ? "Escolha a forma de pagamento" : sending ? `Cobrar em ${machine.name}` + (amount === null ? "" : " · " + money(amount / 100))
         : `${order.pix && whole && method.category === "pix" ? "Pix recebido" : "Registrar " + method.name}${whole && finishing ? " e finalizar" : ""}` + (amount === null ? "" : " · " + money(amount / 100))}</Button>
     </div>
   </form>

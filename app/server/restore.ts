@@ -117,6 +117,9 @@ DO $$ BEGIN
     UPDATE public."WaMessage" SET "handledAt" = now() WHERE "handledAt" IS NULL;
     UPDATE public."WaChat" SET state = 'waiting', reason = 'Dados restaurados', assignee = NULL, "leaseId" = NULL, "leaseUntil" = NULL, version = version + 1;
     UPDATE public."WaState" SET stopped = true, "stoppedBy" = 'restauração', "stoppedAt" = now(), "sendProblem" = '', "aiProblem" = ''; END IF;
+  -- What was open on a card machine ended long ago. Nothing is asked or recorded for it now.
+  IF to_regclass('public."MachineCharge"') IS NOT NULL THEN UPDATE public."MachineCharge" SET state = 'failed', "finishedAt" = now() WHERE state IN ('creating', 'waiting', 'check');
+    UPDATE public."MachineCharge" SET "checkAt" = NULL; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;

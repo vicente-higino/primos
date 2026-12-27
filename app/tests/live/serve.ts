@@ -9,6 +9,7 @@ import { db } from "../../server/db.ts"
 import { audit, enroll, manager, sale, setup } from "../operations.ts"
 import { manage, roleByName } from "../../server/manager.ts"
 import { recordCash } from "../../server/cash.ts"
+import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { liveFolder, livePorts, served, sessionFile } from "./ports.ts"
 
 
@@ -43,8 +44,9 @@ const deliveries = process.env.PRIMOS_SHIFT === "1" ? {} : { desktop: await prep
 const draft = await sale()
 await db.$disconnect()
 
+await fakeMercadoPago(livePorts.bank)
 const api = spawn(process.execPath, ["server/index.ts"], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, API_PORT: String(livePorts.api), API_HOST: "127.0.0.1" } })
+  env: { ...process.env, API_PORT: String(livePorts.api), API_HOST: "127.0.0.1", PRIMOS_MERCADO_PAGO_URL: `http://127.0.0.1:${livePorts.bank}` } })
 // Keep reading the API's output for the whole run: an unread pipe fills up and stalls the API's next log line.
 await new Promise<void>((found, fail) => {
   const lines = createInterface({ input: api.stdout })

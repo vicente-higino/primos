@@ -33,7 +33,7 @@ export type MethodInfo = Record<Place, boolean> & {
   confirm: boolean
   roleIds: number[]
   /** Compatible terminals in use. */
-  terminals: { id: string; name: string }[]
+  terminals: { id: string; name: string; /** The Caixa sends the amount to it. */ charges?: boolean }[]
 }
 export type PaymentConfig = { version: number; courtesies: boolean; methods: MethodInfo[] }
 
@@ -148,7 +148,7 @@ export type MethodSettings = Omit<MethodInfo, "active" | "pickTerminal" | "termi
   /** Receipts already use its category, so it cannot change. */
   used: boolean
 }
-export type TerminalSettings = { id: string; name: string; provider: string; identifier: string; notes: string; state: State; accountId: string | null; version: number; methodIds: string[] }
+export type TerminalSettings = { id: string; name: string; provider: string; identifier: string; notes: string; state: State; accountId: string | null; version: number; methodIds: string[]; /** Its id at Mercado Pago, when the Caixa charges on it. */ machineId: string | null }
 export type AccountSettings = { id: string; name: string; institution: string; notes: string; state: State; version: number }
 export type FeeRow = FeeRule & { id: number; methodId: string; terminalId: string | null; inherits: boolean; effectiveFrom: string; actor: string }
 export type PaymentSettings = {

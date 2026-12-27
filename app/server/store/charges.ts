@@ -6,6 +6,7 @@ import { syncOrder } from "../crm/settle.ts"
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { printableOrder } from "../orders.ts"
+import { machineNoticed } from "../payments/machines.ts"
 import { mercadoPago } from "../payments/mercadoPago.ts"
 import { chargeOnce, ProviderDeclined, type Charge, type Notice, type PaymentProvider } from "../payments/provider.ts"
 import { chooseMethod, recordPayment } from "../payments/record.ts"
@@ -256,6 +257,7 @@ export async function noticed(notice: Notice) {
   if (!id) return false
   const { count } = await db.pixCharge.updateMany({ where: { externalId: { equals: id, mode: "insensitive" } }, data: { checkAt: new Date() } })
   if (count) pixSoon()
+  else await machineNoticed(id)
   return true
 }
 /** The customer came back from the bank or the card page. That proves nothing, so the provider is asked at once. */

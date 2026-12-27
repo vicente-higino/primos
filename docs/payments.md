@@ -1,6 +1,6 @@
 # Payments
 
-How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Staff check the money outside Primos and record it. The only connection to a provider, also used by the Totem and the WhatsApp agent, is the online store's optional [Pix](online-ordering.md#pix-confirmed-by-mercado-pago) and [card](online-ordering.md#cartão-agora) through Mercado Pago, both off by default.
+How to set up payment methods, machines, fees, Fiado and Cortesia, and how the money is counted. Staff check the money outside Primos and record it, except on [connected card machines](#charging-on-the-machine). The other connection to a provider, also used by the Totem and the WhatsApp agent, is the online store's optional [Pix](online-ordering.md#pix-confirmed-by-mercado-pago) and [card](online-ordering.md#cartão-agora) through Mercado Pago, both off by default.
 
 ## After updating
 
@@ -26,6 +26,23 @@ A method accepts an order when both the channel and the kind of order are marked
 **Maquininhas** and **Contas** say where money came in and where it goes. The accounts are the same ones as in Financeiro, which adds opening balances and statements ([guide](financial-management.md)). Mark the methods each machine accepts. A machine's account replaces the method's account.
 
 With one compatible machine, checkout uses it without asking. With several, checkout asks when the choice changes the fee or the account, or when the method requires it. Otherwise the choice is optional.
+
+## Charging on the machine
+
+Off for every machine until a manager connects it (owner request, 2026-12-27). It works with Mercado Pago's Point Smart 1, Smart 2, Pro 2 and Pro 3, and uses the access token saved in **Integrações → Mercado Pago**. The machine must already be in that account, with a store and a register of its own.
+
+1. In **Gestão → Pagamentos → Maquininhas**, register the machine and the methods it accepts.
+2. Tap **Cobrança automática**. Primos lists the machines in the account. Pick one by the serial number on its label and confirm.
+3. Turn the machine off and on. This puts it in Mercado Pago's integrated mode. Until **Desligar cobrança automática**, use it only for amounts sent by the Caixa, so leave a courier's machine out.
+
+In the Caixa, choosing a method of that machine shows **Cobrar em** and its name. The amount appears on the machine, and the receipt is recorded in the shift once Mercado Pago confirms it. Credit, debit and meal vouchers ask only for that kind of card. Pix asks for a QR code, which only the Smart models show. Installments are chosen on the machine.
+
+- While a charge is open, its order cannot be paid another way, changed or canceled, and the shift cannot close.
+- **Cancelar cobrança** ends it only when Mercado Pago agrees. Pro models and older software may need the cancellation on the machine itself.
+- Without a certain answer, the Caixa asks someone to look at the machine and say whether it was approved. That answer is audited.
+- Money that arrives after a charge was ended, or that cannot be recorded, shows at the top of the Caixa until someone settles it.
+- **Já cobrei: só registrar** records by hand, for when the internet is out.
+- Refunds and reversals are still made on the machine or in Mercado Pago, then recorded here.
 
 ## Fees
 
@@ -108,11 +125,12 @@ Promotions, rewards and cashback lower the order's total before payment. They ar
 - `PaymentMethod` replaced the `Method` and `Collection` enums in migration `202612220040_payment_methods`, and `202612220041_split_cards` turns on Crédito and Débito in place of Cartão unless a manager already chose. The IDs `cash`, `pix` and `card` did not change, so orders, drafts and older copies stay valid. Restoring an older copy runs the migration. Partial imports never bring payment settings, debts or accounts.
 - `app/src/payments.ts` holds categories, availability, fee and calendar rules for both sides. `app/server/payments/record.ts` is the only place that creates or reverses payments. It checks the settings in force under a lock and copies them into the payment.
 - `PaymentFee` and `CreditEntry` are append-only. Receivables are derived from payments. A unique index stops a payment being reconciled twice.
-- `app/server/payments/provider.ts` defines the boundary for a future Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. `mercadoPago.ts` implements it for the Pix and cards of the online store; `server/store/charges.ts` uses it and is the only caller. The in-memory simulator is for tests.
+- `app/server/payments/machines.ts` follows the charges on card machines and `point.ts` is their adapter. Each `MachineCharge` is written before the provider hears of it, its id is the idempotency key, and `payOrder` in `cash.ts` records it. Partial unique indexes allow one open charge for each order and machine, and `refuseWhileCharging` guards every other change of the order.
+- `app/server/payments/provider.ts` defines the boundary for a Pix, terminal, TEF or voucher provider: charge, find by key, cancel, refund, signed notice and deposits. `mercadoPago.ts` implements it for the Pix and cards of the online store; `server/store/charges.ts` uses it and is the only caller there. The in-memory simulator is for tests.
 
 ## Limits
 
-- Only the online store's Pix and cards can be confirmed automatically. Machines and the Pix at the counter are recorded by hand.
+- Only the online store's payments and connected Mercado Pago machines are confirmed automatically. Other machines and the restaurant's own Pix are recorded by hand. Settling with a courier never charges a machine.
 - Online debit and credit are recorded with the one method chosen in **Cartão agora**, so its fee is an estimate when Mercado Pago charges them differently or by installments. No fiscal documents.
 - One cash drawer, in reais.
 - Local holidays are not in the business-day calendar.

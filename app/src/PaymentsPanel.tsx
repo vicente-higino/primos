@@ -8,6 +8,7 @@ import { dateLabel } from "./finance"
 import { useLive } from "./live"
 import QuickFill from "./QuickFill"
 import { MethodPicker } from "./PaymentFields"
+import MachineConnect from "./MachineConnect"
 import PaymentIcon from "./PaymentIcon"
 import { addDays, categories, external, feeOf, fits, icons, openCategories, percentText, percentUnits, places, ruleInForce, settlementDay, usesTerminal,
   type AccountSettings, type Category, type FeeRow, type IconName, type MethodFields, type MethodInfo, type MethodSettings, type PaymentCommand, type PaymentSettings, type State, type TerminalSettings } from "./payments"
@@ -18,7 +19,7 @@ import { money, sourceLabels, typeLabels } from "./ticketLabels"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal, SelectField, Loading } from "./ui"
 
 type Run = (command: PaymentCommand) => Promise<boolean>
-type Editing = { kind: "method"; row?: MethodSettings } | { kind: "terminal"; row?: TerminalSettings } | { kind: "account"; row?: AccountSettings } | { kind: "fees"; row: MethodSettings } | { kind: "copy"; row: MethodSettings }
+type Editing = { kind: "method"; row?: MethodSettings } | { kind: "terminal"; row?: TerminalSettings } | { kind: "account"; row?: AccountSettings } | { kind: "fees"; row: MethodSettings } | { kind: "copy"; row: MethodSettings } | { kind: "machine"; row: TerminalSettings }
 type FormProps = { settings: PaymentSettings; busy: boolean; error: string; run: Run; close: () => void }
 
 const stateText: Record<State, string> = { active: "Ativa", inactive: "Desativada", archived: "Arquivada" }
@@ -292,8 +293,8 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
     actions={seesFees && external(m.category) && m.state !== "archived" && <Button aria-label={"Taxas de " + m.name} disabled={disabled} onClick={() => open({ kind: "fees", row: m })}>Taxas</Button>}
     more={external(m.category) && <Button aria-label={"Duplicar " + m.name} disabled={disabled} onClick={() => open({ kind: "copy", row: m })}>Duplicar</Button>} />
   const terminalRow = (t: TerminalSettings) => <Row key={t.id} name={t.name} title={t.name} state={t.state} disabled={disabled}
-    detail={[stateText[t.state], t.provider, t.identifier, t.methodIds.map(id => methods.find(m => m.id === id)?.name).join(", ") || "Nenhuma forma marcada", accountName(t.accountId)]}
-    edit={() => open({ kind: "terminal", row: t })} change={state => void run({ action: "terminalState", id: t.id, version: t.version, state })} />
+    detail={[stateText[t.state], t.machineId && "Cobrança automática ligada", t.provider, t.identifier, t.methodIds.map(id => methods.find(m => m.id === id)?.name).join(", ") || "Nenhuma forma marcada", accountName(t.accountId)]}
+    edit={() => open({ kind: "terminal", row: t })} actions={t.state !== "archived" && <Button aria-label={"Cobrança automática em " + t.name} disabled={disabled} onClick={() => open({ kind: "machine", row: t })}>Cobrança automática</Button>} change={state => void run({ action: "terminalState", id: t.id, version: t.version, state })} />
   const accountRow = (a: AccountSettings) => <Row key={a.id} name={a.name} title={a.name} state={a.state} disabled={disabled}
     detail={[stateText[a.state], a.institution, [...methods, ...terminals].filter(r => r.accountId === a.id && r.state !== "archived").map(r => r.name).join(", ") || "Sem uso"]}
     edit={() => open({ kind: "account", row: a })} change={state => void run({ action: "accountState", id: a.id, version: a.version, state })} />
@@ -320,7 +321,7 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
     {tab === "methods" && <>
       {list(methods, "Formas em uso", methodRow, "Nenhuma forma cadastrada.", true)}
     </>}
-    {tab === "terminals" && list(terminals, "Maquininhas", terminalRow, "Nenhuma maquininha cadastrada. O cadastro só identifica por onde o dinheiro entrou, sem conexão com a operadora.")}
+    {tab === "terminals" && list(terminals, "Maquininhas", terminalRow, "Nenhuma maquininha cadastrada.")}
     {tab === "accounts" && list(accounts, "Contas de recebimento", accountRow, "Nenhuma conta cadastrada. O cadastro só identifica o destino do dinheiro, sem conexão com o banco.")}
     {tab === "preview" && <Preview settings={settings} />}
     {tab === "gifts" && <div className="mt-4 grid gap-3">
@@ -330,6 +331,7 @@ export default function PaymentsPanel({ online, refresh }: { online: boolean; re
     {editing?.kind === "method" && <Dialog title={editing.row ? "Editar " + editing.row.name : "Nova forma de pagamento"} busy={busy} close={close}><MethodForm {...form} row={editing.row} /></Dialog>}
     {editing?.kind === "copy" && <Dialog title={"Duplicar " + editing.row.name} busy={busy} close={close}><CopyForm {...form} row={editing.row} /></Dialog>}
     {editing?.kind === "terminal" && <Dialog title={editing.row ? "Editar " + editing.row.name : "Nova maquininha"} busy={busy} close={close}><TerminalForm {...form} row={editing.row} /></Dialog>}
+    {editing?.kind === "machine" && <Dialog title={"Cobrança automática · " + editing.row.name} busy={false} close={close}><MachineConnect row={editing.row} settings={settings} online={online} saved={setSettings} close={close} /></Dialog>}
     {editing?.kind === "account" && <Dialog title={editing.row ? "Editar " + editing.row.name : "Nova conta de recebimento"} busy={busy} close={close}><AccountForm {...form} row={editing.row} /></Dialog>}
     {current && <Dialog title={"Taxas · " + current.name} busy={busy} close={close}><FeeForm {...form} row={current} /></Dialog>}
   </section>

@@ -5,6 +5,7 @@ import { icons, openCategories, placeList, type IconName, type Place } from "../
 import { approve } from "../approval.ts"
 import { ordersChanged } from "../live.ts"
 import { changePayments, paymentConfig, paymentSettings } from "../payments/config.ts"
+import { connectMachine, machines } from "../payments/machines.ts"
 import { changeCourtesy } from "../payments/courtesy.ts"
 import { changeCredit, creditAccounts, creditStatement } from "../payments/credit.ts"
 import { allReceivables, changeSettlement, receivables, settlements } from "../payments/receivables.ts"
@@ -73,6 +74,18 @@ export function registerPayments(app: Api) {
     const command = parse(change, await readJson(c), "Confira os campos.")
     if ((command.action === "addFee" || command.action === "removeFee") && !access["payments.fees"]) forbidden()
     const result = await changePayments(command, { actor, deviceId })
+    ordersChanged()
+    return c.json({ ...result, settings: await paymentSettings(access["payments.fees"]) })
+  })
+
+  // Asks Mercado Pago which machines the account has.
+  app.get("/api/payments/machines", async c => {
+    operator(c, "payments.manage", true)
+    return c.json({ machines: await machines() })
+  })
+  app.post("/api/payments/machines", async c => {
+    const { actor, deviceId, access } = operator(c, "payments.manage", true)
+    const result = await connectMachine(parse(z.strictObject({ terminalId: id, version, machineId: z.string().min(1).max(100).nullable() }), await readJson(c), "Escolha a maquininha."), { actor, deviceId })
     ordersChanged()
     return c.json({ ...result, settings: await paymentSettings(access["payments.fees"]) })
   })

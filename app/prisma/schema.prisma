@@ -200,6 +200,7 @@ model MenuShortcut {
 
 model Order {
   charges PixCharge[]
+  machineCharges MachineCharge[]
   /// Taken off the items by promotions, coupons, rewards and staff. `total` is already without these three.
   discount        Decimal            @default(0) @db.Decimal(14, 2)
   /// Taken off the delivery fee. Delivery.fee holds what is left of it.
@@ -435,6 +436,9 @@ model PaymentTerminal {
   account PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
   archivedAt DateTime? @db.Timestamptz(3)
   version Int @default(0)
+  /// The provider's own id of this machine. Set, the Caixa sends the amount to it; null, the sale is typed on it and recorded by hand.
+  machineId String? @unique
+  charges MachineCharge[]
   methods PaymentTerminalMethod[]
   fees PaymentFee[]
   payments Payment[]
@@ -667,6 +671,7 @@ model StaffSession {
 }
 
 model CashShift {
+  machineCharges MachineCharge[]
   between FinanceEntry[]
   refunds OrderCorrection[]
   id Int @id @default(autoincrement())
@@ -715,6 +720,7 @@ model Payment {
   shiftId Int?
   shift CashShift? @relation(fields: [shiftId], references: [id], onDelete: Restrict)
   charge PixCharge?
+  machineCharge MachineCharge?
   method String
   methodInfo PaymentMethod @relation(fields: [method], references: [id], onDelete: Restrict)
   /// What the settings said when it was recorded. Later changes never reach these.
@@ -2934,6 +2940,60 @@ model PixRefund {
   finishedAt   DateTime?        @db.Timestamptz(3)
 
   @@index([chargeId])
+  @@index([checkAt])
+}
+
+enum MachineChargeState {
+  /// Asked for, without a certain answer yet.
+  creating
+  /// On the machine, waiting for the customer.
+  waiting
+  /// The provider cannot tell. Someone reads the machine and says.
+  check
+  paid
+  refused
+  canceled
+  expired
+  /// The machine never took it, or someone read there that it was not approved.
+  failed
+}
+
+/// One amount sent from the Caixa to a card machine. Only the provider's answer to a lookup, or a person who read the machine, says it was paid.
+/// Partial unique indexes in the migration allow one open charge for each order and each machine.
+model MachineCharge {
+  /// Made by the screen and sent as the provider's idempotency key and reference, so a repeat never charges twice.
+  id          String             @id
+  orderId     String
+  order       Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shiftId     Int
+  shift       CashShift          @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  terminalId  String
+  terminal    PaymentTerminal    @relation(fields: [terminalId], references: [id], onDelete: Restrict)
+  /// The provider's id of the machine when it was sent.
+  machineId   String
+  method      String
+  amount      Decimal            @db.Decimal(14, 2)
+  /// The payment to record once it is paid, as the Caixa asked for it.
+  request     Json
+  actor       String
+  deviceId    String
+  state       MachineChargeState @default(creating)
+  externalId  String?            @unique
+  cancelAsked Boolean            @default(false)
+  /// Money that arrived and could not be recorded, until someone settles it.
+  problem     String?
+  resolvedBy  String?
+  paymentId   Int?               @unique
+  payment     Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  /// When to ask the provider again. Null when there is nothing left to learn.
+  checkAt     DateTime?          @db.Timestamptz(3)
+  expiresAt   DateTime           @db.Timestamptz(3)
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime?          @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([shiftId])
+  @@index([terminalId])
   @@index([checkAt])
 }
 
