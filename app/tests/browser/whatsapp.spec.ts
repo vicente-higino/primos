@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { ChatRow, ChatView, Entry, WhatsappCommand, WhatsappHealth } from "../../src/whatsapp/model"
+import type { ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
 const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
@@ -11,20 +11,24 @@ const entries: Record<number, Entry[]> = {
   3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [], 6: [],
 }
 
+const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, area: null, method: null, tender: "", name: "" }
+const both: OrderMethod["types"] = ["Delivery", "Pickup"]
+const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
-  const calls: { path: string; body: WhatsappCommand | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
+  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
     if (route.request().method() === "POST") {
       if (state.refuse) return route.fulfill({ status: 409, json: { error: state.refuse } })
       const body = route.request().postDataJSON()
       calls.push({ path: url.pathname, body })
+      if (url.pathname.endsWith("/order")) return route.fulfill({ json: { number: body.send === "kitchen" ? "1099" : null, told: true } })
       if ("stopped" in body) state.stopped = body.stopped ? { by: "gerente", at: at(0) } : null
       return route.fulfill({ json: { ok: true } })
     }
     if (url.pathname.endsWith("/chat")) {
       const chat = rows.find(r => r.id === Number(url.searchParams.get("id")))!
-      const view: ChatView = { ...chat, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
     return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
@@ -178,6 +182,48 @@ test("Enter sends the answer once and keeps the field ready, and Shift+Enter sta
   await expect(field).toHaveValue("")
   expect(calls).toHaveLength(1); expect(calls[0].body).toMatchObject({ action: "reply", chatId: 2, body: "Oi!\nQual é a alergia?" })
   await expect(field).toBeFocused()
+})
+
+test("staff correct an order, send it back or register it", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), dialog = page.getByRole("dialog"), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), last = () => calls.at(-1)!.body as WhatsappOrder
+  await tap(button(/Rui Fictício/))
+  await tap(button("Corrigir pedido"))
+  // The agent is out of the chat before anything is changed.
+  await expect.poll(() => calls[0]?.body).toEqual({ action: "take", chatId: 2, version: 3 })
+  await expect(dialog.getByText("Corrigir pedido").first()).toBeVisible()
+  await expect(button(/^(Remover|Tirar|Excluir).*Guaravita/, dialog)).toBeVisible()
+  await page.screenshot({ path: info.outputPath("edit.png") })
+  await tap(button(/^(Remover|Tirar|Excluir).*Guaravita/, dialog))
+  await tap(button("Dados", dialog))
+  const pick = (group: string, name: string | RegExp) => tap(dialog.getByRole("group", { name: group }).getByRole("button", { name }))
+  await pick("Tipo", "Entrega")
+  await dialog.getByLabel("Rua", { exact: true }).fill("Rua Fictícia"); await dialog.getByLabel("Número", { exact: true }).fill("12")
+  await pick("Área de entrega", /^Longe/); await pick("Pagamento", "Dinheiro ao receber")
+  await dialog.getByLabel("Troco para (R$)").fill("50")
+  await page.screenshot({ path: info.outputPath("details.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await tap(button("Ver pedido", dialog)); await tap(button("Conferir pedido", dialog))
+  await expect(dialog).toContainText("Rua Fictícia, 12"); await expect(dialog).toContainText("troco para R$ 50"); await expect(dialog).not.toContainText("Guaravita")
+  for (const target of await dialog.locator("button:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
+  await page.screenshot({ path: info.outputPath("review.png") })
+  // Refused, it stays open with the reason.
+  state.refuse = "A conversa mudou. Atualize e tente de novo."
+  await tap(button("Registrar pedido", dialog)); await expect(dialog.getByText(state.refuse)).toBeVisible()
+  state.refuse = ""
+  await tap(button("Registrar pedido", dialog))
+  await expect(page.getByText("Pedido #1099 registrado. O cliente recebe o número.")).toBeVisible()
+  expect(last()).toMatchObject({ chatId: 2, send: "kitchen", type: "Delivery", area: "b", method: "cash", tender: "50", name: "Rui Fictício", address: { street: "Rua Fictícia", number: "12" }, lines: [{ productId: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }] })
+
+  // Unfinished, only the customer can complete it.
+  await tap(button("Corrigir pedido"))
+  await expect(dialog).toBeVisible()
+  await tap(button("Conferir pedido", dialog))
+  await expect(dialog.getByText(/Falta entrega ou retirada, pagamento\. Se enviar ao cliente, o atendente pergunta\./)).toBeVisible()
+  await expect(button("Registrar pedido", dialog)).toBeDisabled()
+  await tap(button("Enviar para o cliente confirmar", dialog))
+  await expect(page.getByText(/O atendente voltou para a conversa/)).toBeVisible()
+  expect(last()).toMatchObject({ send: "customer", type: null, method: null, address: null })
 })
 
 test("works by keyboard alone", async ({ page, hasTouch }) => {

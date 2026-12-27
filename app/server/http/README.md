@@ -22,6 +22,7 @@
 | POST / take, release, reply, discard | messaging.reply. Someone else's chat also needs messaging.assign |
 | POST / assign; resume; approve; arrived, resend; erase | messaging.assign; messaging.automate; orders.create; messaging.recover; customers.consent |
 | POST stop | messaging.reply or messaging.automate to stop, messaging.automate to start again |
+| POST /api/whatsapp/order | messaging.reply and orders.create, and messaging.automate to send it to the customer. `{ chatId, version, send, lines, type, address, area, method, tender, name }`. Prices again on the server. `{ number, told }`, 409 with what is missing |
 | POST /api/settings/whatsapp-live/connect | settings.manage where `trusted`. `{ key, account?, domain? }`. Registers the webhook, makes the agent's own key and saves the result with the key sent, which only looks after the webhook and is never returned. `{ ask: "number", numbers }` or `{ ask: "domain", hosts }` when something is missing, with nothing changed, else `{ ask: null, view }` |
 | POST /api/settings/whatsapp-live/check | settings.manage where `trusted`. Reads the provider's account, sends nothing |
 

@@ -2,6 +2,13 @@ import type { SettingsView } from "../settings.ts"
 import { whenText } from "../store/hours.ts"
 
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
+/** The browser only offers randomUUID over HTTPS, and tablets may use plain HTTP on the local network. */
+export function newId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = bytes[6] & 15 | 64; bytes[8] = bytes[8] & 63 | 128
+  return [...bytes].map((b, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + b.toString(16).padStart(2, "0")).join("")
+}
 /** How long after the team's last answer the agent serves the customer again. */
 export const returnHours = 2
 export type ChatState = "agent" | "waiting" | "human"
@@ -28,7 +35,15 @@ export type ChatRow = {
 export type Entry = { id: string; at: string; body: string } & (
   | { from: "customer" | "phone"; location?: { lat: number; lng: number } }
   | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
+/** An order of a chat as the team edits it. Products and options are checked again on the server. */
+export type OrderLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
+export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string }
+export type OrderDraft = { lines: OrderLine[]; type: "Delivery" | "Pickup" | null; address: OrderPlace | null; /** Chosen by hand. */ area: string | null; method: string | null; /** Cash the customer will pay with, as typed. Empty needs no change. */ tender: string; name: string }
+export type WhatsappOrder = OrderDraft & { chatId: number; version: number; /** To the customer to confirm, or straight to the kitchen. */ send: "customer" | "kitchen" }
+/** `ahead`: paid by the customer in the chat, before the order exists. */
+export type OrderMethod = { id: string; name: string; cash: boolean; ahead: boolean; types: ("Delivery" | "Pickup")[] }
 export type ChatView = ChatRow & {
+  draft: OrderDraft; methods: OrderMethod[]
   /** Until when free text may be sent, or null when it may not. */
   openUntil: string | null
   cart: string[]

@@ -1,7 +1,8 @@
 import { z } from "zod"
-import type { WhatsappCommand } from "../../src/whatsapp/model.ts"
+import type { WhatsappCommand, WhatsappOrder } from "../../src/whatsapp/model.ts"
 import { ordersChanged } from "../live.ts"
 import { readConfig } from "../messaging/live/config.ts"
+import { correct } from "../messaging/live/correct.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
 import { conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
@@ -16,6 +17,11 @@ const input: z.ZodType<WhatsappCommand> = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["approve", "discard", "arrived", "resend"]), ...chat, outboundId }),
   z.strictObject({ action: z.literal("erase"), ...chat, version }),
 ])
+
+const words = (max: number) => z.string().trim().max(max).refine(s => !/[\p{Cc}]/u.test(s))
+const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send: z.enum(["customer", "kitchen"]), type: z.enum(["Delivery", "Pickup"]).nullable(), area: words(80).min(1).nullable(), method: words(80).min(1).nullable(),
+  lines: z.array(z.strictObject({ id: words(80).min(1), productId: words(100).min(1), name: words(120), quantity: z.int().min(1).max(60), changes: z.record(z.string().max(120), z.string().max(120)), notes: words(100).optional() })).min(1).max(40),
+  address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
 
 /** Conversations with real customers. The simulation keeps its own routes, which exist only in a demonstration. */
 export function registerWhatsapp(app: Api, demo: boolean) {
@@ -42,6 +48,14 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     await command(body, { actor, assign: access["messaging.assign"] }, await readConfig())
     ordersChanged()
     return c.json({ ok: true })
+  })
+  // What the agent took down, corrected by the team. Registering it is making an order, and so is putting it before the customer.
+  app.post("/api/whatsapp/order", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (demo || !access["messaging.reply"] || !access["orders.create"]) forbidden()
+    const body = parse(order, await readJson(c), "Confira o pedido.")
+    if (body.send === "customer" && !access["messaging.automate"]) forbidden()
+    return c.json(await correct(body, { actor, deviceId: c.var.device.id, assign: access["messaging.assign"] }, await readConfig()))
   })
   // Whoever answers customers may stop it. Starting again is for whoever controls it.
   app.post("/api/whatsapp/stop", async c => {

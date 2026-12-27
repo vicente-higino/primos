@@ -95,6 +95,15 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     assert.equal(await status(boss, { action: "resume", chatId, version: await version() }), 200)
     assert.deepEqual((await db.waAudit.findMany({ where: { chatId, actor: { in: ["responde", "gerente"] } }, orderBy: { id: "asc" } })).map(a => a.actor + ": " + a.action), ["responde: Assumiu o atendimento", "gerente: Devolveu ao atendente virtual"])
     assert.deepEqual(permissionList.filter(p => p.startsWith("messaging.")).length, 5)
+    // Correcting an order is making one, and giving it back to the agent is controlling it.
+    const { draft } = await (await send("whatsapp/chat?id=" + chatId, boss)).json() as ChatView, correct = async (headers: Headers, change = {}, options = {}) => (await send("whatsapp/order", headers, { ...draft, chatId, version: await version(), send: "kitchen", ...change }, options)).status
+    const takes = await role("anota", ["orders.view", "orders.create", "messaging.view", "messaging.reply"]), made = await db.order.count()
+    for (const headers of [looks, answers, other, blind]) assert.equal(await correct(headers), 403)
+    assert.equal(await correct(takes, { send: "customer" }), 403); assert.equal(await correct(boss, {}, { target: demo }), 403)
+    for (const bad of [{ lines: [] }, { lines: [{ ...draft.lines[0], quantity: 0 }] }, { lines: [{ ...draft.lines[0], price: 0 }] }, { total: 1 }, { send: "both" }, { tender: "-5" }]) assert.equal(await correct(boss, bad), 400, JSON.stringify(bad))
+    assert.equal(await db.order.count(), made)
+    assert.equal(await correct(takes), 200); assert.equal(await db.order.count(), made + 1); await db.order.updateMany({ data: { status: "completed" } })
+    assert.equal(await status(boss, { action: "resume", chatId, version: await version() }), 200)
   })
 
   await t.test("a copy never answers, repeats or resurrects a permission", async () => {

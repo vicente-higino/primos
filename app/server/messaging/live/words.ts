@@ -101,6 +101,7 @@ export const words = {
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
+  corrected: "A equipe ajustou o seu pedido.",
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",
   old: "Esse resumo ficou para trás. Este é o pedido como está agora.",
   repriced: "Alguma coisa mudou desde o resumo. Confira de novo antes de confirmar.",

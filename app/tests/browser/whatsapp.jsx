@@ -5,6 +5,7 @@ import "../../src/index.css"
 import { theme } from "../../src/theme"
 import AgentClosed from "../../src/whatsapp/AgentClosed"
 import WhatsappAlert from "../../src/whatsapp/WhatsappAlert"
+import { menuItems } from "../../src/catalog"
 import WhatsappBoard from "../../src/whatsapp/WhatsappBoard"
 import { HelpProvider } from "../../src/help/Help"
 import { accessFrom, permissionList } from "../../src/permissions"
@@ -16,7 +17,10 @@ const who = new URLSearchParams(location.search), limited = who.get("only")?.spl
 const access = accessFrom(limited ?? permissionList)
 const minutes = Number(who.get("opens") ?? NaN)
 const agent = who.has("agent") ? { drawer: who.get("agent") !== "closed", hours: !!minutes, open: minutes < 0, change: minutes > 0 ? new Date(Date.now() + minutes * 60_000).toISOString() : null } : undefined
-const live = { agent, online: true, retry() {}, orders: [], clock: Date.now(), staff: { login: "gerente", permissions: limited ?? permissionList }, whatsapp: { on: true, waiting: 1, approvals: 1, problems: 1, alert: "Os créditos ou o limite da OpenAI acabaram" } }
+const ids = options => options.map((option, i) => ({ ...option, id: "o" + i }))
+const menu = { version: 1, canEdit: false, items: menuItems.map(p => ({ ...p, id: p.name, availability: "active", minutes: null, prices: {}, extras: ids(p.extras), groups: p.groups.map(g => ({ ...g, options: ids(g.options) })) })) }
+const plan = { version: 1, feeCents: 700, minutes: 30, areas: [{ id: "a", name: "Centro", active: true, feeCents: 400, minutes: 30, points: [] }, { id: "b", name: "Longe", active: true, feeCents: 900, minutes: 45, points: [] }] }
+const live = { menu, plan, agent, online: true, retry() {}, orders: [], clock: Date.now(), staff: { login: "gerente", permissions: limited ?? permissionList }, whatsapp: { on: true, waiting: 1, approvals: 1, problems: 1, alert: "Os créditos ou o limite da OpenAI acabaram" } }
 
 createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>

@@ -87,7 +87,7 @@ const list = [
     "Em **WhatsApp**, comece por **Precisam da equipe**. A linha em vermelho diz o que falta.",
     "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
     "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
-    "Para anotar um pedido, faça pela tela **Pedidos**. O que o cliente já escolheu está em **Pedido sendo montado**.",
+    "Para mudar ou anotar o pedido, toque em **Corrigir pedido** ou **Montar pedido**.",
     "Ao terminar, toque em **Voltar ao atendente virtual**. Sem isso, ele volta sozinho 2 horas depois da última resposta da equipe. Para outra pessoa continuar, toque em **Devolver à fila**.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
   { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [
@@ -96,6 +96,13 @@ const list = [
     "Se disser **Fora do horário**, confira os dias e horas em **Gestão → Loja online → Horários**. Depois publique em **Situação**.",
     "Quando o aviso sumir, o atendente já recebe pedidos. O cliente precisa escrever de novo.",
   ], wrong: "Fechado, ele só recusa pedidos. Cardápio, preços, taxa de entrega, horário, endereço e formas de pagamento continuam sendo respondidos." },
+  { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
+    "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
+    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento.",
+    "Toque em **Conferir pedido**.",
+    "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
+    "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
+  ], wrong: "Depois de registrado, abra o pedido pelo botão com o número, no alto da conversa, para mudar ou cancelar." },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
     "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",
