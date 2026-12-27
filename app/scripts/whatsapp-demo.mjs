@@ -45,9 +45,11 @@ if (reset > 0) {
   console.log("Nova senha de " + login + " (exibida uma vez):", secret)
 }
 console.log("Demonstração local · use apenas dados fictícios. Abra http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
+const testReply = process.argv.includes("--test-reply")
+if (testReply && !process.argv.includes("--relay")) throw new Error("A resposta de teste exige --relay.")
 if (process.argv.includes("--relay")) {
   const { startReceiver } = await import("../server/messaging/receiver.ts")
-  try { await startReceiver() } catch {
+  try { await startReceiver(testReply) } catch {
     console.error("Configuração do relay inválida. A demonstração não foi iniciada.")
     await db.$disconnect()
     process.exit(1)

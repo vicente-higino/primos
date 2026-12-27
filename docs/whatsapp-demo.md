@@ -1,10 +1,10 @@
 # WhatsApp and iFood simulations
 
-Fictional data only. No external account is connected.
+Use fictional content only. No external account is connected.
 
 ## Simulated WhatsApp inbox
 
-For the optional, receive-only Action Connect trial see the [isolated relay runbook](../app/server/messaging/README.md). The normal demo needs no provider or network access to WhatsApp.
+For the optional Action Connect trial (receive-only by default, with a separately armed [single test reply](../app/server/messaging/README.md#optional-one-reply-check-from-a-personal-phone)) see the [isolated relay runbook](../app/server/messaging/README.md). The normal demo needs no provider or network access to WhatsApp.
 
 For the local PostgreSQL helper, run `npm run demo:whatsapp` from `app` after `npm run db:start`. This builds the client and serves a separate loopback demo at http://127.0.0.1:35832/#/whatsapp. It creates or reuses `verify_whatsapp_demo` without changing the regular database URL. On first launch the page asks you to create the manager account. If its password is lost, run `npm run demo:whatsapp -- --reset-password <login>` to issue a new one. Without a login it resets `simulacao`, the account earlier launches created. Stop with Ctrl+C. Messages and orders persist between runs. Physical printer output and online geocoding are disabled in this launcher.
 

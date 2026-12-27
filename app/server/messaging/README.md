@@ -1,11 +1,11 @@
 # Action Connect test connection
 
-**Receive-only prototype.** The regular app never starts the relay or its consumer. The WhatsApp demo works without credentials. Even with the receiver enabled, employee replies stay local and messages never create orders automatically. Use fictional text and a separate test business number with one consenting tester. No subscriptions, messages, webhook registrations or account changes are made by the CLI.
+**Demo only. Receive-only unless explicitly armed for a single real acknowledgment.** The regular app never starts the relay or its consumer. The WhatsApp demo works without credentials. Even with the receiver enabled, employee replies stay local and messages never create orders automatically. Use fictional text and one consenting tester on regular WhatsApp. A separate business number is safest. No subscriptions, messages, webhook registrations or account changes are made by the CLI.
 
 ## Verify before connecting a number
 
 1. Confirm the provider identity and authorizations in Meta's own Embedded Signup. Check that the restaurant owns its business portfolio and WhatsApp account, can revoke the provider and understands the trial start, retention and charges. The provider's Tech Provider claim has not been independently verified.
-2. Use Action Connect's dashboard to onboard the test number via **Coexistência**. Do not choose Cloud-only migration. Check the actual Meta consent screen and verify the business assets after signup. Keep the restaurant's working number out of this test.
+2. Use Action Connect's dashboard to onboard the test number via **Coexistência**. Do not choose Cloud-only migration. Check the actual Meta consent screen and verify the business assets after signup. Before using the restaurant's number, get explicit approval for the provider and webhook, back up chats and review the privacy impact. The provider and relay endpoint may receive real customer messages before filtering. Keep request logs off. Stop if the number is ineligible for coexistence.
 3. Run `npm run demo:whatsapp` and open **Gestão → Integrações → WhatsApp · teste de conexão** on the server PC. Save a restricted read-only key scoped to that profile in **Chave de leitura**, plus the provider IDs in **ID do perfil** and **ID da conta**, then choose **Conferir conta**. This calls only GET /v1/me and GET /v1/accounts/{id}. It expects top-level id and profile_id on the latter. Response shape still needs confirmation. A failure to match should be investigated against the current API reference. A match verifies access only. Choose **Remover** on the key after the check. Neither service needs this key.
 4. Confirm that the account is in Coexistence mode, the primary phone still works and linked devices can be reconnected. Use WhatsApp Web for the desktop trial. Validate the actual echo format before relying on it for handoff.
 
@@ -28,6 +28,14 @@ On the restaurant PC, save these settings in **Gestão → Integrações** of th
 | WA_RELAY_TOKEN | Independent 32 random bytes encoded the same way, for authenticated pulls |
 
 Start `npm run whatsapp:relay` on the isolated host. On the restaurant PC, save the HTTPS origin without a path in **Endereço do relay**, stop the demo and restart it with `npm run demo:whatsapp -- --relay`. The launcher migrates only its demo database. The receiver requires verify_whatsapp_demo with demo origin and disabled physical output. Without the flag, the demo never contacts the relay.
+
+## Optional one-reply check from a personal phone
+
+1. First verify reception with `--relay` alone. Confirm the exact personal number on both sides, with country and area code. The relay drops other senders before storage. The receiver verifies the signature and phone again. Use a dedicated demo database for this tester. The tester's texts remain in the demo history.
+2. Only after approval, save a separate restricted sending key for that profile in **Chave de resposta de teste** on the demo PC. Never give the relay this key. Stop the demo and run `npm run demo:whatsapp -- --relay --test-reply` from app. Saving the key alone never enables a reply.
+3. Within ten minutes, send the exact phrase shown in the terminal from the personal phone to the business number. Use synchronized clocks. The signed message must arrive within a minute. Only this phrase can trigger a real, potentially billable acknowledgment. Check the personal phone for “Primos · Teste recebido. Nenhum pedido foi criado.” No order is placed. All manual orders in this demo stay in verify_whatsapp_demo.
+4. Cancel before sending with Ctrl+C on the PC or remove the sending key. A processed PARAR or a phone echo also disarms the check. A request already handed to the provider cannot be recalled. Primos consumes the attempt even on failure and does not resend. The provider may retry. Check the phone before starting a new session.
+5. Remove and revoke the sending key after the test. Stop both processes and disable the webhook when finished. Changing the relay settings requires a restart.
 
 ## Acceptance and recovery
 

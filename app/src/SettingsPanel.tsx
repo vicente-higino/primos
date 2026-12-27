@@ -72,6 +72,7 @@ function Group({ group, view, online, seeking, update, open }: {
   const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
   return <section aria-label={group.title} className={managementPanel}>
     <form className={stack} onSubmit={submit} noValidate>
+      {group.id === "whatsapp" && <Notice severity="warning">Demonstração. Use seu celular pessoal como telefone de teste, com +55 e DDD. O provedor pode receber outras conversas. Só o teste iniciado no terminal com código permite uma resposta real. Para cancelar, pressione Ctrl+C no terminal ou remova a chave de resposta.</Notice>}
       {group.id === "restaurant" && <LocalMap areas={[]} points={point ? [point] : []} controls={!locked} mark={({ lat, lng }) => {
         if (locked) return
         // The map's center comes with every decimal. Six are about 10 cm.

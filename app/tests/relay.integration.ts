@@ -6,7 +6,7 @@ import { serve } from "@hono/node-server"
 import { db } from "../server/db.ts"
 import { checkConnection, configuration } from "../server/http/actionConnect.ts"
 import { createRelay, expirePackets, retryStalled } from "../server/http/relay.ts"
-import { relayClient, startReceiver } from "../server/messaging/receiver.ts"
+import { relayClient, startReceiver, testSession } from "../server/messaging/receiver.ts"
 import { isolated, setup } from "./operations.ts"
 
 const secret = () => randomBytes(32).toString("hex")
@@ -103,6 +103,57 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   const chat = await db.conversation.findFirstOrThrow({ include: { messages: { orderBy: { id: "asc" } } } })
   assert.notEqual(chat.phone, config.ACTION_TEST_PHONE)
   assert.deepEqual(chat.messages.map(m => m.origin), ["customer", "phone"])
+  assert.equal(await db.order.count({ where: { chatMessageId: { not: null } } }), 0)
+  // A real provider is never contacted, even for an opted-in pilot.
+  const values = { ...config, ACTION_REPLY_KEY: "rk_test_" + secret(), WA_RELAY_URL: base }
+  const controller = new AbortController()
+  const sends: Request[] = []
+  const provider: typeof fetch = async (url, init) => {
+    sends.push(new Request(url, init))
+    return new Response(null, { status: 503 })
+  }
+  assert.throws(() => testSession(config, config, controller.signal))
+  assert.throws(() => testSession(config, { ...values, ACTION_REPLY_KEY: "ak_live_fake" }, controller.signal))
+  const arm = (current = values) => testSession(config, values, controller.signal, async () => current, provider)
+  const session = arm()
+  const pilot = relayClient(config, base, transport, session)
+  const challenge = (id: string, body = session.phrase) => ({ ...incoming, id, timestamp: new Date().toISOString(),
+    data: { ...data, message_id: id, message: { text: { body } } } })
+  const valid = challenge("personal")
+  for (const changed of [{ from: "+5511900000111" }, { group_id: "group" }, { contact: { phone: "+5511900000111" } },
+    { message: { ...valid.data.message, from: "5511900000111" } }])
+    assert.equal(await webhook({ ...valid, data: { ...valid.data, ...changed } }), 204)
+  assert.equal((await pilot.status()).pending, 0)
+  await webhook(challenge("ordinary", "Olá"))
+  assert.ok(await pilot.receive())
+  assert.equal(sends.length, 0)
+  await webhook(valid)
+  assert.ok(await pilot.receive())
+  await webhook({ ...valid, id: "duplicate" })
+  assert.ok(await pilot.receive())
+  await webhook(challenge("another"))
+  assert.ok(await pilot.receive())
+  assert.equal(sends.length, 1)
+  assert.equal(sends[0].url, "https://actionconnect.com.br/v1/whatsapp/messages")
+  assert.equal(sends[0].redirect, "error")
+  assert.match(sends[0].headers.get("Idempotency-Key")!, /^action:[a-f0-9]{64}$/)
+  assert.deepEqual(await sends[0].json(), { account_id: "trial", to: config.ACTION_TEST_PHONE, type: "text",
+    text: { body: "Primos · Teste recebido. Nenhum pedido foi criado." } })
+  for (const reason of ["expired", "phone", "removed", "stop", "aborted"]) {
+    const trial = arm(reason === "phone" ? { ...values, ACTION_TEST_PHONE: "+5511900000111" }
+      : reason === "removed" ? { ...values, ACTION_REPLY_KEY: "" } : values)
+    const receiver = relayClient(config, base, transport, trial)
+    if (reason === "stop") {
+      await webhook(challenge("cancel", "PARAR"))
+      assert.ok(await receiver.receive())
+    }
+    if (reason === "aborted") controller.abort()
+    const attempt = challenge(reason, trial.phrase)
+    if (reason === "expired") attempt.timestamp = new Date(0).toISOString()
+    await webhook(attempt)
+    assert.ok(await receiver.receive())
+  }
+  assert.equal(sends.length, 1)
   assert.equal(await db.order.count({ where: { chatMessageId: { not: null } } }), 0)
   await webhook({ ...incoming, id: "quality", event: "whatsapp.account.quality_updated",
     data: { account_id: "trial", quality_rating: "YELLOW" } })

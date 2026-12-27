@@ -49,7 +49,16 @@ export function verifiedEvent(config: RelaySettings, bytes: Buffer, signature: s
     const incoming = event === "message.received"
     if ((incoming ? data.from : data.to) !== config.ACTION_TEST_PHONE) return null
     if (data.type !== "text") return { ...base, detail: "unsupported" }
+    // Coexistence can repeat the sender in Meta's nested payload (digits only).
+    // Never act on a group or conflicting identity even if the outer number matches.
+    const party = incoming ? "from" : "to"
+    const peer = z.enum([config.ACTION_TEST_PHONE, config.ACTION_TEST_PHONE.slice(1)])
+    const direct = z.object({
+      group_id: z.never().optional(), contact: z.object({ phone: peer.optional() }).optional(),
+      message: z.object({ [party]: peer.optional(), group_id: z.never().optional(), type: z.literal("text").optional() }),
+    })
     const { message_id, message } = parse(text, data)
+    if (!direct.safeParse(data).success) return null
     const origin = incoming ? "customer" : "phone"
     return { ...base, message: { eventId: "action:" + digest([...scope, message_id]), origin, body: message.text.body } }
   }
@@ -62,6 +71,18 @@ export function verifiedEvent(config: RelaySettings, bytes: Buffer, signature: s
 export const packet = z.object({ receipt: z.uuid(), key: hex, payload: z.base64().max(100_000) })
 export const status = z.object({ pending: z.int().nonnegative(), stalled: z.int().nonnegative(), retried: z.int().nonnegative() })
 export const acknowledgment = packet.pick({ receipt: true, key: true }).strict()
+
+// Only the fixed acknowledgment can leave the demo. Never accept a recipient or text from the UI.
+export async function acknowledgeTest(config: RelaySettings, token: string, eventId: string, signal: AbortSignal, send = fetch) {
+  const response = await send("https://actionconnect.com.br/v1/whatsapp/messages", {
+    method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    headers: { authorization: "Bearer " + token, "content-type": "application/json", "Idempotency-Key": eventId },
+    body: JSON.stringify({ account_id: config.ACTION_ACCOUNT, to: config.ACTION_TEST_PHONE, type: "text",
+      text: { body: "Primos · Teste recebido. Nenhum pedido foi criado." } }),
+  })
+  await response.body?.cancel()
+  if (!response.ok) throw new Error("Envio não confirmado.")
+}
 
 // The guide documents the account endpoint, but response variants need live confirmation.
 // Require positive proof of both IDs, never trust the onboarding redirect alone.

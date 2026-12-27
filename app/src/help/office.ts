@@ -383,6 +383,12 @@ export const officeGuides = [
     "Toque em **Salvar**.",
     "Volte para **Integrações** e confira a situação do serviço na lista.",
   ], wrong: "Trate a chave como uma senha: não envie por mensagem. Se ela vazar, troque no serviço e aqui." },
+  { id: "whatsapp-pilot", title: "Testar uma resposta no WhatsApp da demonstração", at: ["manager/Integrações"], any: ["settings.manage"], words: "celular pessoal código relay action connect", steps: [
+    "Na demonstração, abra **Gestão → Integrações → WhatsApp · teste de conexão**. Use o celular pessoal em **Telefone de teste**.",
+    "Com o relay conferido, informe a **Chave de resposta de teste** restrita ao perfil e toque em **Salvar**.",
+    "Inicie a demonstração com --relay --test-reply no terminal. Do celular pessoal, envie ao restaurante a frase que aparece no terminal em até dez minutos.",
+    "Confira a resposta no celular. Nenhum pedido é criado. Para cancelar antes do envio, pressione Ctrl+C no terminal. Ao terminar, toque em **Remover** na chave de resposta.",
+  ] },
   { id: "restaurant-point", title: "Marcar o restaurante para as entregas", at: ["manager/Integrações", "manager/integrations/restaurant"], any: ["settings.manage"], words: "mapa rota saída retorno coordenadas entregador", steps: [
     "Abra **Gestão → Integrações → Localização do restaurante**.",
     "Toque na entrada do restaurante no mapa ou cole a latitude e a longitude separadas por vírgula.",
