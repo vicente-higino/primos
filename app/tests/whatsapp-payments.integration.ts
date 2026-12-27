@@ -68,6 +68,14 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     await fresh()
     const ways = await w.say("um x-tudo pra retirar")
     for (const title of ["Pix agora", "Cartão agora", "Pix ao receber", "Dinheiro ao receber"]) button(ways, title)
+    // Nor does it inside an order, whether the model picks one or says nothing. Saying when is enough.
+    for (const payment of [1, null]) {
+      await fresh(); state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 3 })], type: "Pickup", payment })
+      assert.match(await w.say("me ve 3 x tudo pra eu buscar ai, vou pagar no pix"), /pix agora ou pix ao receber/)
+    }
+    await fresh(); state.script = (input, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: input.payments.indexOf("Pix ao receber") + 1 })
+    assert.match(await w.say("um x-tudo pra retirar, pix quando chegar aí"), /Pagamento na retirada: Pix/)
+    await fresh(); await w.say("um x-tudo pra retirar")
     // The word alone does not say when.
     const which = await w.say("pix")
     assert.match(which, /pix agora ou pix ao receber/)

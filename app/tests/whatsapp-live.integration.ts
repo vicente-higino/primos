@@ -344,6 +344,112 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     } finally { w.values.WA_LIVE_CONSENT = "notice"; await reset() }
   })
 
+  await t.test("the conversation so far explains a message, and orders nothing by itself", async () => {
+    const id = (await w.chat(rui)).id, seen: { from: string; text: string }[][] = []
+    const reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waMessage.updateMany({ where: { chatId: id }, data: long }); await db.waAudit.updateMany({ where: { chatId: id }, data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", misses: 0, consentAt: null } }) }
+    const script = (answer: Script): Script => (input, at) => { seen.push(input.history); return answer(input, at) }
+    const lines = async () => ((await w.chat(rui)).cart as { lines: { name: string; quantity: number }[] }).lines.map(l => l.quantity + " " + l.name)
+    const order = (more = {}): Script => script((_, at) => ({ edits: [item(at("X-bacon"), more)] }))
+    await reset()
+    state.script = script(() => ({ intent: "menu" }))
+    assert.match(await w.say("quanto custa o x-bacon?", rui), /R\$/)
+    assert.deepEqual(seen.at(-1), [])
+    state.script = order({ quantity: 2 }); await w.say("me vê dois", rui)
+    assert.deepEqual(await lines(), ["2 X-bacon"])
+    const [asked, told] = seen.at(-1)!
+    assert.deepEqual(asked, { from: "customer", text: "quanto custa o x-bacon?" })
+    assert.equal(told.from, "restaurant"); assert.match(told.text, /^X-bacon/)
+    assert.doesNotMatch(JSON.stringify(seen), /R\$|\d,\d\d/, "no price leaves this computer")
+
+    // Closing words order nothing, and need no model.
+    const calls = state.calls
+    for (const done of ["só isso", "é só isso mesmo", "mais nada, obrigado"]) { await db.waChat.update({ where: { id }, data: { misses: 0 } }); await w.say(done, rui) }
+    assert.equal(state.calls, calls); assert.deepEqual(await lines(), ["2 X-bacon"])
+    // Even when the model orders it again.
+    state.script = order({ quantity: 2 }); await w.say("tá demorando hein", rui); assert.deepEqual(await lines(), ["2 X-bacon"])
+    await w.say("mais dois", rui); assert.deepEqual(await lines(), ["2 X-bacon", "2 X-bacon"])
+
+    // The flavour they wrote, and not a longer name that begins the same. Without a size, the question is which.
+    const gigante = (await currentMenu()).items.find(i => i.name === "Pizza Gigante 45cm")!, flavours = gigante.groups.findIndex(g => g.halves), flavour = (label: string) => gigante.groups[flavours].options.findIndex(o => o.label === label) + 1
+    const half = (label: string, side: "first" | "second") => ({ group: flavours + 1, option: flavour(label), quantity: 1, half: side })
+    const halves: Script = script((_, at) => ({ edits: [item(at("Pizza Gigante 45cm"), { choices: [half("Calabresa com alho", "first"), half("Portuguesa", "second")] })] }))
+    const chosen = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines[0].changes["1ª metade"]
+    await reset(); state.script = halves; await w.say("uma pizza gigante meia calabresa meia portuguesa", rui); assert.equal(await chosen(), "Calabresa")
+    await reset(); state.script = halves; await w.say("uma gigante meia calabresa com alho meia portuguesa", rui); assert.equal(await chosen(), "Calabresa com alho")
+    for (const doubt of [null, { about: "product" as const, products: [], text: null }]) {
+      await reset(); state.script = script(() => ({ edits: doubt ? [] : [{ ...item(1), product: null }], doubt }))
+      assert.match(await w.say("quero uma pizza de calabresa", rui), /^Qual deles: Pizza Gigante 45cm/)
+      assert.equal(((await w.chat(rui)).cart as { before?: string }).before, "quero uma pizza de calabresa")
+    }
+
+    // An address they had written counts only word for word, and never replaces one.
+    await reset(); state.script = script(() => ({ intent: "unrelated" })); await w.say("moro na Rua Que Não Existe 12, Centro", rui)
+    const address = { ...place, street: "Rua Que Não Existe" }
+    state.script = script((_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", address })); assert.match(await w.say("um x-tudo, entrega nesse endereço que falei", rui), /mandar a localização/)
+    assert.equal(((await w.chat(rui)).cart as { address: { street: string; number: string } }).address.number, "12")
+    await reset(); state.script = script((_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", address: { ...address, street: "Rua Inventada" } })); assert.match(await w.say("um x-tudo pra entregar", rui), /Qual é o endereço/)
+
+    // The summary is not repeated, and what was given up is gone.
+    await reset(); state.script = script((_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 })); await w.say("um x-tudo pra retirar no pix", rui)
+    state.script = script(() => ({ intent: "hours" })); await w.say("até que horas vocês ficam?", rui)
+    assert.ok(seen.at(-1)!.some(t => t.text === "[resumo do pedido, para confirmar]")); assert.doesNotMatch(JSON.stringify(seen.at(-1)), /Total/)
+    await w.say("cancelar pedido", rui); await w.say("até que horas vocês ficam?", rui); assert.deepEqual(seen.at(-1), [])
+
+    // What was said to the team, or before it came in, never reaches the model.
+    await w.say("tenho alergia a leite", rui)
+    await db.waChat.update({ where: { id }, data: { state: "agent" } })
+    await w.say("até que horas vocês ficam?", rui); assert.deepEqual(seen.at(-1), [])
+    // Eight at most, and the newest last.
+    for (let i = 0; i < 6; i++) await w.say("até que horas vocês ficam? " + i, rui)
+    assert.equal(seen.at(-1)!.length, 8); assert.equal(seen.at(-1)!.at(-2)!.text, "até que horas vocês ficam? 4")
+    await reset()
+  })
+
+  await t.test("closed, only a new order is refused, and questions are answered", async () => {
+    const id = (await w.chat(rui)).id, shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } })
+    const reset = async (consentAt: Date | null = null) => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", misses: 0, consentAt } }) }
+    const pin = async (lat: number, lng: number) => { const before = state.phone.length; await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: lat, longitude: lng } } })); await w.step(); return state.phone.slice(before).map(p => p.body).join("\n") }
+    const shut = /Estamos fechados agora\./, link = "https://pedidos.exemplo-primos.com.br"
+    await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 } })
+    try {
+      // Before any question about AI: none is asked, and what needs no model is told.
+      w.values.WA_LIVE_CONSENT = "ask"; await reset()
+      const calls = state.calls, price = await w.say("quanto custa o x-tudo?", rui)
+      assert.match(price, /^X-tudo · R\$ 21,00\n\nEstamos fechados agora\./); assert.doesNotMatch(price, /Quer pedir/)
+      assert.match(await w.say("quanto fica a entrega pra Longe?", rui), /^A entrega para Longe custa R\$ 9,00\.\n\nEstamos fechados/)
+      assert.match(await w.say("quanto custa a entrega?", rui), /vai de R\$ 5,00 a R\$ 9,00[^]*Estamos fechados/)
+      const menu = await w.say("me manda o cardápio", rui); assert.match(menu, /\*Sanduíches\*:/); assert.match(menu, shut); assert.doesNotMatch(menu, /O que você vai querer/)
+      assert.match(await w.say(button(menu, "Sanduíches"), rui), /R\$[^]*Estamos fechados/)
+      for (const other of ["oi", "que horas vocês abrem?", "quero um x-tudo"]) assert.match(await w.say(other, rui), /^Estamos fechados agora\./)
+      assert.equal(state.calls, calls); assert.equal((await w.chat(rui)).consentAt, null)
+
+      // After they agreed, the model reads what the words alone do not tell. Nothing of an order is kept.
+      w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      state.script = () => ({ intent: "menu" }); assert.match(await w.say("me fala do x-bacon", rui), /^X-bacon · R\$[^]*Estamos fechados/)
+      state.script = () => ({ intent: "status" }); assert.match(await w.say("e aquele lanche de ontem", rui), /Não encontrei pedido[^]*Estamos fechados/)
+      state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 2 })], type: "Pickup", payment: 1 })
+      assert.match(await w.say("me vê dois x-tudo pra retirar", rui), /^Estamos fechados agora\./); assert.deepEqual((await w.chat(rui)).cart, { lines: [] })
+      state.script = () => "garbage"; assert.match(await w.say("blá", rui), /^Estamos fechados agora\./)
+      assert.equal((await w.chat(rui)).state, "agent", "nobody of the team is called for it")
+
+      // The fee by a location, by an address, and where nobody delivers.
+      await reset(); assert.match(await pin(-22.75, -43.48), /^A entrega até a sua localização custa R\$ 5,00\.\n\nEstamos fechados/)
+      await reset(); await w.say("quanto custa a entrega?", rui); state.script = () => ({ address: { ...place, street: "Rua Que Não Existe" } })
+      assert.match(await w.say("Rua Que Não Existe 12, Centro", rui), /mandar a localização/)
+      const told = await pin(-22.75, -43.48); assert.match(told, /Rua Que Não Existe, 12 custa R\$ 5,00\.\n\nEstamos fechados/); assert.doesNotMatch(told, /O que você vai querer/)
+      await reset(); assert.match(await pin(-23.9, -45), /^Ainda não entregamos nesse endereço\.\n\nEstamos fechados/)
+
+      // The link of the store, once in a while and not under every answer.
+      await reset(); state.store = link
+      assert.ok((await w.say("oi", rui)).includes(link)); state.script = () => ({ intent: "unclear" }); assert.ok(!(await w.say("hum", rui)).includes(link))
+      // A person can still be asked for.
+      await w.say("quero falar com um atendente", rui); assert.equal((await w.chat(rui)).state, "waiting")
+    } finally {
+      state.store = null; w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
+    }
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.

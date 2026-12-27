@@ -13,7 +13,7 @@ import { setup } from "./operations.ts"
 
 const hex = () => randomBytes(32).toString("hex")
 export const ana = "+5511900000201", rui = "+5511900000202", stranger = "+5511900000299", house = "+5511900000100"
-type Input = { menu: { lists: Record<string, string[]>; products: { product: number; name: string; remove: string[] | string; groups: { group: number; name: string; options: string[] | string }[]; extras: string[] | string }[] }; payments: string[]; cart: { lines: { line: number; product: number; name: string }[] }; asked: string | null; before: string | null; text: string }
+type Input = { menu: { lists: Record<string, string[]>; products: { product: number; name: string; remove: string[] | string; groups: { group: number; name: string; options: string[] | string }[]; extras: string[] | string }[] }; payments: string[]; cart: { lines: { line: number; product: number; name: string }[] }; asked: string | null; before: string | null; history: { from: string; text: string }[]; text: string }
 type Interactive = { type: "button" | "list"; body: { text: string }; action: { buttons?: { type: string; reply: { id: string; title: string } }[]; button?: string; sections?: { title: string; rows: { id: string; title: string; description?: string }[] }[] } }
 /** Refuses what WhatsApp would refuse, and writes the buttons as [title](id) under the text. */
 function shown(body: { type: string; text?: { body: string }; interactive?: Interactive }) {

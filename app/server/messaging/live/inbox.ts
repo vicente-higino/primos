@@ -34,6 +34,8 @@ export async function readStopped(tx: Tx) {
 }
 export const note = (tx: Tx, chatId: number, actor: string, action: string) => tx.waAudit.create({ data: { chatId, actor, action } })
 
+/** What certainly left for the customer. One without an answer from the provider may never have arrived. */
+export const left = { in: ["accepted", "held", "sent", "delivered", "read"] }
 /** What the agent wrote and has not left yet. Order numbers and the team's own answers always go. */
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
