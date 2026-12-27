@@ -2,9 +2,9 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
-## WhatsApp ordering for real customers, unreleased and off
+## WhatsApp ordering for real customers, in 0.9.21 and off
 
-Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). A release candidate apart from the simulation and the personal pilot: signed webhook through a Cloudflare tunnel of its own, durable inbox and outbox, a model that only fills a checked form, orders saved in the same transaction as their message, a screen for the team and an emergency stop. **No real customer, provider or model has been contacted.** See [the runbook and checklist](docs/whatsapp-production.md).
+Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). A release candidate apart from the simulation and the personal pilot: signed webhook through a Cloudflare tunnel of its own, durable inbox and outbox, a model that only fills a checked form, orders saved in the same transaction as their message, a screen for the team and an emergency stop. **No real customer or provider has been contacted.** The real model read 14 fictional messages. See [the runbook and checklist](docs/whatsapp-production.md).
 
 - **Gestão → Integrações → Atendente do WhatsApp** starts **Desligado** and cannot be turned on while incomplete or on a demonstration. The **WhatsApp** screen appears only once it is on or has conversations.
 - Customers confirm with a button instead of typing a code, and tap delivery, payment, consent and other fixed choices (owner decision, 2026-12-27). A second migration, `202612270010_whatsapp_buttons`. No real button was sent yet.
@@ -14,13 +14,13 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.
 - The permissions **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation. Review who has them before turning it on.
-- Mine, not the owner's: every sentence, asking before using AI, 15 minutes for a summary, 30 days of conversations, US$ 10 a month, 500 sends a day, orders straight to the kitchen unpaid, and handing over any message about an order in progress.
+- Mine, not the owner's: every sentence, asking before using AI, 15 minutes for a summary, 30 days of conversations, US$ 10 a month, 500 sends a day, orders paid at the door straight to the kitchen, and handing over any message about an order in progress.
 
-**Checked** (fictional data and stand-ins for Action Connect, OpenAI and Cloudflare, 2026-12-27): `npm test -- changed --low`, which picked nearly every suite. 117 parts passed. `data` failed because its old copy kept the new tables, and passed after the test was corrected. An independent review found ten defects, all fixed, eight with tests. The team's screen was used with desktop mouse, keyboard and emulated phone touch. **Not checked:** the real model with this form, the real provider and tunnel, the restaurant's own menu and addresses, physical phones, and a printed slip. The buttons were checked the same day the same way: all 61 parts of `npm test -- changed --low` passed the first time. The notices and the payments were checked the same way on the same day, and passed the first time; one payment test with a race of its own was corrected and repeated four times. With the owner's approval, the real model read 14 fictional messages once and got all 14 right, for US$ 0.0051. The full set waits for the release.
+**Checked** (fictional data and stand-ins for Action Connect, OpenAI and Cloudflare, 2026-12-27): `npm test -- changed --low`, which picked nearly every suite. 117 parts passed. `data` failed because its old copy kept the new tables, and passed after the test was corrected. An independent review found ten defects, all fixed, eight with tests. The team's screen was used with desktop mouse, keyboard and emulated phone touch. **Not checked:** whole conversations with the real model, the real provider and tunnel, the restaurant's own menu and addresses, physical phones, and a printed slip. The buttons were checked the same day the same way: all 61 parts of `npm test -- changed --low` passed the first time. The notices and the payments were checked the same way on the same day, and passed the first time; one payment test with a race of its own was corrected and repeated four times. With the owner's approval, the real model read 14 fictional messages once and got all 14 right, for US$ 0.0051. The full set waits for the release.
 
-Next, the owner's decisions in the [checklist](docs/whatsapp-production.md#go-or-no-go), starting with the model evaluation on fictional text.
+Next, the owner's decisions in the [checklist](docs/whatsapp-production.md#go-or-no-go), starting with a trial on the owner's own phone.
 
-## Kitchen without screens, in 0.9.20
+## Kitchen without screens, in 0.9.21
 
 Built 2026-12-26 (owner request): the first trial has no KDS and works from printed slips. **Gestão → Estações → Só comandas** replaces the taps of each station with one **Pronto** per order, and finishing an order or sending the courier works without it. Off by default. One column (`202612260020_paper_kitchen`).
 
@@ -31,7 +31,7 @@ Built 2026-12-26 (owner request): the first trial has no KDS and works from prin
 
 Next, before the trial: assign a real printer to every station, switch to **Só comandas** and follow the list in ON-SITE-CHECKS.md.
 
-## Orders opened from Pedidos online, in 0.9.20
+## Orders opened from Pedidos online, in 0.9.21
 
 Built 2026-12-26 (owner request). **Abrir pedido** opens the order over Pedidos online instead of only switching to Pedidos. **Aceitos** keeps only orders in progress, and refused requests leave after the service day. **Histórico** shows the last 30 days, with every detail behind a tap. No migration.
 
