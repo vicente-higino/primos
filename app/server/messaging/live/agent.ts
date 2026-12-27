@@ -6,6 +6,7 @@ import { nextOpening, openWindow, whenText } from "../../../src/store/hours.ts"
 import { available } from "../../../src/recipes.ts"
 import { db } from "../../db.ts"
 import { DeliveryError } from "../../delivery.ts"
+import { deliveryPlan } from "../../areas.ts"
 import { ordersChanged } from "../../live.ts"
 import { readyLoad } from "../../load.ts"
 import { MenuInvalid } from "../../menu.ts"
@@ -13,6 +14,7 @@ import { createOrder } from "../../orders.ts"
 import { PaymentError } from "../../payments/config.ts"
 import { CrmError } from "../../crm/common.ts"
 import type { Tx } from "../../stock.ts"
+import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
@@ -20,7 +22,8 @@ import { applyDecision, askedAbout, cartOf, nextStep, payQuestion, resolvePlace,
 import type { LiveConfig } from "./config.ts"
 import { lateAfter, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
-import { namedIn, priceOf } from "./prices.ts"
+import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
+import { priceOf, quoted } from "./prices.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
 import { taps, words, type Choice } from "./words.ts"
 
@@ -96,7 +99,7 @@ type Outcome =
   | { do: "answer"; body: string; choices?: Choice[]; cart?: LiveCart | null; miss?: boolean; consent?: true; keepQuote?: true; key?: string; unpay?: string }
   | { do: "hand"; reason: string; body: string; cart?: LiveCart }
   | { do: "silent" }
-  | { do: "order"; cart: LiveCart; place: Answer | null; answer?: Answer; consent?: true; /** The payment given up for this. */ unpay?: string }
+  | { do: "order"; cart: LiveCart; place: Answer | null; answer?: Answer; /** Said before the next question. */ lead?: string; consent?: true; /** The payment given up for this. */ unpay?: string }
   | { do: "confirm"; quoteId: string }
 
 /** Meters a call before making it. Null when the month or the hour has no room left for it. */
@@ -242,10 +245,25 @@ const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.
 
 async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: string, pin?: WaMessage, tapped: string[] = []): Promise<Outcome> {
   const { chat } = claimed, cart = structuredClone(cartOf(chat))
-  const go = async (next: LiveCart, answer?: Answer): Promise<Outcome> => ({ do: "order", cart: next, place: await resolvePlace(next), answer })
+  const go = async (next: LiveCart, answer?: Answer): Promise<Outcome> => {
+    const place = await resolvePlace(next)
+    if (!next.fee || answer) return { do: "order", cart: next, place, answer }
+    // They asked for the fee, so what the address still lacks comes before the items.
+    if (place) return { do: "order", cart: next, place, answer: place }
+    const lead = await feeHere(next)
+    if (lead) delete next.fee
+    return { do: "order", cart: next, place, lead: lead ?? undefined }
+  }
   for (const choice of tapped) await tap(cart, choice)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.type = "Delivery"; if (!text) return go(cart) }
   if (!text) return go(cart)
+  // Before the short answers: "quanto custa a entrega" would pass for a name.
+  const fee = feeAsk(text)
+  if (fee) {
+    const told = await tellFee(cart, fee.place)
+    if (told) return told
+    cart.fee = true
+  }
   const quick = await local(cart, text)
   if (quick) return go(quick)
   // "Pix", when it can be now or at the door.
@@ -259,10 +277,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
   if (d.intent === "discard") return cart.lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
+  if (fee && nothing) return (await tellFee(cart, ""))!
   // "Quanto custa a pizza?" may come back with a doubt about the size, but nobody ordered anything yet.
   if (d.intent === "menu" && !d.edits.length && (nothing || d.doubt?.about === "product")) {
-    const { menu } = await db.$transaction(tx => sale(tx)), named = namedIn(text, menu.items)
-    if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named.map(i => priceOf(i, menu.items)), link), ...link ? {} : { choices: [taps.menu] }, keepQuote: true } }
+    const { menu } = await db.$transaction(tx => sale(tx)), named = quoted(text, menu.items)
+    if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named, link), ...link ? {} : { choices: [taps.menu] }, keepQuote: true } }
   }
   if (nothing) {
     if (d.intent === "hours") return { do: "answer", body: words.open(claimed.open.open ? claimed.open.until : null), keepQuote: true }
@@ -278,6 +297,25 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (answer && d.doubt) next.before = text.slice(0, 500)
   else delete next.before
   return go(next, answer)
+}
+
+/** The fee of the address in the cart, once there is one. */
+async function feeHere(cart: LiveCart) {
+  if (cart.type !== "Delivery" || !cart.address) return null
+  const place = areaAt(await deliveryPlan(), { areas: {} }, cart.point ?? null)
+  return "area" in place ? words.fee(place.area.feeCents, cart.address.street ? " em " + [cart.address.street, cart.address.number].filter(Boolean).join(", ") : "") : null
+}
+/** What the delivery costs, as far as it can be told. Null when an address was written, and has to be read first. */
+async function tellFee(cart: LiveCart, place: string): Promise<Outcome | null> {
+  const plan = await deliveryPlan()
+  if (!plan.version) return { do: "hand", reason: "Entrega sem áreas configuradas", body: words.handoff }
+  const { from, to } = feeSpan(plan), named = areaNamed(plan, place), body = named ? words.fee(named.feeCents, " para " + named.name) : from === to ? words.fee(from) : null
+  if (body) return { do: "answer", body, keepQuote: true }
+  if (/\d/.test(place)) return null
+  const here = place ? null : await feeHere(cart)
+  if (here) return { do: "answer", body: here, keepQuote: true }
+  if (cart.type === "Pickup") return { do: "answer", body: words.fees(from, to), choices: [{ ...taps.delivery, title: "Quero entrega" }], cart: { ...cart, fee: true }, keepQuote: true }
+  return { do: "answer", body: words.fees(from, to) + " " + words.feeWhere, cart: { ...cart, fee: true, asked: "address" }, keepQuote: true }
 }
 
 /** What a button means. One from an older message still says what it says, and what no longer exists is asked again. */
@@ -404,13 +442,13 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         return "answered"
       }
       case "order": {
-        const { cart, place, answer } = outcome
+        const { cart, place, answer, lead } = outcome
         await voidQuotes(tx, chat.id)
         const step = answer ?? await nextStep(tx, chat, cart, now, place)
         if (!("body" in step)) {
           delete cart.asked
           await set({ cart: json(cart), misses: 0 })
-          await offer(tx, config, chat, cart, step, now)
+          await offer(tx, config, chat, cart, step, now, lead)
           return "answered"
         }
         const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && JSON.stringify({ ...cart, asked: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0 })
@@ -418,7 +456,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         cart.asked = step.asked
         await set({ cart: json(cart), misses })
         if (step.hand || misses >= patience) { await pauseChat(tx, config, chat, step.hand ?? "O atendente não entendeu o cliente", step.hand ? step.body : words.lost, now); return "handed" }
-        await say(tx, config, chat, { kind: "agent", body: step.body, choices: step.choices }, now)
+        await say(tx, config, chat, { kind: "agent", body: (lead ? lead + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }
     }

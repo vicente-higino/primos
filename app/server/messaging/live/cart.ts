@@ -32,6 +32,8 @@ export type Asked = "items" | "type" | "address" | "number" | "district" | "pin"
 export type LiveCart = {
   lines: LiveLine[]; type?: "Delivery" | "Pickup"; address?: LiveAddress; point?: Point
   method?: string; tender?: number | "exact"; name?: string; asked?: Asked
+  /** They asked what the delivery costs, and it depends on an address still to come. */
+  fee?: true
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
 }

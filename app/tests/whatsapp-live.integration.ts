@@ -253,6 +253,36 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await w.say("cancelar pedido", rui)
   })
 
+  await t.test("what the delivery costs: one fee, an area by its name, or the address first", async () => {
+    const calls = state.calls
+    const pin = async (lat: number, lng: number) => { const before = state.phone.length; await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: lat, longitude: lng } } })); await w.step(); return state.phone.slice(before).map(p => p.body).join("\n") }
+    assert.match(await w.say("quanto fica a entrega pra Longe?", rui), /^A entrega para Longe custa R\$ 9,00\.$/)
+    assert.match(await w.say("quanto custa a entrega?", rui), /vai de R\$ 5,00 a R\$ 9,00, conforme o endereço\. Me diz a rua/)
+    assert.equal(state.calls, calls, "no model for the fee alone")
+    // The address is settled before the items are asked for, and the fee is told once.
+    state.script = () => ({ address: { ...place, street: "Rua Que Não Existe" } })
+    assert.match(await w.say("Rua Que Não Existe 12, Centro", rui), /mandar a localização/)
+    assert.match(await pin(-22.75, -43.48), /^A entrega em Rua Que Não Existe, 12 custa R\$ 5,00\.\n\nO que você vai querer\?/)
+    assert.match(await w.say("qual a taxa de entrega?", rui), /em Rua Que Não Existe, 12 custa R\$ 5,00/)
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+    const pay = await w.say("um x-tudo", rui); assert.match(pay, /^Como vai pagar/)
+    // An address nobody delivers to says so, and not "O que você vai querer?".
+    await w.say("cancelar pedido", rui)
+    state.script = () => ({ address: { ...place, street: "Rua Que Não Existe" } })
+    assert.match(await w.say("quanto é a entrega pra Rua Que Não Existe 12, Centro?", rui), /mandar a localização/)
+    assert.match(await pin(-23.9, -45), /Ainda não entregamos/)
+    // Someone picking up is not asked for an address.
+    await db.waChat.update({ where: { id: (await w.chat(rui)).id }, data: { cart: { lines: [] } } })
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup" }); await w.say("um x-tudo pra retirar", rui)
+    const span = await w.say("quanto é a entrega?", rui); assert.match(span, /vai de R\$ 5,00 a R\$ 9,00/); assert.doesNotMatch(span, /Me diz/)
+    assert.match(await w.say(button(span, "Quero entrega"), rui), /Qual é o endereço/)
+    await w.say("cancelar pedido", rui)
+    // With the items, it is an order.
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 2 })], type: "Delivery" })
+    assert.match(await w.say("quero 2 x-tudo, quanto fica com entrega?", rui), /Qual é o endereço/)
+    await w.say("cancelar pedido", rui)
+  })
+
   await t.test("the menu is the online store while customers can open it, and never waits for the question about AI", async () => {
     state.store = "https://pedidos.exemplo-primos.com.br"
     const calls = state.calls, link = /https:\/\/pedidos\.exemplo-primos\.com\.br/
@@ -268,6 +298,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     // One product, or a few: the price itself, from the server, and what was already chosen stays.
     state.script = () => ({ intent: "menu" })
     const price = await w.say("quanto custa o x tudo?"); assert.match(price, /^X-tudo · R\$ 21,00\n\nQuer pedir\?/); assert.match(price, link)
+    assert.match(await w.say("quanto é o x-tudo com bacon?"), /^X-tudo com Bacon · R\$ (?!21,00)/)
     const both = await w.say("qual o valor do X-bacon e da guaravita"); assert.match(both, /X-bacon · R\$/); assert.match(both, /Guaravita · R\$ 4,00/); assert.doesNotMatch(both, /X-tudo/)
     assert.match(await w.say("quanto é a pizza média?"), /^Pizza Média 30cm · a partir de R\$ 38,50\n\n/)
     state.script = (_, at) => ({ intent: "menu", doubt: { about: "product", products: [at("Pizza Média 30cm")], text: null } }); assert.match(await w.say("quanto tá a pizza?"), /Gigante[^]*Família[^]*Média/)
