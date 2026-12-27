@@ -19,7 +19,7 @@ import { settingValues } from "../../settings.ts"
 import type { Tx } from "../../stock.ts"
 import { quote } from "../guide.ts"
 import { interpret, type Decision, type Selection } from "./interpret.ts"
-import { risk } from "./recovery.ts"
+import { risk, takeover } from "./recovery.ts"
 
 type Values = Awaited<ReturnType<typeof settingValues>>
 const pin = join(dataDirectory, "whatsapp-pilot.pin")
@@ -33,12 +33,13 @@ export function pinTester(config: RelaySettings) {
   writeFileSync(pin, binding(config), { flag: "wx", mode: 0o600, flush: true })
 }
 
-export async function armOrder(config: RelaySettings, values: Values, signal: AbortSignal) {
+export async function armOrder(config: RelaySettings, values: Values, signal: AbortSignal, resumeHandoff = false) {
   if (readFileSync(pin, "utf8") !== binding(config)) throw new Error("Celular não autorizado.")
   const token = values.ACTION_REPLY_KEY
   if (!token || !token.startsWith("rk_live_") || token === values.ACTION_CONNECT_KEY ||
       !settingField("WA_OPENAI_KEY").pattern.test(values.WA_OPENAI_KEY ?? "")) throw new Error("Confira as chaves.")
   await checkPilot(config, token)
+  await preparePilotChat(resumeHandoff)
   return orderSession(config, values, signal)
 }
 
@@ -46,12 +47,40 @@ type Draft = Selection & { address: string }
 const stop = () => { throw new Error("Teste encerrado.") }
 const testChat = "action-test"
 
+export class PilotBlocked extends Error {
+  constructor(released = false) {
+    super(released
+      ? "Atendimento devolvido à fila. Revise a conversa e use --resume-handoff com --ai-order para iniciar outro teste."
+      : "Teste bloqueado. Confira a atribuição, a conexão e a pausa da conversa.")
+  }
+}
+
+function available(chat: { phone: string; assignee: string | null; disconnected: boolean; guide: unknown; replyAt: Date | null }) {
+  return chat.phone === "+5511900000104" && chat.assignee === null && !chat.disconnected && chat.guide === null && !chat.replyAt
+}
+
+// Only the local demo launcher may explicitly resume a released staff handoff.
+// Never clear another pause or reuse an existing activation code.
+export async function preparePilotChat(resumeHandoff: boolean) {
+  const chat = await db.conversation.findUnique({ where: { id: testChat } })
+  if (!chat) return
+  if (!available(chat)) throw new PilotBlocked()
+  if (chat.mode === "manual" && chat.aiPause === null) return
+  if (chat.mode !== "waiting" || chat.aiPause !== takeover) throw new PilotBlocked()
+  if (!resumeHandoff) throw new PilotBlocked(true)
+  await db.conversation.update({
+    where: { id: testChat, version: chat.version, mode: "waiting", aiPause: takeover, assignee: null, disconnected: false },
+    data: { mode: "manual", aiPause: null, version: { increment: 1 },
+      audit: { create: { actor: "Terminal · demonstração", action: "Novo teste de IA após devolução à fila" } } },
+  })
+}
+
 async function conversation(tx: Tx, eventId: string) {
   const chat = await tx.conversation.findUniqueOrThrow({ where: { id: testChat },
     include: { messages: { orderBy: { id: "desc" }, take: 1, select: { id: true, eventId: true, origin: true } } } })
   const latest = chat.messages[0]
-  if (chat.phone !== "+5511900000104" || chat.assignee || chat.disconnected || chat.mode !== "manual" ||
-      chat.guide || chat.aiPause || latest?.eventId !== eventId || latest.origin !== "customer") return stop()
+  if (!available(chat) || chat.mode !== "manual" || chat.aiPause !== null) throw new PilotBlocked()
+  if (latest?.eventId !== eventId || latest.origin !== "customer") return stop()
   return chat
 }
 
@@ -139,11 +168,13 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
         at <= last || text.length > 600 || /\d(?:[\s().+-]*\d){9,}|@|https?:/i.test(text)) return cancel()
     last = at
     const eventId = message.eventId
+    let stage = "validação da conversa"
     function fresh() {
       const now = Date.now()
       if (closed || signal.aborted || now >= expires || at < started - 1000 || at > now + 5000 || now - at > 60_000) stop()
     }
     async function guard() {
+      stage = "validação da conversa e da fila"
       fresh()
       if (!await quiet()) stop()
       const current = await read()
@@ -156,7 +187,9 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
     const reply = async (body: string) => {
       await guard()
       if (++replies > 6) return cancel()
+      stage = "envio pelo WhatsApp"
       await sendPilotText(config, token, eventId, body, signal, send)
+      stage = "registro da resposta aceita"
       await db.chatMessage.create({ data: { conversationId: testChat, origin: "bot", kind: "pilot",
         body, eventId: "pilot:" + eventId } })
       if (replies === 6) cancel()
@@ -167,6 +200,7 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
       if (pending && normalized === normalize(pending.confirm)) {
         const agreed = pending
         pending = undefined
+        stage = "confirmação do pedido"
         const saved = await db.$transaction(async tx => {
           const next = await review(tx, eventId, agreed.cart, draft.tender)
           if (typeof next === "string" || next.text !== agreed.text) return stop()
@@ -202,11 +236,13 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
       calls++
       const current = { items: draft.items, fulfillment: draft.fulfillment, payment: draft.payment, tender: draft.tender }
       await guard()
+      stage = "interpretação pela OpenAI"
       const { choice, usage } = await interpret(key, text, current, products, signal, send)
       console.log("Pedido de teste · tokens de entrada e saída", usage.input_tokens, usage.output_tokens)
       if (choice.intent === "stop") return cancel()
       if (choice.intent !== "order" || !update(draft, choice, text, products))
         return await reply("Só posso ajudar com o pedido. Informe os itens simples, quantidades e alterações, sem adicionais.")
+      stage = "cálculo do pedido"
       const cart = draftCart(draft, products, menu.version, (await deliveryPlan(db)).version)
       if (typeof cart === "string") return await reply(cart)
       const result = await db.$transaction(tx => review(tx, eventId, cart, draft.tender))
@@ -216,9 +252,9 @@ export function orderSession(config: RelaySettings, values: Values, signal: Abor
       issued.add(confirm)
       pending = { cart, text: result.text, confirm }
       await reply(result.text + "\nPara registrar só na demonstração, responda " + confirm + ". Para encerrar, PARAR.")
-    } catch {
+    } catch (error) {
       cancel()
-      console.warn("Teste de pedido encerrado. Confira a conversa e os pedidos antes de tentar de novo.")
+      console.warn(error instanceof PilotBlocked ? error.message : "Teste encerrado na etapa de " + stage + ". Confira a conversa e os pedidos.")
     }
   }
   return { phrase, config, respond, cancel }

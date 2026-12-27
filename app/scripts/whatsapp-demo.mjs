@@ -47,6 +47,8 @@ if (reset > 0) {
 console.log("Demonstração local · use apenas dados fictícios. Abra http://127.0.0.1:35832/#/whatsapp ou http://127.0.0.1:35832/#/ifood")
 const testReply = process.argv.includes("--test-reply")
 const aiOrder = process.argv.includes("--ai-order")
+const resumeHandoff = process.argv.includes("--resume-handoff")
+if (resumeHandoff && (!aiOrder || process.argv.includes("--pin-ai"))) throw new Error("Use --resume-handoff apenas com --relay --ai-order.")
 if (process.argv.includes("--pin-ai")) {
   const { startReceiver } = await import("../server/messaging/receiver.ts")
   await startReceiver(false, false, true)
@@ -57,8 +59,9 @@ if (aiOrder && (!process.argv.includes("--relay") || testReply)) throw new Error
 if (testReply && !process.argv.includes("--relay")) throw new Error("A resposta de teste exige --relay.")
 if (process.argv.includes("--relay")) {
   const { startReceiver } = await import("../server/messaging/receiver.ts")
-  try { await startReceiver(testReply, aiOrder) } catch {
-    console.error("Configuração do relay inválida. A demonstração não foi iniciada.")
+  const { PilotBlocked } = await import("../server/messaging/ai/pilot.ts")
+  try { await startReceiver(testReply, aiOrder, false, resumeHandoff) } catch (error) {
+    console.error(error instanceof PilotBlocked ? error.message : "Confira a configuração do relay e as chaves. A demonstração não foi iniciada.")
     await db.$disconnect()
     process.exit(1)
   }

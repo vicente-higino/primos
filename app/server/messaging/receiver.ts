@@ -105,7 +105,7 @@ export function relayClient(config: RelaySettings, address: string, send = fetch
   }
 }
 
-export async function startReceiver(testReply = false, aiOrder = false, enroll = false) {
+export async function startReceiver(testReply = false, aiOrder = false, enroll = false, resumeHandoff = false) {
   const [database] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`
   if (database.name !== "verify_whatsapp_demo" || process.env.PRIMOS_TEST !== "1" ||
     (await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })).origin !== "demo") throw new Error("Base protegida.")
@@ -118,7 +118,7 @@ export async function startReceiver(testReply = false, aiOrder = false, enroll =
   }
   if (testReply && aiOrder) throw new Error("Escolha um teste por vez.")
   const controller = new AbortController()
-  const session = aiOrder ? await armOrder(config, values, controller.signal) : testReply ? testSession(config, values, controller.signal) : undefined
+  const session = aiOrder ? await armOrder(config, values, controller.signal, resumeHandoff) : testReply ? testSession(config, values, controller.signal) : undefined
   const client = relayClient(config, values.WA_RELAY_URL ?? "", fetch, session)
   if (session && aiOrder) console.log("Pedido de demonstração · até 6 respostas reais em 15 minutos. Use dados fictícios. Envie antes do pedido na mesma mensagem:", session.phrase, "· PARAR cancela.")
   else if (session) console.log("Uma resposta real. Envie do celular de teste em até 10 minutos:", session.phrase, "· Ctrl+C cancela.")

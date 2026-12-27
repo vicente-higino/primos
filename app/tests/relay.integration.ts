@@ -4,7 +4,8 @@ import test from "node:test"
 import { once } from "node:events"
 import { serve } from "@hono/node-server"
 import { db } from "../server/db.ts"
-import { orderSession } from "../server/messaging/ai/pilot.ts"
+import { simulate } from "../server/messaging/simulator.ts"
+import { orderSession, PilotBlocked, preparePilotChat } from "../server/messaging/ai/pilot.ts"
 import { checkConnection, checkPilot, configuration } from "../server/http/actionConnect.ts"
 import { createRelay, expirePackets, retryStalled } from "../server/http/relay.ts"
 import { relayClient, startReceiver, testSession } from "../server/messaging/receiver.ts"
@@ -275,6 +276,28 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   assert.ok(await blocked.receive())
   assert.ok(await blocked.receive())
   assert.equal(sent.length, beforeStop)
+  // A manual answer followed by release used to issue a dead activation code.
+  const conversationId = "action-test"
+  const where = { id: conversationId }
+  await preparePilotChat(false)
+  sessionAI = start()
+  await simulate({ action: "message", conversationId, origin: "staff", kind: "text",
+    eventId: "manual-handoff", body: "Vou atender." }, "Equipe", false)
+  await assert.rejects(preparePilotChat(true), PilotBlocked)
+  const assigned = await db.conversation.findUniqueOrThrow({ where })
+  await simulate({ action: "release", conversationId, version: assigned.version }, "Equipe", false)
+  await assert.rejects(preparePilotChat(false), /--resume-handoff/)
+  const beforeHandoff = calls
+  await say(sessionAI.phrase + " troco 50")
+  assert.equal(calls, beforeHandoff)
+  assert.equal(sent.length, beforeStop)
+  await preparePilotChat(true)
+  const resumed = await db.conversation.findUniqueOrThrow({ where, include: { audit: { orderBy: { id: "desc" }, take: 1 } } })
+  assert.equal(resumed.mode, "manual")
+  assert.equal(resumed.aiPause, null)
+  assert.match(resumed.audit[0].action, /Novo teste/)
+  await say(sessionAI.phrase + " troco 50")
+  assert.equal(calls, beforeHandoff)
   // Reproduce the personal pilot. Neither acknowledgment may spend a model call or replace the code.
   sessionAI = start()
   await say(sessionAI.phrase + " dois x-tudo, um sem cebola, guaravita, Rua Teste 12")
@@ -291,6 +314,8 @@ test("signed inbox, encrypted queue, commit before ack and retry recovery", { sk
   assert.match(sent.at(-1)!, /Pedido de teste #/)
   assert.equal(await db.order.count({ where: { chatMessageId: { not: null } } }), 2)
   assert.equal(calls, callsAtQuote)
+  await db.conversation.update({ where, data: { mode: "waiting", aiPause: "Alergia ou restrição alimentar" } })
+  await assert.rejects(preparePilotChat(true), PilotBlocked)
   await assert.rejects(checkPilot(config, values.ACTION_REPLY_KEY, async () => Response.json({
     api_key: { mode: "live", scope: "profiles", profile_ids: ["demo", "other"], permission: "write" } })))
 })
