@@ -1,9 +1,10 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 import { settingField } from "../../../src/settings.ts"
-import { outboundOf, whatsappWarnings, type ChatRow, type ChatView, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
+import { drawerOpen, serviceHours } from "./agent.ts"
 import type { LiveCart } from "./cart.ts"
 import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
@@ -77,6 +78,13 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString() }, order, entries: entries.slice(-page), more: entries.length > page,
     audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }
+}
+
+/** Whoever opens the drawer sees this too, without seeing any conversation. */
+export async function agentHours(values?: Awaited<ReturnType<typeof settingValues>>): Promise<AgentHours | undefined> {
+  if (((values ?? await settingValues()).WA_LIVE_MODE || "off") === "off" || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return
+  const { hours, open, change } = await serviceHours(db, Date.now())
+  return { drawer: await drawerOpen(db), hours, open, change: change === null ? null : new Date(change).toISOString() }
 }
 
 /** Read with every refresh of the queue, so it is a few counts and nothing about anybody. */

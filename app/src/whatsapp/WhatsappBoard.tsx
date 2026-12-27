@@ -10,6 +10,7 @@ import { summaryClass } from "../styles"
 import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHeading } from "../ui"
 import { useReport } from "../useReport"
+import AgentClosed from "./AgentClosed"
 import { chatStates, outboundStates, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
@@ -161,7 +162,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
 
 type Filter = "needs" | "all"
 /** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
-export default function WhatsappBoard({ access, order }: { access: Access; order: (opened: { id: string; number: string }, close: () => void) => ReactNode }) {
+export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: (opened: { id: string; number: string }, close: () => void) => ReactNode }) {
   const { orders } = useLive(), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs"), [opened, setOpened] = useState<{ id: string; number: string }>()
   const { data, failed } = useReport<WhatsappView>("/api/whatsapp", true, refresh, orders), call = useCommand(() => setRefresh(n => n + 1))
   const chats = data?.chats ?? [], asking = chats.filter(needs), shown = (filter === "needs" ? asking : chats).toSorted((a, b) => Number(needs(b)) - Number(needs(a)))
@@ -173,6 +174,7 @@ export default function WhatsappBoard({ access, order }: { access: Access; order
     {!data && !failed && <Loading page>Carregando conversas…</Loading>}
     {data && <>
       <Status health={data.health} access={access} call={call} />
+      {data.health.mode !== "off" && !data.health.stopped && <AgentClosed openCash={openCash} />}
       {call.error && !current && <Notice severity="error">{call.error}</Notice>}
       <FilterGroup label="Conversas" className={`mb-3 ${current ? "max-[799px]:hidden" : ""}`}>
         <FilterButton pressed={filter === "needs"} count={asking.length} onClick={() => setFilter("needs")}>Precisam da equipe</FilterButton>

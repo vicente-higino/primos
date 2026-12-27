@@ -65,7 +65,7 @@ createRoot(document.getElementById("root")).render(
   <StyledEngineProvider enableCssLayer>
     <GlobalStyles styles="@layer theme, base, mui, components, utilities;" />
     <ThemeProvider theme={theme}>
-      <LiveContext.Provider value={{ online: true, payments, clock, couriers, left: query.has("left") ? { shiftId: 6, amount: 200, by: "ana", at: new Date(clock).toISOString() } : null }}>
+      <LiveContext.Provider value={{ online: true, agent: query.has("agent") ? { drawer: query.get("agent") !== "closed", hours: true, open: true, change: null } : undefined, payments, clock, couriers, left: query.has("left") ? { shiftId: 6, amount: 200, by: "ana", at: new Date(clock).toISOString() } : null }}>
         <Caixa />
       </LiveContext.Provider>
     </ThemeProvider>

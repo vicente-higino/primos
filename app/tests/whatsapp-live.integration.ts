@@ -9,6 +9,7 @@ import { sellable } from "../server/messaging/live/model.ts"
 import { currentMenu } from "../server/menu.ts"
 import { dispatch } from "../server/delivery.ts"
 import { setStopped } from "../server/messaging/live/inbox.ts"
+import { agentHours } from "../server/messaging/live/view.ts"
 import { graceMs, tellOrders } from "../server/messaging/live/orderNotices.ts"
 import { sendDue } from "../server/messaging/live/send.ts"
 import { changeOrder } from "../server/orders.ts"
@@ -170,13 +171,18 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.match(gone, /X-bacon não está mais disponível/)
     assert.equal((await w.orders()).length, before)
     await setIngredientAvailability(bacon.id, true, audit)
-    const again = await w.say("um x-bacon")
+    const again = await w.say("um x-bacon"), shown = () => agentHours({ WA_LIVE_MODE: "on" })
     const shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } }), closed = { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 }
     await db.cashShift.updateMany({ where: { id: shift.id }, data: closed })
     assert.match(await w.say(codeOf(again)), /Estamos fechados/)
+    // The screens know why, unless the agent is off or stopped.
+    assert.deepEqual(await shown(), { drawer: false, hours: false, open: false, change: null })
+    await db.waState.update({ where: { id: 1 }, data: { stopped: true } }); assert.equal(await shown(), undefined); await db.waState.update({ where: { id: 1 }, data: { stopped: false } })
+    assert.equal(await agentHours({}), undefined)
     state.store = "https://pedidos.exemplo-primos.com.br"; assert.match(await w.say("me manda o cardápio"), /Estamos fechados[^]*Enquanto isso[^]*pedidos\.exemplo/); state.store = null
     assert.equal((await w.orders()).length, before)
     await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
+    assert.equal((await shown())!.drawer, true)
     assert.match(await w.say("cancelar pedido"), /descartei/)
     assert.equal((await w.chat()).cart, null)
   })

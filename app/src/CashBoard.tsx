@@ -1,6 +1,8 @@
 import { HelpButton } from "./help/Help"
 import { awaitsCounterHandoff as finishable } from "./orderQueue"
 import { useLive } from "./live"
+import { Notice } from "./Shell"
+import { serviceText } from "./whatsapp/model"
 import ThermalPrint from "./ThermalPrint"
 import SearchField from "./SearchField"
 import type { Correct } from "./OrderCorrection"
@@ -366,7 +368,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
   finished: RestaurantOrder[]
   dedicated?: boolean; couriers: Courier[]; orders: RestaurantOrder[]; drawer: Drawer | null; staff: Employee; initialOrder: string
 }) {
-  const { online, left, paper } = useLive()
+  const { online, left, paper, agent } = useLive()
   // Histórico de turnos is a history step: Back returns to the Caixa, and a reload keeps the list open.
   const [history, setHistory] = useHistoryState("caixa", false, (value): value is boolean => typeof value === "boolean")
   const [search, setSearch] = useState("")
@@ -507,6 +509,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
             <Typography variant="h2">Abrir caixa</Typography>
             <Amount label="Fundo inicial (R$)" value={opening} update={setOpening} />
             {left && <Left left={left} value={opening} />}
+            {agent && !agent.drawer && <Notice severity="warning">{"WhatsApp · " + serviceText("drawer")}</Notice>}
             <Button type="submit" variant="contained" color="primary" disabled={cents(opening) === null}>Abrir caixa</Button>
           </form> : <>
             {canOperate ? <>
@@ -595,6 +598,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
             <HelpButton guide="close-shift" className="ml-auto" />
             <CloseButton disabled={busy} onClick={() => setClosing(undefined)} />
           </div>
+          {agent && <Notice severity="info">Sem outro caixa aberto, o atendente do WhatsApp passa a responder que o restaurante está fechado.</Notice>}
           <fieldset className={stack} disabled={locked}><CloseShift drawer={active} submit={submit} orders={orders} pending={pending} /></fieldset>
           {error && <p className="text-danger" role="alert">{error}</p>}
         </div>

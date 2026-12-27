@@ -1,4 +1,4 @@
-import { whatsappSummary } from "../messaging/live/view.ts"
+import { agentHours, whatsappSummary } from "../messaging/live/view.ts"
 import { restaurantPoint } from "../../src/settings.ts"
 import { settingValues } from "../settings.ts"
 import { onlineSummary } from "../store/inbox.ts"
@@ -72,6 +72,7 @@ export function registerQueue(app: Api) {
     // Names for the methods to collect or receive with. Kitchen screens never show money.
     const onlineOrders = access?.["online.view"] && !terminal && !assigned ? await onlineSummary() : undefined
     const whatsapp = access?.["orders.view"] && access["messaging.view"] && !terminal && !assigned ? await whatsappSummary() : undefined
+    const agent = !assigned && (cash || access?.["cash.operate"] || access?.["cash.allShifts"] || (access?.["orders.view"] && access["messaging.view"])) ? await agentHours() : undefined
     const payments = access?.["orders.view"] || access?.["orders.create"] || access?.["reports.view"] || own || cash ? await paymentConfig() : undefined
     // Whether orders have anything to ask about offers or balances. While both are off nothing changes in Novo pedido.
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
@@ -80,6 +81,6 @@ export function registerQueue(app: Api) {
     // Without kitchen screens a lost slip is an order nobody makes, so everyone who follows orders is told.
     const paper = await paperKitchen()
     const slips = paper && !assigned && access?.["orders.view"] ? await failedSlips() : undefined
-    return c.json({ paper, slips, restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, whatsapp, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
+    return c.json({ paper, slips, restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, whatsapp, agent, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }

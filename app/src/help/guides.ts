@@ -90,6 +90,12 @@ const list = [
     "Para anotar um pedido, faça pela tela **Pedidos**. O que o cliente já escolheu está em **Pedido sendo montado**.",
     "Ao terminar, toque em **Devolver à fila** ou em **Voltar ao atendente virtual**.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
+  { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [
+    "O atendente do **WhatsApp** só recebe pedidos com um caixa aberto e dentro do horário publicado da loja online.",
+    "Se o aviso disser **Nenhum caixa aberto**, toque em **Abrir caixa** no **Caixa**.",
+    "Se disser **Fora do horário**, confira os dias e horas em **Gestão → Loja online → Horários**. Depois publique em **Situação**.",
+    "Quando o aviso sumir, o atendente já recebe pedidos. O cliente precisa escrever de novo.",
+  ] },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
     "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",
@@ -228,7 +234,7 @@ const list = [
     "Resolva antes os **Acertos pendentes**, se puder. Depois toque em **Fechar caixa**.",
     "Conte só o dinheiro da gaveta, sem Pix nem cartão.",
     "Digite em **Dinheiro contado (R$)** e toque em **Conferir valor**.",
-    "Se estiver certo, toque em **Confirmar fechamento**. A diferença aparece depois.",
+    "Se estiver certo, toque em **Confirmar fechamento**. A diferença aparece depois. Sem outro caixa aberto, o atendente do **WhatsApp** passa a responder que o restaurante está fechado.",
     "Se houver diferença, toque no motivo. Em **Fica na gaveta (R$)**, digite o que fica para o próximo turno.",
     "Toque em **Salvar**. Com **Agora não**, dá para voltar depois em **Completar fechamento**.",
   ], wrong: "O fechamento não pode ser desfeito. Errou ao digitar? Toque em **Corrigir valor** antes de confirmar. Se entrar um recebimento durante a contagem, confira o valor de novo. Pedidos a receber ficam para o próximo turno." },

@@ -1,4 +1,5 @@
 import type { SettingsView } from "../settings.ts"
+import { whenText } from "../store/hours.ts"
 
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
 export type ChatState = "agent" | "waiting" | "human"
@@ -52,6 +53,22 @@ export const accountKey = /^(ak|rk)_live_\S{1,400}$/
 export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
 /** For the menu and the alert of every general screen. */
 export type WhatsappSummary = { on: boolean; waiting: number; approvals: number; problems: number; alert: string }
+
+/** What decides whether the agent takes orders, sent only while it is running. `change`: when the published hours open or close next. */
+export type AgentHours = { drawer: boolean; hours: boolean; open: boolean; change: string | null }
+/** `unset`: it takes orders at any hour a drawer is open. */
+export type AgentState = "open" | "unset" | "drawer" | "hours"
+/** Worked out from the clock, since nothing reaches the screens at the moment the restaurant opens. */
+export function agentService({ drawer, hours, open, change }: AgentHours, now: number): { state: AgentState; when: string } {
+  const at = change ? Date.parse(change) : null, passed = at !== null && at <= now
+  if (hours && open === passed) return { state: "hours", when: at !== null && !passed ? whenText(at, now) : "" }
+  return { state: !drawer ? "drawer" : hours ? "open" : "unset", when: "" }
+}
+export const serviceText = (state: Exclude<AgentState, "open">, when = "") => ({
+  drawer: "Nenhum caixa aberto: o atendente responde que o restaurante está fechado.",
+  hours: "Fora do horário: o atendente responde que o restaurante está fechado." + (when ? ` Abre ${when}.` : ""),
+  unset: "Sem horário publicado na loja online: o atendente recebe pedidos sempre que houver um caixa aberto.",
+})[state]
 
 export type WhatsappCommand = { chatId: number } & (
   | { action: "take" | "release" | "resume"; version: number }
