@@ -6,6 +6,11 @@ import { db } from "../server/db.ts"
 import { simulateAssistance } from "../server/messaging/ai/assist.ts"
 import { sellable } from "../server/messaging/live/model.ts"
 import { currentMenu } from "../server/menu.ts"
+import { dispatch } from "../server/delivery.ts"
+import { setStopped } from "../server/messaging/live/inbox.ts"
+import { graceMs, tellOrders } from "../server/messaging/live/orderNotices.ts"
+import { sendDue } from "../server/messaging/live/send.ts"
+import { changeOrder } from "../server/orders.ts"
 import { setIngredientAvailability } from "../server/stock.ts"
 import { audit, isolated, manager } from "./operations.ts"
 import { ana, button, codeOf, item, rui, world, type Script } from "./whatsapp-live-tools.ts"
@@ -262,6 +267,83 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.match(await w.say("então né"), /Escreva os itens/)
     assert.match(await w.say("aquele negócio"), /Para não errar o seu pedido, vou chamar/)
     assert.equal((await w.chat()).state, "waiting")
+  })
+
+  await t.test("ready to pick up and on its way are told once, while they are true", async () => {
+    // Orders keep the computer's own time.
+    state.clock = 0
+    await db.waChat.updateMany({ data: { state: "agent", reason: "" } }); await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`
+    const by = { actor: "gerente", deviceId: "test" }, { chat } = w
+    const told = async () => { const before = state.phone.length; await tellOrders(w.deps); await sendDue(w.deps); return state.phone.slice(before).map(p => p.body.split("\n")[0]) }
+    const order = async (type: "Pickup" | "Delivery") => {
+      state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type, payment: 2, ...(type === "Delivery" ? { address: place } : {}) })
+      let summary = await w.say(type === "Pickup" ? "um x-tudo pra retirar no pix" : "um x-tudo pra entregar na Rua Teste 12, Centro, no pix")
+      if (/localização/.test(summary)) { const before = state.phone.length; await w.webhook(w.event("message.received", { from: ana, message_id: crypto.randomUUID(), type: "location", message: { from: ana.slice(1), type: "location", location: { latitude: -22.75, longitude: -43.48 } } })); await w.step(); summary = state.phone.slice(before).map(p => p.body).join("\n") }
+      const number = /#(\d+)/.exec(await w.say(codeOf(summary)))![1]
+      return (await w.orders()).find(o => o.number === number)!
+    }
+    const cook = async (id: string) => {
+      const tasks = (await db.stationTask.findMany({ where: { orderId: id, active: true } })).toSorted((a, b) => Number(a.station === "Packing") - Number(b.station === "Packing"))
+      for (const { station } of tasks) for (const status of ["preparing", "ready"] as const) { const result = await changeOrder(id, { station, status }, by); assert.ok("order" in result, JSON.stringify(result)) }
+    }
+    const later = () => { state.clock = graceMs + 1_000 }
+    const revision = async (id: string) => (await db.delivery.findUniqueOrThrow({ where: { orderId: id } })).version
+    const move = async (id: string, action: string, more = {}) => { state.clock = 0; return dispatch({ orderId: id, version: await revision(id), action, ...more }, by) }
+
+    const pickup = await order("Pickup")
+    assert.deepEqual(await told(), [])
+    await cook(pickup.id)
+    assert.deepEqual(await told(), [], "a moment to undo")
+    later()
+    assert.deepEqual(await told(), [`Seu pedido #${pickup.number} está pronto para retirar!`])
+    assert.deepEqual(state.phone.at(-1)!.sent.interactive!.action.buttons!.map(b => b.reply.title), ["Falar com atendente"])
+    await Promise.all([tellOrders(w.deps), tellOrders(w.deps)])
+    assert.deepEqual(await told(), [], "once")
+    assert.equal(await w.say("obrigada"), "")
+    await finish(pickup.id)
+
+    const door = await order("Delivery")
+    await cook(door.id); later()
+    assert.deepEqual(await told(), [], "a delivery that is ready says nothing")
+    const courier = await db.courier.create({ data: { name: "Entregador fictício" } })
+    await move(door.id, "assign", { courierId: courier.id })
+    await move(door.id, "depart")
+    assert.deepEqual(await told(), [])
+    await move(door.id, "undo"); later()
+    assert.deepEqual(await told(), [], "undone in time")
+    await move(door.id, "depart"); later()
+    assert.deepEqual(await told(), [`Seu pedido #${door.number} saiu para entrega!`])
+    await finish(door.id)
+
+    // A kitchen on paper: one tap for the whole order.
+    await db.serviceState.update({ where: { id: 1 }, data: { paperKitchen: true } })
+    const paper = await order("Pickup")
+    assert.ok("order" in await changeOrder(paper.id, { status: "ready" }, by)); later()
+    // Canceled between being written and leaving.
+    await tellOrders(w.deps)
+    await db.order.update({ where: { id: paper.id }, data: { canceledAt: new Date() } })
+    assert.deepEqual(await told(), [])
+    assert.equal((await db.waOutbound.findFirstOrThrow({ where: { kind: "notice" }, orderBy: { id: "desc" } })).state, "canceled")
+    await db.serviceState.update({ where: { id: 1 }, data: { paperKitchen: false } })
+
+    // Not after PARAR, while stopped, to a number changed by the team, or as old news.
+    const refused = async (change: (id: string) => Promise<unknown>, undo: () => Promise<unknown>) => {
+      const one = await order("Pickup")
+      state.clock = 0; await cook(one.id); later(); await change(one.id)
+      assert.deepEqual(await told(), [])
+      await finish(one.id); await undo()
+    }
+    const again = () => db.waChat.updateMany({ data: { state: "agent", reason: "", withdrawnAt: null } })
+    await refused(() => w.say("parar"), again)
+    await refused(() => setStopped(true, by), async () => { await setStopped(false, by); await again() })
+    await refused(id => db.order.update({ where: { id }, data: { contactPhone: "11900000999" } }), again)
+    await refused(async () => { state.clock = 16 * 60_000 }, async () => { state.clock = 0; await again() })
+    // With the team answering, it still helps.
+    const human = await order("Pickup")
+    await db.waChat.update({ where: { id: (await chat()).id }, data: { state: "human", assignee: "gerente" } })
+    await cook(human.id); later()
+    assert.equal((await told()).length, 1)
+    await finish(human.id)
   })
 
   await t.test("the simulation and the personal pilot stay apart", async () => {

@@ -11,6 +11,7 @@
 5. The server checks each part against the menu and the customer's own words, finds the address in the local index, and prices the order with the rules of the counter: stock, packaging, linked flavours, areas, fees, automatic offers and payment methods.
 6. The customer gets a summary with three buttons: **Confirmar pedido**, **Mudar pedido** and **Falar com atendente** (owner decision, 2026-12-27, instead of a typed code). Each button carries the id of its own summary, which lasts 15 minutes and ends with any edit, so an old button never confirms a newer order. A tap, or a clear "sim" written after the summary arrived, prices everything again. An "ok" only shows the buttons again. If nothing changed, the order, the kitchen slip and the message with its number are saved in one transaction. The summary's id is the order's id.
 7. The outbox sends. Every message is saved before the provider is contacted, and its key is the `Idempotency-Key`. A lost answer is retried with the same key and body. After that a person decides.
+8. The customer is told once when a pickup is ready and when a delivery leaves (owner request, 2026-12-27). It reads where the order is, so the kitchen's screens, **Pronto** on paper and departures in a batch all count. It waits 20 seconds, for a tap made by mistake to be undone, and asks again just before sending. Nothing is said after PARAR, while stopped, about a canceled order, to a number the team changed in the order, after 15 minutes, or past the 24 hours. These go out by themselves in **Equipe aprova cada resposta** too, since a tap of the team is what causes them.
 
 | Part | File |
 | --- | --- |
@@ -21,6 +22,7 @@
 | Cart, address, price, summary | `live/cart.ts` |
 | Model form and cost | `live/model.ts` |
 | Every sentence the customer can receive | `live/words.ts` |
+| Ready and on its way | `live/orderNotices.ts` |
 | Outbox and provider | `live/send.ts`, `live/provider.ts` |
 
 Lock order is always the stop switch (`WaState`), the chat, its messages, then what `createOrder` locks.
@@ -63,7 +65,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] The restaurant's own menu: ask for the ten best sellers, a half-and-half pizza and a combo, in **Equipe aprova cada resposta**.
 - [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone.
 - [ ] Phone, linked phone and WhatsApp Web each stop the agent when somebody replies there.
-- [ ] A real kitchen slip, and one order followed to the end.
+- [ ] A real kitchen slip, and one pickup and one delivery followed to the end, with their notices.
 - [ ] Roles reviewed: **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation and now act on real customers.
 - [ ] Someone answers **Precisam da equipe** during opening hours.
 
@@ -125,7 +127,7 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 ## Known limits
 
 - The restaurant's computer must be on. There is no queue elsewhere.
-- One number for each restaurant. Templates and notices of progress (ready, on its way) are not built.
+- One number for each restaurant. Templates are not built, so an order made more than 24 hours after the customer's last message gets no notice. Cancellations and failed deliveries are left to the team.
 - Combos whose parts need a choice are left to the team.
 - An address missing from the local index needs a location or a person. The optional Google search is never used here.
 - The `pg` driver warns about overlapping queries. It comes from Prisma 7.10, which loads three or more relations of one query at once inside a transaction. `pg` 8 queues them safely. Keep `pg` on version 8 until Prisma changes that.

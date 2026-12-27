@@ -37,7 +37,7 @@ export const note = (tx: Tx, chatId: number, actor: string, action: string) => t
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
 
-type Said = { kind: "agent" | "order" | "handoff" | "staff"; body: string; choices?: Choice[]; key?: string; actor?: string }
+type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice"; body: string; choices?: Choice[]; key?: string; actor?: string }
 /**
  * Writes what will be sent, in the caller's transaction. Nothing contacts the provider here. A newer answer of the agent
  * replaces one still waiting, so a slow connection never delivers two at once.
@@ -45,7 +45,7 @@ type Said = { kind: "agent" | "order" | "handoff" | "staff"; body: string; choic
 export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "" }: Said, now = Date.now()) {
   if (kind === "agent") await dropAnswers(tx, chat.id)
   const window = +(chat.inboundAt ?? 0) + windowMs, held = config.mode === "review" && kind === "agent"
-  const life = { agent: held ? 15 : 5, handoff: 15, staff: 60, order: 24 * 60 }[kind] * minute
+  const life = { agent: held ? 15 : 5, handoff: 15, notice: 15, staff: 60, order: 24 * 60 }[kind] * minute
   return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(choices?.length ? { choices } : {}),
     state: held ? "approval" : "queued", due: held ? null : new Date(now), expiresAt: new Date(Math.min(window, now + life)), createdAt: new Date(now) } })
 }
@@ -146,7 +146,7 @@ export async function undelivered(tx: Tx, chatId: number, kind: string) {
   const chat = await lockChat(tx, chatId)
   // Someone already waiting for the team keeps the reason they wait for. The message shows its own problem.
   if (chat?.state === "agent") await tx.waChat.update({ where: { id: chatId }, data: { state: "waiting", version: { increment: 1 },
-    reason: kind === "order" ? "Pedido registrado, mas o cliente não foi avisado" : "O cliente não recebeu a resposta" } })
+    reason: kind === "order" ? "Pedido registrado, mas o cliente não foi avisado" : kind === "notice" ? "O cliente não recebeu o aviso do pedido" : "O cliente não recebeu a resposta" } })
 }
 
 /** Records one event once, with everything it changes, or nothing at all. True when it was new. */

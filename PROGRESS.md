@@ -8,6 +8,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 
 - **Gestão → Integrações → Atendente do WhatsApp** starts **Desligado** and cannot be turned on while incomplete or on a demonstration. The **WhatsApp** screen appears only once it is on or has conversations.
 - Customers confirm with a button instead of typing a code, and tap delivery, payment, consent and other fixed choices (owner decision, 2026-12-27). A second migration, `202612270010_whatsapp_buttons`. No real button was sent yet.
+- Customers are told once when a pickup is ready and when a delivery leaves (owner request, 2026-12-27). It depends on the team's taps. Mine: 20 seconds to undo a tap, nothing after 15 minutes, and no approval needed.
 - No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.
