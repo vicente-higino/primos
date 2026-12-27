@@ -124,6 +124,7 @@ function Group({ group, view, online, seeking, update, open }: {
       {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. O passo a passo está na ajuda desta tela.</span>}
       {view.remote && (group.id === "managers" || group.id === "network" || group.id === "cloudflare") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
       {group.id === "whatsapp-live" && <><Notice severity="warning">Ligado, ele responde clientes de verdade, registra pedidos na cozinha e gera cobrança na OpenAI e na Action Connect. Comece com o seu próprio número.</Notice>
+        <span>Só recebe pedidos no horário publicado da loja online e com um caixa aberto. Fora disso, responde que o restaurante está fechado.</span>
         <span>A OpenAI recebe o que o cliente escreve, inclusive nome e endereço digitados, e o cardápio sem preços. Nunca recebe o telefone.</span></>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}

@@ -11,7 +11,7 @@ const entries: Record<number, Entry[]> = {
   3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [],
 }
 
-async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "") {
+async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
   const calls: { path: string; body: WhatsappCommand | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
@@ -29,7 +29,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "")
     }
     return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
   })
-  await page.goto("/tests/browser/whatsapp.html" + (only && "?only=" + only))
+  await page.goto("/tests/browser/whatsapp.html" + "?" + (only && "only=" + only) + more)
   return { calls, state }
 }
 
@@ -99,6 +99,31 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await expect(page.getByText("Responda pelo celular: o envio pelo Primos está parado.")).toBeVisible()
   await tap(button("Retomar atendente"))
   await expect.poll(() => calls.at(-1)?.body).toEqual({ stopped: false })
+})
+
+test("the screens say why customers hear that the restaurant is closed", async ({ page, hasTouch }, info) => {
+  const board = page.getByRole("region", { name: "WhatsApp" }), elsewhere = page.getByRole("region", { name: "Outra tela" }), drawer = "Nenhum caixa aberto: o atendente responde que o restaurante está fechado."
+  // Open by the published hours, with no drawer.
+  await open(page, {}, "", "&agent=closed&opens=-1")
+  await expect(board.getByText(drawer)).toBeVisible()
+  await expect(elsewhere.getByText(drawer)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("closed.png"), fullPage: true })
+  const go = elsewhere.getByRole("button", { name: "Ir para o Caixa" })
+  expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(47.5)
+  await (hasTouch ? go.tap() : go.click())
+  await expect(page).toHaveTitle("Caixa")
+  // Before opening time nobody forgot anything, so only the WhatsApp screen tells.
+  await open(page, {}, "", "&agent=closed&opens=60")
+  await expect(board.getByText(/Fora do horário: .+ Abre .+\./)).toBeVisible()
+  await expect(elsewhere.getByRole("status")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("hours.png"), fullPage: true })
+  await open(page, {}, "", "&agent=open")
+  await expect(board.getByText(/Sem horário publicado/)).toBeVisible()
+  // Stopped or off, it answers nobody.
+  await open(page, { mode: "off" }, "", "&agent=closed&opens=-1")
+  await expect(page.getByText("Atendente virtual desligado.")).toBeVisible()
+  await expect(board.getByText(drawer)).toHaveCount(0)
 })
 
 test("whoever may only read gets no action, and off says so", async ({ page }) => {

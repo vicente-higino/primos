@@ -1,7 +1,7 @@
 import type { BulkEdit, MenuReview } from "./menuChanges"
 import type { MarketSummary } from "./marketplace"
 import type { OnlineSummary } from "./store/admin"
-import type { WhatsappSummary } from "./whatsapp/model"
+import type { AgentHours, WhatsappSummary } from "./whatsapp/model"
 import type { KitchenLoad, TimesFilter, TimesReport } from "./times"
 import type { AddressMatch, AddressRequest } from "./addresses"
 import type { DeliveryPlan, Point } from "./areas"
@@ -199,6 +199,8 @@ export type QueueSnapshot = {
   onlineOrders?: OnlineSummary
   /** Customers of the WhatsApp waiting for the team. */
   whatsapp?: WhatsappSummary
+  /** Whether the agent of the WhatsApp takes orders now; only while it runs. */
+  agent?: AgentHours
   /** This phone's registration; courier screen only. */
   device?: string
   restaurant?: Point
@@ -271,14 +273,14 @@ export function watchOrders(
         pending = frames.pop() ?? ""
         if (frames.some(frame => frame.startsWith(": heartbeat"))) confirmHeartbeat()
         if (!frames.some(frame => frame.startsWith("data:"))) continue
-        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { paper: boolean; slips?: FailedSlip[]; stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; whatsapp?: WhatsappSummary; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; restaurant?: Point; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
+        const queue = await request<{ stockVersion: number; terminal: "Kiosk"; version: number; offers?: boolean } | { paper: boolean; slips?: FailedSlip[]; stockVersion: number; terminal: Exclude<Terminal, "Kiosk"> | null; lowStock: number; plan?: DeliveryPlan; load?: KitchenLoad; payments?: PaymentConfig; programs?: { offers: boolean; loyalty: boolean }; marketplace?: MarketSummary; onlineOrders?: OnlineSummary; whatsapp?: WhatsappSummary; agent?: AgentHours; notices: QueueNotice[]; couriers: Courier[]; cash: Drawer | null; left?: LeftCash | null; staff: Employee | null; device?: string; restaurant?: Point; stations: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations: Station[]; version: number | null }>("/api/queue", { signal })
         if (queue.version === null) menu = null
         else if (queue.version !== menu?.version || queue.stockVersion !== menu.stockVersion) menu = await request<Menu>("/api/menu", { signal })
         if (!signal.aborted) {
           delay = 1000
           if (queue.terminal === "Kiosk") onSnapshot({ orders: [], station: null, menu, staff: null, cash: null, couriers: [], terminal: "Kiosk", notices: [], lowStock: 0, programs: { offers: !!queue.offers, loyalty: false } })
           else onSnapshot({ paper: queue.paper, slips: queue.slips, stations: queue.stations, orders: queue.orders, station: queue.station, otherStations: queue.otherStations, menu, staff: queue.staff, cash: queue.cash, left: queue.left, couriers: queue.couriers,
-            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, whatsapp: queue.whatsapp, device: queue.device, restaurant: queue.restaurant })
+            terminal: queue.terminal ?? null, notices: queue.notices, lowStock: queue.lowStock, plan: queue.plan, load: queue.load, payments: queue.payments, programs: queue.programs, marketplace: queue.marketplace, onlineOrders: queue.onlineOrders, whatsapp: queue.whatsapp, agent: queue.agent, device: queue.device, restaurant: queue.restaurant })
         }
       }
     } catch (error) {

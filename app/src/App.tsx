@@ -1,6 +1,7 @@
 import Messaging from "./Messaging"
 import IfoodBoard, { MarketAlert } from "./IfoodBoard"
 import OnlineAlert from "./store/OnlineAlert"
+import AgentClosed from "./whatsapp/AgentClosed"
 import WhatsappAlert from "./whatsapp/WhatsappAlert"
 import PixAlert from "./store/PixAlert"
 import CustomerBook from "./CustomerBook"
@@ -636,6 +637,7 @@ function Workspace() {
         {!terminal && access["cash.operate"] && <PixAlert hidden={activeView === "cash"} open={() => setActiveView("cash")} />}
         {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
         {!demo && !terminal && access["orders.view"] && access["messaging.view"] && <WhatsappAlert hidden={activeView === "messaging"} open={() => setActiveView("messaging")} />}
+        {activeView !== "messaging" && activeView !== "kitchen" && activeView !== "cash" && <AgentClosed everywhere openCash={cashier && !terminal ? () => setActiveView("cash") : undefined} />}
         {demo && !terminal && activeView !== "ifood" && <MarketAlert open={() => setActiveView("ifood")} />}
         {activeView !== "manager" && stockAlert}
         {((activeView === "cash" && cashier) || activeView === "delivery") && access["orders.create"] && <div className="float-right mb-3 ml-4 max-[760px]:float-none max-[760px]:mb-3.5 max-[760px]:ml-0">
@@ -653,7 +655,7 @@ function Workspace() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
-        : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
+        : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} openCash={cashier ? () => setActiveView("cash") : undefined} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}

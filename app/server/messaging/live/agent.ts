@@ -40,17 +40,23 @@ const patience = 3
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null> }
 
-/** Whether orders can be made now: the published hours of the store, and an open drawer, since somebody has to cook. */
-export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: true; until: number | null } | { open: false; when: string | null }> {
+/** The published hours of the store at this moment, and when they open or close next. */
+export async function serviceHours(tx: Tx | typeof db, now: number): Promise<{ hours: boolean; open: boolean; change: number | null }> {
   const state = await readState(tx), published = await publishedConfig(state, tx)
   const all = published ? (["delivery", "pickup"] as const).filter(k => published.config.kinds[k]).map(k => hoursOf(published.config, k, todayOf(state))).filter(h => h.periods.length || h.special.length) : []
   const windows = all.map(h => openWindow(h, now)).filter(w => !!w)
-  if (all.length && !windows.length) {
-    const next = all.map(h => nextOpening(h, now)).filter(at => at !== null)
-    return { open: false, when: next.length ? whenText(Math.min(...next), now) : null }
-  }
-  if (!await tx.cashShift.count({ where: { closedAt: null } })) return { open: false, when: null }
-  return { open: true, until: windows.length ? Math.max(...windows.map(w => w[1])) : null }
+  if (windows.length) return { hours: true, open: true, change: Math.max(...windows.map(w => w[1])) }
+  const next = all.map(h => nextOpening(h, now)).filter(at => at !== null)
+  return { hours: all.length > 0, open: false, change: next.length ? Math.min(...next) : null }
+}
+export const drawerOpen = async (tx: Tx | typeof db) => await tx.cashShift.count({ where: { closedAt: null } }) > 0
+
+/** Whether orders can be made now: the published hours of the store, and an open drawer, since somebody has to cook. */
+export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: true; until: number | null } | { open: false; when: string | null }> {
+  const { hours, open, change } = await serviceHours(tx, now)
+  if (hours && !open) return { open: false, when: change === null ? null : whenText(change, now) }
+  if (!await drawerOpen(tx)) return { open: false, when: null }
+  return { open: true, until: change }
 }
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
