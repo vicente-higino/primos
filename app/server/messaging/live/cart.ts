@@ -23,6 +23,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
+import { paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
@@ -60,7 +61,8 @@ const tidy = (text: string, size: number) => text.replace(/[\p{Cc}\p{Cf}]+/gu, "
 /** Things that cost money or safety are never a note to the kitchen. */
 const notNote = /\b(extra|adicion\w*|acrescent\w*|mais|dobr\w*|com|sem|tira\w*|troc\w*|alerg\w*|gratis|brinde|desconto)\b/
 
-function describe(edit: Decision["edits"][number], product: MenuItem, text: string): LiveLine | Answer {
+/** `kept` is what the line already had, and `leads` gets what the customer should know. */
+function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[]): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
   for (const name of edit.without) {
@@ -88,7 +90,11 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   for (const pick of edit.extras) {
     const extra = product.extras[pick.extra - 1]
     if (!extra || extra.stockOut || changes["+" + extra.label]) return addons()
-    changes["+" + extra.label] = usesHalves(product) ? pick.half === "both" ? "inteira" : halfKeys[pick.half === "first" ? 0 : 1] : String(pick.quantity)
+    // One more of what the recipe has is charged only when asked for. What was accepted before stays.
+    const { paid, own } = kept["+" + extra.label] ? { paid: pick.quantity, own: 0 } : paidExtra(product, extra, changes, text, pick.quantity, pick.half)
+    if (!paid) { leads.push(words.included(product.name, extra.label)); continue }
+    if (own && paid < pick.quantity) leads.push(words.topped(product.name, extra.label, own, paid))
+    changes["+" + extra.label] = usesHalves(product) ? pick.half === "both" ? "inteira" : halfKeys[pick.half === "first" ? 0 : 1] : String(paid)
   }
   const note = edit.note && wrote(text, edit.note) && !notNote.test(normalize(edit.note)) && !product.extras.some(e => plain(edit.note!).includes(plain(e.label))) ? tidy(edit.note, 100) : undefined
   // A request the customer made and nobody would see is worse than a question.
@@ -107,10 +113,10 @@ export function tenderOf(text: string): number | "exact" | null {
  * Applies what the model understood, checking each part against the menu and the customer's own words. Everything is
  * applied or nothing: an answer means the cart stays as it was, apart from what does not depend on the question.
  */
-export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): { cart: LiveCart; answer?: Answer } {
+export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }
   delete next.asked
-  const later: Answer[] = []
+  const later: Answer[] = [], leads: string[] = []
   const removed = new Set<string>()
   for (const edit of d.edits) {
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
@@ -118,7 +124,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (edit.op === "remove") { removed.add(old!.id); continue }
     const product = edit.product === null ? undefined : products[edit.product - 1]
     if (!product || edit.quantity === null) { later.push({ body: product ? words.quantity : words.items, asked: "items" }); continue }
-    const line = describe(edit, product, text)
+    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads)
     if ("body" in line) { later.push(line); continue }
     if (old) next.lines = next.lines.map(l => l.id === old.id ? { ...line, id: old.id } : l)
     else next.lines.push(line)
@@ -168,9 +174,10 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     } else later.push({ body: words.items, asked: "items" })
   }
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
-  if (!later.length) return { cart: next }
+  const lead = leads.length ? [...new Set(leads)].join("\n") : undefined
+  if (!later.length) return { cart: next, lead }
   next.asked = later[0].asked
-  return { cart: next, answer: later[0] }
+  return { cart: next, answer: later[0], lead }
 }
 
 /** The next thing missing in the items, with the product back on the same menu the customer will be charged from. */

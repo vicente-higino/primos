@@ -41,6 +41,40 @@ function match(text: string, items: MenuItem[]): { found: MenuItem[]; left: stri
 }
 export const namedIn = (text: string, items: MenuItem[]) => match(text, items).found
 
+const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4 }
+const flat = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, " ").trim()
+/** How the customer spoke of an add-on: how many, and whether as more than what comes. The rest of the message says nothing about it. */
+function spoken(product: string, label: string, text: string) {
+  const [first, ...others] = flat(label).split(" "), name = first + "s?" + (others.length ? "(?: " + others.join(" ") + ")?" : "")
+  const near = new RegExp("\\b(?:(extra|mais|adicional|adiciona|adicionar|acrescenta|acrescentar|coloca|bota|poe|dobro|dobra|duplo|reforca) (?:(?:de|o|a|porcao|pouco) )*)?(?:([2-9]|um|uma|dois|duas|tres|quatro) )?(?:(?:de|porcao|porcoes|fatias?) )*"
+    + name + "\\b( extras?\\b| a mais\\b| adiciona(?:l|is)\\b| em dobro\\b| dobrado\\b| reforcado\\b)?", "g")
+  // "Duplo cheddar" is a name there, not a second portion.
+  const all = [...` ${flat(text)} `.replaceAll(` ${flat(product)} `, " / ").matchAll(near)], more = all.find(m => m[1] || m[3]), best = more ?? all.find(m => m[2])
+  return { more: !!more, count: best?.[2] ? numbers[best[2]] ?? Number(best[2]) : null }
+}
+
+/** The recipe as chosen, for each half of a pizza. Other products have the same in both. */
+function recipes(item: MenuItem, changes: Record<string, string>) {
+  return halfKeys.map(half => [...item.parts, ...item.groups.flatMap(g => g.options.filter(o => g.halves ? changes[half] === o.label
+    : (g.max ?? 1) > 1 ? changes["#" + o.id] : (changes[g.label] ?? g.defaultLabel) === o.label).flatMap(o => o.parts))])
+}
+/** "Ovo" and "Ovo ralado" are the same ingredient to a customer. "Pão de hambúrguer" is not "Hambúrguer". */
+const same = (a: string, b: string) => { const [x, y] = [flat(a) + " ", flat(b) + " "]; return x.startsWith(y) || y.startsWith(x) }
+/**
+ * How many of an add-on are paid for, and how many the recipe has. "X-tudo com bacon" is the X-tudo as it comes, "bacon
+ * extra" is one more, and "com 2 bacons" is one more than the one it has. Nobody pays for what is included without
+ * having asked for more of it.
+ */
+export function paidExtra(item: MenuItem, extra: Option, changes: Record<string, string>, text: string, asked: number | null, half: "both" | "first" | "second" = "both") {
+  const said = spoken(item.name, extra.label, text), lists = recipes(item, changes).filter((_, i) => half === "both" || i === (half === "first" ? 0 : 1))
+  const own = !extra.parts.length ? 0 : Math.min(...lists.flatMap(parts => extra.parts.map(part => {
+    const mine = parts.filter(p => same(p.name, part.name))
+    return mine.length ? Math.max(1, Math.floor(mine.reduce((sum, p) => sum + (p.unit === part.unit ? p.amount : 0), 0) / part.amount)) : 0
+  })))
+  if (!own || said.more) return { paid: asked ?? said.count ?? 1, own }
+  return { paid: said.count ? Math.max(0, said.count - own) : 0, own }
+}
+
 /** The options whose whole name is there. "Frango com catupiry" is not also "Frango". */
 function picked(options: Option[], said: string[]) {
   const named = options.map(option => ({ option, words: wordsOf(option.label).filter(w => !empty.has(w)) })).filter(o => o.words.length && o.words.every(w => said.includes(w)))
@@ -48,7 +82,7 @@ function picked(options: Option[], said: string[]) {
 }
 
 /** What each product named costs, with the flavour and the add-ons named beside it. In doubt about those, only the product. */
-export function quoted(text: string, items: MenuItem[]) {
+export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof priceOf> & { included?: string[] })[] {
   const { found, left } = match(text, items)
   // "Sem bacon" asks for no bacon.
   const said: string[] = []
@@ -70,12 +104,13 @@ export function quoted(text: string, items: MenuItem[]) {
       name += ", " + options.map(o => o.label).join(" e ")
       rest = rest.filter(w => !options.some(o => wordsOf(o.label).includes(w)))
     }
-    const extras = picked(item.extras, rest)
-    for (const extra of extras) changes["+" + extra.label] = usesHalves(item) ? "inteira" : "1"
-    if (extras.length) name += " com " + extras.map(e => e.label).join(" e ")
-    chosen.push(...extras)
-    if (plain.out || !chosen.length) return [plain]
-    if (chosen.some(o => o.stockOut)) return [plain, { ...plain, name, out: true }]
-    try { return [{ ...priceOf(item, items, changes), name }] } catch { return [plain] }
+    const named = picked(item.extras, rest).map(extra => ({ extra, paid: paidExtra(item, extra, changes, text, null).paid })), included = named.filter(e => !e.paid).map(e => e.extra.label), extras = named.filter(e => e.paid)
+    const plus = included.length ? { included } : {}
+    for (const { extra, paid } of extras) changes["+" + extra.label] = usesHalves(item) ? "inteira" : String(paid)
+    if (extras.length) name += " com " + extras.map(({ extra, paid }) => (paid > 1 && !usesHalves(item) ? paid + "× " : "") + extra.label).join(" e ")
+    chosen.push(...extras.map(e => e.extra))
+    if (plain.out || !chosen.length) return [{ ...plain, ...plus }]
+    if (chosen.some(o => o.stockOut)) return [{ ...plain, ...plus }, { ...plain, name, out: true }]
+    try { return [{ ...priceOf(item, items, changes), name, ...plus }] } catch { return [plain] }
   })
 }

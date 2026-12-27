@@ -3,6 +3,7 @@ import { money } from "../../../src/ticketLabels.ts"
 
 export const reais = (cents: number) => money(cents / 100).replace(/\u00a0/g, " ")
 const list = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " ou " + items.at(-1)
+const both = (items: string[]) => items.map(i => i.toLowerCase()).join(" e ")
 const some = (items: string[], max = 12) => items.slice(0, max).join(", ") + (items.length > max ? " e outros" : "")
 
 /** An answer the customer gives with a tap. The id says what it means, so an old button never means something new. */
@@ -68,8 +69,10 @@ export const words = {
   fee: (cents: number, where = "") => cents ? `A entrega${where} custa ${reais(cents)}.` : `A entrega${where} é grátis.`,
   fees: (from: number, to: number) => `A entrega vai de ${from ? reais(from) : "grátis"} a ${reais(to)}, conforme o endereço.`,
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
-  asked: (items: { name: string; cents: number; from: boolean; out: boolean }[], url: string | null) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n")
+  asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
     + (items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
+  included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
+  topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,
   prices: (name: string, items: { name: string; cents: number; from: boolean }[]) => `*${name}*\n` + items.map(i => `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n") + "\n\nO que você vai querer?",

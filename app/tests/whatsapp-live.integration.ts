@@ -253,6 +253,21 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await w.say("cancelar pedido", rui)
   })
 
+  await t.test("what the recipe already has is never charged without being asked for", async () => {
+    const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
+    // The model calls it an add-on, as the word suggests.
+    const bacon = (more = {}): Script => (input, at) => ({ edits: [item(at("X-tudo"), { extras: [{ extra: extraAt(input, "Bacon"), quantity: 1, half: "both" }], ...more })] })
+    const extraAt = (input: Parameters<Script>[0], label: string) => { const { extras } = input.menu.products.find(p => p.name === "X-tudo")!; return (typeof extras === "string" ? input.menu.lists[extras] : extras).indexOf(label) + 1 }
+    state.script = bacon()
+    const first = await w.say("um x-tudo com bacon", rui); assert.match(first, /^X-tudo já vem com bacon\. Se quiser mais, escreva "bacon extra"\.\n\nÉ para entrega ou retirada/)
+    assert.deepEqual(await lines(), [{}])
+    // Asked for, it is charged, and a later change does not lose it.
+    state.script = bacon({ op: "set", line: 1 }); await w.say("bacon extra", rui); assert.deepEqual(await lines(), [{ "+Bacon": "1" }])
+    state.script = bacon({ op: "set", line: 1, without: ["Ovo"] }); assert.doesNotMatch(await w.say("tira o ovo", rui), /já vem/); assert.deepEqual(await lines(), [{ "-Ovo": "remove", "+Bacon": "1" }])
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { op: "set", line: 1, without: ["Bacon"] })] }); await w.say("na verdade sem bacon", rui); assert.deepEqual(await lines(), [{ "-Bacon": "remove" }])
+    await w.say("cancelar pedido", rui)
+  })
+
   await t.test("what the delivery costs: one fee, an area by its name, or the address first", async () => {
     const calls = state.calls
     const pin = async (lat: number, lng: number) => { const before = state.phone.length; await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: lat, longitude: lng } } })); await w.step(); return state.phone.slice(before).map(p => p.body).join("\n") }
@@ -298,7 +313,8 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     // One product, or a few: the price itself, from the server, and what was already chosen stays.
     state.script = () => ({ intent: "menu" })
     const price = await w.say("quanto custa o x tudo?"); assert.match(price, /^X-tudo · R\$ 21,00\n\nQuer pedir\?/); assert.match(price, link)
-    assert.match(await w.say("quanto é o x-tudo com bacon?"), /^X-tudo com Bacon · R\$ (?!21,00)/)
+    assert.match(await w.say("quanto é o x-tudo com bacon extra?"), /^X-tudo com Bacon · R\$ 27,00/)
+    assert.match(await w.say("quanto é o x-tudo com bacon?"), /^X-tudo · R\$ 21,00 \(já vem com bacon\)/)
     const both = await w.say("qual o valor do X-bacon e da guaravita"); assert.match(both, /X-bacon · R\$/); assert.match(both, /Guaravita · R\$ 4,00/); assert.doesNotMatch(both, /X-tudo/)
     assert.match(await w.say("quanto é a pizza média?"), /^Pizza Média 30cm · a partir de R\$ 38,50\n\n/)
     state.script = (_, at) => ({ intent: "menu", doubt: { about: "product", products: [at("Pizza Média 30cm")], text: null } }); assert.match(await w.say("quanto tá a pizza?"), /Gigante[^]*Família[^]*Média/)

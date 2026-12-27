@@ -245,14 +245,14 @@ const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.
 
 async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: string, pin?: WaMessage, tapped: string[] = []): Promise<Outcome> {
   const { chat } = claimed, cart = structuredClone(cartOf(chat))
-  const go = async (next: LiveCart, answer?: Answer): Promise<Outcome> => {
+  const go = async (next: LiveCart, answer?: Answer, note?: string): Promise<Outcome> => {
     const place = await resolvePlace(next)
-    if (!next.fee || answer) return { do: "order", cart: next, place, answer }
+    if (!next.fee || answer) return { do: "order", cart: next, place, answer, lead: note }
     // They asked for the fee, so what the address still lacks comes before the items.
-    if (place) return { do: "order", cart: next, place, answer: place }
-    const lead = await feeHere(next)
-    if (lead) delete next.fee
-    return { do: "order", cart: next, place, lead: lead ?? undefined }
+    if (place) return { do: "order", cart: next, place, answer: place, lead: note }
+    const told = await feeHere(next)
+    if (told) delete next.fee
+    return { do: "order", cart: next, place, lead: [note, told].filter(Boolean).join("\n") || undefined }
   }
   for (const choice of tapped) await tap(cart, choice)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.type = "Delivery"; if (!text) return go(cart) }
@@ -293,10 +293,10 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     return "body" in step ? lost(step.body, step.choices) : lost(words.line)
   }
   const { products, methods } = await db.$transaction(async tx => ({ products: await sale(tx), methods: await payOptions(tx, cart.type) }))
-  const { cart: next, answer } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods)
+  const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods)
   if (answer && d.doubt) next.before = text.slice(0, 500)
   else delete next.before
-  return go(next, answer)
+  return go(next, answer, lead)
 }
 
 /** The fee of the address in the cart, once there is one. */
