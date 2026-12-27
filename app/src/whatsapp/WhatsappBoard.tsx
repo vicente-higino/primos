@@ -70,6 +70,7 @@ function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access:
   return <div className={`grid max-w-[min(90%,38rem)] gap-1 rounded-lg border border-solid px-3 py-2 [overflow-wrap:anywhere] ${theirs ? "self-start border-rule bg-white" : "self-end border-transparent bg-[#e5f4e9]"}`}>
     <small>{author} · {at(entry.at)}</small>
     <p className="m-0 whitespace-pre-wrap">{entry.body}</p>
+    {sent?.buttons && <ul aria-label="Botões da mensagem" className="m-0 flex list-none flex-wrap gap-1.5 p-0">{sent.buttons.map(title => <li key={title} className="rounded-md border border-solid border-rule bg-white px-2 py-1 text-sm">{title}</li>)}</ul>}
     {"location" in entry && entry.location && <a className="inline-flex min-h-12 items-center font-semibold text-ok underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${entry.location.lat},${entry.location.lng}`}>Abrir no mapa</a>}
     {sent && <small className={tones[sent.state] ?? ""}><b>{outboundStates[sent.state]}</b>{sent.problem && " · " + sent.problem}</small>}
     {sent?.state === "approval" && access["messaging.reply"] && <div className="mt-1 flex flex-wrap gap-4">

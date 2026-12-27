@@ -8,7 +8,7 @@ const sent = (id: number, extra: Partial<Extract<Entry, { from: "agent" | "staff
 const entries: Record<number, Entry[]> = {
   1: [{ id: "m1", at: at(-3), body: "Um x-tudo pra retirar", from: "customer" }, sent(1, { state: "accepted" }), sent(2, { state: "read" })],
   2: [{ id: "m2", at: at(-2), body: "Tenho alergia a leite", from: "customer" }, { id: "m3", at: at(-1), body: "Localização", from: "customer", location: { lat: -22.8, lng: -43.3 } }],
-  3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval" })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [],
+  3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [],
 }
 
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "") {
@@ -66,6 +66,8 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await back()
   await tap(button(/Bia Fictícia/))
   await expect(log).toContainText("Espera aprovação")
+  await expect(log.getByRole("list", { name: "Botões da mensagem" })).toContainText("Confirmar pedido")
+  await page.screenshot({ path: info.outputPath("approve.png"), fullPage: true })
   await tap(button("Enviar resposta"))
   await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "approve", chatId: 3, outboundId: 5 })
   await back()

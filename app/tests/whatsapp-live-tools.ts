@@ -13,7 +13,20 @@ import { setup } from "./operations.ts"
 
 const hex = () => randomBytes(32).toString("hex")
 export const ana = "+5511900000201", rui = "+5511900000202", stranger = "+5511900000299", house = "+5511900000100"
-type Input = { menu: { lists: Record<string, string[]>; products: { product: number; name: string; remove: string[] | string; groups: { group: number; name: string; options: string[] | string }[]; extras: string[] | string }[] }; payments: string[]; cart: { lines: { line: number; product: number; name: string }[] }; asked: string | null; text: string }
+type Input = { menu: { lists: Record<string, string[]>; products: { product: number; name: string; remove: string[] | string; groups: { group: number; name: string; options: string[] | string }[]; extras: string[] | string }[] }; payments: string[]; cart: { lines: { line: number; product: number; name: string }[] }; asked: string | null; before: string | null; text: string }
+type Interactive = { type: "button" | "list"; body: { text: string }; action: { buttons?: { type: string; reply: { id: string; title: string } }[]; button?: string; sections?: { title: string; rows: { id: string; title: string; description?: string }[] }[] } }
+/** Refuses what WhatsApp would refuse, and writes the buttons as [title](id) under the text. */
+function shown(body: { type: string; text?: { body: string }; interactive?: Interactive }) {
+  if (body.type === "text") return body.text!.body
+  const { type, body: { text }, action } = body.interactive!, unique = (list: string[]) => assert.equal(new Set(list).size, list.length, "repeated: " + list)
+  assert.equal(body.type, "interactive")
+  const options = type === "button" ? action.buttons!.map(b => { assert.equal(b.type, "reply"); return b.reply }) : action.sections!.flatMap(s => { assert.ok(s.title.length <= 24); return s.rows })
+  assert.ok(options.length >= 1 && options.length <= (type === "button" ? 3 : 10)); assert.ok(text.length > 0 && text.length <= (type === "button" ? 1024 : 4096))
+  if (type === "list") assert.ok(action.button!.length <= 20)
+  for (const o of options) { assert.ok(o.title.length > 0 && o.title.length <= (type === "button" ? 20 : 24), o.title); assert.ok(o.id.length <= 200); assert.ok(((o as { description?: string }).description ?? "").length <= 72) }
+  unique(options.map(o => o.id)); if (type === "button") unique(options.map(o => o.title))
+  return text + "\n" + options.map(o => `[${o.title}](${o.id})`).join(" ")
+}
 export type Script = (input: Input, at: (name: string) => number) => Partial<Decision> | "timeout" | "credits" | "garbage" | Promise<Partial<Decision> | "timeout">
 export const item = (product: number, more: Partial<Decision["edits"][number]> = {}): Decision["edits"][number] => ({ op: "add", line: null, product, quantity: 1, without: [], choices: [], extras: [], note: null, ...more })
 
@@ -31,7 +44,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
   const state = {
     clock: 0, now: () => Date.now() + state.clock, on: true,
     /** Every message a customer's phone would have shown, once for each idempotency key. */
-    phone: [] as { to: string; body: string; key: string; id: string }[],
+    phone: [] as { to: string; body: string; key: string; id: string; sent: { type: string; text?: { body: string }; interactive?: Interactive } }[],
     requests: 0, calls: 0, bodies: [] as string[],
     script: (() => ({ intent: "unclear" })) as Script,
     provider: "ok" as "ok" | "lost" | "down" | "limited" | "closed" | "refused" | "plan",
@@ -49,7 +62,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
       assert.equal(target.pathname, "/v1/whatsapp/messages")
       state.requests++
       const body = JSON.parse(String(init.body)), key = new Headers(init.headers).get("Idempotency-Key")!
-      assert.equal(body.account_id, "account-1"); assert.equal(body.type, "text"); assert.equal(body.reference, key); assert.ok(key.length >= 8 && key.length <= 255)
+      assert.equal(body.account_id, "account-1"); assert.equal(body.reference, key); assert.ok(key.length >= 8 && key.length <= 255)
       assert.ok([ana, rui].includes(body.to), "sent to someone outside the list")
       if (state.provider === "down") throw new TypeError("fetch failed")
       if (state.provider === "limited") return json({ error: { code: "rate_limited", message: "" } }, 429, { "Retry-After": "7" })
@@ -59,7 +72,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
       // As documented: the same key and body give the first answer again, and another body is refused.
       const earlier = state.phone.find(p => p.key === key)
       if (earlier && state.stored.get(key) !== String(init.body)) return json({ error: { code: "idempotency_key_reused", message: "" } }, 422)
-      const sent = earlier ?? { to: body.to, body: body.text.body, key, id: "msg-" + (state.phone.length + 1) }
+      const sent = earlier ?? { to: body.to, body: shown(body), sent: body, key, id: "msg-" + (state.phone.length + 1) }
       if (!earlier) { state.phone.push(sent); state.stored.set(key, String(init.body)) }
       if (state.provider === "lost") { state.provider = "ok"; throw new TypeError("connection lost after sending") }
       return json({ id: sent.id, status: "queued" }, 202)
@@ -69,7 +82,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     state.calls++
     state.bodies.push(text)
     assert.equal(body.store, false); assert.equal(body.text.format.strict, true); assert.equal(body.tools, undefined)
-    for (const hidden of [ana, rui, ana.slice(3), "account-1", "CONFIRMO "]) assert.ok(!body.input.includes(hidden), "sent to the model: " + hidden)
+    for (const hidden of [ana, rui, ana.slice(3), "account-1", "ok:"]) assert.ok(!body.input.includes(hidden), "sent to the model: " + hidden)
     const input: Input = JSON.parse(body.input)
     const answered = await state.script(input, name => { const found = input.menu.products.find(p => p.name === name); assert.ok(found, "not on the menu: " + name); return found.product })
     if (answered === "timeout") throw new DOMException("timeout", "TimeoutError")
@@ -85,13 +98,17 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     return (await door.request("/action-connect", { method: "POST", headers: { "X-Action-Signature": signature }, body: text + tamper })).status
   }
   const message = (body: string, from = ana, id: string = randomUUID(), at?: number) => event("message.received", { from, message_id: id, type: "text", contact: { name: from === ana ? "Ana" : "Rui", phone: from }, message: { from: from.slice(1), type: "text", text: { body } } }, randomUUID(), at)
+  /** A tap, as WhatsApp delivers it: the id and the label of what was tapped. */
+  const tap = (id: string, from = ana, title = "Botão", at?: number) => event("message.received", { from, message_id: randomUUID(), type: "interactive", contact: { name: from === ana ? "Ana" : "Rui", phone: from }, message: { from: from.slice(1), type: "interactive", interactive: { type: "button_reply", button_reply: { id, title } } } }, randomUUID(), at)
   const echo = (body: string, to = ana) => event("message.echo", { to, message_id: randomUUID(), type: "text", contact: { name: null, phone: to }, message: { from: house.slice(1), to: to.slice(1), type: "text", text: { body } } })
+  /** A button as [title](id) shows it, or anything else as text. */
+  const wrapped = (body: string, from = ana) => { const found = /^\[(.+)\]\((.+)\)$/.exec(body); return found ? tap(found[2], from, found[1]) : message(body, from) }
   const step = async () => { await answer(deps, 0); await sendDue(deps) }
-  return { secret, values, config, door, state, deps, event, webhook, message, echo, step,
+  return { secret, values, config, door, state, deps, event, webhook, message, tap, wrapped, echo, step,
     /** What the customer writes, and everything that came back to their phone. */
     async say(body: string, from = ana) {
       const before = state.phone.length
-      assert.equal(await webhook(message(body, from)), 204)
+      assert.equal(await webhook(wrapped(body, from)), 204)
       await step()
       return state.phone.slice(before).filter(p => p.to === from).map(p => p.body).join("\n---\n")
     },
@@ -99,4 +116,6 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     orders: () => db.order.findMany({ where: { waQuote: { isNot: null } }, include: { lines: { orderBy: { position: "asc" } }, delivery: true, payments: true }, orderBy: { createdAt: "asc" } }),
     async price(name: string) { return Math.round((await currentMenu()).items.find(i => i.name === name)!.base * 100) } }
 }
-export const codeOf = (text: string) => { const code = /CONFIRMO \d{6}/.exec(text)?.[0]; assert.ok(code, "no code in: " + text); return code }
+/** The button that confirms, ready to be tapped. */
+export const codeOf = (text: string) => button(text, "Confirmar pedido")
+export const button = (text: string, title: string) => { const found = [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].find(m => m[1] === title); assert.ok(found, "no button " + title + " in: " + text); return found[0] }

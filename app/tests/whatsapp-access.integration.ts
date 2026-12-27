@@ -75,7 +75,8 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     assert.equal(view.entries[1].from === "agent" && view.entries[1].state, "accepted")
     assert.match(view.quote!.text, /R\$ 21,00/)
     assert.equal(view.cart[0], "1× X-tudo")
-    assert.ok(!JSON.stringify(view).includes("CONFIRMO") || view.entries[1].body.includes("CONFIRMO"), "the code is only in the message")
+    assert.deepEqual(view.entries[1].from === "agent" && view.entries[1].buttons, ["Confirmar pedido", "Mudar pedido", "Falar com atendente"])
+    assert.ok(!JSON.stringify(view).includes("ok:"), "the ids stay on the server")
     assert.equal((await (await send("whatsapp", looks)).json() as WhatsappView).agents.length, 0)
     for (const body of [{ action: "take", chatId, version: await version() }, { action: "reply", chatId, id: randomUUID(), body: "oi" }]) assert.equal(await status(looks, body), 403)
     assert.equal((await send("whatsapp/stop", looks, { stopped: true })).status, 403)
@@ -112,7 +113,7 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     const state = await db.waState.findUniqueOrThrow({ where: { id: 1 } })
     assert.equal(state.stopped, true)
     w.state.clock += 2 * 60_000
-    await w.webhook(w.message(code)); await w.step()
+    await w.webhook(w.wrapped(code)); await w.step()
     assert.equal(w.state.phone.length, sent)
     assert.equal(await db.order.count(), orders)
     assert.equal(await db.waOutbound.count({ where: { due: { not: null } } }), 0)

@@ -84,7 +84,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
 
   await t.test("two processes and two confirmations make one order", async () => {
     const code = codeOf(await w.say("um x-tudo pra retirar no pix")), before = (await w.orders()).length, sent = sends()
-    await Promise.all([w.webhook(w.message(code)), w.webhook(w.message(code)), w.webhook(w.message(code))])
+    await Promise.all([w.webhook(w.wrapped(code)), w.webhook(w.wrapped(code)), w.webhook(w.wrapped(code))])
 
     const { id } = await w.chat()
     await Promise.all(Array.from({ length: 6 }, () => turn(id, deps, 0)))
@@ -107,8 +107,8 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.match(last(ana), /X-tudo/); assert.doesNotMatch(last(ana), /X-bacon/)
     assert.match(last(rui), /X-bacon/); assert.doesNotMatch(last(rui), /X-tudo/)
     const before = (await w.orders()).length
-    // A code belongs to the chat it was sent to.
-    assert.match(await w.say(codeOf(last(rui)), ana), /não vale mais|não há um resumo/)
+    // A button belongs to the chat it was sent to.
+    assert.match(await w.say(codeOf(last(rui)), ana), /ficou para trás|não há um resumo/)
     assert.equal((await w.orders()).length, before)
     // The same number on another account of the provider is another person's business.
     const own = await db.waOutbound.findFirstOrThrow({ where: { chat: { phone: ana }, providerId: { not: null } }, orderBy: { id: "desc" } })
@@ -163,7 +163,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.equal(await w.say("Autorizo o uso de IA"), "")
     assert.equal((await w.chat()).state, "waiting")
     await command({ action: "resume", ...await version() }, staff, w.config)
-    assert.match(await w.say("um x-tudo pra retirar no pix"), /CONFIRMO/)
+    assert.match(await w.say("um x-tudo pra retirar no pix"), /Confirmar pedido/)
     await fresh()
   })
 
@@ -171,10 +171,10 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     w.values.WA_LIVE_CONSENT = "ask"
     const calls = state.calls
     assert.match(await w.say("um x-tudo pra retirar no pix"), /inteligência artificial, da OpenAI/)
-    assert.match(await w.say("quanto demora?"), /SIM para fazer o pedido/)
+    assert.match(await w.say("quanto demora?"), /posso anotar o pedido/)
     assert.equal(state.calls, calls, "nothing goes to the model before the answer")
     state.script = (input, at) => { assert.match(input.text, /um x-tudo pra retirar no pix/); return { edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 } }
-    codeOf(await w.say("sim"))
+    codeOf(await w.say("[Sim, pode anotar](ai:yes)"))
     assert.ok((await w.chat()).consentAt)
     await fresh()
     await w.say("oi")
@@ -240,13 +240,13 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
 
   await t.test("an order saved before a crash still tells its number, once", async () => {
     const code = codeOf(await w.say("um x-tudo pra retirar no pix")), sent = sends(), before = (await w.orders()).length
-    await w.webhook(w.message(code))
+    await w.webhook(w.wrapped(code))
 
     await answer(deps, 0)
     // The computer stops here: the order exists and nothing was sent. The provider delivers the confirmation again.
     assert.equal((await w.orders()).length, before + 1)
     assert.equal(sends(), sent)
-    await w.webhook(w.message(code, ana, "again"))
+    await w.webhook(w.wrapped(code))
     state.clock += 20 * 60_000
     await db.waOutbound.updateMany({ where: { kind: "agent", state: "queued" }, data: { state: "canceled", due: null } })
     await sendDue(deps)
@@ -279,7 +279,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     }
     forgetVerified()
     await fresh()
-    assert.match(await w.say("um x-tudo pra retirar no pix"), /CONFIRMO/)
+    assert.match(await w.say("um x-tudo pra retirar no pix"), /Confirmar pedido/)
     assert.equal(await problem(), "")
     // Taken off the list while an answer waited.
     await fresh()
@@ -347,7 +347,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await db.waOutbound.deleteMany({ where: { state: "approval" } })
   })
 
-  await t.test("agreeing needs a question, and a code needs its summary", async () => {
+  await t.test("agreeing needs a question, and a confirmation needs its summary", async () => {
     w.values.WA_LIVE_CONSENT = "ask"
     await db.waOutbound.deleteMany()
     const calls = state.calls
@@ -362,12 +362,12 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh()
     w.values.WA_LIVE_MODE = "review"
     await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.step()
-    for (const word of ["ok", "confirmo"]) {
+    for (const word of ["ok", "sim"]) {
       await w.webhook(w.message(word)); await w.step()
       const [row, ...more] = await db.waOutbound.findMany({ where: { state: "approval" } })
       assert.equal(more.length, 0)
       assert.match(row.body, /Total: R\$ 21,00/)
-      codeOf(row.body)
+      assert.match(JSON.stringify(row.choices), /"ok:/)
     }
     // Nobody approves. The customer is not forgotten.
     state.clock += 16 * 60_000
@@ -440,7 +440,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     w.values.WA_LIVE_PHONES = ana + ", " + rui
     await fresh()
     const summary = await w.say("um x-tudo pra retirar no pix")
-    await w.webhook(w.echo(summary))
+    await w.webhook(w.echo((await db.waOutbound.findFirstOrThrow({ orderBy: { id: "desc" } })).body))
     assert.equal((await w.chat()).state, "agent")
     const code = codeOf(summary)
     await w.say(code)

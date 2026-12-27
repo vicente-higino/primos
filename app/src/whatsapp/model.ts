@@ -20,7 +20,7 @@ export type ChatRow = {
 }
 export type Entry = { id: string; at: string; body: string } & (
   | { from: "customer" | "phone"; location?: { lat: number; lng: number } }
-  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean })
+  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
 export type ChatView = ChatRow & {
   /** Until when free text may be sent, or null when it may not. */
   openUntil: string | null

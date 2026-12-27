@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { decodeJson, readBounded } from "../../http/context.ts"
 import type { LiveConfig } from "./config.ts"
+import type { Choice } from "./words.ts"
 
 /** The only place that talks to Action Connect for real customers. Contract read on 2026-12-26: https://actionconnect.com.br/guia */
 const base = "https://actionconnect.com.br/v1/"
@@ -26,12 +27,25 @@ const blocked: Record<string, string> = {
   insufficient_scope: "A chave não pode enviar mensagens", plan_limit_reached: "O plano da Action Connect chegou ao limite", organization_paused: "A conta da Action Connect está pausada", account_not_active: "O número está desconectado",
 }
 
-export async function sendText(config: LiveConfig, message: { key: string; to: string; body: string }, signal: AbortSignal, send: typeof fetch): Promise<SendResult> {
+const cut = (text: string, size: number) => text.length > size ? text.slice(0, size - 1) + "…" : text
+/**
+ * Up to three short answers are buttons. More of them, longer ones or a long text become a list, which opens with one more
+ * tap. Limits of WhatsApp read on 2026-12-27: buttons take 1,024 characters of text and 20 of title; lists 4,096 and 24.
+ */
+export function contentOf(body: string, choices: Choice[]) {
+  if (!choices.length) return { type: "text", text: { body } }
+  const short = choices.length <= 3 && body.length <= 1024 && choices.every(c => c.title.length <= 20) && new Set(choices.map(c => c.title)).size === choices.length
+  if (short) return { type: "interactive", interactive: { type: "button", body: { text: body }, action: { buttons: choices.map(({ id, title }) => ({ type: "reply", reply: { id, title } })) } } }
+  return { type: "interactive", interactive: { type: "list", body: { text: body }, action: { button: "Escolher", sections: [{ title: "Opções",
+    rows: choices.slice(0, 10).map(({ id, title }) => ({ id: id.slice(0, 200), title: cut(title, 24), ...(title.length > 24 ? { description: cut(title, 72) } : {}) })) }] } } }
+}
+
+export async function sendMessage(config: LiveConfig, message: { key: string; to: string; body: string; choices: Choice[] }, signal: AbortSignal, send: typeof fetch): Promise<SendResult> {
   let response: Response
   try {
     response = await send(base + "whatsapp/messages", { method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       headers: { ...headers(config), "content-type": "application/json", "Idempotency-Key": message.key },
-      body: JSON.stringify({ account_id: config.account, to: message.to, type: "text", text: { body: message.body }, reference: message.key }) })
+      body: JSON.stringify({ account_id: config.account, to: message.to, ...contentOf(message.body, message.choices), reference: message.key }) })
   } catch { return { state: "uncertain" } }
   const body = await read(response)
   if (response.ok) {

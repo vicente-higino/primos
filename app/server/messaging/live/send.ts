@@ -3,7 +3,8 @@ import { db } from "../../db.ts"
 import type { Deps } from "./agent.ts"
 import type { LiveConfig } from "./config.ts"
 import { expireApprovals, readStopped, settle, undelivered } from "./inbox.ts"
-import { checkAccount, lookupMessage, sendText } from "./provider.ts"
+import { checkAccount, lookupMessage, sendMessage } from "./provider.ts"
+import type { Choice } from "./words.ts"
 
 const minute = 60_000
 /** The provider remembers a key for 24 hours. After this, trying it again could deliver twice. */
@@ -84,7 +85,7 @@ export async function sendDue(deps: Deps, limit = 20) {
     changed = true
     if (job === "limit") await sendProblem("Limite de envios em 24 horas atingido", now)
     if (job === "again" || job === "limit") continue
-    const { row, phone } = job, result = await sendText(config, { key: row.key, to: phone, body: row.body }, deps.signal, deps.fetch), at = deps.now()
+    const { row, phone } = job, result = await sendMessage(config, { key: row.key, to: phone, body: row.body, choices: (row.choices as Choice[] | null) ?? [] }, deps.signal, deps.fetch), at = deps.now()
     await db.$transaction(async tx => {
       if (result.state === "accepted") {
         await settle(tx, { id: row.id }, "accepted", "", result.id)
