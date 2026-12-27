@@ -4,11 +4,11 @@ import type { LiveKeys } from "./events.ts"
 
 type Values = Partial<Record<SettingName, string>>
 export type LiveConfig = LiveKeys & {
-  mode: "review" | "on"; url: string; sendKey: string; modelKey: string; askConsent: boolean
+  mode: "review" | "on"; sendKey: string; modelKey: string; askConsent: boolean
   budgetMicroUsd: number; dailySends: number
 }
 const group = settingGroups.find(g => g.id === "whatsapp-live")!
-const secrets = ["WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_RELAY_KEY", "WA_LIVE_RELAY_TOKEN", "WA_LIVE_SEND_KEY", "WA_LIVE_OPENAI_KEY"] as const
+const secrets = ["WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_SEND_KEY", "WA_LIVE_OPENAI_KEY"] as const
 /** Credentials of the personal test. One leaked or revoked there must never touch the customers. */
 const testSecrets = ["ACTION_WEBHOOK_SECRET", "WA_RELAY_KEY", "WA_RELAY_TOKEN", "ACTION_REPLY_KEY", "ACTION_CONNECT_KEY", "WA_OPENAI_KEY"] as const
 
@@ -33,8 +33,7 @@ export function liveConfig(values: Values): LiveConfig | null {
   const value = (name: SettingName) => values[name]!
   return {
     mode, profile: value("WA_LIVE_PROFILE"), account: value("WA_LIVE_ACCOUNT"), phones: phonesOf(value("WA_LIVE_PHONES")),
-    ACTION_WEBHOOK_SECRET: value("WA_LIVE_WEBHOOK_SECRET"), WA_RELAY_KEY: value("WA_LIVE_RELAY_KEY"), WA_RELAY_TOKEN: value("WA_LIVE_RELAY_TOKEN"),
-    url: value("WA_LIVE_RELAY_URL"), sendKey: value("WA_LIVE_SEND_KEY"), modelKey: value("WA_LIVE_OPENAI_KEY"),
+    secret: value("WA_LIVE_WEBHOOK_SECRET"), sendKey: value("WA_LIVE_SEND_KEY"), modelKey: value("WA_LIVE_OPENAI_KEY"),
     // Anything but an explicit choice asks.
     askConsent: setting(values, "WA_LIVE_CONSENT") !== "notice",
     // An unreadable limit is empty, and allows nothing.

@@ -2,9 +2,9 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
 import { decodeJson, forbidden, parse } from "../../http/context.ts"
 
-/** What the relay and the restaurant's computer must share. Neither the sending key nor the model's belongs here. */
+/** What is needed to believe an event. */
 export type LiveKeys = {
-  profile: string; account: string; ACTION_WEBHOOK_SECRET: string; WA_RELAY_KEY: string; WA_RELAY_TOKEN: string
+  profile: string; account: string; secret: string
   /** Numbers let in. Null lets everyone in. */
   phones: ReadonlySet<string> | null
 }
@@ -64,11 +64,10 @@ const bad = new Set(["restricted", "violation", "banned", "scheduled_for_disable
 
 /**
  * Checks the signature over the raw body, the profile, the account and the number, then reads what Primos uses. Null for
- * everything it does not use: refusing those would make the provider end the webhook. Runs on the relay before anything
- * is stored, and again on the restaurant's computer.
+ * everything it does not use: refusing those would make the provider end the webhook.
  */
 export function liveEvent(keys: LiveKeys, bytes: Buffer, signature: string, now = Date.now()): LiveEvent | null {
-  const expected = createHmac("sha256", keys.ACTION_WEBHOOK_SECRET).update(bytes).digest()
+  const expected = createHmac("sha256", keys.secret).update(bytes).digest()
   if (!/^[a-f0-9]{64}$/i.test(signature) || !timingSafeEqual(expected, Buffer.from(signature, "hex"))) forbidden()
   const raw = decodeJson(bytes)
   if (z.object({ event: z.literal("webhook.test") }).safeParse(raw).success) return null

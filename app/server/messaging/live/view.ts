@@ -7,6 +7,7 @@ import { localMonth } from "../ai/provider.ts"
 import type { LiveCart } from "./cart.ts"
 import { liveProblem } from "./config.ts"
 import { eligible, windowMs } from "./inbox.ts"
+import { whatsappTunnelStatus } from "./tunnel.ts"
 
 const iso = (at: Date | null) => at?.toISOString() ?? null
 const attention = ["uncertain", "failed"]
@@ -19,7 +20,7 @@ export async function health(demo: boolean): Promise<WhatsappHealth> {
   const limit = (name: "WA_LIVE_BUDGET_USD" | "WA_LIVE_DAILY_SENDS") => Number((values[name] ?? settingField(name).initial ?? "0").replace(",", ".")) || 0
   return { mode: demo ? "off" : mode, demo, everyone: values.WA_LIVE_PHONES === "todos", problem: mode === "off" ? null : liveProblem(values),
     stopped: state.stopped ? { by: state.stoppedBy, at: iso(state.stoppedAt)! } : null,
-    pulledAt: iso(state.pulledAt), pullProblem: state.pullProblem, sendProblem: state.sendProblem, aiProblem: state.aiProblem, account: state.account, quality: state.quality, pending: state.pending, stalled: state.stalled,
+    link: { phase: whatsappTunnelStatus().phase, problem: whatsappTunnelStatus().problem }, heardAt: iso(state.heardAt), sendProblem: state.sendProblem, aiProblem: state.aiProblem, account: state.account, quality: state.quality,
     spentMicroUsd: (await db.waUsage.aggregate({ where: { month: localMonth(new Date()) }, _sum: { microUsd: true } }))._sum.microUsd ?? 0, budgetMicroUsd: Math.round(limit("WA_LIVE_BUDGET_USD") * 1_000_000),
     sends: await db.waOutbound.count({ where: { firstTryAt: { gt: recent() } } }), sendLimit: limit("WA_LIVE_DAILY_SENDS") }
 }
@@ -72,5 +73,5 @@ export async function whatsappSummary(): Promise<WhatsappSummary> {
   if (mode === "off") return { on: chats > 0, waiting: 0, approvals: 0, problems: 0, alert: "" }
   const h = await health(false)
   return { on: true, waiting: await db.waChat.count({ where: { state: "waiting", assignee: null, inboundAt: { gt: recent() } } }), approvals: await db.waOutbound.count({ where: { state: "approval", expiresAt: { gt: new Date() } } }),
-    problems: await db.waOutbound.count({ where: { createdAt: { gt: recent() }, ...open } }), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h, Date.now())[0] ?? "" }
+    problems: await db.waOutbound.count({ where: { createdAt: { gt: recent() }, ...open } }), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h)[0] ?? "" }
 }

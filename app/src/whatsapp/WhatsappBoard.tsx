@@ -31,7 +31,7 @@ function useCommand(done: () => void) {
 type Call = ReturnType<typeof useCommand>
 
 function Status({ health, access, call }: { health: WhatsappHealth; access: Access; call: Call }) {
-  const [asking, setAsking] = useState(false), { clock } = useLive(), warnings = whatsappWarnings(health, clock)
+  const [asking, setAsking] = useState(false), warnings = whatsappWarnings(health)
   const mode = health.mode === "on" ? "Responde sozinho" : "A equipe aprova cada resposta"
   if (health.mode === "off") return <Notice severity="info">Atendente virtual desligado. {health.demo ? "Esta base é de demonstração." : "Responda pelo celular."}</Notice>
   return <section aria-label="Situação do atendente" className="mb-4 grid gap-3">

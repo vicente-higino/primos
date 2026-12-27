@@ -68,9 +68,7 @@ export const settingFields = {
   WA_LIVE_ACCOUNT: { label: "ID da conta", pattern: /^[\w:-]{1,128}$/, invalid: "Confira o ID da conta." },
   WA_LIVE_SEND_KEY: { label: "Chave de envio", secret: true, pattern: /^rk_live_\S{1,400}$/, invalid: "Use uma chave restrita, que começa com rk_live_." },
   WA_LIVE_WEBHOOK_SECRET: { label: "Segredo do webhook", secret: true, pattern: /^\S{16,512}$/, invalid: "O segredo tem 16 caracteres ou mais, sem espaços." },
-  WA_LIVE_RELAY_URL: { label: "Endereço do relay", pattern: /^https:\/\/[a-z\d.-]+(:\d{1,5})?\/?$/i, invalid: "Use um endereço https:// sem caminho.", inputMode: "url" },
-  WA_LIVE_RELAY_KEY: { label: "Chave de criptografia do relay", secret: true, pattern: /^[\da-f]{64}$/, invalid: "Use 64 caracteres hexadecimais minúsculos." },
-  WA_LIVE_RELAY_TOKEN: { label: "Token do relay", secret: true, pattern: /^[\da-f]{64}$/, invalid: "Use 64 caracteres hexadecimais minúsculos." },
+  WA_LIVE_DOMAIN: { label: "Endereço para os avisos", pattern: /^(?=.{4,200}$)([a-z\d]([a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/, invalid: "Use um nome como whatsapp.seudominio.com.br, sem https://.", inputMode: "url" },
   WA_LIVE_OPENAI_KEY: { label: "Chave da OpenAI", secret: true, pattern: /^sk-[\w-]{20,480}$/, invalid: "Use uma chave de API iniciada por sk-." },
   WA_LIVE_CONSENT: { label: "Antes de usar a OpenAI", pattern: /^(ask|notice)$/, invalid: "Escolha uma opção.", initial: "ask", choices: [["ask", "Pedir autorização"], ["notice", "Só avisar"]] },
   WA_LIVE_BUDGET_USD: { label: "Limite da OpenAI por mês (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
@@ -91,7 +89,7 @@ export const connectionSettings: readonly SettingName[] = ["WA_OPENAI_KEY", "ACT
   "NETWORK_DOMAIN", "NETWORK_ADAPTER", "CLOUDFLARE_TOKEN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "MANAGER_TEAM", "MANAGER_AUDIENCE", "STORE_LISTENER", "STORE_DOMAIN", "STORE_COPY",
   "MERCADO_PAGO_PIX", "MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL", "MERCADO_PAGO_SECRET",
   // Two computers answering the same customers would be worse than none.
-  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_RELAY_URL", "WA_LIVE_RELAY_KEY", "WA_LIVE_RELAY_TOKEN", "WA_LIVE_OPENAI_KEY"]
+  "WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_DOMAIN", "WA_LIVE_OPENAI_KEY"]
 export const settingNames = Object.keys(settingFields) as SettingName[]
 export const settingField = (name: SettingName): Field => settingFields[name]
 
@@ -116,9 +114,9 @@ export const settingAreas = [
     { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
   ] },
   { name: "WhatsApp", services: [
-    { id: "whatsapp-live", title: "Atendente do WhatsApp", fields: ["WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
-      "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_RELAY_URL", "WA_LIVE_RELAY_KEY", "WA_LIVE_RELAY_TOKEN", "WA_LIVE_OPENAI_KEY"],
-      needs: ["WA_LIVE_PHONES", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_RELAY_URL", "WA_LIVE_RELAY_KEY", "WA_LIVE_RELAY_TOKEN", "WA_LIVE_OPENAI_KEY"] },
+    { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_MODE", "WA_LIVE_PHONES", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
+      "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"],
+      needs: ["WA_LIVE_PHONES", "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"] },
   ] },
   { name: "Entregas", services: [
     { id: "restaurant", title: "Localização do restaurante", fields: ["RESTAURANT_POINT"], needs: ["RESTAURANT_POINT"] },
@@ -136,8 +134,8 @@ export const settingGroups: readonly (Service & { id: ServiceId })[] = settingAr
 
 /** What the Cloudflare token must be allowed to do, by what uses it. The screen and the refusals read it from here. */
 export const cloudflareUses = [
-  { id: "names", name: "Todos os endereços", permissions: ["Zona → Zona → Ler", "Zona → DNS → Editar"], settings: ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] },
-  { id: "tunnels", name: "Entregadores, gerência e loja online", permissions: ["Conta → Cloudflare Tunnel → Editar"], settings: ["COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] },
+  { id: "names", name: "Todos os endereços", permissions: ["Zona → Zona → Ler", "Zona → DNS → Editar"], settings: ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] },
+  { id: "tunnels", name: "Entregadores, gerência, loja online e WhatsApp", permissions: ["Conta → Cloudflare Tunnel → Editar"], settings: ["COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] },
   { id: "copy", name: "Cardápio com este computador desligado", permissions: ["Conta → Workers Scripts → Editar", "Conta → Workers KV Storage → Editar", "Zona → Workers Routes → Editar"], settings: ["STORE_COPY"] },
 ] as const satisfies readonly { id: string; name: string; permissions: readonly string[]; settings: readonly SettingName[] }[]
 export const permissionsFor = (id: typeof cloudflareUses[number]["id"]) => cloudflareUses.find(use => use.id === id)!.permissions
@@ -155,6 +153,7 @@ export type SettingsView = {
   tunnel: TunnelStatus
   managerTunnel: TunnelStatus
   storeTunnel: TunnelStatus
+  whatsappTunnel?: TunnelStatus
   storeCopy: CopyStatus
 }
 /** null removes the saved value. */
@@ -164,10 +163,10 @@ export type SettingChanges = Partial<Record<SettingName, string | null>>
 export function serviceState(id: ServiceId, view: SettingsView): { text: string; warn?: boolean } {
   const { fields, needs } = settingGroups.find(group => group.id === id)!, state = (name: SettingName) => view.fields[name]?.state ?? "empty"
   if (fields.some(name => state(name) === "unreadable")) return { text: "Informe novamente", warn: true }
-  const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "managers" ? view.managerTunnel : id === "store" ? view.storeTunnel : undefined
+  const link = id === "network" ? view.network : id === "couriers" ? view.tunnel : id === "managers" ? view.managerTunnel : id === "store" ? view.storeTunnel : id === "whatsapp-live" ? view.whatsappTunnel : undefined
   if (link?.problem || (id === "store" && view.storeCopy.problem)) return { text: "Com problema", warn: true }
   if (link?.phase === "working") return { text: "Conectando…" }
-  if (link?.origin) return { text: "Funcionando" }
+  if (link?.origin && id !== "whatsapp-live") return { text: "Funcionando" }
   if (id === "store") return { text: view.fields.STORE_LISTENER?.value === "on" ? "Ligada neste computador" : "Desligada" }
   if (id === "whatsapp-live" && ["review", "on"].includes(view.fields.WA_LIVE_MODE?.value ?? "off")) return { text: view.fields.WA_LIVE_PHONES?.value === "todos" ? "Ligado para todos" : "Ligado para números escolhidos" }
   if (id === "ai") return { text: view.fields.PRIMOS_AI_MODE?.value === "off" ? "Desligada" : "Simulada" }

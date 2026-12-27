@@ -65,7 +65,7 @@ export const subjects = {
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
   store: "store-cards store-charges store-copy store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
-  messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-live whatsapp-reliability",
+  messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-live whatsapp-reliability whatsapp-tunnel",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
   screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:feature-search live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
@@ -98,7 +98,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
     suites: /^(fixtures|print-.*|stations|health|hono|shift|live:(printers|health|settings|loading))$/ },
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
-  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
+  { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|whatsapp-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
   { files: /^app\/(server\/(backups|restore|partial|outside|copyData|rehearsal)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
     suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
@@ -164,7 +164,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing paper-kitchen live:paper-kitchen pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
   // Real customers. The simulation and the pilot do not use these, and orders are created by the shared code.
-  { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-live-tools\.ts$|relay\/)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-live whatsapp-reliability data crm-people health settings live:settings live:loading") },
+  { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-live-tools\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-live whatsapp-reliability whatsapp-tunnel data crm-people health settings live:settings live:loading") },
   { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
 ]

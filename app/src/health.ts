@@ -45,7 +45,7 @@ export type HealthView = {
   store: { local: "off" | "running" | "failed"; tunnel: TunnelStatus["phase"] | "unset" } | "unavailable" | null
   mercadoPago: { automaticPix: boolean; credentials: boolean } | null
   /** What someone has to act on, or null while it is off. */
-  whatsapp?: { stopped: boolean; warnings: string[]; pulledAt: string | null } | null
+  whatsapp?: { stopped: boolean; warnings: string[]; heardAt: string | null } | null
   now: string; startedAt: string; version: string
   devices: { list: DeviceHealth[]; revoked: { id: string; name: string; at: string }[] } | null
   printing: { printers: PrinterHealth[]; agents: AgentHealth[]; failed: number; uncertain: number; retry: number; pending: number } | null

@@ -4,9 +4,10 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## WhatsApp ordering for real customers, unreleased and off
 
-Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). A release candidate apart from the simulation and the personal pilot: signed relay, durable inbox and outbox, a model that only fills a checked form, orders saved in the same transaction as their message, a screen for the team and an emergency stop. **No real customer, provider or model has been contacted.** See [the runbook and checklist](docs/whatsapp-production.md).
+Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). A release candidate apart from the simulation and the personal pilot: signed webhook through a Cloudflare tunnel of its own, durable inbox and outbox, a model that only fills a checked form, orders saved in the same transaction as their message, a screen for the team and an emergency stop. **No real customer, provider or model has been contacted.** See [the runbook and checklist](docs/whatsapp-production.md).
 
 - **Gestão → Integrações → Atendente do WhatsApp** starts **Desligado** and cannot be turned on while incomplete or on a demonstration. The **WhatsApp** screen appears only once it is on or has conversations.
+- No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.
 - The permissions **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation. Review who has them before turning it on.

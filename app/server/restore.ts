@@ -116,7 +116,7 @@ DO $$ BEGIN
     UPDATE public."WaQuote" SET state = 'void' WHERE state = 'open';
     UPDATE public."WaMessage" SET "handledAt" = now() WHERE "handledAt" IS NULL;
     UPDATE public."WaChat" SET state = 'waiting', reason = 'Dados restaurados', assignee = NULL, "leaseId" = NULL, "leaseUntil" = NULL, version = version + 1;
-    UPDATE public."WaState" SET stopped = true, "stoppedBy" = 'restauração', "stoppedAt" = now(), "pullProblem" = '', "sendProblem" = '', "aiProblem" = ''; END IF;
+    UPDATE public."WaState" SET stopped = true, "stoppedBy" = 'restauração', "stoppedAt" = now(), "sendProblem" = '', "aiProblem" = ''; END IF;
   IF to_regclass('public."PrintJob"') IS NOT NULL THEN
     UPDATE public."PrintJob" SET status = 'uncertain', note = 'Dados restaurados. Confira o papel.'
       WHERE status IN ('pending', 'retry', 'sending'); END IF;

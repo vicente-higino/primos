@@ -16,6 +16,7 @@ import { inboxAccess } from "./messaging.ts"
 import { checkConnection } from "./actionConnect.ts"
 import { liveConfig, liveProblem } from "../messaging/live/config.ts"
 import { checkAccount as checkWhatsapp } from "../messaging/live/provider.ts"
+import { syncWhatsappTunnel, whatsappTunnelStatus } from "../messaging/live/tunnel.ts"
 import { InputError, operator, outside, parse, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
 const changes = z.strictObject({
@@ -31,7 +32,7 @@ function localOperator(c: RequestContext) {
 }
 
 export function registerSettings(app: Api, demo: boolean) {
-  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus() })
+  const view = async (c: RequestContext): Promise<SettingsView> => ({ local: trusted(c), remote: !!outside(c), fields: await settingStates(demo), network: networkStatus(), tunnel: tunnelStatus(), managerTunnel: managerTunnelStatus(), storeTunnel: storeTunnelStatus(), storeCopy: storeCopyStatus(), whatsappTunnel: whatsappTunnelStatus() })
   app.get("/api/settings", async c => {
     operator(c, "settings.manage", true)
     return c.json(await view(c))
@@ -54,7 +55,7 @@ export function registerSettings(app: Api, demo: boolean) {
         throw new InputError(settingField(name).label + ": " + settingField(name).invalid)
     }
     // One name leads to one place. A second use would take the DNS record of the first.
-    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN"] as const, now = await settingValues()
+    const names = ["NETWORK_DOMAIN", "COURIER_DOMAIN", "MANAGER_DOMAIN", "STORE_DOMAIN", "WA_LIVE_DOMAIN"] as const, now = await settingValues()
     const used = names.map(name => values[name] === undefined ? now[name] : values[name]).filter(Boolean)
     if (names.some(name => values[name]) && new Set(used).size < used.length) throw new InputError("Este nome já é usado por outro endereço do Primos. Escolha outro.")
     // The store's map key is sent to every visitor. The one of the address search must never be.
@@ -68,7 +69,7 @@ export function registerSettings(app: Api, demo: boolean) {
       if (problem) throw new InputError("Para ligar o atendente, complete a configuração. " + problem)
     }
     if (values.WA_LIVE_PHONES === "todos" && mode && mode !== "off" && now.WA_LIVE_PHONES !== "todos" && values.WA_LIVE_MODE === undefined)
-      throw new InputError("Desligue o atendente antes de abrir para todos, e ligue de novo depois de conferir o relay.")
+      throw new InputError("Desligue o atendente antes de abrir para todos, e ligue de novo quando a equipe estiver pronta.")
     if (values.MERCADO_PAGO_PIX === "on" || now.MERCADO_PAGO_PIX === "on") {
       const missing = (["MERCADO_PAGO_TOKEN", "MERCADO_PAGO_EMAIL"] as const).some(name => !(values[name] === undefined ? now[name] : values[name]))
       if (missing && (values.MERCADO_PAGO_PIX ?? now.MERCADO_PAGO_PIX) === "on") throw new InputError("Para ligar, salve o access token e o e-mail do restaurante. Para remover, desligue antes.")
@@ -80,6 +81,7 @@ export function registerSettings(app: Api, demo: boolean) {
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values) await syncStoreDoor()
     if ("STORE_LISTENER" in values || "STORE_DOMAIN" in values || "CLOUDFLARE_TOKEN" in values) void syncStoreTunnel()
     if (["STORE_COPY", "STORE_LISTENER", "STORE_DOMAIN", "CLOUDFLARE_TOKEN"].some(name => name in values)) void syncStoreCopy()
+    if (Object.keys(values).some(name => name.startsWith("WA_LIVE_") || name === "CLOUDFLARE_TOKEN")) void syncWhatsappTunnel()
     if (Object.keys(values).some(name => name.startsWith("MERCADO_PAGO"))) await syncProvider()
     ordersChanged()
     return c.json(await view(c))
@@ -91,6 +93,7 @@ export function registerSettings(app: Api, demo: boolean) {
     void syncManagerTunnel()
     void syncStoreTunnel()
     void syncStoreCopy()
+    void syncWhatsappTunnel()
     return c.json(await view(c))
   })
   // Reads the account of the saved key. Runs only when the operator asks.

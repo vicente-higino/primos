@@ -8,16 +8,13 @@ CREATE TABLE "WaState" (
     "stopped" BOOLEAN NOT NULL DEFAULT false,
     "stoppedBy" TEXT NOT NULL DEFAULT '',
     "stoppedAt" TIMESTAMPTZ(3),
-    "pulledAt" TIMESTAMPTZ(3),
-    "pullProblem" TEXT NOT NULL DEFAULT '',
+    "heardAt" TIMESTAMPTZ(3),
     "sendProblem" TEXT NOT NULL DEFAULT '',
     "sendProblemAt" TIMESTAMPTZ(3),
     "aiProblem" TEXT NOT NULL DEFAULT '',
     "aiProblemAt" TIMESTAMPTZ(3),
     "account" TEXT NOT NULL DEFAULT '',
     "quality" TEXT NOT NULL DEFAULT '',
-    "pending" INTEGER NOT NULL DEFAULT 0,
-    "stalled" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "WaState_pkey" PRIMARY KEY ("id")
 );

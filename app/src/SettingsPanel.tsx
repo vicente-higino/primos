@@ -69,7 +69,7 @@ function Group({ group, view, online, seeking, update, open }: {
   const point = restaurantPoint(draft.RESTAURANT_POINT ?? view.fields.RESTAURANT_POINT?.value)
   const copying = group.id === "store" && (draft.STORE_COPY ?? view.fields.STORE_COPY?.value) === "on"
   // Only the installed version has the token. The store also works without an address, and then needs none.
-  const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
+  const needsToken = view.fields.CLOUDFLARE_TOKEN && view.fields.CLOUDFLARE_TOKEN.state !== "saved" && (["network", "couriers", "managers", "whatsapp-live"].includes(group.id) || (group.id === "store" && !!(draft.STORE_DOMAIN ?? view.fields.STORE_DOMAIN?.value)))
   return <section aria-label={group.title} className={managementPanel}>
     <form className={stack} onSubmit={submit} noValidate>
       {group.id === "whatsapp" && <Notice severity="warning">Demonstração. Use seu celular pessoal como telefone de teste, com +55 e DDD. O provedor pode receber outras conversas. Só há respostas reais com código do terminal. No teste de pedido, a OpenAI recebe o texto digitado e opções do cardápio. Use apenas dados fictícios. Pode haver cobrança. Para parar, envie PARAR ou remova a chave de resposta.</Notice>}
@@ -119,7 +119,7 @@ function Group({ group, view, online, seeking, update, open }: {
       {group.id === "couriers" && <span>Nomes, telefones, endereços e valores das entregas passam pela Cloudflare.</span>}
       {group.id === "managers" && <span>Só abre depois do código por e-mail do Cloudflare Access e em telefones aprovados em <b>Dispositivos</b>. O que a pessoa vê passa pela Cloudflare. O passo a passo está na ajuda desta tela.</span>}
       {view.remote && (group.id === "managers" || group.id === "network" || group.id === "cloudflare") && <Notice severity="warning">Você está usando o endereço da gerência. Uma mudança errada aqui fecha o seu acesso, e só o computador do servidor o abre de novo.</Notice>}
-      {group.id === "whatsapp-live" && <><Notice severity="warning">Ligado, ele responde clientes de verdade, registra pedidos na cozinha e gera cobrança na OpenAI e na Action Connect. Antes, confira o relay e comece com o seu próprio número.</Notice>
+      {group.id === "whatsapp-live" && <><Notice severity="warning">Ligado, ele responde clientes de verdade, registra pedidos na cozinha e gera cobrança na OpenAI e na Action Connect. Comece com o seu próprio número.</Notice>
         <span>A OpenAI recebe o que o cliente escreve, inclusive nome e endereço digitados, e o cardápio sem preços. Nunca recebe o telefone.</span></>}
       {group.id === "mercado-pago" && <><span>O Mercado Pago recebe o valor, o código do pedido e o e-mail do restaurante. Nenhum dado do cliente. O cartão é digitado só na página dele, nunca no Primos.</span>
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
@@ -161,6 +161,10 @@ function Group({ group, view, online, seeking, update, open }: {
       return ""
     })} />}
     {group.id === "managers" && <TunnelState open="Abra no telefone do gerente" tunnel={view.managerTunnel} local={view.local} retry={() => void run(async () => {
+      update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
+      return ""
+    })} />}
+    {group.id === "whatsapp-live" && view.whatsappTunnel && <TunnelState open="Webhook na Action Connect" path="/action-connect" tunnel={view.whatsappTunnel} local={view.local} retry={() => void run(async () => {
       update(await request<SettingsView>(endpoint + "/network/retry", { method: "POST" }))
       return ""
     })} />}
@@ -222,13 +226,13 @@ function NetworkState({ network, local, retry }: { network: NetworkStatus; local
   </div>
 }
 
-function TunnelState({ tunnel, local, open, retry }: { tunnel: TunnelStatus; local: boolean; open: string; retry: () => void }) {
+function TunnelState({ tunnel, local, open, path = "", retry }: { tunnel: TunnelStatus; local: boolean; open: string; path?: string; retry: () => void }) {
   if (tunnel.phase === "off") return null
   return <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-3">
     {tunnel.phase === "working" && <Loading row>Conectando à Cloudflare…</Loading>}
     {tunnel.problem && <Notice severity={tunnel.origin ? "warning" : "error"}
       action={local && <Button onClick={retry}>Tentar de novo</Button>}>{tunnel.problem}</Notice>}
-    {tunnel.origin && <Notice severity="success">{open}: <b>{tunnel.origin}</b></Notice>}
+    {tunnel.origin && <Notice severity="success">{open}: <b className="[overflow-wrap:anywhere]">{tunnel.origin}{path}</b></Notice>}
   </div>
 }
 
@@ -282,11 +286,11 @@ export default function SettingsPanel({ service, open, online, refresh }: { serv
     return () => controller.abort()
   }, [listing, refresh])
   // The certificate takes about a minute. Follow it without another tap.
-  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working" || view?.storeCopy.phase === "working")
+  const working = online && (view?.network.phase === "working" || view?.tunnel.phase === "working" || view?.managerTunnel.phase === "working" || view?.storeTunnel.phase === "working" || view?.storeCopy.phase === "working" || view?.whatsappTunnel?.phase === "working")
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => {
-      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel, storeCopy }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel, storeCopy })).catch(() => {})
+      void request<SettingsView>(endpoint).then(({ network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel }) => setView(current => current && { ...current, network, tunnel, managerTunnel, storeTunnel, storeCopy, whatsappTunnel })).catch(() => {})
     }, 3000)
     return () => window.clearInterval(timer)
   }, [working])

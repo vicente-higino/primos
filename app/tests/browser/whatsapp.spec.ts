@@ -27,7 +27,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "")
       const view: ChatView = { ...chat, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
-    return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, pulledAt: at(0), pullProblem: "", sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", pending: 0, stalled: 0, spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+    return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
   })
   await page.goto("/tests/browser/whatsapp.html" + (only && "?only=" + only))
   return { calls, state }

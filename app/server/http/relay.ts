@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto"
 import { Hono } from "hono"
 import { db } from "../db.ts"
 import { seal } from "../messaging/packets.ts"
-import { acknowledgment, type RelaySettings } from "./actionConnect.ts"
+import { acknowledgment, verifiedEvent, type RelaySettings } from "./actionConnect.ts"
 import { decodeJson, forbidden, InputError, parse, readBounded } from "./context.ts"
 
 const maxPulls = 20
@@ -19,15 +19,14 @@ export async function expirePackets() {
 }
 
 // Deliberately separate Hono app. No restaurant routes, static files, sessions or device registration.
-// `verify` decides what is stored. Production has its own, stricter one in messaging/live/events.ts.
-export function createRelay<T extends Pick<RelaySettings, "WA_RELAY_KEY" | "WA_RELAY_TOKEN">>(config: T, verify: (config: T, body: Buffer, signature: string) => { key: string } | null) {
+export function createRelay(config: RelaySettings) {
   const app = new Hono()
   app.onError((error, c) => c.body(null, error instanceof InputError ? error.status : 503))
   app.post("/action-connect", async c => {
     const signature = c.req.header("X-Action-Signature") ?? ""
     if (!/^[a-f0-9]{64}$/i.test(signature)) forbidden()
     const body = await readBounded(c.req.raw.body, 65536)
-    const event = verify(config, body, signature)
+    const event = verifiedEvent(config, body, signature)
     if (event) {
       // Leave headroom for the proxy inside the provider's five-second deadline.
       // A late commit is safe because redelivery uses the same unique key.

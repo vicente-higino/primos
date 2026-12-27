@@ -198,6 +198,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `additions` | additions to paid orders and collecting the difference |
 | `whatsapp-live` | real customers' WhatsApp, with stand-ins for Action Connect and OpenAI: conversations from first message to order |
 | `whatsapp-reliability` | the same under races, crashes, repeats, takeovers, refusals, limits and lost answers |
+| `whatsapp-tunnel` | the webhook's tunnel and listener, against a stand-in for Cloudflare |
 | `whatsapp-access` | its permissions, settings, restore, erasure. Needs the PostgreSQL tools on PATH |
 | `ifood` | the simulated iFood order flow |
 | `hono` | handler checks |

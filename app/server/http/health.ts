@@ -131,7 +131,7 @@ export async function healthView(access: Access, demo: boolean): Promise<HealthV
   let whatsapp: HealthView["whatsapp"] = null
   if (access["settings.manage"] && !demo) {
     const state = await whatsappHealth(demo)
-    if (state.mode !== "off") whatsapp = { stopped: !!state.stopped, warnings: whatsappWarnings(state, now), pulledAt: state.pulledAt }
+    if (state.mode !== "off") whatsapp = { stopped: !!state.stopped, warnings: whatsappWarnings(state), heardAt: state.heardAt }
   }
   return { store, mercadoPago, whatsapp, now: iso(now)!, startedAt: iso(now - Math.round(process.uptime() * 1000))!, version, devices: screens, printing: print, data: stored }
 }

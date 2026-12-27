@@ -2,11 +2,10 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { expirePackets } from "../server/http/relay.ts"
 import { turn } from "../server/messaging/live/agent.ts"
 import { command, forgetConversations, setStopped } from "../server/messaging/live/inbox.ts"
 import { askAbout, forgetVerified, sendDue } from "../server/messaging/live/send.ts"
-import { answer, pull } from "../server/messaging/live/worker.ts"
+import { answer } from "../server/messaging/live/worker.ts"
 import { isolated } from "./operations.ts"
 import { ana, codeOf, item, rui, stranger, world } from "./whatsapp-live-tools.ts"
 
@@ -25,7 +24,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     let go = () => {}
     const started = new Promise<void>(begin => { state.script = async (input, at) => { begin(); await new Promise<void>(done => { go = done }); return await simple(input, at) as object } })
     await w.webhook(w.message(body))
-    await pull(deps)
+
     const { id } = await w.chat(), running = turn(id, deps, 0)
     await started
     await meanwhile()
@@ -36,47 +35,45 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     return result
   }
 
-  await t.test("the relay stores only signed, recent messages of the people let in", async () => {
+  await t.test("the webhook saves only signed, recent messages of the people let in", async () => {
     const good = w.message("oi"), data = good.data as Record<string, unknown>
     assert.equal(await w.webhook(good, " "), 403)
     assert.equal(await w.webhook({ ...good, profiles: [{ id: "other" }] }), 403)
     assert.equal(await w.webhook({ ...good, data: { ...data, account_id: "account-2" } }), 403)
-    assert.equal((await w.relay.request("/action-connect", { method: "POST", body: JSON.stringify(good) })).status, 403)
+    assert.equal((await w.door.request("/action-connect", { method: "POST", body: JSON.stringify(good) })).status, 403)
     assert.equal(await w.webhook({ ...good, event: "x".repeat(70_000) }), 400)
     // Answering anything but 2xx to these would end the webhook in three days.
     for (const body of [w.message("oi", stranger), w.message("oi", ana, "old", Date.now() - 73 * 3_600_000), w.message("oi", ana, "future", Date.now() + 3_600_000),
       { ...good, data: { ...data, group_id: "g" } }, { ...good, data: { ...data, message: { ...data.message as object, group_id: "g" } } },
       { ...good, data: { ...data, message: { from: stranger.slice(1), type: "text", text: { body: "oi" } } } }, { ...good, data: { ...data, contact: { name: "x", phone: stranger } } },
       { ...good, data: { ...data, message: null } }, { ...good, data: { ...data, type: "text", message: {} } }, w.event("broadcast.started", {}), w.event("something.new", { odd: [1] })]) assert.equal(await w.webhook(body), 204)
-    assert.equal(await db.relayPacket.count(), 0)
-    for (const path of ["next", "ack", "status"]) assert.equal((await w.relay.request("/queue/" + path, { method: "POST" })).status, 403)
-    assert.equal((await w.relay.request("/api/orders")).status, 404)
-    await w.webhook(good)
-    const packet = await db.relayPacket.findFirstOrThrow()
-    assert.ok(!Buffer.from(packet.payload).includes("oi") || !Buffer.from(packet.payload).includes(ana))
-    await db.relayPacket.deleteMany()
+    assert.equal(await db.waReceipt.count(), 0)
     assert.equal(await db.waChat.count(), 0)
+    for (const [method, path] of [["GET", "/action-connect"], ["GET", "/"], ["POST", "/"], ["GET", "/api/orders"], ["POST", "/api/session"], ["GET", "/api/whatsapp"]]) assert.equal((await w.door.request(path, { method })).status, 404, path)
+    // Off, the provider is told to keep it and try again.
+    state.on = false
+    assert.equal(await w.webhook(good), 503)
+    state.on = true
+    assert.equal(await db.waMessage.count(), 0)
+    assert.equal(await w.webhook({ event: "webhook.test" }), 204)
+    await new Promise(done => setTimeout(done, 50))
+    assert.ok((await db.waState.findUniqueOrThrow({ where: { id: 1 } })).heardAt)
   })
 
-  await t.test("a lost acknowledgment, repeats and a wait of a day change nothing", async () => {
+  await t.test("an answer the provider never got, repeats and a delay of a day change nothing", async () => {
     const said = w.message("um x-tudo pra retirar no pix")
     state.script = simple
     assert.deepEqual(await Promise.all([w.webhook(said), w.webhook(said)]), [204, 204])
-    state.relay = "ackLost"
-    await assert.rejects(pull(deps))
     assert.equal(await db.waMessage.count(), 1)
-    assert.match((await db.waState.findUniqueOrThrow({ where: { id: 1 } })).pullProblem, /relay/)
-    await Promise.all([pull(deps), pull(deps)])
-    await w.webhook({ ...said, id: randomUUID() })
+    // Delivered again, with the same id and with another one.
+    assert.deepEqual(await Promise.all([w.webhook(said), w.webhook({ ...said, id: randomUUID() })]), [204, 204])
     await w.step()
     assert.equal(await db.waMessage.count(), 1)
     assert.equal(sends(), 1)
     assert.equal(state.calls, 1)
-    assert.equal((await db.waState.findUniqueOrThrow({ where: { id: 1 } })).pullProblem, "")
-    // The restaurant's computer was off for a day. The message arrives, and a person answers it.
+    // The restaurant's computer was off for a day. The provider delivers the message at last, and a person answers it.
     await fresh()
-    await w.webhook(w.message("alguém aí?"))
-    state.clock += 24 * 3_600_000
+    await w.webhook(w.message("alguém aí?", ana, randomUUID(), Date.now() - 24 * 3_600_000))
     await w.step()
     assert.equal(sends(), 1)
     assert.equal((await w.chat()).reason, "Mensagem recebida com atraso")
@@ -88,7 +85,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   await t.test("two processes and two confirmations make one order", async () => {
     const code = codeOf(await w.say("um x-tudo pra retirar no pix")), before = (await w.orders()).length, sent = sends()
     await Promise.all([w.webhook(w.message(code)), w.webhook(w.message(code)), w.webhook(w.message(code))])
-    await pull(deps)
+
     const { id } = await w.chat()
     await Promise.all(Array.from({ length: 6 }, () => turn(id, deps, 0)))
     await Promise.all(Array.from({ length: 4 }, () => sendDue(deps)))
@@ -103,7 +100,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   await t.test("many chats at once never mix", async () => {
     state.script = (input, at) => ({ edits: [item(at(/bacon/.test(input.text) ? "X-bacon" : "X-tudo"))], type: "Pickup", payment: 2 })
     await Promise.all([w.webhook(w.message("um x-tudo, retirar, pix", ana)), w.webhook(w.message("um x-bacon, retirar, pix", rui))])
-    await pull(deps)
+
     await Promise.all([answer(deps, 0), answer(deps, 0)])
     await Promise.all([sendDue(deps), sendDue(deps)])
     const last = (to: string) => state.phone.findLast(p => p.to === to)!.body
@@ -127,11 +124,11 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
 
   await t.test("whoever speaks while the model thinks wins", async () => {
     const cases: [string, () => Promise<unknown>, string][] = [
-      ["PARAR", async () => { await w.webhook(w.message("PARAR")); await pull(deps) }, "waiting"],
-      ["a reply on the phone", async () => { await w.webhook(w.echo("Oi, aqui é a Bia")); await pull(deps) }, "human"],
+      ["PARAR", async () => { await w.webhook(w.message("PARAR")) }, "waiting"],
+      ["a reply on the phone", async () => { await w.webhook(w.echo("Oi, aqui é a Bia")) }, "human"],
       ["somebody takes it here", async () => command({ action: "take", ...await version() }, staff, w.config), "human"],
       ["the emergency stop", () => setStopped(true, by), "waiting"],
-      ["the opt-out of the provider", async () => { await w.webhook(w.event("contact.opted_out", { contact: { phone: ana } })); await pull(deps) }, "waiting"],
+      ["the opt-out of the provider", async () => { await w.webhook(w.event("contact.opted_out", { contact: { phone: ana } })) }, "waiting"],
       ["the switch in Gestão", async () => { state.on = false }, "agent"],
     ]
     for (const [name, meanwhile, after] of cases) {
@@ -147,11 +144,11 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     }
     // Allergy is answered by a fixed sentence and a person, even in mid-thought.
     await fresh()
-    assert.equal(await during("um x-tudo", async () => { await w.webhook(w.message("tenho alergia a leite")); await pull(deps) }), "dropped")
+    assert.equal(await during("um x-tudo", async () => { await w.webhook(w.message("tenho alergia a leite")) }), "dropped")
     assert.match(state.phone.at(-1)!.body, /quem responde sobre alergia/)
     // One more message is not a takeover: both are read together.
     await fresh()
-    assert.equal(await during("um x-tudo", async () => { await w.webhook(w.message("pra retirar no pix")); await pull(deps) }), "dropped")
+    assert.equal(await during("um x-tudo", async () => { await w.webhook(w.message("pra retirar no pix")) }), "dropped")
     state.script = (input, at) => { assert.equal(input.text, "um x-tudo\npra retirar no pix"); return { edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 } }
     await w.step()
     codeOf(state.phone.at(-1)!.body)
@@ -206,11 +203,11 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     // Notices of delivery out of order, and one that never comes.
     const about = (event: string, extra = {}) => w.webhook(w.event(event, { message_id: row.providerId ?? "msg-" + sends(), reference: row.key, recipient: ana, ...extra }))
     const now = async () => (await db.waOutbound.findUniqueOrThrow({ where: { id: row.id } })).state
-    await about("message.delivered"); await about("message.sent"); await pull(deps)
+    await about("message.delivered"); await about("message.sent")
     assert.equal(await now(), "delivered")
-    await about("message.failed", { errors: [{ code: 131026 }] }); await pull(deps)
+    await about("message.failed", { errors: [{ code: 131026 }] })
     assert.equal(await now(), "delivered")
-    await about("message.read"); await pull(deps)
+    await about("message.read")
     assert.equal(await now(), "read")
     state.clock = 0
     await db.waOutbound.update({ where: { id: row.id }, data: { state: "accepted", due: new Date(0) } })
@@ -244,9 +241,9 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   await t.test("an order saved before a crash still tells its number, once", async () => {
     const code = codeOf(await w.say("um x-tudo pra retirar no pix")), sent = sends(), before = (await w.orders()).length
     await w.webhook(w.message(code))
-    await pull(deps)
+
     await answer(deps, 0)
-    // The computer stops here: the order exists and nothing was sent. The relay delivers the confirmation again.
+    // The computer stops here: the order exists and nothing was sent. The provider delivers the confirmation again.
     assert.equal((await w.orders()).length, before + 1)
     assert.equal(sends(), sent)
     await w.webhook(w.message(code, ana, "again"))
@@ -256,7 +253,6 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.equal(sends(), sent + 1, "an order's number outlives the five minutes of a common answer")
     assert.match(state.phone.at(-1)!.body, /Pedido confirmado/)
     state.clock = 0
-    await db.relayPacket.deleteMany()
     await fresh()
   })
 
@@ -390,7 +386,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
       state.provider = "down"
       await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.step()
       const requests = state.requests
-      await act(); await pull(deps)
+      await act()
       const { reason } = await w.chat()
       state.provider = "ok"; state.clock += 60_000
       await sendDue(deps)
@@ -419,7 +415,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     for (let i = 0; i < 6; i++) {
       await fresh()
       await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.webhook(w.message("um x-tudo pra retirar no pix", rui))
-      await pull(deps)
+
       const work = [answer(deps, 0), sendDue(deps), sendDue(deps)]
       await new Promise(done => setTimeout(done, i * 12))
       await setStopped(true, by)
@@ -435,7 +431,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   })
 
   await t.test("a number taken off the list costs nothing, and our own message is no takeover", async () => {
-    await w.webhook(w.message("um x-tudo pra retirar no pix")); await pull(deps)
+    await w.webhook(w.message("um x-tudo pra retirar no pix"))
     w.values.WA_LIVE_PHONES = rui
     const calls = state.calls
     for (let i = 0; i < 5; i++) await answer(deps, 0)
@@ -444,7 +440,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     w.values.WA_LIVE_PHONES = ana + ", " + rui
     await fresh()
     const summary = await w.say("um x-tudo pra retirar no pix")
-    await w.webhook(w.echo(summary)); await pull(deps)
+    await w.webhook(w.echo(summary))
     assert.equal((await w.chat()).state, "agent")
     const code = codeOf(summary)
     await w.say(code)
@@ -480,9 +476,5 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.equal(await db.waOutbound.count(), 0)
     assert.deepEqual((await db.waChat.findMany()).map(c => [c.phone, c.name, !!c.withdrawnAt]), [[rui, "", true]])
     assert.ok((await db.order.count({ where: { source: "WhatsApp" } })) > 0)
-    await w.webhook(w.message("oi"))
-    await db.relayPacket.updateMany({ data: { createdAt: new Date(0) } })
-    await expirePackets()
-    assert.equal(await db.relayPacket.count(), 0)
   })
 })

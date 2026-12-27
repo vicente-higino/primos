@@ -13,7 +13,7 @@
 
 ## WhatsApp with real customers
 
-[Architecture and runbook](../../../docs/whatsapp-production.md). The production relay (`relayServer.ts --live`) has the four paths above, with its own verifier and database, and `GET /health` (204). Event handling and sending have no route.
+[Architecture and runbook](../../../docs/whatsapp-production.md). `POST /action-connect` exists only on the webhook's own listener ([door.ts](../messaging/live/door.ts)), behind its own tunnel: X-Action-Signature over at most 64 KiB. 204 once saved, repeated, ignored or a test; 400 malformed; 403 signature or scope; 503 while off or restoring, so the provider tries again. It uses no relay. Sending has no route.
 
 | Endpoint under /api/whatsapp | Permission, all with orders.view and messaging.view on a general screen |
 | --- | --- |

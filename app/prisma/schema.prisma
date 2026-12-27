@@ -2953,16 +2953,14 @@ model WaState {
   stopped       Boolean   @default(false)
   stoppedBy     String    @default("")
   stoppedAt     DateTime? @db.Timestamptz(3)
-  pulledAt      DateTime? @db.Timestamptz(3)
-  pullProblem   String    @default("")
+  /// Last signed notice of the provider, whatever it said.
+  heardAt       DateTime? @db.Timestamptz(3)
   sendProblem   String    @default("")
   sendProblemAt DateTime? @db.Timestamptz(3)
   aiProblem     String    @default("")
   aiProblemAt   DateTime? @db.Timestamptz(3)
   account       String    @default("")
   quality       String    @default("")
-  pending       Int       @default(0)
-  stalled       Int       @default(0)
 }
 
 model WaChat {

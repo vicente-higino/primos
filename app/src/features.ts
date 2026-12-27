@@ -46,7 +46,7 @@ const pageWords: Record<ManagementPage, string> = {
   "Loja online": "site delivery", "Formas de pagamento": "pix cartão crédito débito dinheiro vale taxa maquininha conta cortesia", Repasses: "cartão depósito operadora conciliar",
   Fiado: "dívida conta cliente limite", Equipe: "funcionário usuário senha login conta pin", Funções: "permissão cargo acesso", Dispositivos: "aprovar telefone fora remoto tela tablet celular computador revogar kds totem terminal",
   Registro: "auditoria histórico alterações", Estações: "cozinha forno chapa kds", Impressoras: "imprimir via cupom térmica usb",
-  Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", Diagnóstico: "saúde do sistema servidor banco de dados falha conexão disco atualização versão erro aviso problema",
+  Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp atendente virtual robô ia openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", Diagnóstico: "saúde do sistema servidor banco de dados falha conexão disco atualização versão erro aviso problema",
 }
 const storeWords: Partial<Record<StoreTab, string>> = {
   status: "abrir fechar publicar pausar", identity: "nome logo cor telefone", content: "banner aviso texto perguntas", photos: "imagem", drawings: "ingrediente camada ordem ícone sanduíche pizza cor visual", products: "cardápio destaque descrição",
@@ -54,7 +54,7 @@ const storeWords: Partial<Record<StoreTab, string>> = {
 }
 const serviceWords: Partial<Record<ServiceId, string>> = {
   restaurant: "rota entregador saída retorno mapa coordenadas endereço localização restaurante",
-  "whatsapp-live": "atendente virtual robô ia openai action connect relay ligar desligar mensagens", store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
+  store: "site domínio ligar desligar internet", "mercado-pago": "pix cartão access token webhook cobrança", email: "resend login código", "store-map": "chave api google", google: "chave api endereço número cep",
 }
 const financeWords: Record<string, string> = {
   pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário entregador motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",

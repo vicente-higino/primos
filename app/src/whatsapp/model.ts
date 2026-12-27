@@ -34,8 +34,8 @@ export type Mode = "off" | "review" | "on"
 export type WhatsappHealth = {
   mode: Mode; everyone: boolean; problem: string | null; demo: boolean
   stopped: { by: string; at: string } | null
-  pulledAt: string | null; pullProblem: string; sendProblem: string; aiProblem: string; account: string; quality: string
-  pending: number; stalled: number
+  /** Whether the provider reaches this computer, and when it last did. */
+  link: { phase: "off" | "working" | "ready" | "failed"; problem: string }; heardAt: string | null; sendProblem: string; aiProblem: string; account: string; quality: string
   spentMicroUsd: number; budgetMicroUsd: number; sends: number; sendLimit: number
 }
 export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
@@ -51,11 +51,10 @@ export type WhatsappCommand = { chatId: number } & (
 
 const accounts: Record<string, string> = { disconnected: "Número desconectado do WhatsApp", token: "O WhatsApp recusou o acesso ao número", restricted: "Número restrito pelo WhatsApp", alert: "Alerta do WhatsApp sobre a conta" }
 /** What someone has to act on, the most serious first. */
-export function whatsappWarnings(h: WhatsappHealth, now: number): string[] {
+export function whatsappWarnings(h: WhatsappHealth): string[] {
   if (h.mode === "off") return []
-  const list = [h.problem, accounts[h.account], h.sendProblem, h.aiProblem, h.pullProblem,
-    !h.pullProblem && h.pulledAt && now - Date.parse(h.pulledAt) > 120_000 && "Sem ler mensagens novas há mais de 2 minutos",
-    h.stalled > 0 && `${h.stalled} ${h.stalled === 1 ? "mensagem parada" : "mensagens paradas"} no relay`,
+  const list = [h.problem, accounts[h.account], h.sendProblem, h.aiProblem,
+    h.link.phase === "failed" ? "As mensagens não chegam: " + (h.link.problem || "sem conexão com a Cloudflare") : h.link.problem,
     h.quality === "RED" && "Qualidade do número: baixa", h.quality === "YELLOW" && "Qualidade do número: média",
     h.budgetMicroUsd > 0 && h.spentMicroUsd >= h.budgetMicroUsd ? "Limite mensal da OpenAI atingido" : h.budgetMicroUsd > 0 && h.spentMicroUsd >= h.budgetMicroUsd * 0.8 && "OpenAI acima de 80% do limite mensal",
     h.sendLimit > 0 && h.sends >= h.sendLimit && "Limite de envios em 24 horas atingido"]

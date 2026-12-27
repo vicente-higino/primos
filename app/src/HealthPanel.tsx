@@ -124,7 +124,7 @@ function Services({ store, mercadoPago, whatsapp, section }: Pick<HealthView, "s
     </Panel>}
     {whatsapp && <Panel title="Atendente do WhatsApp" action={<Button onClick={() => section("integrations/whatsapp-live")}>Ver configuração</Button>}>
       <Row title="Atendente" state={whatsapp.stopped ? "Parado" : "Ligado"} tone={whatsapp.stopped ? "text-danger" : "text-ok"} />
-      <Row title="Leitura de mensagens" detail={whatsapp.pulledAt && "Última em " + when(whatsapp.pulledAt)} state={whatsapp.warnings.length ? "Com avisos" : "Funcionando"} tone={whatsapp.warnings.length ? "text-warning" : "text-ok"} />
+      <Row title="Avisos do WhatsApp" detail={whatsapp.heardAt ? "Último em " + when(whatsapp.heardAt) : "Nenhum ainda"} state={whatsapp.warnings.length ? "Com avisos" : "Funcionando"} tone={whatsapp.warnings.length ? "text-warning" : "text-ok"} />
     </Panel>}
   </>
 }

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import { db } from "../server/db.ts"
-import { createRelay } from "../server/http/relay.ts"
-import { answer, pull } from "../server/messaging/live/worker.ts"
+import { createWebhook } from "../server/messaging/live/door.ts"
+import { answer } from "../server/messaging/live/worker.ts"
 import type { Deps } from "../server/messaging/live/agent.ts"
 import { liveConfig } from "../server/messaging/live/config.ts"
-import { liveEvent } from "../server/messaging/live/events.ts"
 import type { Decision } from "../server/messaging/live/model.ts"
 import { forgetVerified, sendDue } from "../server/messaging/live/send.ts"
 import { currentMenu } from "../server/menu.ts"
@@ -18,17 +17,17 @@ type Input = { menu: { lists: Record<string, string[]>; products: { product: num
 export type Script = (input: Input, at: (name: string) => number) => Partial<Decision> | "timeout" | "credits" | "garbage" | Promise<Partial<Decision> | "timeout">
 export const item = (product: number, more: Partial<Decision["edits"][number]> = {}): Decision["edits"][number] => ({ op: "add", line: null, product, quantity: 1, without: [], choices: [], extras: [], note: null, ...more })
 
-/** The restaurant's computer, its relay and stand-ins of both providers, all in one disposable database. Nothing leaves this process. */
+/** The restaurant's computer, the provider's webhook and stand-ins of both providers, all in one disposable database. Nothing leaves this process. */
 export async function world(changes: Partial<Record<SettingName, string>> = {}) {
   const secret = await setup()
   // Only a disposable database gets here. The agent refuses a demonstration.
   await db.serviceState.update({ where: { id: 1 }, data: { origin: "local" } })
   forgetVerified()
   const values: Partial<Record<SettingName, string>> = { WA_LIVE_MODE: "on", WA_LIVE_PHONES: ana + ", " + rui, WA_LIVE_PROFILE: "profile-1", WA_LIVE_ACCOUNT: "account-1", WA_LIVE_SEND_KEY: "rk_live_" + hex(),
-    WA_LIVE_WEBHOOK_SECRET: hex(), WA_LIVE_RELAY_URL: "https://relay.invalid", WA_LIVE_RELAY_KEY: hex(), WA_LIVE_RELAY_TOKEN: hex(), WA_LIVE_OPENAI_KEY: "sk-" + hex(), WA_LIVE_CONSENT: "notice", ...changes }
+    WA_LIVE_WEBHOOK_SECRET: hex(), WA_LIVE_DOMAIN: "whatsapp.exemplo-primos.com.br", WA_LIVE_OPENAI_KEY: "sk-" + hex(), WA_LIVE_CONSENT: "notice", ...changes }
   const config = liveConfig(values)!
   assert.ok(config)
-  const relay = createRelay(config, (keys, body, signature) => liveEvent(keys, body, signature, state.now()))
+  const door = createWebhook(async () => state.on ? liveConfig(values) : null, () => state.now())
   const state = {
     clock: 0, now: () => Date.now() + state.clock, on: true,
     /** Every message a customer's phone would have shown, once for each idempotency key. */
@@ -37,17 +36,11 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     script: (() => ({ intent: "unclear" })) as Script,
     provider: "ok" as "ok" | "lost" | "down" | "limited" | "closed" | "refused" | "plan",
     account: { status: "active", profile: "profile-1", profiles: ["profile-1"], routed: true },
-    relay: "ok" as "ok" | "ackLost" | "down", stored: new Map<string, string>(),
+    stored: new Map<string, string>(),
   }
   const fake: typeof fetch = async (url, init) => {
     const target = new URL(String(url)), json = (body: unknown, status = 200, headers = {}) => Response.json(body, { status, headers })
     assert.equal(init?.redirect, "error")
-    if (target.hostname === "relay.invalid") {
-      if (state.relay === "down") throw new TypeError("fetch failed")
-      const response = await relay.request(target.pathname, init as RequestInit)
-      if (state.relay === "ackLost" && target.pathname.endsWith("/ack")) { state.relay = "ok"; throw new TypeError("connection lost after the relay") }
-      return response
-    }
     if (target.hostname === "actionconnect.com.br") {
       assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + config.sendKey)
       if (target.pathname === "/v1/me") return json({ api_key: { mode: "live", permission: "write", scope: "profiles", profile_ids: state.account.profiles } })
@@ -86,15 +79,15 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
   }
   const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now }
   const event = (name: string, data: object, id: string = randomUUID(), at = state.now()) => ({ id, event: name, timestamp: new Date(at).toISOString(), profiles: [{ id: "profile-1" }], data: { account_id: "account-1", ...data } })
-  /** A signed delivery of the provider, as it arrives at the relay. */
+  /** A signed delivery of the provider, as it arrives through the tunnel. */
   const webhook = async (body: unknown, tamper = "") => {
-    const text = JSON.stringify(body), signature = createHmac("sha256", config.ACTION_WEBHOOK_SECRET).update(text).digest("hex")
-    return (await relay.request("/action-connect", { method: "POST", headers: { "X-Action-Signature": signature }, body: text + tamper })).status
+    const text = JSON.stringify(body), signature = createHmac("sha256", config.secret).update(text).digest("hex")
+    return (await door.request("/action-connect", { method: "POST", headers: { "X-Action-Signature": signature }, body: text + tamper })).status
   }
   const message = (body: string, from = ana, id: string = randomUUID(), at?: number) => event("message.received", { from, message_id: id, type: "text", contact: { name: from === ana ? "Ana" : "Rui", phone: from }, message: { from: from.slice(1), type: "text", text: { body } } }, randomUUID(), at)
   const echo = (body: string, to = ana) => event("message.echo", { to, message_id: randomUUID(), type: "text", contact: { name: null, phone: to }, message: { from: house.slice(1), to: to.slice(1), type: "text", text: { body } } })
-  const step = async () => { await pull(deps); await answer(deps, 0); await sendDue(deps) }
-  return { secret, values, config, relay, state, deps, event, webhook, message, echo, step,
+  const step = async () => { await answer(deps, 0); await sendDue(deps) }
+  return { secret, values, config, door, state, deps, event, webhook, message, echo, step,
     /** What the customer writes, and everything that came back to their phone. */
     async say(body: string, from = ana) {
       const before = state.phone.length
