@@ -4,6 +4,8 @@ import test from "node:test"
 import { db } from "../server/db.ts"
 import { turn } from "../server/messaging/live/agent.ts"
 import { command, forgetConversations, setStopped } from "../server/messaging/live/inbox.ts"
+import { keepRefusals, refusals } from "../server/messaging/live/privacy.ts"
+import { inbox, whatsappSummary } from "../server/messaging/live/view.ts"
 import { askAbout, forgetVerified, sendDue } from "../server/messaging/live/send.ts"
 import { answer } from "../server/messaging/live/worker.ts"
 import { isolated } from "./operations.ts"
@@ -502,6 +504,30 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await hours(48); assert.equal(await w.say("oi"), ""); assert.equal((await w.chat()).state, "waiting")
     await fresh(); await w.say("parar"); await w.webhook(w.echo("Oi, aqui é a Bia")); await hours(48); assert.equal(await w.say("oi"), "")
     assert.notEqual((await w.chat()).state, "agent"); assert.ok((await w.chat()).withdrawnAt)
+    await fresh()
+  })
+
+  await t.test("a contact the team marked is never answered, and nothing they say is kept", async () => {
+    await fresh(); await w.say("um x-tudo"); const { id } = await w.chat(), act = async (action: "mute" | "unmute" | "take" | "resume" | "release") => command({ action, ...await version() }, staff, await deps.read())
+    // Also with an answer waiting and an order half made.
+    await act("mute")
+    const chat = await w.chat(); assert.deepEqual([chat.state, chat.assignee, chat.cart, !!chat.mutedAt], ["human", null, null, true])
+    assert.equal(await db.waQuote.count({ where: { chatId: id, state: "open" } }), 0)
+    const kept = await db.waMessage.count({ where: { chatId: id } }), calls = state.calls
+    for (const body of ["um x-tudo", "tenho alergia a leite", "quero falar com um atendente"]) assert.equal(await w.say(body), "")
+    await w.webhook(w.echo("Oi, tudo certo com a entrega?"))
+    assert.equal(await db.waMessage.count({ where: { chatId: id } }), kept); assert.equal(state.calls, calls)
+    assert.equal((await w.chat()).state, "human"); assert.equal((await whatsappSummary()).waiting, 0)
+    for (const action of ["take", "resume", "release"] as const) await assert.rejects(act(action), /nunca responde este contato/)
+    // It outlives the days conversations are kept, and an erased conversation.
+    await forgetConversations(30, Date.now() + 90 * 86_400_000); assert.ok((await w.chat()).mutedAt); assert.equal((await w.chat()).name, "Ana")
+    const row = (await inbox(false, false)).chats.find(c => c.id === id)!; assert.equal(row.muted, true)
+    await command({ action: "erase", ...await version() }, staff, await deps.read()); assert.ok((await w.chat()).mutedAt)
+    // A copy from before it was marked does not undo it.
+    const marked = await refusals(); await db.waChat.update({ where: { id }, data: { mutedAt: null, state: "agent" } })
+    await db.$transaction(tx => keepRefusals(tx, marked)); assert.ok((await w.chat()).mutedAt); assert.equal(await w.say("oi"), "")
+    // Served again, as anybody.
+    await act("unmute"); assert.equal((await w.chat()).mutedAt, null); assert.notEqual(await w.say("oi"), "")
     await fresh()
   })
 })

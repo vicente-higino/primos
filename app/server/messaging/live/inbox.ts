@@ -113,6 +113,8 @@ async function comeBack(tx: Tx, chat: WaChat, messageKey: string, now: number): 
 
 async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Date, now: number) {
   let chat = await chatOf(tx, config.account, message.phone)
+  // A supplier or somebody of the family. What they say is nobody's business here.
+  if (chat.mutedAt) return
   // The provider says an echo is only what was typed on the phone. Should one of our own come back, it is no takeover.
   if (message.origin === "phone") {
     const ours = await tx.waOutbound.findMany({ where: { chatId: chat.id, attempts: { gt: 0 }, createdAt: { gt: new Date(now - 60 * minute) } }, select: { providerId: true, body: true } })
@@ -232,6 +234,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
     // A chat of a number used before cannot be answered from the one in use now.
     const config = current?.account === chat.account ? current : null
     if ("version" in input && input.version !== chat.version) conflict()
+    if (chat.mutedAt && !["unmute", "erase", "arrived"].includes(input.action)) conflict("O atendente nunca responde este contato. Toque antes em Voltar a atender.")
     if (chat.assignee && chat.assignee !== actor && !assign) conflict("Conversa com " + chat.assignee + ". Peça para devolver.")
     const set = (data: Prisma.WaChatUpdateInput, action: string) => tx.waChat.update({ where: { id: chat.id }, data: { ...data, version: { increment: 1 }, audit: { create: { actor, action } } } })
     const take = async (login: string) => {
@@ -242,6 +245,12 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
     switch (input.action) {
       case "take": return take(actor)
       case "assign": return take(input.login)
+      case "mute":
+        await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, takeover, undefined, now)
+        return set({ state: "human", assignee: null, reason: "", cart: Prisma.DbNull, mutedAt: new Date(now) }, "Marcou para nunca atender")
+      case "unmute":
+        if (!chat.mutedAt) conflict()
+        return set({ state: "agent", assignee: null, reason: "", misses: 0, cart: Prisma.DbNull, mutedAt: null }, "Voltou a atender o contato")
       case "release":
         if (chat.state !== "human") conflict()
         return set({ state: "waiting", assignee: null, reason: "Devolvida à fila" }, "Devolveu à fila")
@@ -295,14 +304,14 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
   }, { timeout: 15_000 })
 }
 
-/** Takes away what was said. Whoever asked not to be served keeps a bare row, or the next message would start the agent again. */
+/** Takes away what was said. Whoever asked not to be served, or is never answered, keeps a bare row, or the next message would start the agent again. */
 export async function eraseChats(tx: Tx, ids: number[]) {
   await tx.$queryRaw`SELECT id FROM "WaChat" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`
   const where = { chatId: { in: ids } }
   // Without its summary nobody could tell what a payment was for. Money that comes even so goes back.
   for (const { id } of await tx.waQuote.findMany({ where: { ...where, state: { in: ["paying", "ending"] } }, select: { id: true } })) await cancelPaying(tx, id, Date.now())
   for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit]) await (table as typeof tx.waMessage).deleteMany({ where })
-  await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null } })
+  await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null, mutedAt: null } })
   await tx.waChat.updateMany({ where: { id: { in: ids } }, data: { name: "", cart: Prisma.DbNull, inboundAt: null } })
 }
 
@@ -314,6 +323,6 @@ export async function forgetConversations(days: number, now = Date.now()) {
   await db.waMessage.deleteMany({ where: old })
   await db.waAudit.deleteMany({ where: old })
   await db.waReceipt.deleteMany({ where: { createdAt: { lt: new Date(now - 30 * 86_400_000) } } })
-  await db.waChat.updateMany({ where: { withdrawnAt: { not: null }, inboundAt: { lt: before } }, data: { name: "", cart: Prisma.DbNull } })
-  await db.waChat.deleteMany({ where: { withdrawnAt: null, createdAt: { lt: before }, OR: [{ inboundAt: null }, { inboundAt: { lt: before } }], messages: { none: {} }, outbound: { none: {} } } })
+  await db.waChat.updateMany({ where: { withdrawnAt: { not: null }, mutedAt: null, inboundAt: { lt: before } }, data: { name: "", cart: Prisma.DbNull } })
+  await db.waChat.deleteMany({ where: { withdrawnAt: null, mutedAt: null, createdAt: { lt: before }, OR: [{ inboundAt: null }, { inboundAt: { lt: before } }], messages: { none: {} }, outbound: { none: {} } } })
 }
