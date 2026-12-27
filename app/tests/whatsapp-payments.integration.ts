@@ -68,6 +68,8 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     await fresh()
     const ways = await w.say("um x-tudo pra retirar")
     for (const title of ["Pix agora", "Cartão agora", "Pix ao receber", "Dinheiro ao receber"]) button(ways, title)
+    // Asked what is accepted, it says when each can be paid.
+    assert.match(await w.say("vocês aceitam pix?"), /^Aceitamos pix agora, cartão agora, .+ ao receber\./)
     // Nor does it inside an order, whether the model picks one or says nothing. Saying when is enough.
     for (const payment of [1, null]) {
       await fresh(); state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 3 })], type: "Pickup", payment })

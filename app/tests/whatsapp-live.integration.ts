@@ -7,6 +7,7 @@ import { db } from "../server/db.ts"
 import { simulateAssistance } from "../server/messaging/ai/assist.ts"
 import { sellable } from "../server/messaging/live/model.ts"
 import { currentMenu } from "../server/menu.ts"
+import { defaultConfig } from "../src/store/config.ts"
 import { dispatch } from "../server/delivery.ts"
 import { setStopped } from "../server/messaging/live/inbox.ts"
 import { agentHours } from "../server/messaging/live/view.ts"
@@ -446,6 +447,35 @@ test("orders from real conversations", { skip: !isolated }, async t => {
       await w.say("quero falar com um atendente", rui); assert.equal((await w.chat(rui)).state, "waiting")
     } finally {
       state.store = null; w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
+    }
+  })
+
+  await t.test("where the restaurant is and how to pay, open or closed, and beside an order", async () => {
+    const id = (await w.chat(rui)).id, shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } }), long = { createdAt: new Date(Date.now() - 7_200_000) }
+    const reset = async (consentAt: Date | null = null) => { await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", misses: 0, consentAt } }) }
+    const pays = /^Aceitamos dinheiro, pix, crédito e débito\./, here = /^Ficamos em Rua do Teste, 10, Centro\.\nNo mapa: https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=Rua%20do%20Teste/
+    await reset(); state.script = () => ({ intent: "unrelated" })
+    // Nothing published yet, so no address is made up.
+    assert.doesNotMatch(await w.say("onde vocês ficam?", rui), /Ficamos/)
+    await db.storeVersion.create({ data: { version: 1, config: { ...defaultConfig, address: "Rua do Teste, 10, Centro." } as never, note: "", actor: "teste" } }); await db.storeState.update({ where: { id: 1 }, data: { published: 1 } })
+    try {
+      // Before the question about AI, which this does not need.
+      w.values.WA_LIVE_CONSENT = "ask"; await reset(); const calls = state.calls
+      assert.match(await w.say("oi, onde vocês ficam?", rui), here); assert.match(await w.say("aceitam cartão?", rui), pays)
+      assert.equal(state.calls, calls)
+      w.values.WA_LIVE_CONSENT = "notice"; await reset()
+      // Beside an order, the order still goes on and is read without it.
+      state.script = (input, at) => { assert.equal(input.text, "um x-tudo."); return { edits: [item(at("X-tudo"))] } }
+      const both = await w.say("um x-tudo. onde vocês ficam?", rui); assert.match(both, here); assert.match(both, /É para entrega ou retirada\?/)
+      // In the middle of one, its question comes again.
+      await w.say("retirada", rui); const again = await w.say("aceitam cartão?", rui)
+      assert.match(again, pays); assert.match(again, /Como vai pagar/); button(again, "Pix")
+      await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: new Date(), closedBy: "gerente", expected: 100, counted: 100 } }); await reset()
+      assert.match(await w.say("onde vocês ficam?", rui), /No mapa: \S+\n\nEstamos fechados agora\./)
+      assert.match(await w.say("quais as formas de pagamento?", rui), /débito\.\n\nEstamos fechados agora\./)
+    } finally {
+      w.values.WA_LIVE_CONSENT = "notice"; await reset(); await db.storeState.update({ where: { id: 1 }, data: { published: null } })
       await db.cashShift.updateMany({ where: { id: shift.id }, data: { closedAt: null, closedBy: null, expected: null, counted: null } })
     }
   })
