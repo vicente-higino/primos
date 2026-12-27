@@ -1,4 +1,4 @@
-import type { Prisma } from "../../../generated/prisma/client.ts"
+import { Prisma } from "../../../generated/prisma/client.ts"
 import { phoneKey } from "../../../src/customers.ts"
 import { db } from "../../db.ts"
 import type { Tx } from "../../stock.ts"
@@ -28,10 +28,11 @@ export async function eraseWhatsapp(tx: Tx, phones: string[], orderIds: string[]
   await eraseChats(tx, (await tx.waChat.findMany({ where, select: { id: true } })).map(c => c.id))
 }
 
-/** Who asked not to be served by AI, read before a copy replaces the data. */
-export const refusals = () => db.waChat.findMany({ where: { withdrawnAt: { not: null } }, select: { account: true, phone: true, withdrawnAt: true } })
+/** Who asked not to be served by AI and who is never answered, read before a copy replaces the data. */
+export const refusals = () => db.waChat.findMany({ where: { OR: [{ withdrawnAt: { not: null } }, { mutedAt: { not: null } }] }, select: { account: true, phone: true, name: true, withdrawnAt: true, mutedAt: true } })
 /** An older copy must not bring back a permission someone took away. */
 export async function keepRefusals(tx: Tx, rows: Awaited<ReturnType<typeof refusals>>) {
-  for (const { account, phone, withdrawnAt } of rows) await tx.waChat.upsert({ where: { account_phone: { account, phone } }, create: { account, phone, withdrawnAt, state: "waiting", reason: aiWithdrawal },
+  for (const { account, phone, name, mutedAt } of rows.filter(r => r.mutedAt)) await tx.waChat.upsert({ where: { account_phone: { account, phone } }, create: { account, phone, name, mutedAt, state: "human" }, update: { mutedAt, state: "human", reason: "", cart: Prisma.DbNull } })
+  for (const { account, phone, withdrawnAt } of rows.filter(r => r.withdrawnAt)) await tx.waChat.upsert({ where: { account_phone: { account, phone } }, create: { account, phone, withdrawnAt, state: "waiting", reason: aiWithdrawal },
     update: { withdrawnAt, consentAt: null, reason: aiWithdrawal } })
 }

@@ -3039,6 +3039,8 @@ model WaChat {
   /// When the customer agreed to be served with AI, and whether they took it back.
   consentAt   DateTime?    @db.Timestamptz(3)
   withdrawnAt DateTime?    @db.Timestamptz(3)
+  /// The team chose that the agent never answers this contact. What they write is not kept.
+  mutedAt     DateTime?    @db.Timestamptz(3)
   cart        Json?
   misses      Int          @default(0)
   leaseId     String?

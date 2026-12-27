@@ -127,6 +127,12 @@ const list = [
     "Comprovante não vale como pagamento. Se o cliente mandar um, espere a confirmação.",
     "Ao **Assumir atendimento**, o código aberto deixa de valer. Se já estava pago, o pedido segue.",
   ], wrong: "Se faltou um item ou o pagamento chegou tarde, o valor volta sozinho. O que precisar de alguém aparece em **Pagamentos para devolver**, em **Pedidos online**." },
+  { id: "whatsapp-mute", title: "Impedir o atendente de responder um contato", at: ["messaging"], any: ["messaging.reply"], words: "fornecedor família amigo pessoal bloquear silenciar nunca atender ignorar", steps: [
+    "Em **WhatsApp**, toque em **Todas** e abra a conversa.",
+    "Toque em **Fornecedor, família ou outro contato** e em **Nunca atender este contato**.",
+    "Confirme em **Nunca atender**. As próximas mensagens ficam só no celular.",
+    "Para desfazer, abra a conversa e toque em **Voltar a atender**.",
+  ], wrong: "O contato só aparece depois da primeira mensagem. Se ele ainda não escreveu, mande uma mensagem para ele pelo celular do restaurante." },
   { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
     "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",

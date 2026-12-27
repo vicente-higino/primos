@@ -148,5 +148,6 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 - One number for each restaurant. Templates are not built, so an order made more than 24 hours after the customer's last message gets no notice. Cancellations and failed deliveries are left to the team.
 - Combos whose parts need a choice are left to the team.
 - A location gives the area and the fee, and the local map suggests its street. The number always comes from the customer. When the written address is known to be more than 500 metres away, the customer chooses between the two. That distance is a default, not an owner decision.
+- A contact marked **Nunca atender este contato** is skipped before anything is saved. The contact must have a conversation first, by their message or one from the restaurant's phone.
 - An address missing from the local index needs a location or a person. The optional Google search is never used here.
 - The `pg` driver warns about overlapping queries. It comes from Prisma 7.10, which loads three or more relations of one query at once inside a transaction. `pg` 8 queues them safely. Keep `pg` on version 8 until Prisma changes that.

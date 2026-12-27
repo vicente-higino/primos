@@ -2,13 +2,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { ChatRow, ChatView, Entry, WhatsappCommand, WhatsappHealth } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
-const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
-const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar" }), row(3, { name: "Bia Fictícia", approvals: 1 }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta" }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" })]
+const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
+const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar" }), row(3, { name: "Bia Fictícia", approvals: 1 }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta" }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" }), row(6, { name: "Fornecedor Fictício", state: "human", muted: true })]
 const sent = (id: number, extra: Partial<Extract<Entry, { from: "agent" | "staff" }>>): Entry => ({ id: "s" + id, at: at(-1), body: "Confira o seu pedido:\n• 1× X-tudo · R$ 21,00\n\n*Total: R$ 21,00*", from: "agent", outboundId: id, state: "accepted", problem: "", actor: "", canResolve: false, ...extra })
 const entries: Record<number, Entry[]> = {
   1: [{ id: "m1", at: at(-3), body: "Um x-tudo pra retirar", from: "customer" }, sent(1, { state: "accepted" }), sent(2, { state: "read" })],
   2: [{ id: "m2", at: at(-2), body: "Tenho alergia a leite", from: "customer" }, { id: "m3", at: at(-1), body: "Localização", from: "customer", location: { lat: -22.8, lng: -43.3 } }],
-  3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [],
+  3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [], 6: [],
 }
 
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
@@ -135,6 +135,31 @@ test("whoever may only read gets no action, and off says so", async ({ page }) =
   for (const name of ["Assumir atendimento", "Enviar", "Parar atendente", "Apagar conversa"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)
   await open(page, { mode: "off" })
   await expect(page.getByText("Atendente virtual desligado.")).toBeVisible()
+})
+
+test("a supplier is never answered, and can be served again", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls } = await open(page)
+  await tap(button(/^Todas/)); await tap(button(/Ana Fictícia/))
+  await expect(button("Nunca atender este contato")).toHaveCount(0)
+  await tap(page.getByText("Fornecedor, família ou outro contato"))
+  await tap(button("Nunca atender este contato"))
+  const dialog = page.getByRole("dialog", { name: "Nunca atender este contato?" })
+  await expect(dialog).toContainText("não responde mais Ana Fictícia"); expect(calls).toHaveLength(0)
+  await page.screenshot({ path: info.outputPath("mute.png") })
+  await tap(dialog.getByRole("button", { name: "Nunca atender", exact: true }))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "mute", chatId: 1, version: 3 })
+  await expect(dialog).toHaveCount(0)
+  if (hasTouch) await tap(button("Voltar"))
+  await expect(button(/Fornecedor Fictício/)).toContainText("Nunca atendido")
+  await tap(button(/Fornecedor Fictício/))
+  await expect(page.getByText("O atendente nunca responde este contato")).toBeVisible()
+  for (const name of ["Assumir atendimento", "Devolver à fila", "Voltar ao atendente virtual", "Enviar"]) await expect(button(name)).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const target of await page.locator("button:visible, summary:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
+  await page.screenshot({ path: info.outputPath("muted.png"), fullPage: true })
+  await tap(button("Voltar a atender"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "unmute", chatId: 6, version: 3 })
 })
 
 test("works by keyboard alone", async ({ page, hasTouch }) => {

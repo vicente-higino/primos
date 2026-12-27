@@ -19,6 +19,8 @@ export type ChatRow = {
   id: number; phone: string; name: string; state: ChatState; reason: string; assignee: string | null; version: number
   /** Asked not to be served by AI. */
   withdrawn: boolean
+  /** The team chose that the agent never answers this contact. */
+  muted: boolean
   last: { text: string; mine: boolean; at: string } | null
   /** Sendings somebody has to look at, and answers waiting for approval. */
   problems: number; approvals: number
@@ -73,7 +75,7 @@ export const serviceText = (state: Exclude<AgentState, "open">, when = "") => ({
 })[state]
 
 export type WhatsappCommand = { chatId: number } & (
-  | { action: "take" | "release" | "resume"; version: number }
+  | { action: "take" | "release" | "resume" | "mute" | "unmute"; version: number }
   | { action: "assign"; version: number; login: string }
   | { action: "reply"; id: string; body: string }
   | { action: "approve" | "discard" | "arrived" | "resend"; outboundId: number }
