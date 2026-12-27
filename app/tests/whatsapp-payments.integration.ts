@@ -40,6 +40,14 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
   /** The provider's notice only makes Primos ask at once. */
   const notice = async () => { await db.pixCharge.updateMany({ where: { id: (await row()).charges[0].id, checkAt: { not: null } }, data: { checkAt: new Date(0) } }) }
   const paid = async () => { bank.pay((await row()).charges[0].id); await notice() }
+  /** Money that was on its way when the code was given up. The work in the background ends first, or it would undo this. */
+  const paidLate = async () => {
+    await pixStep(state.now())
+    const { charges: [charge] } = await row()
+    Object.assign(bank.of(charge.id), { status: "action_required", detail: "waiting_transfer" })
+    await db.pixCharge.update({ where: { id: charge.id }, data: { state: "waiting", checkAt: new Date(0) } })
+    await paid()
+  }
   const fresh = async () => {
     state.script = pickup
     state.clock = 0; bank.will("ok"); await db.waQuote.updateMany({ where: { state: { in: ["open", "paying"] } }, data: { state: "void" } }); await db.onlineOrder.updateMany({ where: { state: "paying" }, data: { state: "canceled", decidedBy: "restauração" } })
@@ -129,7 +137,7 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     assert.equal((await row()).state, "canceled")
     assert.equal(((await w.chat()).cart as { lines: object[] }).lines.length, 1, "nothing has to be asked again")
     // Paid in the bank's application in the same moment, before the provider heard of it.
-    Object.assign(bank.of((await row()).charges[0].id), { status: "action_required", detail: "waiting_transfer" }); await db.pixCharge.updateMany({ where: { onlineId: (await row()).id }, data: { state: "waiting", checkAt: new Date(0) } }); await paid()
+    await paidLate()
     const said = await round(); state.clock += minute; said.push(...await round())
     assert.equal(await refunded(), 21); assert.equal(said.filter(x => /Devolvi o valor inteiro/.test(x)).length, 1)
     assert.equal(await orders(), before)
@@ -200,10 +208,9 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
       // Paid afterwards: no order, and the money goes back.
       let before = await orders()
       await ask("Pix agora"); await act(); if (says) assert.match(last(), says, name)
-      const { charges: [charge] } = await row()
       await round()
       assert.equal((await row()).state, "canceled", name)
-      Object.assign(bank.of(charge.id), { status: "action_required", detail: "waiting_transfer" }); await db.pixCharge.updateMany({ where: { id: charge.id }, data: { state: "waiting", checkAt: new Date(0) } }); await paid()
+      await paidLate()
       await round(); await round()
       assert.equal(await refunded(), 21, name); assert.equal(await orders(), before, name)
       await undo()
