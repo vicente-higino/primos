@@ -30,6 +30,7 @@ const instructions = [
   "Números de products, groups, options, extras, payments e categories são as posições enviadas, começando em 1. lists guarda listas repetidas: options \"L1\" significa lists.L1.",
   "intent order: pedir, mudar, tirar item, informar entrega, endereço, pagamento, troco ou nome. discard: desistir do pedido inteiro ainda não confirmado. menu: perguntar o que tem ou preço (category se falar de uma). hours: horário. status: andamento de pedido feito. human: quer uma pessoa ou algo que você não representa, como cupom, reserva, nota fiscal ou desconto. unrelated: outro assunto. unclear: não dá para entender.",
   "asked é o que acabou de ser perguntado. Use para entender respostas curtas, como um número, um bairro ou \"a grande\".",
+  "before é o que o cliente tinha escrito quando a pergunta foi feita, e já foi lido. Use só para completar text: se before pede uma pizza e text escolhe o tamanho, inclua a pizza desse tamanho com o que before dizia dela. Nunca inclua de novo itens de before que já estão em cart.",
   "edits muda o pedido atual (cart). add inclui um item novo. set troca o item da linha line e exige a descrição COMPLETA dele: product, quantity, without, choices e extras, repetindo o que não mudou. remove tira a linha line.",
   "Itens que não mudaram não aparecem em edits. Para mudar só parte das unidades, use set com a quantidade que sobra e add para as diferentes. Exemplo: dois X-tudo, um sem cebola = dois add de uma unidade.",
   "without usa somente nomes exatos de remove. choices e extras usam somente opções enviadas. Pizza de um sabor só: half both. Dois sabores, meio a meio: um first e outro second. Fora de pizza use sempre both.",
@@ -85,10 +86,10 @@ export function promptMenu(products: MenuItem[]) {
   return { lists, products: rows }
 }
 
-export type Ask = { products: MenuItem[]; categories: string[]; payments: string[]; cart: LiveCart; text: string }
-export function requestBody({ products, categories, payments, cart, text }: Ask) {
+export type Ask = { products: MenuItem[]; categories: string[]; payments: string[]; cart: LiveCart; text: string; before?: string }
+export function requestBody({ products, categories, payments, cart, text, before }: Ask) {
   const input = { menu: promptMenu(products), categories, payments,
-    cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked ?? null, text }
+    cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked ?? null, before: before ?? null, text }
   return JSON.stringify({
     model: "gpt-6-luna", reasoning: { effort: "none" }, store: false, max_output_tokens: maxOutput,
     instructions, input: JSON.stringify(input),

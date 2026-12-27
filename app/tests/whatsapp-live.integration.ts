@@ -8,9 +8,10 @@ import { sellable } from "../server/messaging/live/model.ts"
 import { currentMenu } from "../server/menu.ts"
 import { setIngredientAvailability } from "../server/stock.ts"
 import { audit, isolated, manager } from "./operations.ts"
-import { ana, codeOf, item, rui, world, type Script } from "./whatsapp-live-tools.ts"
+import { ana, button, codeOf, item, rui, world, type Script } from "./whatsapp-live-tools.ts"
 
 const lunch = (at: (name: string) => number) => [item(at("X-tudo")), item(at("X-tudo"), { without: ["Cebola crua"] }), item(at("Guaravita"))]
+const many = (times: number, at: (name: string) => number) => Array.from({ length: times }, () => ["X-tudo", "X-bacon", "X-egg", "Big primo", "X-duplo", "Duplo cheddar", "X-burguer"]).flat().map(name => item(at(name), { without: ["Ketchup", "Mostarda", "Maionese", "Milho", "Ervilha"] }))
 const place = { street: "Rua Teste", number: "12", complement: null, district: "Centro", reference: null }
 
 test("orders from real conversations", { skip: !isolated }, async t => {
@@ -20,7 +21,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
   await publishAreas({ version: 0, feeCents: 0, minutes: 30, areas: [] }, audit)
   const finish = async (id: string) => { await db.order.update({ where: { id }, data: { status: "completed" } }) }
 
-  await t.test("the pilot's R$ 46 order: one question at a time, Ok and Confirmado keep the code, one order", async () => {
+  await t.test("the pilot's R$ 46 order: one question at a time, Ok keeps the summary, a tap makes one order", async () => {
     state.script = (_, at) => ({ edits: lunch(at), type: "Delivery", address: place })
     const asked = await w.say("dois X-tudo, um sem cebola, uma Guaravita pra entregar na Rua Teste 12, Centro")
     // The pilot answered here with a generic sentence. The question names what is missing.
@@ -38,7 +39,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
       assert.equal((await w.orders()).length, 0)
     }
     assert.equal(state.calls, 1)
-    const done = await w.say(code.toLowerCase())
+    const done = await w.say(code)
     const [order, ...rest] = await w.orders()
     assert.equal(rest.length, 0)
     assert.match(done, new RegExp("#" + order.number))
@@ -65,7 +66,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
   })
 
-  await t.test("cash, change and edits: an older code never buys the newer order", async () => {
+  await t.test("cash, change and edits: an older button never buys the newer order", async () => {
     state.script = (_, at) => ({ edits: lunch(at), type: "Pickup" })
     assert.match(await w.say("dois X-tudo, um sem cebola e uma Guaravita pra retirar"), /Como vai pagar/)
     assert.match(await w.say("dinheiro"), /total é R\$ 46,00\. Precisa de troco/)
@@ -78,20 +79,20 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.match(second, /R\$ 8,00 de troco/)
     assert.notEqual(codeOf(first), codeOf(second))
     const third = await w.say(codeOf(first))
-    assert.match(third, /Esse código não vale mais/)
+    assert.match(third, /ficou para trás/)
     assert.equal((await w.orders()).length, 1)
     // The customer changed their mind while confirming. That is a change, not a yes.
-    state.script = (input, at) => { assert.ok(!/CONFIRMO/.test(input.text)); return { edits: [item(at("X-tudo"), { op: "set", line: 1, quantity: 2 })] } }
-    assert.equal(await w.webhook(w.message(codeOf(third))), 204)
+    state.script = (input, at) => { assert.ok(!/ok:|Confirmar/.test(input.text)); return { edits: [item(at("X-tudo"), { op: "set", line: 1, quantity: 2 })] } }
+    assert.equal(await w.webhook(w.wrapped(codeOf(third))), 204)
     // The note no longer covers the order, and nobody has to find out at the door.
     assert.match(await w.say("espera, quero dois do primeiro"), /R\$ 50,00 não cobre\. Faltam R\$ 13,00/)
     const mixed = await w.say("70")
     assert.match(mixed, /2× X-tudo · R\$ 42,00/)
     assert.equal((await w.orders()).length, 1)
-    // Fifteen minutes later the code has ended, and the order is shown again with another one.
+    // Fifteen minutes later the summary has ended, and the order is shown again with new buttons.
     state.clock += 16 * 60_000
     const late = await w.say(codeOf(mixed))
-    assert.match(late, /não vale mais/)
+    assert.match(late, /ficou para trás/)
     assert.notEqual(codeOf(late), codeOf(mixed))
     assert.equal((await w.orders()).length, 1)
     await w.say(codeOf(late))
@@ -101,6 +102,46 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal(order.contactPhone, "11900000201")
     assert.match(order.notes!, /Troco para R\$ 70,00/)
     await finish(order.id)
+  })
+
+  await t.test("a whole order with taps, and a typed yes only when it can mean the summary", async () => {
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+    const greeting = await w.say("oi")
+    assert.match(await w.say(button(greeting, "Ver cardápio")), /Hoje temos/)
+    const calls = state.calls, type = await w.say("um x-tudo")
+    const pay = await w.say(button(type, "Retirada")), change = await w.say(button(pay, "Dinheiro")), summary = await w.say(button(change, "Sem troco"))
+    assert.equal(state.calls, calls + 1, "taps cost nothing")
+    assert.equal(state.phone.at(-1)!.sent.interactive!.type, "button")
+    assert.match(summary, /Posso confirmar\?/)
+    assert.match(summary, /sem troco/)
+    assert.doesNotMatch(summary, /CONFIRMO|código/)
+    // Tapped by mistake on an older message, it still means what it said.
+    assert.match(await w.say(button(pay, "Pix")), /retirada: Pix/)
+    const latest = state.phone.at(-1)!.body, before = (await w.orders()).length
+    // Written in the same instant, it answers something else. Buttons again.
+    assert.match(await w.say("sim"), /Posso confirmar o pedido/)
+    assert.equal((await w.orders()).length, before)
+    assert.match(await w.say(button(latest, "Mudar pedido")), /O que você quer mudar/)
+    assert.match(await w.say(codeOf(latest)), /ficou para trás/, "changing gives up the summary")
+    state.clock += 5_000
+    assert.match(await w.say("sim, "), /Pedido confirmado/)
+    assert.equal((await w.orders()).length, before + 1)
+    const done = state.phone.at(-1)!.body
+    assert.match(await w.say(button(done, "Falar com atendente")), /chamar alguém da equipe/)
+    assert.equal((await w.chat()).reason, "Cliente pediu atendimento humano")
+    await finish((await w.orders()).at(-1)!.id)
+    await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
+    // A long order does not fit buttons, so it becomes a list with the same choices.
+    state.script = (_, at) => ({ edits: many(2, at), type: "Pickup", payment: 2 })
+    const long = await w.say("um de cada, sem os molhos")
+    assert.equal(state.phone.at(-1)!.sent.interactive!.type, "list")
+    codeOf(long)
+    // Longer still, the total would be cut off. A person reads it back instead.
+    const more = [await w.say("mais dois de cada, sem os molhos")]
+    if (/Confirmar/.test(more[0])) { assert.match(more[0], /\*Total: R\$/); more.push(await w.say("e mais dois de cada")) }
+    assert.match(more.at(-1)!, /quem combina é a equipe/)
+    await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
+    await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`
   })
 
   await t.test("a price, a shortage and a closed drawer are seen at the last moment", async () => {
@@ -133,9 +174,10 @@ test("orders from real conversations", { skip: !isolated }, async t => {
   await t.test("never guesses: sizes, missing options, removals, add-ons and things not on the menu", async () => {
     const menu = await currentMenu(), pizzas = sellable(menu.items).filter(i => i.groups.some(g => g.halves)), [big, other] = pizzas
     state.script = (_, at) => ({ doubt: { about: "product", products: [at(big.name), at(other.name)], text: null } })
-    assert.equal(await w.say("quero uma pizza de calabresa"), `Qual deles: ${big.name} ou ${other.name}?`)
-    state.script = (_, at) => ({ edits: [item(at(big.name))] })
-    assert.match(await w.say("a primeira"), new RegExp("falta escolher .*Temos: ", "s"))
+    assert.equal(await w.say("quero uma pizza de calabresa"), `Qual deles: ${big.name} ou ${other.name}?\n[${big.name}](say:${big.name}) [${other.name}](say:${other.name})`)
+    // The tap reads as the whole name, and the model is told what the question was about.
+    state.script = (input, at) => { assert.equal(input.text, big.name); assert.equal(input.before, "quero uma pizza de calabresa"); assert.equal(input.asked, "choice"); return { edits: [item(at(big.name))] } }
+    assert.match(await w.say(`[${big.name.slice(0, 20)}](say:${big.name})`), new RegExp("falta escolher .*Temos: ", "s"))
     const flavours = big.groups.find(g => g.halves)!, g = big.groups.indexOf(flavours) + 1
     const pick = (name: string, half: "first" | "second") => ({ group: g, option: flavours.options.findIndex(o => o.label === name) + 1, quantity: 1, half })
     state.script = (_, at) => ({ edits: [item(at(big.name), { op: "set", line: 1, choices: [pick("Calabresa", "first"), pick("Portuguesa", "second"), ...big.groups.flatMap((other, i) => other !== flavours && (other.min ?? 1) > 0 && !other.defaultLabel ? [{ group: i + 1, option: 1, quantity: other.min ?? 1, half: "both" as const }] : [])] })], type: "Pickup", payment: 2 })

@@ -9,7 +9,7 @@ import type { Tx } from "../../stock.ts"
 import { renewal, risk, takeover } from "../ai/recovery.ts"
 import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
-import { words } from "./words.ts"
+import { words, type Choice } from "./words.ts"
 
 const minute = 60_000
 /** Free text is allowed for this long after the customer's last message. A few minutes are kept in hand. */
@@ -37,16 +37,16 @@ export const note = (tx: Tx, chatId: number, actor: string, action: string) => t
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
 
-type Said = { kind: "agent" | "order" | "handoff" | "staff"; body: string; key?: string; actor?: string }
+type Said = { kind: "agent" | "order" | "handoff" | "staff"; body: string; choices?: Choice[]; key?: string; actor?: string }
 /**
  * Writes what will be sent, in the caller's transaction. Nothing contacts the provider here. A newer answer of the agent
  * replaces one still waiting, so a slow connection never delivers two at once.
  */
-export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, key = randomUUID(), actor = "" }: Said, now = Date.now()) {
+export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "" }: Said, now = Date.now()) {
   if (kind === "agent") await dropAnswers(tx, chat.id)
   const window = +(chat.inboundAt ?? 0) + windowMs, held = config.mode === "review" && kind === "agent"
   const life = { agent: held ? 15 : 5, handoff: 15, staff: 60, order: 24 * 60 }[kind] * minute
-  return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor,
+  return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(choices?.length ? { choices } : {}),
     state: held ? "approval" : "queued", due: held ? null : new Date(now), expiresAt: new Date(Math.min(window, now + life)), createdAt: new Date(now) } })
 }
 
@@ -97,7 +97,7 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
     if (ours.some(o => (o.providerId && messageKey(config, o.providerId) === message.key) || o.body === message.body)) return
   }
   const body = hideCards(message.body)
-  const added = await tx.waMessage.createMany({ skipDuplicates: true, data: [{ chatId: chat.id, key: message.key, origin: message.origin, kind: message.kind, body,
+  const added = await tx.waMessage.createMany({ skipDuplicates: true, data: [{ chatId: chat.id, key: message.key, origin: message.origin, kind: message.kind, body, choice: message.choice,
     latitude: message.point?.lat, longitude: message.point?.lng, at, createdAt: new Date(now), ...(message.origin === "phone" ? { handledAt: new Date(now) } : {}) }] })
   if (!added.count) return
   if (message.origin === "phone") {
@@ -257,7 +257,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         if (now > +(chat.inboundAt ?? 0) + windowMs) conflict("Passaram 24 horas da última mensagem do cliente. O WhatsApp não aceita esta resposta.")
         // Someone looked at the phone and it is not there. Only then does it get a new key.
         await tx.waOutbound.update({ where: { id: row.id }, data: { state: "canceled", problem: "Enviada de novo" } })
-        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : "staff", body: row.body, key: "again:" + row.id, actor }, now)
+        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : "staff", body: row.body, choices: (row.choices as Choice[] | null) ?? undefined, key: "again:" + row.id, actor }, now)
         return note(tx, chat.id, actor, "Enviou de novo uma mensagem que não chegou")
       }
       case "erase":

@@ -3002,6 +3002,8 @@ model WaMessage {
   origin    String
   kind      String    @default("text")
   body      String
+  /// Id of the button or option tapped. It says which summary or choice, whatever the label reads.
+  choice    String?
   latitude  Float?
   longitude Float?
   at        DateTime  @db.Timestamptz(3)
@@ -3018,7 +3020,6 @@ model WaQuote {
   id         String   @id
   chatId     Int
   chat       WaChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  code       String
   cart       Json
   summary    String
   totalCents Int
@@ -3039,6 +3040,8 @@ model WaOutbound {
   key        String    @unique
   kind       String
   body       String
+  /// Buttons sent with it: id and title.
+  choices    Json?
   state      String    @default("queued")
   actor      String    @default("")
   providerId String?   @unique

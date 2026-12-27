@@ -24,7 +24,7 @@ const text = (max: number) => z.string().max(max).transform(clean)
 
 export type LiveMessage = {
   key: string; origin: "customer" | "phone"; phone: string; name: string; kind: "text" | "location" | "audio" | "other"
-  body: string; point: { lat: number; lng: number } | null
+  body: string; point: { lat: number; lng: number } | null; choice?: string
 }
 export type DeliveryState = "sent" | "delivered" | "read" | "failed" | "held"
 export type LiveEvent = { key: string; kind: string; at: Date } & (
@@ -38,16 +38,17 @@ export const messageKey = (keys: Pick<LiveKeys, "profile" | "account">, messageI
 
 const labels: Record<string, string> = { audio: "Áudio", image: "Foto", video: "Vídeo", document: "Documento", sticker: "Figurinha", contacts: "Contato", location: "Localização" }
 /** Only text and a location can be read. Everything else becomes its name, with whatever was written under it. */
-function content(type: string, message: Record<string, unknown>): Pick<LiveMessage, "kind" | "body" | "point"> | null {
+function content(type: string, message: Record<string, unknown>): Pick<LiveMessage, "kind" | "body" | "point" | "choice"> | null {
   const part = z.looseObject({}).safeParse(message[type]).data ?? {}
   if (type === "text") {
     const body = text(4096).safeParse(part.body).data
     return body ? { kind: "text", body, point: null } : null
   }
   if (type === "interactive" || type === "button") {
-    const reply = z.object({ button_reply: z.object({ title: text(200) }).optional(), list_reply: z.object({ title: text(200) }).optional(), text: text(200).optional() }).safeParse(part).data
-    const body = reply?.button_reply?.title ?? reply?.list_reply?.title ?? reply?.text
-    return body ? { kind: "text", body, point: null } : null
+    const tapped = z.object({ id: text(256), title: text(200) }).optional()
+    const reply = z.object({ button_reply: tapped, list_reply: tapped, text: text(200).optional() }).safeParse(part).data, tap = reply?.button_reply ?? reply?.list_reply
+    const body = tap?.title ?? reply?.text
+    return body ? { kind: "text", body, point: null, ...(tap?.id ? { choice: tap.id } : {}) } : null
   }
   if (type === "location") {
     const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).safeParse(part).data

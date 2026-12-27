@@ -7,9 +7,9 @@
 1. Action Connect posts a signed event to an address of the owner's domain. A **Cloudflare tunnel of its own**, made by the same engine as the couriers', the managers' and the store's, brings it to a separate listener on this computer with a single route (owner decision, 2026-12-27). No other machine, no Docker, no open router port, and nothing of the staff's API behind it.
 2. The listener checks the HMAC of the raw body, the profile, the account, the sender and the age. Groups, other numbers and events older than 72 hours are dropped. The message, its receipt and whatever it changes are saved in one transaction, and only then does it answer 204. Otherwise the provider keeps the event and delivers it again.
 3. PARAR, allergy, requests for a person, refunds, payments and complaints are recognized by fixed rules in that same transaction, before any model. So is a reply typed on the phone, which ends the agent's turn.
-4. The agent waits 2.5 seconds, reads everything new together and takes a lease on the chat. Codes, greetings and short answers need no model. Otherwise the model turns the text into a validated form. It returns no price, total, recipient, code, permission or sentence.
+4. The agent waits 2.5 seconds, reads everything new together and takes a lease on the chat. Taps, greetings and short answers need no model. Otherwise the model turns the text into a validated form. It returns no price, total, recipient, button, permission or sentence.
 5. The server checks each part against the menu and the customer's own words, finds the address in the local index, and prices the order with the rules of the counter: stock, packaging, linked flavours, areas, fees, automatic offers and payment methods.
-6. The customer gets a summary and a code valid for 15 minutes. Any edit ends it. The code alone, still current, prices everything again. If nothing changed, the order, the kitchen slip and the message with its number are saved in one transaction. The summary's id is the order's id.
+6. The customer gets a summary with three buttons: **Confirmar pedido**, **Mudar pedido** and **Falar com atendente** (owner decision, 2026-12-27, instead of a typed code). Each button carries the id of its own summary, which lasts 15 minutes and ends with any edit, so an old button never confirms a newer order. A tap, or a clear "sim" written after the summary arrived, prices everything again. An "ok" only shows the buttons again. If nothing changed, the order, the kitchen slip and the message with its number are saved in one transaction. The summary's id is the order's id.
 7. The outbox sends. Every message is saved before the provider is contacted, and its key is the `Idempotency-Key`. A lost answer is retried with the same key and body. After that a person decides.
 
 | Part | File |
@@ -32,6 +32,7 @@ Read on 2026-12-26: the [guide](https://actionconnect.com.br/guia) and the [refe
 - A repeated key with the same body gives the first answer for 24 hours. Primos stops retrying after 23. Another body gives 422.
 - Webhooks are retried on 408, 429, 5xx and timeouts, seven times in about 51 hours, then kept in a dead-letter queue. **An endpoint failing for three days is turned off.** So events Primos does not use are answered 204, and a restaurant closed for three days must check the webhook when it opens.
 - `account.connected` and `account.disconnected` carry `data.account.id`, not `data.account_id`. The pilot's relay answered them 400, so a disconnection never arrived. Fixed there too.
+- Buttons use Meta's own format, read on 2026-12-27: up to three of 20 characters under at most 1,024 of text. More choices, or a long order, become a list of up to ten, which takes one more tap. The guide says buttons and lists are accepted, but **no real one was sent**.
 - Free text is refused 24 hours after the customer's last message. Primos sends no templates.
 - In coexistence the WhatsApp Business app must be opened on the number's phone at least once every 14 days.
 
@@ -42,7 +43,7 @@ Not documented, so assumed: the body of `contact.opted_out` (two likely places a
 Automated, with stand-ins for both providers. Evidence is in PROGRESS.md.
 
 - [x] Off by default. Refuses to turn on while incomplete, with a key shared with the test, or on a demonstration.
-- [x] R$ 46.00 order of the pilot (#1057), "Ok" and "Confirmado" keep the code, old and expired codes, edits, price and stock changes, short cash.
+- [x] R$ 46.00 order of the pilot (#1057), "Ok" confirms nothing, old and expired buttons, a second tap, edits, price and stock changes, short cash.
 - [x] Prompt injection, invented address, name or product, malformed answers, exhausted credit, monthly limit, timeouts.
 - [x] Takeover, PARAR, stop and switch-off while the model thinks. Parallel confirmations, repeats, lost answers to the webhook, crash after the order is saved.
 - [x] Uncertain sends, delivery notices out of order, refused accounts, daily limit.
@@ -58,6 +59,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] New keys, none reused from the pilot. The pilot's webhook, temporary tunnel and stopped Docker containers confirmed inactive or removed by their owner.
 - [ ] Spending: OpenAI project with a hard limit, Action Connect plan with a card, and the limits in Gestão.
 - [ ] `node scripts/whatsapp-model.ts --pay` with the owner's key. **The real model has never seen this form.** Accept only if every ✖ is understood.
+- [ ] The buttons on Android, iPhone and WhatsApp Web: consent, delivery or pickup, payment, confirming, and an old **Confirmar pedido** tapped after a change.
 - [ ] The restaurant's own menu: ask for the ten best sellers, a half-and-half pizza and a combo, in **Equipe aprova cada resposta**.
 - [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone.
 - [ ] Phone, linked phone and WhatsApp Web each stop the agent when somebody replies there.
@@ -106,7 +108,7 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 
 **Costs.** Action Connect: R$ 29.90 per number each month with 10,000 sends, then R$ 10 per 10,000. Meta's own charges are separate. OpenAI: US$ 0.10 and US$ 0.50 per million input and output tokens, at most about US$ 0.0015 for each message read with the demonstration menu. Each call reserves its worst case before it is made, and a lost answer keeps the reservation. **Limits:** US$ 10 a month, 500 sends in 24 hours, 40 calls and 40 answers for each chat in an hour. Taxes and exchange are not included.
 
-**Data.** Cloudflare carries each notice and can read it on the way, as it does for the couriers and the store. Primos keeps conversations for 30 days (1 to 90) and receipts for 30. Action Connect keeps 90 days unless changed there. OpenAI gets what the customer writes, including a typed name or address, and the menu without prices, with `store: false`. It never gets the phone number, earlier messages, totals or codes. Card numbers are masked before they are saved. **Apagar conversa**, and anonymizing a customer, remove it from Primos only. Database copies keep what they had. A bare number stays for whoever refused AI, so the refusal lasts.
+**Data.** Cloudflare carries each notice and can read it on the way, as it does for the couriers and the store. Primos keeps conversations for 30 days (1 to 90) and receipts for 30. Action Connect keeps 90 days unless changed there. OpenAI gets what the customer writes, including a typed name or address, and the menu without prices, with `store: false`. It never gets the phone number, totals or button ids. Of earlier messages it gets only the one that led to an open question, such as which size. Card numbers are masked before they are saved. **Apagar conversa**, and anonymizing a customer, remove it from Primos only. Database copies keep what they had. A bare number stays for whoever refused AI, so the refusal lasts.
 
 **Changing keys.** For the webhook secret, change it in both places within a few minutes: what is refused meanwhile is not delivered again by itself, so look at the webhook's log. For the sending or OpenAI key, create the new one, save it, tap **Conferir conta**, and only then revoke the old one.
 
@@ -123,7 +125,7 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 ## Known limits
 
 - The restaurant's computer must be on. There is no queue elsewhere.
-- One number for each restaurant. Interactive buttons, templates and notices of progress (ready, on its way) are not built.
+- One number for each restaurant. Templates and notices of progress (ready, on its way) are not built.
 - Combos whose parts need a choice are left to the team.
 - An address missing from the local index needs a location or a person. The optional Google search is never used here.
 - The `pg` driver warns about overlapping queries. It comes from Prisma 7.10, which loads three or more relations of one query at once inside a transaction. `pg` 8 queues them safely. Keep `pg` on version 8 until Prisma changes that.
