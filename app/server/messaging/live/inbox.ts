@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type WaChat } from "../../../generated/prisma/client.ts"
 import { aiWithdrawal } from "../../../src/guide.ts"
 import { normalize } from "../../../src/search.ts"
-import type { WhatsappCommand } from "../../../src/whatsapp/model.ts"
+import { returnHours, type WhatsappCommand } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
@@ -93,6 +93,24 @@ async function withdraw(tx: Tx, config: LiveConfig, chat: WaChat, now: number) {
   await tx.waChat.update({ where: { id: chat.id }, data: { withdrawnAt: new Date(now), consentAt: null } })
 }
 
+/**
+ * A person who answered and moved on leaves nobody in the chat. The customer's next message, this long after the last
+ * thing the team did, goes to the agent again (owner decision, 2026-12-27), as a new conversation. Nobody who asked not to
+ * be served by AI comes back, and what only a person may answer and is still unanswered goes to the queue.
+ */
+async function comeBack(tx: Tx, chat: WaChat, messageKey: string, now: number): Promise<WaChat> {
+  if (chat.state !== "human" || chat.withdrawnAt) return chat
+  const newest = { orderBy: { id: "desc" }, select: { createdAt: true } } as const, taken = [{ action: { startsWith: "Assumiu" } }, { action: { startsWith: "Atribuiu" } }]
+  const last = Math.max(0, ...[await tx.waMessage.findFirst({ where: { chatId: chat.id, origin: "phone" }, ...newest }), await tx.waOutbound.findFirst({ where: { chatId: chat.id, kind: "staff" }, ...newest }),
+    await tx.waAudit.findFirst({ where: { chatId: chat.id, OR: taken }, ...newest })].map(row => row ? +row.createdAt : 0))
+  if (!last || now - last < returnHours * 60 * minute) return chat
+  const waiting = await tx.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", key: { not: messageKey }, createdAt: { gt: new Date(last) } }, orderBy: { id: "asc" }, take: 50, select: { body: true } })
+  const open = waiting.map(m => handoffReason(m.body)).find(found => !!found)
+  await voidQuotes(tx, chat.id)
+  await note(tx, chat.id, "Atendente virtual", open ? "Voltou à fila · " + open.reason : `Voltou sozinho, ${returnHours} horas depois da equipe`)
+  return tx.waChat.update({ where: { id: chat.id }, data: { state: open ? "waiting" : "agent", reason: open?.reason ?? "", assignee: null, misses: 0, cart: Prisma.DbNull } })
+}
+
 async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Date, now: number) {
   let chat = await chatOf(tx, config.account, message.phone)
   // The provider says an echo is only what was typed on the phone. Should one of our own come back, it is no takeover.
@@ -112,6 +130,7 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
   }
   chat = await tx.waChat.update({ where: { id: chat.id }, data: { version: { increment: 1 }, ...(message.name ? { name: message.name } : {}),
     ...(!chat.inboundAt || at > chat.inboundAt ? { inboundAt: at } : {}) } })
+  chat = await comeBack(tx, chat, message.key, now)
   const done = () => tx.waMessage.updateMany({ where: { chatId: chat.id, handledAt: null }, data: { handledAt: new Date(now) } })
   if (message.kind === "text") {
     let found = handoffReason(body)

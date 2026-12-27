@@ -11,7 +11,7 @@ import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHeading } from "../ui"
 import { useReport } from "../useReport"
 import AgentClosed from "./AgentClosed"
-import { chatStates, outboundStates, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
+import { chatStates, outboundStates, returnHours, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
 const phoneText = (phone: string) => phone.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")
@@ -109,7 +109,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
       {chat.order && <Button variant="outlined" onClick={() => openOrder(chat.order!)}>Abrir pedido #{chat.order.number}</Button>}
     </header>
     <div className="flex flex-wrap items-center gap-3 border-0 border-t border-solid border-rule p-3">
-      <div role="status" className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]"><strong>{chatStates[chat.state]}{chat.assignee && " · " + chat.assignee}</strong>{chat.reason && <p className="m-0">{chat.reason}</p>}{chat.withdrawn && <p className="m-0">Só volta ao atendente virtual se o cliente escrever “Autorizo o uso de IA”.</p>}</div>
+      <div role="status" className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]"><strong>{chatStates[chat.state]}{chat.assignee && " · " + chat.assignee}</strong>{chat.reason && <p className="m-0">{chat.reason}</p>}{chat.state === "human" && !chat.withdrawn && on && <p className="m-0">O atendente virtual volta sozinho {returnHours} horas depois da última resposta da equipe.</p>}{chat.withdrawn && <p className="m-0">Só volta ao atendente virtual se o cliente escrever “Autorizo o uso de IA”.</p>}</div>
       {may && <>
         {!mine && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
         {chat.state === "human" && <Button disabled={call.blocked} onClick={() => void call.command({ action: "release", ...base })}>Devolver à fila</Button>}

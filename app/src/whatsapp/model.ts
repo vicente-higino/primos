@@ -2,6 +2,8 @@ import type { SettingsView } from "../settings.ts"
 import { whenText } from "../store/hours.ts"
 
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
+/** How long after the team's last answer the agent serves the customer again. */
+export const returnHours = 2
 export type ChatState = "agent" | "waiting" | "human"
 export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
 
