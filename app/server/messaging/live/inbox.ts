@@ -8,7 +8,7 @@ import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
 import { renewal, risk, takeover } from "../ai/recovery.ts"
 import type { LiveConfig } from "./config.ts"
-import type { LiveEvent, LiveMessage } from "./events.ts"
+import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
 import { words } from "./words.ts"
 
 const minute = 60_000
@@ -19,12 +19,17 @@ export const lateAfter = 10 * minute
 export const reasons = {
   late: "Mensagem recebida com atraso", human: "Cliente pediu atendimento humano", allergy: "Alergia ou restrição alimentar",
   withdrawn: aiWithdrawal, renewed: renewal, takeover, refused: "Cliente não autorizou o uso de IA",
-  cancel: "Cancelamento ou reembolso", payment: "Cliente falou de um pagamento", complaint: "Reclamação", file: "Cliente enviou um arquivo",
+  cancel: "Cancelamento ou reembolso", payment: "Cliente falou de um pagamento", complaint: "Reclamação", file: "Cliente enviou um arquivo", stopped: "Atendente parado pela equipe", unapproved: "Resposta não aprovada a tempo",
 } as const
 
 export async function lockChat(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "WaChat" WHERE id = ${id} FOR UPDATE`
   return tx.waChat.findUnique({ where: { id } })
+}
+/** Taken before any chat. The emergency stop waits for whoever holds it, and nobody starts anything after it. */
+export async function readStopped(tx: Tx) {
+  const [state] = await tx.$queryRaw<{ stopped: boolean }[]>`SELECT stopped FROM "WaState" WHERE id = 1 FOR SHARE`
+  return state.stopped
 }
 export const note = (tx: Tx, chatId: number, actor: string, action: string) => tx.waAudit.create({ data: { chatId, actor, action } })
 
@@ -86,6 +91,11 @@ async function withdraw(tx: Tx, config: LiveConfig, chat: WaChat, now: number) {
 
 async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Date, now: number) {
   let chat = await chatOf(tx, config.account, message.phone)
+  // The provider says an echo is only what was typed on the phone. Should one of our own come back, it is no takeover.
+  if (message.origin === "phone") {
+    const ours = await tx.waOutbound.findMany({ where: { chatId: chat.id, attempts: { gt: 0 }, createdAt: { gt: new Date(now - 60 * minute) } }, select: { providerId: true, body: true } })
+    if (ours.some(o => (o.providerId && messageKey(config, o.providerId) === message.key) || o.body === message.body)) return
+  }
   const body = hideCards(message.body)
   const added = await tx.waMessage.createMany({ skipDuplicates: true, data: [{ chatId: chat.id, key: message.key, origin: message.origin, kind: message.kind, body,
     latitude: message.point?.lat, longitude: message.point?.lng, at, createdAt: new Date(now), ...(message.origin === "phone" ? { handledAt: new Date(now) } : {}) }] })
@@ -113,6 +123,8 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
   }
   if (chat.state !== "agent" || chat.withdrawnAt) return done()
   if (now - +at > lateAfter) return pauseChat(tx, config, chat, reasons.late, undefined, now)
+  // Nobody would answer it, so the team sees it at once.
+  if ((await tx.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return pauseChat(tx, config, chat, reasons.stopped, undefined, now)
 }
 
 const rank: Record<string, number> = { queued: 0, sending: 0, uncertain: 0, accepted: 1, held: 1.5, sent: 2, delivered: 3, read: 4 }
@@ -132,7 +144,8 @@ export async function settle(tx: Tx, where: Prisma.WaOutboundWhereInput, next: "
 /** The customer did not get it, so somebody has to know. */
 export async function undelivered(tx: Tx, chatId: number, kind: string) {
   const chat = await lockChat(tx, chatId)
-  if (chat && chat.state !== "human") await tx.waChat.update({ where: { id: chatId }, data: { state: "waiting", version: { increment: 1 },
+  // Someone already waiting for the team keeps the reason they wait for. The message shows its own problem.
+  if (chat?.state === "agent") await tx.waChat.update({ where: { id: chatId }, data: { state: "waiting", version: { increment: 1 },
     reason: kind === "order" ? "Pedido registrado, mas o cliente não foi avisado" : "O cliente não recebeu a resposta" } })
 }
 
@@ -156,6 +169,16 @@ const conflict = (message = "A conversa mudou. Atualize e tente de novo."): neve
 type Staff = { actor: string; assign: boolean }
 export const eligible = { enabled: true, role: { archivedAt: null, OR: [{ system: true }, { permissions: { hasEvery: ["orders.view", "messaging.view", "messaging.reply"] } }] } } satisfies Prisma.StaffWhereInput
 
+/** Answers nobody approved in time. The customer is still waiting, so the team gets the chat. */
+export async function expireApprovals(now: number) {
+  const due = await db.waOutbound.findMany({ where: { state: "approval", expiresAt: { lte: new Date(now) } }, distinct: ["chatId"], select: { chatId: true } })
+  for (const { chatId } of due) await db.$transaction(async tx => {
+    const chat = await lockChat(tx, chatId)
+    if (chat && await tx.waOutbound.count({ where: { chatId, state: "approval", expiresAt: { lte: new Date(now) } } })) await pauseChat(tx, { mode: "on" }, chat, chat.state === "agent" ? reasons.unapproved : chat.reason, undefined, now)
+  })
+  return due.length > 0
+}
+
 /** The emergency stop. Everything not sent yet is dropped, except order numbers, which wait for the restart. */
 export async function setStopped(stopped: boolean, by: { actor: string; deviceId: string }) {
   await db.$transaction(async tx => {
@@ -163,6 +186,8 @@ export async function setStopped(stopped: boolean, by: { actor: string; deviceId
     if (state.stopped === stopped) conflict("O atendente já está " + (stopped ? "parado" : "ligado") + ". Atualize a tela.")
     await tx.waState.update({ where: { id: 1 }, data: { stopped, stoppedBy: stopped ? by.actor : "", stoppedAt: stopped ? new Date() : null } })
     if (stopped) {
+      // The chats first, as everywhere.
+      await tx.$queryRaw`SELECT id FROM "WaChat" WHERE state = 'agent' OR EXISTS (SELECT FROM "WaOutbound" o WHERE o."chatId" = "WaChat".id AND o.state IN ('queued', 'approval')) ORDER BY id FOR UPDATE`
       await tx.waOutbound.updateMany({ where: { state: { in: ["queued", "approval"] }, kind: { not: "order" }, attempts: 0 }, data: { state: "canceled", due: null } })
       await tx.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
       // Whoever was being answered is handed over. After the restart the agent only takes chats given back to it.
@@ -245,6 +270,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
 
 /** Takes away what was said. Whoever asked not to be served keeps a bare row, or the next message would start the agent again. */
 export async function eraseChats(tx: Tx, ids: number[]) {
+  await tx.$queryRaw`SELECT id FROM "WaChat" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`
   const where = { chatId: { in: ids } }
   for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit]) await (table as typeof tx.waMessage).deleteMany({ where })
   await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null } })

@@ -16,7 +16,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   const simple: typeof state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 })
   const sends = () => state.phone.length
   /** Starts a chat over, as if nothing had been said. */
-  const fresh = async () => { await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } }); await db.waMessage.updateMany({ data: { handledAt: new Date() } }); await db.waOutbound.updateMany({ where: { due: { not: null } }, data: { due: null } })
+  const fresh = async () => { await db.waOutbound.updateMany({ data: { createdAt: new Date(Date.now() - 7_200_000) } }); await db.waUsage.updateMany({ data: { createdAt: new Date(Date.now() - 7_200_000) } }); await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } }); await db.waMessage.updateMany({ data: { handledAt: new Date() } }); await db.waOutbound.updateMany({ where: { due: { not: null } }, data: { due: null } })
     await db.order.updateMany({ where: { status: { not: "completed" }, waQuote: { isNot: null } }, data: { status: "completed" } })
     await db.waChat.updateMany({ data: { state: "agent", reason: "", assignee: null, withdrawnAt: null, consentAt: null, misses: 0, leaseId: null, leaseUntil: null } }); await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`; state.provider = "ok"; state.script = simple }
   const version = async (phone = ana) => { const { id, version } = await w.chat(phone); return { chatId: id, version } }
@@ -349,6 +349,108 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     w.values.WA_LIVE_MODE = "on"
     await fresh()
     await db.waOutbound.deleteMany({ where: { state: "approval" } })
+  })
+
+  await t.test("agreeing needs a question, and a code needs its summary", async () => {
+    w.values.WA_LIVE_CONSENT = "ask"
+    await db.waOutbound.deleteMany()
+    const calls = state.calls
+    for (const first of ["ok", "sim, um x-tudo"]) {
+      await fresh(); await db.waOutbound.deleteMany()
+      assert.match(await w.say(first), /inteligência artificial, da OpenAI/)
+      assert.equal((await w.chat()).consentAt, null)
+    }
+    assert.equal(state.calls, calls)
+    w.values.WA_LIVE_CONSENT = "notice"
+    // The summary waits for approval and the customer writes meanwhile. The next answer still carries all of it.
+    await fresh()
+    w.values.WA_LIVE_MODE = "review"
+    await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.step()
+    for (const word of ["ok", "confirmo"]) {
+      await w.webhook(w.message(word)); await w.step()
+      const [row, ...more] = await db.waOutbound.findMany({ where: { state: "approval" } })
+      assert.equal(more.length, 0)
+      assert.match(row.body, /Total: R\$ 21,00/)
+      codeOf(row.body)
+    }
+    // Nobody approves. The customer is not forgotten.
+    state.clock += 16 * 60_000
+    await sendDue(deps)
+    assert.equal((await w.chat()).state, "waiting")
+    assert.equal((await w.chat()).reason, "Resposta não aprovada a tempo")
+    assert.equal(await db.waOutbound.count({ where: { state: "approval" } }), 0)
+    w.values.WA_LIVE_MODE = "on"
+    state.clock = 0
+    await fresh()
+  })
+
+  await t.test("a second try also respects PARAR, a takeover and the stop", async () => {
+    for (const [name, act] of [["PARAR", () => w.webhook(w.message("parar"))], ["takeover", () => w.webhook(w.echo("Oi, aqui é a Bia"))]] as const) {
+      await fresh()
+      state.provider = "down"
+      await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.step()
+      const requests = state.requests
+      await act(); await pull(deps)
+      const { reason } = await w.chat()
+      state.provider = "ok"; state.clock += 60_000
+      await sendDue(deps)
+      assert.equal(state.requests, requests, name)
+      assert.equal((await w.chat()).reason, reason, name)
+      assert.equal((await db.waOutbound.findFirstOrThrow({ orderBy: { id: "desc" } })).state, "uncertain", name)
+      state.clock = 0
+    }
+    // Stopped while the account was being checked: even an order's number waits.
+    await fresh()
+    await w.say(codeOf(await w.say("um x-tudo pra retirar no pix")))
+    await db.waOutbound.updateMany({ where: { kind: "order" }, data: { state: "queued", attempts: 0, firstTryAt: null, due: new Date(0), expiresAt: new Date(Date.now() + 3_600_000) } })
+    forgetVerified()
+    const requests = state.requests, slow: typeof deps = { ...deps, fetch: async (url, init) => { if (String(url).endsWith("/me")) await setStopped(true, by); return deps.fetch(url, init) } }
+    await sendDue(slow)
+    assert.equal(state.requests, requests)
+    // Whoever writes during the stop is shown to the team, not kept for later.
+    await db.waChat.updateMany({ data: { state: "agent", reason: "" } })
+    await w.webhook(w.message("oi, tem alguém?")); await w.step()
+    assert.equal((await w.chat()).state, "waiting")
+    await setStopped(false, by)
+    await fresh()
+  })
+
+  await t.test("stopping and answering at the same moment never lock each other", async () => {
+    for (let i = 0; i < 6; i++) {
+      await fresh()
+      await w.webhook(w.message("um x-tudo pra retirar no pix")); await w.webhook(w.message("um x-tudo pra retirar no pix", rui))
+      await pull(deps)
+      const work = [answer(deps, 0), sendDue(deps), sendDue(deps)]
+      await new Promise(done => setTimeout(done, i * 12))
+      await setStopped(true, by)
+      await Promise.all(work)
+      const sent = sends()
+      await Promise.all([answer(deps, 0), sendDue(deps)])
+      assert.equal(sends(), sent)
+      assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0)
+      assert.equal(await db.waOutbound.count({ where: { state: "queued", due: { not: null } } }), 0)
+      await setStopped(false, by)
+    }
+    await fresh()
+  })
+
+  await t.test("a number taken off the list costs nothing, and our own message is no takeover", async () => {
+    await w.webhook(w.message("um x-tudo pra retirar no pix")); await pull(deps)
+    w.values.WA_LIVE_PHONES = rui
+    const calls = state.calls
+    for (let i = 0; i < 5; i++) await answer(deps, 0)
+    assert.equal(state.calls, calls)
+    assert.equal((await w.chat()).reason, "Número fora dos atendidos")
+    w.values.WA_LIVE_PHONES = ana + ", " + rui
+    await fresh()
+    const summary = await w.say("um x-tudo pra retirar no pix")
+    await w.webhook(w.echo(summary)); await pull(deps)
+    assert.equal((await w.chat()).state, "agent")
+    const code = codeOf(summary)
+    await w.say(code)
+    await db.order.updateMany({ where: { id: (await w.orders()).at(-1)!.id }, data: { canceledAt: new Date() } })
+    assert.match(await w.say(code), /foi cancelado/)
+    await fresh()
   })
 
   await t.test("the team answers, stops everything and forgets", async () => {

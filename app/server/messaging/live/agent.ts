@@ -17,7 +17,7 @@ import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { applyDecision, cartOf, methodsOf, nextStep, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
-import { lockChat, note, pauseChat, reasons, say, voidQuotes } from "./inbox.ts"
+import { lateAfter, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
 import { words } from "./words.ts"
 
@@ -56,6 +56,8 @@ const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|
 const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais( nada)?)$/.test(simple(text))
 const aboutOrder = (text: string) => /\b(cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
 
+/** What certainly left for the customer. One without an answer from the provider may never have arrived. */
+const left = { in: ["accepted", "held", "sent", "delivered", "read"] }
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
@@ -64,19 +66,24 @@ export function activeOrder(tx: Tx | typeof db, chatId: number) {
 
 type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>> }
 /** Takes the chat for this process, or null when there is nothing to do or another one has it. */
-function claim(chatId: number, account: string, now: number, settle: number) {
+function claim(chatId: number, config: LiveConfig, now: number, settle: number) {
   return db.$transaction(async (tx): Promise<Claim | null> => {
-    const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND account = ${account} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
+    const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND account = ${config.account} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
     if (!free) return null
     const messages = await tx.waMessage.findMany({ where: { chatId, handledAt: null, origin: "customer" }, orderBy: { id: "asc" } }), last = messages.at(-1)
     if (!last || +last.createdAt > now - settle) return null
+    const row = await tx.waChat.findUniqueOrThrow({ where: { id: chatId } })
+    // Before anything is paid for. Left alone, it would come back every second.
+    if (config.phones && !config.phones.has(row.phone)) { await pauseChat(tx, config, row, "Número fora dos atendidos", undefined, now); return null }
+    // It waited here, through a stop or a failure. The answer would come out of nowhere.
+    if (now - +last.at > lateAfter) { await pauseChat(tx, config, row, reasons.late, undefined, now); return null }
     const lease = randomUUID(), chat = await tx.waChat.update({ where: { id: chatId }, data: { leaseId: lease, leaseUntil: new Date(now + leaseMs) } })
     return { chat, lease, messages, text: messages.filter(m => m.kind === "text").map(m => m.body).join("\n"), open: await openNow(tx, now), order: await activeOrder(tx, chatId) }
   })
 }
 
 type Outcome =
-  | { do: "answer"; body: string; cart?: LiveCart | null; miss?: boolean; consent?: true; keepQuote?: true }
+  | { do: "answer"; body: string; cart?: LiveCart | null; miss?: boolean; consent?: true; keepQuote?: true; key?: string }
   | { do: "hand"; reason: string; body: string; cart?: LiveCart }
   | { do: "silent" }
   | { do: "order"; cart: LiveCart; place: Answer | null; answer?: Answer; consent?: true }
@@ -127,6 +134,9 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   let { text } = claimed
   if (config.askConsent && !chat.consentAt) {
     const agreed = /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
+    // A "sim" to a question that never reached them agrees to nothing.
+    const asked = await db.waOutbound.count({ where: { chatId: chat.id, state: left, body: { in: [words.consent, words.consentAgain] }, createdAt: { gt: chat.withdrawnAt ?? new Date(0) } } }) > 0
+    if (!asked) return { do: "answer", body: words.consent }
     if (agreed || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
       // The order they had already written is not asked for again.
       const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
@@ -138,7 +148,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
       return next.do === "answer" || next.do === "order" ? { ...next, consent: true } : next
     }
     if (/^(nao|n|nunca|prefiro nao)\b/.test(simple(last.body))) return { do: "hand", reason: reasons.refused, body: words.refused }
-    return { do: "answer", body: chat.misses ? words.consentAgain : words.consent, miss: true }
+    return { do: "answer", body: words.consentAgain, miss: true }
   }
   const file = messages.find(m => m.kind === "other")
   if (file) return { do: "hand", reason: reasons.file, body: words.file }
@@ -154,7 +164,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
 
   const quote = await db.waQuote.findFirst({ where: { chatId: chat.id, state: "open", expiresAt: { gt: new Date(now) } } })
   if (!pin && !said.filter(body => !isConfirm(body)).length) {
-    if (quote) return { do: "answer", body: await wasShown(chat.id, quote.id) ? words.confirm(quote.code, +quote.expiresAt) : words.review(quote.summary, quote.code, +quote.expiresAt), miss: true, keepQuote: true }
+    if (quote) return await wasShown(chat.id, quote.id) ? { do: "answer", body: words.confirm(quote.code, +quote.expiresAt), miss: true, keepQuote: true }
+      : { do: "answer", body: words.review(quote.summary, quote.code, +quote.expiresAt), keepQuote: true, key: "quote:" + quote.id + ":" + randomUUID() }
     // Thanks after an order, or an "ok" to nothing, need no answer.
     if (!cartOf(chat).asked && spoken.every(isThanks) || (order && spoken.every(isAck))) return { do: "silent" }
     if (spoken.some(isConfirm)) {
@@ -176,7 +187,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
 }
 
 /** Whether the summary itself left for the customer, and not only a line that mentions the code. */
-const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.count({ where: { chatId, key: "primos:quote:" + quoteId, state: { notIn: ["canceled", "failed"] } } }) > 0
+const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.count({ where: { chatId, key: { startsWith: "primos:quote:" + quoteId }, state: left } }) > 0
 
 async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: string, pin?: WaMessage): Promise<Outcome> {
   const { chat } = claimed, cart = structuredClone(cartOf(chat))
@@ -249,9 +260,9 @@ async function offer(tx: Tx, config: LiveConfig, chat: WaChat, cart: LiveCart, p
 
 /** The order and the message with its number are saved together. Neither exists without the other. */
 async function confirm(tx: Tx, config: LiveConfig, chat: WaChat, code: string, now: number): Promise<{ number: string } | null> {
-  const quote = await tx.waQuote.findFirst({ where: { chatId: chat.id, code: "CONFIRMO " + code }, include: { order: { select: { number: true } } } })
+  const quote = await tx.waQuote.findFirst({ where: { chatId: chat.id, code: "CONFIRMO " + code }, include: { order: { select: { number: true, status: true, canceledAt: true } } } })
   // Sent again after the order was made: the same number, and never a second order.
-  if (quote?.order) { await say(tx, config, chat, { kind: "agent", body: words.status(quote.order.number, "já está confirmado") }, now); return null }
+  if (quote?.order) { await say(tx, config, chat, { kind: "agent", body: words.status(quote.order.number, quote.order.canceledAt ? "foi cancelado" : quote.order.status === "new" ? "já está confirmado" : states[quote.order.status]) }, now); return null }
   const cart = structuredClone(quote?.state === "open" ? quote.cart as unknown as LiveCart : cartOf(chat))
   const step = await nextStep(tx, chat, cart, now)
   await tx.waChat.update({ where: { id: chat.id }, data: { cart: { ...cart, asked: "body" in step ? step.asked : undefined } as unknown as Prisma.InputJsonValue } })
@@ -279,11 +290,12 @@ async function confirm(tx: Tx, config: LiveConfig, chat: WaChat, code: string, n
 async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outcome: Outcome) {
   const config = await deps.read(), now = deps.now()
   return db.$transaction(async tx => {
+    // Held until the end, so a stop asked for now waits for this answer and then drops it.
+    const stopped = await readStopped(tx)
     const chat = await lockChat(tx, before.id)
     // Another message, a pause, somebody of the team, the emergency stop or the switch in Gestão. All of them win.
     if (!chat || chat.leaseId !== lease) return "dropped"
     const free = { leaseId: null, leaseUntil: null }
-    const { stopped } = await tx.waState.findUniqueOrThrow({ where: { id: 1 } })
     if (chat.version !== before.version || chat.state !== "agent" || chat.withdrawnAt || stopped || !config || (config.phones && !config.phones.has(chat.phone))) {
       await tx.waChat.update({ where: { id: chat.id }, data: free })
       return "dropped"
@@ -311,7 +323,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         if (misses >= patience) { await pauseChat(tx, config, chat, "O atendente não entendeu o cliente", words.lost, now); return "handed" }
         if (!outcome.keepQuote) await voidQuotes(tx, chat.id)
         await set({ misses, ...(outcome.cart !== undefined ? { cart: json(outcome.cart) } : {}) })
-        await say(tx, config, chat, { kind: "agent", body: outcome.body }, now)
+        await say(tx, config, chat, { kind: "agent", body: outcome.body, key: outcome.key }, now)
         return "answered"
       }
       case "order": {
@@ -341,7 +353,7 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
   const config = await deps.read()
   if (!config || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return "off"
   await readyLoad()
-  const claimed = await claim(chatId, config.account, deps.now(), settle)
+  const claimed = await claim(chatId, config, deps.now(), settle)
   if (!claimed) return "none"
   let result
   try {

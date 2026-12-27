@@ -2,7 +2,7 @@ import type { WaOutbound } from "../../../generated/prisma/client.ts"
 import { db } from "../../db.ts"
 import type { Deps } from "./agent.ts"
 import type { LiveConfig } from "./config.ts"
-import { settle, undelivered } from "./inbox.ts"
+import { expireApprovals, readStopped, settle, undelivered } from "./inbox.ts"
 import { checkAccount, lookupMessage, sendText } from "./provider.ts"
 
 const minute = 60_000
@@ -15,7 +15,9 @@ const leaseMs = minute
 type Job = { row: WaOutbound; phone: string }
 /** Marks the next message as being sent, before the provider hears of it. */
 function claim(config: LiveConfig, now: number) {
-  return db.$transaction(async (tx): Promise<Job | "none" | "again"> => {
+  return db.$transaction(async (tx): Promise<Job | "none" | "again" | "stopped" | "limit"> => {
+    // Asked again here: checking the account may have taken a while.
+    if (await readStopped(tx)) return "stopped"
     // One at a time in each chat, in the order they were written. The chat is taken first, as everywhere, and another
     // process skips the ones this one holds.
     const [next] = await tx.$queryRaw<{ id: number }[]>`SELECT o.id FROM "WaOutbound" o JOIN "WaChat" c ON c.id = o."chatId"
@@ -33,19 +35,23 @@ function claim(config: LiveConfig, now: number) {
       return "again" as const
     }
     const tried = row.attempts > 0
+    // The customer asked for silence, or somebody of the team is talking. A second try is still a message.
+    const quiet = chat.withdrawnAt && row.kind !== "staff" ? "O cliente pediu para parar" : (row.kind === "agent" && chat.state !== "agent") || (row.kind === "handoff" && chat.state === "human") ? "Atendimento passou para a equipe" : ""
+    if (quiet) return end(tried ? "uncertain" : "canceled", tried ? quiet + ". Confira no celular se chegou." : quiet)
     if (tried && (now > +row.firstTryAt! + sameKeyFor || row.attempts > waits.length || (now > +row.expiresAt && row.kind !== "order"))) return end("uncertain", "Sem confirmação. Confira no celular se chegou.")
     if (!tried && now > +row.expiresAt) return end("failed", "Venceu antes de ser enviada")
     if (config.phones && !config.phones.has(chat.phone)) return end("canceled", "Número fora dos atendidos")
-    if (!tried && row.kind === "agent" && chat.state !== "agent") return end("canceled", "Atendimento passou para a equipe")
     if (!tried && await tx.waOutbound.count({ where: { firstTryAt: { gt: new Date(now - 24 * 60 * minute) } } }) >= config.dailySends) {
-      await tx.waState.update({ where: { id: 1 }, data: { sendProblem: "Limite de envios em 24 horas atingido", sendProblemAt: new Date(now) } })
       await tx.waOutbound.update({ where: { id: row.id }, data: { due: new Date(now + minute) } })
-      return "again"
+      return "limit"
     }
     const claimed = await tx.waOutbound.update({ where: { id: row.id }, data: { state: "sending", attempts: { increment: 1 }, firstTryAt: row.firstTryAt ?? new Date(now), due: new Date(now + leaseMs) } })
     return { row: claimed, phone: chat.phone }
   })
 }
+
+// Never inside a transaction that holds a chat: the emergency stop takes this row first and the chats after it.
+const sendProblem = (text: string, now: number) => db.waState.updateMany({ where: { id: 1, sendProblem: { not: text } }, data: { sendProblem: text, sendProblemAt: text ? new Date(now) : null } })
 
 let verified: { of: string; at: number } | undefined
 export const forgetVerified = () => { verified = undefined }
@@ -67,16 +73,17 @@ async function ready(config: LiveConfig, deps: Deps) {
 
 /** Sends what is due. True when something changed on the screens. */
 export async function sendDue(deps: Deps, limit = 20) {
-  let changed = false
+  let changed = await expireApprovals(deps.now())
   for (let i = 0; i < limit && !deps.signal.aborted; i++) {
     const config = await deps.read(), now = deps.now()
     if (!config || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return changed
     if (!await db.waOutbound.count({ where: { state: { in: ["queued", "uncertain", "sending"] }, due: { lte: new Date(now) } } })) break
     if (!await ready(config, deps)) return true
     const job = await claim(config, now)
-    if (job === "none") break
+    if (job === "none" || job === "stopped") break
     changed = true
-    if (job === "again") continue
+    if (job === "limit") await sendProblem("Limite de envios em 24 horas atingido", now)
+    if (job === "again" || job === "limit") continue
     const { row, phone } = job, result = await sendText(config, { key: row.key, to: phone, body: row.body }, deps.signal, deps.fetch), at = deps.now()
     await db.$transaction(async tx => {
       if (result.state === "accepted") {
@@ -84,7 +91,6 @@ export async function sendDue(deps: Deps, limit = 20) {
         // Asked about later if no notice of delivery comes.
         await tx.waOutbound.updateMany({ where: { id: row.id, state: "accepted" }, data: { due: new Date(at + 2 * minute) } })
         await tx.waOutbound.updateMany({ where: { id: row.id, providerId: null }, data: { providerId: result.id } })
-        await tx.waState.updateMany({ where: { id: 1, sendProblem: { not: "" } }, data: { sendProblem: "", sendProblemAt: null } })
       } else if (result.state === "refused") await settle(tx, { id: row.id }, "failed", result.problem)
       else {
         // A notice of delivery may have come first, and then there is nothing to try again.
@@ -92,13 +98,10 @@ export async function sendDue(deps: Deps, limit = 20) {
         await tx.waOutbound.updateMany({ where: { id: row.id, state: "sending" }, data: result.state === "wait"
           ? { state: row.attempts > 1 ? "uncertain" : "queued", attempts: { decrement: 1 }, due: new Date(at + wait), ...(row.attempts > 1 ? {} : { firstTryAt: null }) }
           : { state: "uncertain", due: new Date(at + wait) } })
-        if (result.state === "wait" && result.problem) {
-          await tx.waState.update({ where: { id: 1 }, data: { sendProblem: result.problem, sendProblemAt: new Date(at) } })
-          forgetVerified()
-        }
       }
     })
-    if (result.state === "wait" && result.problem) break
+    if (result.state === "accepted") await sendProblem("", at)
+    if (result.state === "wait" && result.problem) { await sendProblem(result.problem, at); forgetVerified(); break }
   }
   return changed
 }

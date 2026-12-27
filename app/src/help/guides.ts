@@ -108,6 +108,11 @@ const list = [
     "Quando estiver resolvido, toque em **Retomar atendente**.",
     "Devolva cada conversa com **Voltar ao atendente virtual**. As que você não devolver ficam com a equipe.",
   ] },
+  { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
+    "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
+    "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",
+    "Confirme em **Apagar para sempre**. Não dá para desfazer.",
+  ], wrong: "No celular do restaurante e na Action Connect a conversa continua. Apague lá também, se o cliente pediu." },
   { id: "online-order", title: "Aceitar pedidos da loja online", at: ["online"], any: ["online.accept", "online.reject"], words: "recusar site", steps: [
     "Os pedidos novos ficam em **Esperam resposta**.",
     "Confira os itens, o endereço e o pagamento.",
