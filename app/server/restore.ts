@@ -113,7 +113,7 @@ DO $$ BEGIN
   IF to_regclass('public."WaChat"') IS NOT NULL THEN
     UPDATE public."WaOutbound" SET state = 'canceled', problem = 'Dados restaurados', due = NULL WHERE state IN ('queued', 'approval', 'sending', 'uncertain');
     UPDATE public."WaOutbound" SET due = NULL WHERE due IS NOT NULL;
-    UPDATE public."WaQuote" SET state = 'void' WHERE state = 'open';
+    UPDATE public."WaQuote" SET state = 'void' WHERE state IN ('open', 'paying', 'ending');
     UPDATE public."WaMessage" SET "handledAt" = now() WHERE "handledAt" IS NULL;
     UPDATE public."WaChat" SET state = 'waiting', reason = 'Dados restaurados', assignee = NULL, "leaseId" = NULL, "leaseUntil" = NULL, version = version + 1;
     UPDATE public."WaState" SET stopped = true, "stoppedBy" = 'restauração', "stoppedAt" = now(), "sendProblem" = '', "aiProblem" = ''; END IF;

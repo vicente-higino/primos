@@ -6,7 +6,6 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { phoneKey } from "../../../src/customers.ts"
 import type { NewRestaurantOrder } from "../../../src/domain.ts"
 import { ticketStations } from "../../../src/kitchen.ts"
-import { fits, plannable } from "../../../src/payments.ts"
 import { halfKeys, prepare, prepMinutes, usesHalves, withRemovals } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
 import { missingRemovals } from "../../../src/stock.ts"
@@ -19,10 +18,10 @@ import { kitchenLoad } from "../../load.ts"
 import { lookup } from "../../maps.ts"
 import { MenuInvalid } from "../../menu.ts"
 import { priceOrder, type Agreed } from "../../orders.ts"
-import { paymentConfig } from "../../payments/config.ts"
 import { checkDraftStock, stockMenu, unavailableIngredients, type Tx } from "../../stock.ts"
 import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
+import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -48,10 +47,6 @@ export async function sale(tx: Tx) {
   return { menu, products, categories: [...new Set(products.map(p => p.category))] }
 }
 export type Sale = Awaited<ReturnType<typeof sale>>
-export async function methodsOf(tx: Tx, type: LiveCart["type"]) {
-  const { methods } = await paymentConfig(tx)
-  return plannable(methods).filter(m => m.active && (type ? [type] : ["Delivery", "Pickup"] as const).some(orderType => fits(m, { source: "WhatsApp", orderType })))
-}
 
 const plain = (text: string) => normalize(text).replace(/[^a-z0-9]+/g, " ").trim()
 /** Whether the customer really wrote it. The model may not add a street, a name or a note of its own. */
@@ -110,7 +105,7 @@ export function tenderOf(text: string): number | "exact" | null {
  * Applies what the model understood, checking each part against the menu and the customer's own words. Everything is
  * applied or nothing: an answer means the cart stays as it was, apart from what does not depend on the question.
  */
-export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: { id: string; name: string; category: string }[]): { cart: LiveCart; answer?: Answer } {
+export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): { cart: LiveCart; answer?: Answer } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }
   delete next.asked
   const later: Answer[] = []
@@ -166,8 +161,8 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else if (about === "quantity") later.push({ body: words.quantity, asked: "items" })
     else if (about === "line" && cart.lines.length) later.push({ body: words.line, asked: "line" })
     else if (about === "payment") {
-      const cards = methods.filter(m => ["credit", "debit", "card"].includes(m.category))
-      later.push({ body: cards.length > 1 ? words.card(cards.map(m => m.name.toLowerCase())) : words.method(methods.map(m => m.name.toLowerCase())), asked: "payment", choices: taps.pay(cards.length > 1 ? cards : methods) })
+      const some = askedAbout(text, methods)
+      later.push(payQuestion(some.length > 1 ? some : methods))
     } else later.push({ body: words.items, asked: "items" })
   }
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
@@ -228,18 +223,28 @@ export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
 
 const addressLine = (a: LiveAddress) => [a.street, a.number, a.complement, [a.district, a.city].filter(Boolean).join(" · ")].filter(Boolean).join(", ")
 
-export type Priced = { order: NewRestaurantOrder; agreed: Agreed; summary: string; totalCents: number; when: number; pay: string }
+export type Priced = { order: NewRestaurantOrder; agreed: Agreed; summary: string; totalCents: number; when: number; pay: string; /** To be paid before it becomes an order. */ ahead?: Ahead }
 /**
  * The next question, or the whole order priced by the same rules as the counter. It writes nothing. Run once for the
  * summary and again for the confirmation, in the transaction that creates the order.
  */
+const isCard = (m: Pick<PayOption, "category">) => ["credit", "debit", "card"].includes(m.category)
+/** The options a word may mean. "Pix" alone does not say whether now or at the door. */
+export function askedAbout<T extends Pick<PayOption, "category" | "ahead"> & { base?: string }>(text: string, options: T[]): T[] {
+  const said = normalize(text)
+  return /\bpix\b/.test(said) ? options.filter(m => m.category === "pix") : /\b(cartao|credito|debito)\b/.test(said) ? options.filter(m => m.ahead === "card" || (isCard(m) && (/\bcartao\b/.test(said) || !m.base || said.includes(normalize(m.base))))) : options
+}
+
+export const payQuestion = (options: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): Answer => ({ asked: "payment", choices: taps.pay(options),
+  body: options.length > 1 && options.every(m => isCard(m) && !m.ahead) ? words.card(options.map(m => m.name.toLowerCase())) : words.method(options.map(m => m.name.toLowerCase())) })
+
 export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, cart: LiveCart, now: number, place: Answer | null = null): Promise<Answer | Priced> {
   const current = await sale(tx), { menu } = current
   const items = itemsAnswer(cart, current)
   if (items) return items
   if (place) return place
   if (!cart.type) return { body: words.type, asked: "type", choices: [taps.delivery, taps.pickup] }
-  const methods = await methodsOf(tx, cart.type), method = methods.find(m => m.id === cart.method)
+  const methods = await payOptions(tx, cart.type), method = methods.find(m => m.id === cart.method)
   if (!methods.length) return { body: words.lost, hand: "Nenhuma forma de pagamento para o WhatsApp" }
   if (!method) { delete cart.method; return { body: words.method(methods.map(m => m.name.toLowerCase())), asked: "payment", choices: taps.pay(methods) } }
 
@@ -251,7 +256,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   const out = await unavailableIngredients(tx), plan = await deliveryPlan(tx), at = new Date(now).toISOString()
   const base: NewRestaurantOrder = { id: randomUUID(), menuVersion: menu.version, source: "WhatsApp", customer: name, ...(known ? { customerId: known.id, customerVersion: known.version } : {}),
     orderType: cart.type, status: "new", total: 0, createdAt: at, promisedAt: at,
-    lines: cart.lines.map(line => ({ ...line, id: randomUUID(), stations: [] })), ...(cart.type === "Pickup" ? { preferredMethod: method.id } : {}) }
+    lines: cart.lines.map(line => ({ ...line, id: randomUUID(), stations: [] })), ...(cart.type === "Pickup" && !method.ahead ? { preferredMethod: method.method } : {}) }
   let priced
   try {
     priced = priceOrder(base, menu.items, false, out)
@@ -264,7 +269,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   const area = cart.type === "Delivery" && cart.address ? areaAt(plan, { areas: {} }, cart.point ?? null) : null
   if (area && !("area" in area)) return { body: words.pin, asked: "pin", choices: [taps.human] }
   const feeCents = area ? area.area.feeCents : 0, areaId = area && area.area.id !== "default" ? area.area.id : null
-  const { pricing } = await priceSale(tx, { source: "WhatsApp", orderType: cart.type, method: method.id, areaId, feeCents },
+  const { pricing } = await priceSale(tx, { source: "WhatsApp", orderType: cart.type, method: method.method, areaId, feeCents },
     pricedLines(priced.lines, menu.items, "WhatsApp"), known?.id ?? null, { codes: [], rewards: [], choices: [], cashback: 0 }, { at: now })
   const totals = pricing.priced, totalCents = totals.totalCents, cash = method.category === "cash"
   if (cash && cart.tender === undefined) return { body: words.change(totalCents), asked: "change", choices: [taps.exact] }
@@ -272,14 +277,16 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   if (given !== null && given < totalCents) { delete cart.tender; return { body: words.short(totalCents, given), asked: "change" } }
   if (given !== null && given > totalCents + 20_000) { delete cart.tender; return { body: words.tooMuch(totalCents), asked: "change" } }
 
-  const readyAt = now + (prepMinutes(base.lines, menu.items) + kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines))) * 60_000
+  // Nothing to pay means no code to make.
+  if (method.ahead && totalCents <= 0) { delete cart.method; return { body: words.method(methods.filter(m => !m.ahead).map(m => m.name.toLowerCase())), asked: "payment", choices: taps.pay(methods.filter(m => !m.ahead)) } }
+  const prep = prepMinutes(base.lines, menu.items) + kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines)), readyAt = now + prep * 60_000
   const change = given !== null && given > totalCents ? given : null
   const order: NewRestaurantOrder = { ...base, total: totalCents / 100, promisedAt: new Date(readyAt).toISOString(),
     benefits: { codes: [], rewards: [], choices: [], cashback: 0, expectedCents: totalCents },
     ...(change && !area ? { notes: "Troco para " + reais(change) } : {}) }
   if (area) {
     const { reference, ...place } = cart.address!
-    order.delivery = locate(plan, { phone, address: addressLine({ ...place, reference }).slice(0, 240), reference: reference.slice(0, 160), fee: "0", minutes: 45, collection: method.id,
+    order.delivery = locate(plan, { phone, address: addressLine({ ...place, reference }).slice(0, 240), reference: reference.slice(0, 160), fee: "0", minutes: 45, collection: method.ahead ? "prepaid" : method.method,
       tendered: given === null ? "" : (given / 100).toFixed(2) }, cart.point, areaId ?? undefined)
     try { deliveryData({ ...order, total: (totalCents - totals.feeCents + totals.feeDiscountCents) / 100 }, plan) } catch { return { body: words.lost, hand: "Endereço ou taxa para conferir" } }
   }
@@ -293,7 +300,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
     return [`• ${line.quantity}× ${line.name} · ${reais(pricing.lines[i].units * pricing.lines[i].unitCents)}`,
       ...details.map(d => "   " + d), ...(gone.length ? [`   Hoje sem ${gone.join(", ").toLowerCase()}, em falta`] : []), ...(line.notes ? ["   Obs.: " + line.notes] : [])].join("\n")
   })
-  const pay = `Pagamento na ${area ? "entrega" : "retirada"}: ${method.name}` + (cash ? change ? `, troco para ${reais(change)} (${reais(change - totalCents)} de troco)` : ", sem troco" : "")
+  const pay = method.ahead ? `Pagamento: ${method.name}, pelo Mercado Pago` : `Pagamento na ${area ? "entrega" : "retirada"}: ${method.base}` + (cash ? change ? `, troco para ${reais(change)} (${reais(change - totalCents)} de troco)` : ", sem troco" : "")
   // The name of a registered customer is for the team. Whoever writes sees only the name they use.
   const called = cart.name ?? tidy(chat.name, 40)
   const more = totals.discountCents || totals.feeDiscountCents || area
@@ -306,5 +313,12 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
     pay, ...(called ? ["Nome: " + called] : [])].join("\n")
   // A longer one would be cut, and the total is at the end.
   if (summary.length > 3_500) return { body: words.large, hand: "Pedido grande" }
-  return { order, summary, totalCents, when, pay, agreed: { menu, plan, at: now, readyAt: new Date(readyAt), arrival: area ? new Date(when) : null, heldUntil: null, contactPhone: phone } }
+  const { address } = cart, card = method.ahead === "card"
+  const ahead: Ahead | undefined = method.ahead && { card, menuVersion: menu.version, areaVersion: plan.version, when, details: { name, phone, kind: area ? "delivery" : "pickup", notes: "",
+    lines: priced.lines.map((l, i) => ({ id: l.id, productId: l.productId!, name: l.name, quantity: l.quantity, changes: l.changes ?? {}, notes: l.notes ?? "", unitCents: pricing.lines[i].unitCents, without: [] })),
+    place: area && address ? { street: address.street, number: address.number, complement: address.complement, district: address.district, city: address.city, cep: "", reference: address.reference, instructions: "", point: cart.point ?? null } : null,
+    area: area ? { id: area.area.id, name: area.area.name, minutes: area.area.minutes } : null, method: { id: method.method, name: method.name, cash: false, prepay: true, first: true, ...(card ? { card } : {}) }, tenderedCents: null,
+    itemsCents: totals.itemsCents, discountCents: totals.discountCents, feeCents: totals.feeCents, feeDiscountCents: totals.feeDiscountCents, cashbackCents: 0, totalCents, offers: totals.applied.map(a => ({ name: a.name, cents: a.itemCents + a.feeCents })),
+    asked: { codes: [], rewards: [], cashback: 0 }, prep, travel: area?.area.minutes ?? 0, table: null } }
+  return { order, summary, totalCents, when, pay, ahead, agreed: { menu, plan, at: now, readyAt: new Date(readyAt), arrival: area ? new Date(when) : null, heldUntil: null, contactPhone: phone } }
 }

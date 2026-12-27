@@ -9,6 +9,7 @@ import type { Tx } from "../../stock.ts"
 import { renewal, risk, takeover } from "../ai/recovery.ts"
 import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
+import { cancelPaying, endPaying } from "./payments.ts"
 import { words, type Choice } from "./words.ts"
 
 const minute = 60_000
@@ -37,7 +38,7 @@ export const note = (tx: Tx, chatId: number, actor: string, action: string) => t
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
 
-type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice"; body: string; choices?: Choice[]; key?: string; actor?: string }
+type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice" | "payment"; body: string; choices?: Choice[]; key?: string; actor?: string }
 /**
  * Writes what will be sent, in the caller's transaction. Nothing contacts the provider here. A newer answer of the agent
  * replaces one still waiting, so a slow connection never delivers two at once.
@@ -45,7 +46,7 @@ type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice"; body: st
 export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "" }: Said, now = Date.now()) {
   if (kind === "agent") await dropAnswers(tx, chat.id)
   const window = +(chat.inboundAt ?? 0) + windowMs, held = config.mode === "review" && kind === "agent"
-  const life = { agent: held ? 15 : 5, handoff: 15, notice: 15, staff: 60, order: 24 * 60 }[kind] * minute
+  const life = { agent: held ? 15 : 5, handoff: 15, notice: 15, payment: 15, staff: 60, order: 24 * 60 }[kind] * minute
   return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(choices?.length ? { choices } : {}),
     state: held ? "approval" : "queued", due: held ? null : new Date(now), expiresAt: new Date(Math.min(window, now + life)), createdAt: new Date(now) } })
 }
@@ -54,11 +55,12 @@ export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<W
 export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: WaChat, reason: string, message?: string, now = Date.now()) {
   await dropAnswers(tx, chat.id)
   await voidQuotes(tx, chat.id)
+  const paying = await endPaying(tx, chat.id)
   await tx.waChat.update({ where: { id: chat.id }, data: { state: chat.state === "human" ? "human" : "waiting", reason, version: { increment: 1 }, misses: 0, leaseId: null, leaseUntil: null } })
   await tx.waMessage.updateMany({ where: { chatId: chat.id, handledAt: null }, data: { handledAt: new Date(now) } })
   await note(tx, chat.id, "Atendente virtual", "Pausado · " + reason)
   // Told once, however many messages follow.
-  if (message && chat.state === "agent") await say(tx, config, chat, { kind: "handoff", body: message }, now)
+  if (message && chat.state === "agent") await say(tx, config, chat, { kind: "handoff", body: message + (paying ? " " + words.payEnded : "") }, now)
 }
 
 /** What a person must answer, whatever the model would make of it. */
@@ -110,7 +112,9 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
     ...(!chat.inboundAt || at > chat.inboundAt ? { inboundAt: at } : {}) } })
   const done = () => tx.waMessage.updateMany({ where: { chatId: chat.id, handledAt: null }, data: { handledAt: new Date(now) } })
   if (message.kind === "text") {
-    const found = handoffReason(body)
+    let found = handoffReason(body)
+    // While the provider is confirming, "já paguei" needs no person: it is asked at once.
+    if (found?.reason === reasons.payment && (message.choice || await tx.waQuote.count({ where: { chatId: chat.id, state: "paying" } }))) found = null
     if (found?.reason === reasons.withdrawn) return withdraw(tx, config, chat, now)
     if (chat.withdrawnAt) {
       if (/^autorizo o uso de ia[.!]?$/.test(normalize(body))) {
@@ -146,7 +150,7 @@ export async function undelivered(tx: Tx, chatId: number, kind: string) {
   const chat = await lockChat(tx, chatId)
   // Someone already waiting for the team keeps the reason they wait for. The message shows its own problem.
   if (chat?.state === "agent") await tx.waChat.update({ where: { id: chatId }, data: { state: "waiting", version: { increment: 1 },
-    reason: kind === "order" ? "Pedido registrado, mas o cliente não foi avisado" : kind === "notice" ? "O cliente não recebeu o aviso do pedido" : "O cliente não recebeu a resposta" } })
+    reason: kind === "order" ? "Pedido registrado, mas o cliente não foi avisado" : kind === "notice" ? "O cliente não recebeu o aviso do pedido" : kind === "payment" ? "O cliente não recebeu a mensagem do pagamento" : "O cliente não recebeu a resposta" } })
 }
 
 /** Records one event once, with everything it changes, or nothing at all. True when it was new. */
@@ -190,6 +194,7 @@ export async function setStopped(stopped: boolean, by: { actor: string; deviceId
       await tx.$queryRaw`SELECT id FROM "WaChat" WHERE state = 'agent' OR EXISTS (SELECT FROM "WaOutbound" o WHERE o."chatId" = "WaChat".id AND o.state IN ('queued', 'approval')) ORDER BY id FOR UPDATE`
       await tx.waOutbound.updateMany({ where: { state: { in: ["queued", "approval"] }, kind: { not: "order" }, attempts: 0 }, data: { state: "canceled", due: null } })
       await tx.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
+      await tx.waQuote.updateMany({ where: { state: "paying" }, data: { state: "ending" } })
       // Whoever was being answered is handed over. After the restart the agent only takes chats given back to it.
       const chats = await tx.$queryRaw<{ id: number }[]>`UPDATE "WaChat" c SET state = 'waiting', reason = 'Atendente parado pela equipe', version = version + 1, "leaseId" = NULL, "leaseUntil" = NULL
         WHERE state = 'agent' AND ("leaseId" IS NOT NULL OR cart IS NOT NULL OR EXISTS (SELECT FROM "WaMessage" m WHERE m."chatId" = c.id AND m."handledAt" IS NULL)) RETURNING id`
@@ -262,6 +267,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       }
       case "erase":
         if (chat.state === "agent" && await tx.waMessage.count({ where: { chatId: chat.id, handledAt: null } })) conflict("Assuma o atendimento antes de apagar.")
+        if (await tx.waQuote.count({ where: { chatId: chat.id, state: { in: ["paying", "ending"] } } })) conflict("Há um pagamento aberto nesta conversa. Assuma o atendimento e tente de novo em um minuto.")
         await eraseChats(tx, [chat.id])
         await tx.managementEvent.create({ data: { actor, action: "Conversa do WhatsApp apagada", target: "Conversa #" + chat.id, detail: "" } })
     }
@@ -272,6 +278,8 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
 export async function eraseChats(tx: Tx, ids: number[]) {
   await tx.$queryRaw`SELECT id FROM "WaChat" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`
   const where = { chatId: { in: ids } }
+  // Without its summary nobody could tell what a payment was for. Money that comes even so goes back.
+  for (const { id } of await tx.waQuote.findMany({ where: { ...where, state: { in: ["paying", "ending"] } }, select: { id: true } })) await cancelPaying(tx, id, Date.now())
   for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit]) await (table as typeof tx.waMessage).deleteMany({ where })
   await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null } })
   await tx.waChat.updateMany({ where: { id: { in: ids } }, data: { name: "", cart: Prisma.DbNull, inboundAt: null } })

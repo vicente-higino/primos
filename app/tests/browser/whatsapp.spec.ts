@@ -24,7 +24,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "")
     }
     if (url.pathname.endsWith("/chat")) {
       const chat = rows.find(r => r.id === Number(url.searchParams.get("id")))!
-      const view: ChatView = { ...chat, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const view: ChatView = { ...chat, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
     return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
@@ -66,6 +66,7 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await back()
   await tap(button(/Bia Fictícia/))
   await expect(log).toContainText("Espera aprovação")
+  await expect(page.getByRole("status").filter({ hasText: /Esperando o pagamento de R\$\s*21,00/ })).toBeVisible()
   await expect(log.getByRole("list", { name: "Botões da mensagem" })).toContainText("Confirmar pedido")
   await page.screenshot({ path: info.outputPath("approve.png"), fullPage: true })
   await tap(button("Enviar resposta"))

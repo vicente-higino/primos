@@ -2635,6 +2635,8 @@ model OnlineOrder {
   link          String         @default("")
   /// Paid at the Totem by a QR code. It becomes an order of the Totem, never one of the online store.
   totem         Boolean        @default(false)
+  /// Paid in a WhatsApp chat. `totem` is set too, since every rule that keeps those out of the store holds here. Its id is the WaQuote's.
+  whatsapp      Boolean        @default(false)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   decidedAt     DateTime?      @db.Timestamptz(3)
   decidedBy     String?

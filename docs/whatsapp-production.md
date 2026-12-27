@@ -13,6 +13,17 @@
 7. The outbox sends. Every message is saved before the provider is contacted, and its key is the `Idempotency-Key`. A lost answer is retried with the same key and body. After that a person decides.
 8. The customer is told once when a pickup is ready and when a delivery leaves (owner request, 2026-12-27). It reads where the order is, so the kitchen's screens, **Pronto** on paper and departures in a batch all count. It waits 20 seconds, for a tap made by mistake to be undone, and asks again just before sending. Nothing is said after PARAR, while stopped, about a canceled order, to a number the team changed in the order, after 15 minutes, or past the 24 hours. These go out by themselves in **Equipe aprova cada resposta** too, since a tap of the team is what causes them.
 
+## Paying in the chat
+
+Owner request, 2026-12-27. **Pix agora** and **Cartão agora** appear by themselves when Mercado Pago is set up in Integrações, the published store has **Pix agora** or **Cartão agora** on, and Pagamentos accepts that method for the kind of order. The other methods then read **ao receber**. Nothing else has to be turned on, and the store itself may be closed.
+
+1. **Confirmar e pagar** writes the request and asks Mercado Pago. The customer gets the Pix code alone in its own message, for one long press to copy it, or the link of Mercado Pago's own page for the card. Card data never passes through the chat.
+2. The order is made only when Mercado Pago itself says the money arrived. "Já paguei", a receipt or a photo only make Primos ask again. The kitchen gets the order already paid, the payment is recorded without a drawer, and the customer gets the number.
+3. **Mudar pedido** ends the code and keeps the items. The provider is asked first: money that arrived in that moment wins, and the order goes on.
+4. What cannot be made, such as an item that ran out meanwhile, is refunded whole by itself, with the reason. So is money that arrives after the time ended or the customer gave up.
+
+The rules are the ones of the online store and the Totem (`store/charges.ts`, `accept`). The request is an `OnlineOrder` with `whatsapp` and `totem` set, so it stays out of Pedidos online and of the store's limits and figures. The time to pay is the one of the published store. Without notices of Mercado Pago, confirmation takes up to about 20 seconds; with a signature saved but notices not arriving, up to a minute. When the chat goes to the team, on PARAR, on a stop or when the agent is turned off, the open code ends too: otherwise somebody could pay after telling of an allergy, or beside an order the team made by hand. The provider is asked first, so money that had already arrived still becomes the order. If its number cannot be told then, the chat goes to **Precisam da equipe** with the reason. A conversation with an open payment cannot be erased. Refunds after the order was made follow Pedidos, as always.
+
 | Part | File |
 | --- | --- |
 | The listener and its tunnel | `app/server/messaging/live/door.ts`, `live/tunnel.ts` |
@@ -23,6 +34,7 @@
 | Model form and cost | `live/model.ts` |
 | Every sentence the customer can receive | `live/words.ts` |
 | Ready and on its way | `live/orderNotices.ts` |
+| Paying in the chat | `live/payments.ts` |
 | Outbox and provider | `live/send.ts`, `live/provider.ts` |
 
 Lock order is always the stop switch (`WaState`), the chat, its messages, then what `createOrder` locks.
@@ -65,6 +77,7 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] The restaurant's own menu: ask for the ten best sellers, a half-and-half pizza and a combo, in **Equipe aprova cada resposta**.
 - [ ] Delivery areas published, real addresses found in the local index, a location sent from a phone.
 - [ ] Phone, linked phone and WhatsApp Web each stop the agent when somebody replies there.
+- [ ] One real Pix and one real card paid in the chat, for a small amount, and one of each given up and refunded.
 - [ ] A real kitchen slip, and one pickup and one delivery followed to the end, with their notices.
 - [ ] Roles reviewed: **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation and now act on real customers.
 - [ ] Someone answers **Precisam da equipe** during opening hours.
@@ -116,7 +129,7 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 
 ## Defaults chosen here, for the owner to confirm
 
-- A confirmed order goes straight to the kitchen, unpaid. Payment is collected at the door or counter. Pix in advance is not offered in the chat, only in the online store.
+- An order to be paid on delivery or pickup goes straight to the kitchen when confirmed. One paid in the chat goes when the money arrives.
 - Orders are taken only within the store's published hours and with a drawer open.
 - The customer is asked before the first use of AI.
 - A message about an order in progress goes to the team, since a change could become a second order. So do files, large orders (over 60 units), coupons and complaints.

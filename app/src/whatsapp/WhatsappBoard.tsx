@@ -7,6 +7,7 @@ import { useLive } from "../live"
 import type { Access } from "../permissions"
 import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
+import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHeading } from "../ui"
 import { useReport } from "../useReport"
 import { chatStates, outboundStates, whatsappWarnings, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
@@ -115,6 +116,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
       </>}
     </div>
     {call.error && !ask && <Notice severity="error">{call.error}</Notice>}
+    {chat.paying && <p role="status" className="m-0 border-0 border-t border-solid border-rule p-3"><strong>Esperando o pagamento de {money(chat.paying.cents / 100)}</strong> até {at(chat.paying.until)}. O pedido entra na cozinha sozinho quando o Mercado Pago confirmar.</p>}
     {(chat.quote || chat.cart.length > 0) && <details className="border-0 border-t border-solid border-rule px-3">
       <summary className={summaryClass}>{chat.quote ? "Resumo esperando o cliente confirmar" : "Pedido sendo montado"}</summary>
       {chat.quote ? <p className="mt-0 mb-3 whitespace-pre-wrap">{chat.quote.text}</p> : <ul className="mt-0 mb-3 list-disc pl-5">{chat.cart.map((line, i) => <li key={i}>{line}</li>)}</ul>}

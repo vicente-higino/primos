@@ -114,6 +114,13 @@ const list = [
     "Na entrega, ele sai quando você registra a saída do entregador em **Entregas**.",
     "Tocou por engano? Desfaça a saída em 20 segundos, e o cliente não recebe nada.",
   ], wrong: "Sem o toque da equipe, nenhum aviso sai. Se o envio falhar, a conversa aparece em **Precisam da equipe**." },
+  { id: "whatsapp-paid", title: "Entender o pagamento pelo WhatsApp", at: ["messaging"], any: ["messaging.view"], words: "pix cartão mercado pago comprovante pago devolução código link", steps: [
+    "O cliente escolhe **Pix agora** ou **Cartão agora** na conversa e recebe o código ou o link do Mercado Pago.",
+    "Enquanto ele não paga, a conversa mostra **Esperando o pagamento de** e o valor. O pedido ainda não existe.",
+    "Quando o Mercado Pago confirma, o pedido entra sozinho na cozinha, já pago. Não cobre de novo.",
+    "Comprovante não vale como pagamento. Se o cliente mandar um, espere a confirmação.",
+    "Ao **Assumir atendimento**, o código aberto deixa de valer. Se já estava pago, o pedido segue.",
+  ], wrong: "Se faltou um item ou o pagamento chegou tarde, o valor volta sozinho. O que precisar de alguém aparece em **Pagamentos para devolver**, em **Pedidos online**." },
   { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
     "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",
