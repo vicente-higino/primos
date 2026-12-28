@@ -238,6 +238,7 @@ test("the words of a list given back as a note, and cheese where there is none",
     assert.deepEqual(order("um hamburguer com queijo sem milho", { name: "Hambúrguer", extras, without: ["Milho"] }).cart.lines.map(l => [l.name, off(l.changes)]), [["X-burguer", ["Milho"]]])
   }
   assert.deepEqual(unsure("addon", "Hambúrguer", "queijo", () => order("1 hamburguer com queijo", { name: "Hambúrguer" })).answer, undefined)
+  assert.deepEqual(order("um cachorro quente com queijo prato", { name: dog.name, extras: ["Queijo prato"] }).cart.lines.map(l => [l.name, plus(l.changes)]), [[dog.name, ["Queijo prato"]]])
   assert.equal(order("um hamburguer com queijo extra", { name: "Hambúrguer", extras: ["Queijo prato"] }).cart.lines[0].name, "Hambúrguer")
   assert.equal(order("um hamburguer", { name: "Hambúrguer" }).cart.lines[0].name, "Hambúrguer")
 })

@@ -119,12 +119,13 @@ export function smallest(items: MenuItem[], text: string, about = ""): { text: s
   })
   return done ? { text: next, name: least.name } : null
 }
-/** The sandwich that already has what they ask for: "hambúrguer com queijo" is the X-burguer (owner, 2026-12-28). Only when it differs in nothing else. */
+/** The sandwich that already has what they ask for: "hambúrguer com queijo" is the X-burguer (owner, 2026-12-28). Only when the whole recipe is the same but for that: the bread, the meat and how much of them too, or a hot dog with cheese would be a burger. */
 export function alreadyWith(product: MenuItem, items: MenuItem[], part: string): { product: MenuItem; with: string[] } | null {
   if (/\b(mais|extras?|adicional|dobro)\b/.test(flat(part))) return null
   const { wanted, opened, only } = readList(product, part), wants = opened || only ? product.extras.map(e => e.label).filter(name => !product.removable.includes(name) && !/^carnes?$/.test(flat(name)) && (heard(wanted, name).length === wordsOf(name).length || (slice(wanted) && wordsOf(name)[1] === "prato") || (wordsOf(name)[1] === "prato" && wanted.includes("queijo") && !wanted.includes("ralado")))) : []
-  if (!wants.length || !product.removable.length) return null
-  const full = [...product.removable, ...wants].sort().join(), same = items.filter(i => i !== product && i.category === product.category && !i.groups.length && [...i.removable].sort().join() === full).sort((a, b) => (a.prices.WhatsApp ?? a.base) - (b.prices.WhatsApp ?? b.base))
+  if (!wants.length || !product.removable.length || product.groups.length) return null
+  const base = (i: MenuItem) => i.parts.filter(p => !i.removable.includes(p.name)).map(p => [p.name, p.amount, p.unit].join()).sort().join("|"), own = base(product)
+  const full = [...product.removable, ...wants].sort().join(), same = items.filter(i => i !== product && i.category === product.category && !i.groups.length && own && base(i) === own && [...i.removable].sort().join() === full).sort((a, b) => (a.prices.WhatsApp ?? a.base) - (b.prices.WhatsApp ?? b.base))
   return same.length ? { product: same[0], with: wants } : null
 }
 /** Whether the customer left this out, in words that can be found. What cannot be read at all is the model's to say. */
