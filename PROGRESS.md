@@ -3,6 +3,10 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Point machine selection
+
+In Gestão, the model and serial now have separate lines and the buttons wrap to fit the dialog. The browser check covers five machines with long serials on desktop and phone. Next, check the mode of linked machines in Caixa.
+
 ## WhatsApp customer and draft tools, 0.9.34
 
 The staff conversation now shows a customer profile and paged order history. Shared numbers stay scoped to the conversation. Repeat uses the existing menu, current prices and order editor. Operators can save, discard and undo a draft without sending a message. A registered order still opens in Pedidos. Undo lasts only in this open chat, until its version changes.

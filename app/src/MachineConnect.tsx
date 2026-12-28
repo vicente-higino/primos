@@ -43,10 +43,12 @@ export default function MachineConnect({ row, settings, online, saved, close }: 
   if (!data) return <Loading>Buscando as maquininhas no Mercado Pago…</Loading>
   const free = data.machines.filter(m => !m.terminalId), used = data.machines.filter(m => m.terminalId)
   return <div className="grid gap-4">
-    {free.length ? <ChoiceGroup label="Qual é esta maquininha?" maxButtons={6} value={chosen} change={id => { setChosen(id); setAsked(false) }} options={free.map(m => [m.id, `${m.model} · ${m.serial}`] as const)} />
+    {free.length ? <ChoiceGroup label="Qual é esta maquininha?" maxButtons={6} value={chosen} change={id => { setChosen(id); setAsked(false) }}
+      className="[&_button]:basis-[14rem]! [&_button]:min-w-0 [&_button]:[overflow-wrap:anywhere]! [&_small]:tabular-nums"
+      options={free.map(m => [m.id, m.model, { detail: m.serial }] as const)} />
       : <p role="status">{used.length ? "Todas as maquininhas da conta já estão ligadas." : "Nenhuma maquininha nesta conta do Mercado Pago."}</p>}
     {chosen && <div className={ledgerLine}><span>Agora</span><b>{modes[free.find(m => m.id === chosen)?.mode ?? "unknown"]}</b></div>}
-    {used.map(m => <div key={m.id} className={ledgerLine}><span>{m.model} · {m.serial}</span><b>{settings.terminals.find(t => t.id === m.terminalId)?.name}</b></div>)}
+    {used.map(m => <div key={m.id} className={ledgerLine + " [overflow-wrap:anywhere]"}><span>{m.model} · {m.serial}</span><b>{settings.terminals.find(t => t.id === m.terminalId)?.name}</b></div>)}
     {problem}
     {asked && <p role="alert" className="m-0">{row.name} passa a receber os valores do Caixa. Não ligue se um entregador digita valores nela.</p>}
     {free.length > 0 && <Button variant="contained" color="primary" disabled={!chosen || busy || !online} onClick={() => asked ? void send(chosen) : setAsked(true)}>{busy ? "Ligando…" : asked ? "Confirmar e ligar" : "Ligar cobrança automática"}</Button>}

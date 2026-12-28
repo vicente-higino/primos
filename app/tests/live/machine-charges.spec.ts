@@ -32,7 +32,21 @@ test("a manager connects a machine and the Caixa charges on it", async ({ page, 
   try {
     await openView(page, "Gestão", tap); await openSection(page, "Formas de pagamento", tap)
     await tap(button(page.getByRole("group", { name: "Configurações de pagamento" }), "Maquininhas"))
-    await tap(button(page, "Cobrança automática em " + name)); await tap(button(dialog, /TESTE0001/))
+    // Long serial numbers must stay inside their own machine's button, even with five choices.
+    await page.route("**/api/payments/machines", async route => {
+      const response = await route.fetch(), { machines } = await response.json()
+      for (const serial of ["8701000000000001", "SMARTPOS1234567890", "8701000000000003"]) {
+        const model = serial.startsWith("SMART") ? "PAX A910" : "GERTEC MP35P"
+        machines.push({ id: model + "__" + serial, model, serial, mode: "alone", terminalId: null })
+      }
+      await route.fulfill({ response, json: { machines } })
+    }, { times: 1 })
+    await tap(button(page, "Cobrança automática em " + name))
+    const choices = dialog.getByRole("group", { name: "Qual é esta maquininha?" }).getByRole("button")
+    await expect(choices).toHaveCount(5)
+    await tap(button(dialog, /SMARTPOS1234567890/))
+    expect(await choices.evaluateAll(all => all.every(b => b.scrollWidth <= b.clientWidth))).toBe(true)
+    await tap(button(dialog, /TESTE0001/))
     await tap(button(dialog, "Ligar cobrança automática")); await small(dialog); await page.screenshot({ path: info.outputPath("connect.png") })
     await tap(button(dialog, "Confirmar e ligar")); await expect(dialog.getByText("Desligue e ligue a maquininha agora.")).toBeVisible(); await tap(button(dialog, "Entendi"))
     await expect(page.getByText(/Cobrança automática ligada/)).toBeVisible()
