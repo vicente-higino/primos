@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp confirmations, handoff and concurrent conversations
+
+A change or cancellation of a confirmed order goes to the team with its number. An edit, an unclear correction or a voice message ends the old summary, including a tap received with audio. A typed yes needs the current confirmation question as the latest reply. After a side question the customer sees the full summary again. When AI permission is requested, a tap or a direct, explicit reply is required within 30 minutes. The worker answers up to four different chats at once, with the existing lease and version check for each one.
+
+All 32 parts selected by `npm test -- changed` passed across the run and the targeted retry, including all six WhatsApp suites and desktop and emulated phone checks. The reliability fixture now ages both sides of the conversation after advancing the clock. A retry stalled when the reset omitted closing previous orders. With that step restored all 26 reliability tests passed on the fresh retry. The new tests cover the five reports and a second customer answered during a held model call. Next, verify with the owner's approved phone trial before wider use. No real providers or customers were contacted.
+
 ## Point machine selection and mode detection
 
 In Gestão, the model and serial now have separate lines and the buttons wrap to fit the dialog. In Caixa, selecting a linked machine checks its mode with Mercado Pago every five seconds. Manual or unknown mode pauses new automatic charges. Returning to PDV keeps the link and restores charging. A receipt being entered by hand stays manual. The server requires a recent PDV reading for a new charge and continues following previous charges independently. Dedicated Cashier and Delivery screens now admit the documented cashier routes with their existing staff and order checks.

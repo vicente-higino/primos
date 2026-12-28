@@ -87,7 +87,8 @@ const list = [
     "Em **WhatsApp**, comece por **Precisam da equipe**. A linha em vermelho diz o que falta.",
     "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
     "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
-    "Para mudar ou anotar o pedido, toque em **Corrigir pedido** ou **Montar pedido**.",
+    "Se o cliente pedir para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. O atendente virtual não faz a alteração.",
+    "Para mudar ou anotar um rascunho, toque em **Corrigir pedido** ou **Montar pedido**.",
     "Abra **Com você** e toque em **Devolver à fila** ou **Voltar ao atendente virtual**. O atendente volta sozinho 2 horas após a última resposta da equipe.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
   { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [

@@ -88,7 +88,13 @@ const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|des
 const asksNotice = (text: string) => { const said = normalize(text); return /\bavis(a|ar|e|em|o)\b|\binform(a|ar|e)\b/.test(said) && /\b(quando|assim que|qnd|qdo)\b.{0,30}\b(sair|saindo|sai|saiu|estiver|tiver|ficar|pront[oa]|chegar|vindo|entregador)\b/.test(said) && !/\b(nao|sem|troc\w*|mais um\w*|adicion\w*|acrescent\w*|coloca|tira|cancel\w*|x|cachorro|pizza|coca)\b/.test(said) }
 /** "Tá funcionando?", "vocês estão abertos?", "tão entregando ainda?", with no more than a greeting around. */
 const asksOpen = (text: string) => /^((oi+|ola|opa|bom dia|boa (tarde|noite)|tudo bem)[ ,!.?]*)*((vcs?|voces?|ainda|hoje|ja|a loja|o restaurante|ai)\s+)*((ta|tao|esta|estao|to)\s+)?((vcs?|voces?|ainda|ja)\s+)*(funcionando|abert[oa]s?|atendendo|entregando|fazendo entregas?)(\s+(ainda|hoje|ja|agora|ai|por favor|pfv?|pra entrega|para entrega))*[ ?!.]*$/.test(simple(text))
-const aboutOrder = (text: string) => /\b(estou aguardando|to aguardando|to esperando|estou esperando|cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
+// A status question must stand on its own. "Meu pedido" is just as common in a cancellation or a change.
+const statusWords = new Set("oi ola bom boa dia tarde noite e o a os as do da de meu minha pedido entrega entregador motoboy lanche pizza ja ainda ai aqui por favor pf pfv vcs voces podem me dizer saber queria quero qual como que onde quando esta ta ficou fica vai pra para chegar sair saiu entregar pronto pronta em preparo caminho falta muito mais tempo quanto demora demorando estou to aguardando esperando cade status andamento".split(" "))
+function aboutOrder(text: string) {
+  const phrase = simple(text)
+  return /\b(aguardando|esperando|cade|onde|status|andamento|demora\w*|falta muito|saiu|pront[oa]|quanto tempo|meu pedido)\b/.test(phrase)
+    && phrase.split(/[^a-z0-9]+/).every(word => !word || statusWords.has(word))
+}
 
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** The last order this chat made that is still under way. */
@@ -181,6 +187,15 @@ const after = (note: string | null, next: Outcome): Outcome => !note ? next : ne
 async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<Outcome> {
   const { chat, messages, order, open } = claimed, last = messages.at(-1)!, now = deps.now()
   let { text } = claimed
+  // Before status, notices or consent: a change to a confirmed order always needs a person.
+  if (order) {
+    const phrase = normalize(text)
+    const cancel = /\b(cancel\w*|desist\w*|nao (quero|mand\w*|envie))\b/.test(phrase)
+    if (cancel || /\b(muda\w*|altera\w*|corrig\w*|troc\w*|tira\w*|retir\w* do|acrescent\w*|adicion\w*)\b/.test(phrase))
+      return { do: "hand", reason: (cancel ? "Cancelamento" : "Alteração") + " do pedido #" + order.number, body: words.handoff }
+  }
+  // Never interpret a tap or a written yes while part of the same turn is unreadable.
+  if (messages.some(m => m.kind === "audio")) return { do: "answer", body: words.audio, miss: true }
   const link = await deps.menuLink(), menuTap = (m: WaMessage) => !!m.choice?.startsWith("menu:")
   // Nothing here needs the model, so it does not wait for the question about AI either.
   if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
@@ -195,18 +210,23 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // The first thing many ask. Closed, it is answered with when it opens.
   if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && asksOpen(text) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: words.open(open.until), choices: [taps.menu], keepQuote: true }
   if (config.askConsent && !chat.consentAt) {
-    const agreed = last.choice ? null : /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
-    // A "sim" to a question that never reached them agrees to nothing.
-    const asked = await db.waOutbound.count({ where: { chatId: chat.id, state: left, body: { in: [words.consent, words.consentAgain] }, createdAt: { gt: chat.withdrawnAt ?? new Date(0) } } }) > 0
+    const prompt = await db.waOutbound.findFirst({
+      where: { chatId: chat.id, kind: "agent", state: left, body: { in: [words.consent, words.consentAgain] },
+        createdAt: { gt: new Date(Math.max(now - 30 * minute, +(chat.withdrawnAt ?? 0))) } },
+      orderBy: { id: "desc" }, select: { id: true },
+    })
     const ask = [taps.agree, taps.human]
     // Closed, there is no order to write down, so nothing is asked. What needs no model is still answered.
-    if (!asked) return open.open ? { do: "answer", body: words.consent, choices: ask } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
-    if (agreed || last.choice === taps.agree.id || /^(sim|s|pode( ser| sim)?|ok(ay)?|claro( que sim)?|autorizo|aceito|continuar?|isso|beleza|blz|👍+)$/u.test(simple(last.body))) {
+    if (!prompt) return open.open ? { do: "answer", body: words.consent, choices: ask } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
+    // A tap identifies the consent question even after a menu link. Free text must answer it directly.
+    const direct = !last.choice && messages.length === 1 && /^(sim(,? pode( anotar)?)?|autorizo( o uso de ia)?|aceito)$/.test(simple(last.body))
+      && (await lastPrompt(chat.id, last.at))?.id === prompt.id
+    if (last.choice === taps.agree.id || direct) {
       // The order they had already written is not asked for again.
       const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
-      text = [...before.filter(m => m.kind === "text").map(m => m.body), agreed?.[1] ?? ""].filter(body => !!body).filter(body => !isGreeting(body) && !isAck(body) && !(link && isMenuAsk(body))).join("\n")
+      text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !(link && isMenuAsk(body))).join("\n")
       const also = infoAsk(text), known = also?.rest ? await infoText(also) : null
       if (known) text = also!.rest
       if (!open.open) { const next = after(known, await whileClosed(deps, config, claimed, text, link, sent, true)); return next.do === "answer" ? { ...next, consent: true } : next }
@@ -223,8 +243,6 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const file = messages.find(m => m.kind === "other")
   if (file) return { do: "hand", reason: reasons.file, body: words.file }
   const pin = messages.findLast(m => m.kind === "location")
-  if (messages.some(m => m.kind === "audio") && !text) return { do: "answer", body: words.audio, miss: true, keepQuote: true }
-
   // The question about AI was answered long ago.
   const written = messages.filter(m => m.kind === "text" && !m.choice?.startsWith("ai:"))
   if (!written.length && !pin) return { do: "silent" }
@@ -241,10 +259,11 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const quote = await db.waQuote.findFirst({ where: { chatId: chat.id, state: "open", expiresAt: { gt: new Date(now) } } })
   if (!pin && !other.length && !said.length) {
     if (quote) {
-      const shown = await wasShown(chat.id, quote.id)
-      if (shown && spoken.some(isYes) && +last.at > +quote.createdAt + readingMs) return confirmed(quote.id)
-      return shown ? { do: "answer", body: words.confirm, choices: taps.confirm(quote.id, aheadOf(quote)), miss: true, keepQuote: true }
-        : { do: "answer", body: words.review(quote.summary), choices: taps.confirm(quote.id, aheadOf(quote)), keepQuote: true, key: "quote:" + quote.id + ":" + randomUUID() }
+      const prompt = await lastPrompt(chat.id, last.at)
+      const shown = prompt !== null && prompt.key.startsWith("primos:quote:" + quote.id)
+      if (shown && spoken.length === 1 && isYes(spoken[0]) && +last.at > +prompt.sent + readingMs) return confirmed(quote.id)
+      return { do: "answer", body: shown ? words.confirm : words.review(quote.summary), choices: taps.confirm(quote.id, aheadOf(quote)),
+        miss: shown, keepQuote: true, key: "quote:" + quote.id + ":" + randomUUID() }
     }
     // Thanks after an order, or an "ok" to nothing, need no answer.
     if (!cartOf(chat).asked && spoken.every(isThanks) || (order && spoken.every(isAck))) return { do: "silent" }
@@ -265,7 +284,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   }
   if (isDiscard(text)) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (!open.open) return after(besides, await whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined))
-  if (!pin && !said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? "") && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
+  const wantsEdit = /^(espera|pera|pera ai|calma|(?:espera[ ,]+)?(?:quero |preciso |vou )?(?:mudar|alterar|corrigir|trocar)(?: (?:o |meu |uma )?(?:pedido|coisa|algo))?)$/.test(simple(text))
+  if (!pin && (wantsEdit || (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? ""))) && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
   if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
   if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
@@ -333,8 +353,15 @@ async function whilePaying(paying: Paying, { chat, messages, text }: Claim): Pro
   return { do: "answer", body: claims ? words.payChecking : words.payWaiting(paying.totalCents, +paying.payBy!), choices: taps.paying(paying.id), keepQuote: true }
 }
 
-/** Whether the summary itself left for the customer, and not only the question under it. */
-const wasShown = async (chatId: number, quoteId: string) => await db.waOutbound.count({ where: { chatId, key: { startsWith: "primos:quote:" + quoteId }, state: left } }) > 0
+/** Only the latest reply can be answered with a bare yes. A pending or retried send has no reliable reading time. */
+async function lastPrompt(chatId: number, at: Date) {
+  const latest = await db.waOutbound.findFirst({
+    where: { chatId, state: { not: "canceled" } }, orderBy: { id: "desc" },
+    select: { id: true, key: true, attempts: true, firstTryAt: true, state: true },
+  })
+  return latest?.firstTryAt && latest.firstTryAt <= at && latest.attempts === 1 && ["accepted", "sent", "delivered", "read"].includes(latest.state)
+    ? { id: latest.id, key: latest.key, sent: latest.firstTryAt } : null
+}
 
 async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: string, pin?: WaMessage, tapped: string[] = []): Promise<Outcome> {
   const { chat } = claimed, cart = structuredClone(cartOf(chat)), settling = !!pin || placeAsks.has(cart.asked)
@@ -408,7 +435,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const history = await recentTurns(chat, claimed.messages[0].id, deps.now())
   const d = await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) return { do: "hand", reason: d.failed, body: words.trouble }
-  const lost = (body: string, choices?: Choice[]): Outcome => ({ do: "answer", body, choices, miss: true, keepQuote: true })
+  const lost = (body: string, choices?: Choice[]): Outcome => ({ do: "answer", body, choices, miss: true })
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
   if (d.intent === "discard") return cart.lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
@@ -623,7 +650,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         const misses = outcome.miss ? chat.misses + 1 : 0
         // A third answer that leads nowhere helps nobody.
         if (misses >= patience) { await pauseChat(tx, config, chat, "O atendente não entendeu o cliente", words.lost, now); return "handed" }
-        if (!outcome.keepQuote) await voidQuotes(tx, chat.id)
+        if (!outcome.keepQuote || outcome.cart !== undefined) await voidQuotes(tx, chat.id)
         await set({ misses, ...(outcome.cart !== undefined ? { cart: json(outcome.cart) } : {}) })
         await say(tx, config, chat, { kind: "agent", body: outcome.body, choices: outcome.choices, key: outcome.key }, now)
         return "answered"
@@ -676,4 +703,8 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
 }
 
 /** Only of the account in use: after a change of number, the old chats have nobody to be answered from. */
-export const waitingChats = async (account: string) => (await db.waMessage.findMany({ where: { handledAt: null, origin: "customer", chat: { state: "agent", account } }, distinct: ["chatId"], orderBy: { id: "asc" }, select: { chatId: true }, take: 20 })).map(m => m.chatId)
+export const waitingChats = async (account: string, before: number) => (await db.waMessage.findMany({
+  where: { handledAt: null, origin: "customer", chat: { state: "agent", account,
+    messages: { none: { handledAt: null, origin: "customer", createdAt: { gt: new Date(before) } } } } },
+  distinct: ["chatId"], orderBy: { id: "asc" }, select: { chatId: true }, take: 20,
+})).map(m => m.chatId)

@@ -2,7 +2,7 @@ import { ordersChanged } from "../../live.ts"
 import { settingValues } from "../../settings.ts"
 import { readState } from "../../store/state.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
-import { turn, waitingChats, type Deps } from "./agent.ts"
+import { pauseMs, turn, waitingChats, type Deps } from "./agent.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { keepWebhook } from "./connect.ts"
 import { forgetConversations } from "./inbox.ts"
@@ -11,9 +11,26 @@ import { tellPayments } from "./payments.ts"
 import { askAbout, sendDue } from "./send.ts"
 import { beginRun, endRun } from "./state.ts"
 
-export async function answer(deps: Deps, settle?: number) {
+// Keep room in the eight-connection pool for the inbox, outbox, kitchen and cashier.
+// The live loop polls again while earlier model calls are pending. A single pass can also be awaited.
+const concurrentChats = 4
+export async function answer(deps: Deps, settle = pauseMs, active?: Set<number>) {
+  if (deps.signal.aborted || active?.size === concurrentChats) return
   const config = await deps.read()
-  if (config) for (const id of await waitingChats(config.account)) if (!deps.signal.aborted) await turn(id, deps, settle)
+  if (!config) return
+  const pending: Promise<unknown>[] = []
+  for (const id of await waitingChats(config.account, deps.now() - settle)) {
+    if (deps.signal.aborted || (active?.size ?? pending.length) >= concurrentChats) break
+    if (active?.has(id)) continue
+    active?.add(id)
+    const job = turn(id, deps, settle)
+    if (active) {
+      void job.catch(error => {
+        if (!deps.signal.aborted) console.error("WhatsApp:", error instanceof Error ? error.name : "erro")
+      }).finally(() => active.delete(id))
+    } else pending.push(job)
+  }
+  await Promise.all(pending)
 }
 
 /** The online store, only while customers can really open it. */
@@ -40,7 +57,8 @@ export function startWhatsapp() {
     }
     setTimeout(step, every).unref()
   }
-  loop(1_000, () => answer(deps))
+  const active = new Set<number>()
+  loop(1_000, () => answer(deps, pauseMs, active))
   loop(1_000, () => sendDue(deps))
   loop(3_000, () => tellOrders(deps))
   loop(1_500, () => tellPayments(deps))

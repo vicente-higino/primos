@@ -17,9 +17,19 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   const simple: typeof state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 })
   const sends = () => state.phone.length
   /** Starts a chat over, as if nothing had been said. */
-  const fresh = async () => { await db.waOutbound.updateMany({ data: { createdAt: new Date(Date.now() - 7_200_000) } }); await db.waUsage.updateMany({ data: { createdAt: new Date(Date.now() - 7_200_000) } }); await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } }); await db.waMessage.updateMany({ data: { handledAt: new Date() } }); await db.waOutbound.updateMany({ where: { due: { not: null } }, data: { due: null } })
+  const fresh = async () => {
+    // Some tests advance the fake clock and then set it back. Age both sides of the chat together.
+    const createdAt = new Date(Date.now() - 7_200_000)
+    await db.waOutbound.updateMany({ data: { createdAt, due: null } })
+    await db.waUsage.updateMany({ data: { createdAt } })
+    await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
+    await db.waMessage.updateMany({ data: { createdAt, handledAt: new Date() } })
     await db.order.updateMany({ where: { status: { not: "completed" }, waQuote: { isNot: null } }, data: { status: "completed" } })
-    await db.waChat.updateMany({ data: { state: "agent", reason: "", assignee: null, withdrawnAt: null, consentAt: null, misses: 0, leaseId: null, leaseUntil: null } }); await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`; state.provider = "ok"; state.script = simple }
+    await db.waChat.updateMany({ data: { state: "agent", reason: "", assignee: null, withdrawnAt: null, consentAt: null, misses: 0, leaseId: null, leaseUntil: null } })
+    await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`
+    state.provider = "ok"
+    state.script = simple
+  }
   const version = async (phone = ana) => { const { id, version } = await w.chat(phone); return { chatId: id, version } }
   /** Holds the model's answer until something else has happened. */
   const during = async (body: string, meanwhile: () => Promise<unknown>) => {
@@ -448,6 +458,117 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await w.say(code)
     await db.order.updateMany({ where: { id: (await w.orders()).at(-1)!.id }, data: { canceledAt: new Date() } })
     assert.match(await w.say(code), /foi cancelado/)
+    await fresh()
+  })
+
+  const pickup = "um x-tudo pra retirar no pix"
+  await t.test("changes and cancellations of an active order always reach the team", async () => {
+    for (const request of ["cancela meu pedido", "quero mudar o endereço do meu pedido", "tira a cebola do meu pedido", "desisti, não manda meu pedido", "já saiu? se não saiu cancela"]) {
+      await fresh()
+      await w.say(codeOf(await w.say(pickup)))
+      const order = (await w.orders()).at(-1)!
+      const calls = state.calls
+      assert.match(await w.say("cadê meu pedido?"), /foi recebido/)
+      assert.match(await w.say(request), /chamar alguém da equipe/, request)
+      const chat = await w.chat()
+      assert.equal(chat.state, "waiting", request)
+      assert.ok(chat.reason.includes("#" + order.number))
+      assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).canceledAt, null)
+      assert.equal(state.calls, calls)
+    }
+    await fresh()
+  })
+
+  await t.test("a yes after a side question gets the full summary again", async () => {
+    const before = (await w.orders()).length
+    await w.say(pickup)
+    state.clock += 6_000
+    assert.match(await w.say("aceitam cartão?"), /Aceitamos/)
+    const again = await w.say("sim")
+    assert.match(again, /Pagamento na retirada: Pix/)
+    assert.equal((await w.orders()).length, before)
+    assert.match(await w.say(codeOf(again)), /Pedido confirmado/)
+    assert.equal((await w.orders()).length, before + 1)
+    await fresh()
+  })
+
+  await t.test("the old button cannot buy during an edit, even when the model is unsure", async () => {
+    for (const request of ["espera, quero mudar uma coisa", "opa, escrevi errado"]) {
+      await fresh()
+      const before = (await w.orders()).length, code = codeOf(await w.say(pickup))
+      state.script = () => ({ intent: "unclear" })
+      assert.match(await w.say(request), /mudar/)
+      assert.equal(await db.waQuote.count({ where: { chatId: (await w.chat()).id, state: "open" } }), 0)
+      assert.match(await w.say(code), /ficou para trás/)
+      assert.equal((await w.orders()).length, before)
+    }
+    await fresh()
+  })
+
+  await t.test("AI consent needs an explicit reply to its own question", async () => {
+    w.values.WA_LIVE_CONSENT = "ask"
+    const calls = state.calls
+    try {
+      for (const word of ["ok", "sim", "👍"]) {
+        await fresh()
+        assert.match(await w.say("oi"), /inteligência artificial/)
+        assert.match(await w.say("aceitam pix?"), /Aceitamos/)
+        assert.match(await w.say(word), /inteligência artificial/)
+        assert.equal((await w.chat()).consentAt, null)
+        assert.equal(state.calls, calls)
+      }
+      assert.match(await w.say("sim, pode anotar"), /O que vai ser hoje/)
+      assert.ok((await w.chat()).consentAt)
+      assert.equal(state.calls, calls, "there is no order to interpret")
+    } finally { w.values.WA_LIVE_CONSENT = "notice"; await fresh() }
+  })
+
+  await t.test("voice messages block a confirmation in the same turn, in either order", async () => {
+    for (const tap of [true, false]) {
+      await fresh()
+      const before = (await w.orders()).length, code = codeOf(await w.say(pickup))
+      state.clock += 5_000
+      const voice = w.event("message.received", { from: ana, message_id: randomUUID(), type: "audio", message: { from: ana.slice(1), type: "audio", audio: { voice: true } } })
+      await w.webhook(tap ? w.wrapped(code) : voice)
+      await w.webhook(tap ? voice : w.message("sim"))
+      await w.step()
+      assert.match(state.phone.at(-1)!.body, /não consigo ouvir áudio/)
+      assert.match(await w.say(code), /ficou para trás/)
+      assert.equal((await w.orders()).length, before)
+    }
+    await fresh()
+  })
+
+  await t.test("a later poll serves another customer while the first chat waits for the model", async () => {
+    const active = new Set<number>(), calls = state.calls
+    const held = Promise.withResolvers<void>()
+    state.script = async (input, at) => { await held.promise; return await simple(input, at) as object }
+    const waitFor = async (ready: () => boolean) => {
+      const end = Date.now() + 5_000
+      while (!ready() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10))
+      assert.ok(ready(), "chat did not finish")
+    }
+    try {
+      await w.webhook(w.message(pickup))
+      await answer(deps, 0, active)
+      await waitFor(() => state.calls > calls)
+      await w.webhook(w.message("oi", rui))
+      // With three other slots occupied it stays queued. On the next poll one slot is free.
+      for (const id of [-1, -2, -3]) active.add(id)
+      await answer(deps, 0, active)
+      assert.equal(active.size, 4)
+      for (const id of [-1, -2, -3]) active.delete(id)
+      await answer(deps, 0, active)
+      await waitFor(() => active.size === 1)
+      await sendDue(deps)
+      assert.equal(state.phone.at(-1)!.to, rui)
+      assert.match(state.phone.at(-1)!.body, /O que vai ser hoje/)
+      assert.ok(active.has((await w.chat()).id))
+      assert.equal(state.calls, calls + 1)
+    } finally { held.resolve(); await waitFor(() => !active.size) }
+    await sendDue(deps)
+    assert.equal(state.phone.at(-1)!.to, ana)
+    codeOf(state.phone.at(-1)!.body)
     await fresh()
   })
 
