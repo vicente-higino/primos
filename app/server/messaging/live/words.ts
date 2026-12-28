@@ -90,8 +90,8 @@ export const words = {
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
   asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
     + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
-  only: (product: string, kept: string[]) => `${product} só com ${each(kept)}. Se quiser completo, escreva "completo".`,
-  onlyOrAll: (product: string, kept: string[]) => `${product}: só com ${each(kept)} ou completo?`,
+  only: (product: string, kept: string[]) => `${product} ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"}. Se quiser completo, escreva "completo".`,
+  onlyOrAll: (product: string, kept: string[]) => `${product}: ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"} ou completo?`,
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
   topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
@@ -108,6 +108,7 @@ export const words = {
   samePlace: (address: string) => `Entrega em ${address}, como da última vez.`,
   noPlace: "Não tenho mais o endereço do seu último pedido por aqui. Qual é a rua, o número e o bairro?",
   nothingBefore: "Não encontrei um pedido anterior deste número. O que você vai querer? Escreva os itens e as quantidades.",
+  willTell: (number: string, delivery: boolean) => `Pode deixar: aviso por aqui quando o pedido #${number} ${delivery ? "sair para entrega" : "estiver pronto"}.`,
   corrected: "A equipe ajustou o seu pedido.",
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",
   old: "Esse resumo ficou para trás. Este é o pedido como está agora.",

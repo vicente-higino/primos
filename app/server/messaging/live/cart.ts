@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { choicesOff, hasSauce, listed, mentioned, parts, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
+import { choicesOff, hasSauce, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -99,10 +99,10 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
-  for (const name of relishOff(product, own)) changes["-" + name] = "remove"
+  for (const name of plainlyOff(product, own)) changes["-" + name] = "remove"
   for (const name of edit.without) {
     // "Molho" itself, already taken off above.
-    if (/^(molho|vinagrete)$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
+    if (/^(molho|vinagrete)( cru)?$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
     // Nobody asked to leave anything out.
     if (!kept["-" + name] && !takesOff(heard)) continue
     if (!removable.has(name)) return { body: words.without(product.name, [...removable]), asked: "choice" }
@@ -184,7 +184,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       leads.push(words.only(product.name, list.keep.filter(name => !line.changes["-" + name])))
     } else if (list && !next.only) {
       next.only = { line: line.id, remove: list.remove }
-      later.push({ body: words.onlyOrAll(product.name, list.keep), asked: "only", choices: taps.say(["Só com " + list.keep.map(k => k.toLowerCase()).join(" e "), "Completo"].map(t => t.slice(0, 60))) })
+      later.push({ body: words.onlyOrAll(product.name, list.keep), asked: "only", choices: taps.say([list.keep.length ? "Só com " + list.keep.map(k => k.toLowerCase()).join(" e ") : "Sem acompanhamento", "Completo"].map(t => t.slice(0, 60))) })
     }
     if (old) next.lines = next.lines.map(l => l.id === old.id ? { ...line, id: old.id } : l)
     else next.lines.push(line)

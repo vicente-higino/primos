@@ -141,3 +141,37 @@ test("molho is the tomato, onion and pepper of every burger and hot dog, and the
   const two = order("uma gigante sem molho e um x-duplo", { name: pizza.name }, { name: burger.name }).cart.lines; assert.deepEqual(off(two[1].changes), [])
   assert.deepEqual(off(order("uma gigante e um x-duplo sem molho", { name: pizza.name }, { name: burger.name }).cart.lines[1].changes), relish)
 })
+
+// The shapes of what real customers write, with nothing of theirs in it (owner, 2026-12-28).
+const left = (text: string, name: string) => { const { cart, answer } = order(text, { name }); const gone = off(cart.lines[0].changes), item = of(name); return { keeps: item.removable.filter(n => !gone.includes(n)).sort(), asked: answer?.asked } }
+test("catchup, parmesão and molhos are what these customers call them", () => {
+  for (const word of ["catchup", "katchup", "ketchup", "catchap", "ketchap", "quetchup"]) assert.deepEqual(left(`1 x burguer so com maionese ${word} e batata`, "X-burguer").keeps, ["Batata palha", "Ketchup", "Maionese"], word)
+  assert.deepEqual(left("um x-duplo sem catchup e sem parmesao", "X-duplo").keeps, of("X-duplo").removable.filter(n => !["Ketchup", "Queijo ralado"].includes(n)).sort())
+  // The ones in a bottle, and not the tomato and onion.
+  assert.deepEqual(left("um x-tudo sem molhos", "X-tudo").keeps, of("X-tudo").removable.filter(n => !["Ketchup", "Mostarda", "Maionese"].includes(n)).sort())
+  for (const text of ["um x-tudo sem molho cru", "um x-tudo sem molho"]) assert.deepEqual(left(text, "X-tudo").keeps, of("X-tudo").removable.filter(n => !relish.includes(n)).sort())
+  assert.deepEqual(left("um x-duplo so com molho cru", "X-duplo").keeps, relish)
+})
+test("só is only what follows it, down to the bread and the meat", () => {
+  assert.deepEqual(left("2 x burguer somente carne e queijo", "X-burguer").keeps, ["Queijo prato"])
+  assert.deepEqual(left("1 x duplo so carne queijo e ketchup", "X-duplo").keeps, ["Ketchup", "Queijo prato"])
+  assert.deepEqual(left("um x-tudo só com carne e queijo", "X-tudo").keeps, ["Queijo prato"], "the bacon and the egg go too")
+  assert.deepEqual(left("1 cachorro quente somente com pao salsicha e batata palha", dog.name).keeps, ["Batata palha"])
+  for (const text of ["1 com linguica e batata palha somente", "2 com salsicha tomate pimentao milho e batata palha somente por favor"]) assert.equal(left(text, dog.name).asked, undefined)
+  assert.deepEqual(left("1 hamburguer somente carne", "Hambúrguer").keeps, [])
+  // It counts sandwiches here, and not what goes in.
+  for (const text of ["só um cachorro quente de linguiça", "e somente um x-bacon por favor", "so quero 1 de linguica"]) { const name = text.includes("bacon") ? "X-bacon" : dog.name; assert.deepEqual(left(text, name).keeps, [...of(name).removable].sort(), text) }
+  // Just the sausage, or just that kind of hot dog.
+  assert.equal(left("1 de salsicha apenas", dog.name).asked, "only")
+})
+test("lists, care and completo as they are really written", () => {
+  const four = ["Batata palha", "Ketchup", "Maionese", "Milho"]
+  for (const text of ["2 cachorros quentes batata ketchup maionese e milho", "1x cachorro quente batata catchup maionese e milho", "4 salsicha serao batata ketchup maionese e milho"]) assert.deepEqual(left(text, dog.name).keeps, four, text)
+  assert.deepEqual(left("1 x burguer so com maionese catchup batata e cebola pode capricha na cebola", "X-burguer").keeps, ["Batata palha", "Cebola crua", "Ketchup", "Maionese"])
+  // Asked for by name, it stays, whatever "molho" would take.
+  assert.deepEqual(left("1 com salsicha milho tomate e batata palha sem molho", dog.name).keeps, ["Batata palha", "Milho", "Tomate cru"])
+  assert.deepEqual(left("1 com salsicha tomate batata palha milho e pimentao e sem molhos por favor", dog.name).keeps, ["Batata palha", "Milho", "Pimentão cru", "Tomate cru"])
+  for (const text of ["1 cachorro quente completo", "2 de salsicha completos", "1 cachorro quente completo sem mostarda"]) assert.deepEqual(left(text, dog.name).keeps, dog.removable.filter(n => !text.includes("mostarda") || n !== "Mostarda").sort(), text)
+  assert.deepEqual(left("um cachorro quente so sem mostarda o resto completo", dog.name).keeps, dog.removable.filter(n => n !== "Mostarda").sort())
+  assert.deepEqual(left("1 cachorro quente de linguica sem milho ervilha pimentao e maionese", dog.name).keeps, dog.removable.filter(n => !["Milho", "Ervilha", "Pimentão cru", "Maionese"].includes(n)).sort())
+})

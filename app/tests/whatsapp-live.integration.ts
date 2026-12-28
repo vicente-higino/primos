@@ -691,6 +691,21 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("what customers ask the most around an order needs nobody of the team", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    await reset(); const calls = state.calls
+    for (const text of ["boa noite ta funcionando?", "vcs estão abertos ainda", "oi, boa noite! tão entregando ainda?", "funcionando hoje?"]) assert.match(await w.say(text, rui), /^Estamos abertos/, text)
+    assert.equal(state.calls, calls, "no model")
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 }); assert.match(await w.say(codeOf(await w.say("um x-tudo pra retirar no pix", rui)), rui), /Pedido confirmado/)
+    // With the order under way, these used to call the team.
+    for (const text of ["quando sair pode me avisar", "me avisa quando estiver pronto pfv", "vcs podem avisar quando sair?"]) { assert.match(await w.say(text, rui), /^Pode deixar: aviso por aqui quando o pedido #\d+ estiver pronto\./, text); assert.equal((await w.chat(rui)).state, "agent") }
+    for (const text of ["obg", "ok obrigado", "show", "no aguardo", "sem problemas", "ta bom prima obrigado boa semana", "igualmente", "vou ficar aguardando"]) { assert.equal(await w.say(text, rui), "", text); assert.equal((await w.chat(rui)).state, "agent", text) }
+    assert.match(await w.say("estou aguardando", rui), /O pedido #\d+/); assert.equal((await w.chat(rui)).state, "agent")
+    // A change is still for a person.
+    await w.say("me avisa quando sair e coloca mais uma coca", rui); assert.equal((await w.chat(rui)).state, "waiting")
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.

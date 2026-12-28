@@ -46,6 +46,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - Fixed on the way: "molho" was taken for a misspelt "milho", so "com molho e batata" kept the corn. After 0.9.32 and unreleased.
 - `npm run conversas` lists the words of exported chats that the agent does not know, on this computer only (owner request, 2026-12-28). It was tried only with made-up chats.
 - "Mesmo endereço" and "último endereço" bring back the address of the last delivery of the same chat (owner report, 2026-12-28), after 0.9.32 and unreleased. One saved elsewhere is never used, and it says when it has none.
+- The agent reads what customers really write, from 26 exported chats the owner checked (2026-12-28), after 0.9.32 and unreleased: catchup, parmesão, molho cru, molhos (ketchup, mostarda e maionese), "somente carne e queijo", lists without "com", and "capricha na cebola". "Me avisa quando sair", "tá funcionando?" and thanks no longer call the team or the model. Nothing of the chats is in the project.
 - No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.
