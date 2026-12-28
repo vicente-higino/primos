@@ -1,4 +1,5 @@
 import type { SettingsView } from "../settings.ts"
+import type { Point } from "../areas.ts"
 import { whenText } from "../store/hours.ts"
 
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
@@ -37,8 +38,8 @@ export type Entry = { id: string; at: string; body: string } & (
   | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
 /** An order of a chat as the team edits it. Products and options are checked again on the server. */
 export type OrderLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
-export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string }
-export type OrderDraft = { lines: OrderLine[]; type: "Delivery" | "Pickup" | null; address: OrderPlace | null; /** Chosen by hand. */ area: string | null; method: string | null; /** Cash the customer will pay with, as typed. Empty needs no change. */ tender: string; name: string }
+export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string; city: string }
+export type OrderDraft = { lines: OrderLine[]; type: "Delivery" | "Pickup" | null; address: OrderPlace | null; /** Where it is on the map, from the customer, the map or the team. */ point: Point | null; /** Chosen by hand. "default" is the fee of the store, outside every area. */ area: string | null; method: string | null; /** Cash the customer will pay with, as typed. Empty needs no change. */ tender: string; name: string }
 export type WhatsappOrder = OrderDraft & { chatId: number; version: number; /** To the customer to confirm, or straight to the kitchen. */ send: "customer" | "kitchen" }
 /** `ahead`: paid by the customer in the chat, before the order exists. */
 export type OrderMethod = { id: string; name: string; cash: boolean; ahead: boolean; types: ("Delivery" | "Pickup")[] }

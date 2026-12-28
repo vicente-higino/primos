@@ -21,7 +21,7 @@ const input: z.ZodType<WhatsappCommand> = z.discriminatedUnion("action", [
 const words = (max: number) => z.string().trim().max(max).refine(s => !/[\p{Cc}]/u.test(s))
 const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send: z.enum(["customer", "kitchen"]), type: z.enum(["Delivery", "Pickup"]).nullable(), area: words(80).min(1).nullable(), method: words(80).min(1).nullable(),
   lines: z.array(z.strictObject({ id: words(80).min(1), productId: words(100).min(1), name: words(120), quantity: z.int().min(1).max(60), changes: z.record(z.string().max(120), z.string().max(120)), notes: words(100).optional() })).min(1).max(40),
-  address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
+  address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120), city: words(60) }).nullable(), point: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
 
 /** Conversations with real customers. The simulation keeps its own routes, which exist only in a demonstration. */
 export function registerWhatsapp(app: Api, demo: boolean) {

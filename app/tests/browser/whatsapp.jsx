@@ -19,7 +19,9 @@ const minutes = Number(who.get("opens") ?? NaN)
 const agent = who.has("agent") ? { drawer: who.get("agent") !== "closed", hours: !!minutes, open: minutes < 0, change: minutes > 0 ? new Date(Date.now() + minutes * 60_000).toISOString() : null } : undefined
 const ids = options => options.map((option, i) => ({ ...option, id: "o" + i }))
 const menu = { version: 1, canEdit: false, items: menuItems.map(p => ({ ...p, id: p.name, availability: "active", minutes: null, prices: {}, extras: ids(p.extras), groups: p.groups.map(g => ({ ...g, options: ids(g.options) })) })) }
-const plan = { version: 1, feeCents: 700, minutes: 30, areas: [{ id: "a", name: "Centro", active: true, feeCents: 400, minutes: 30, points: [] }, { id: "b", name: "Longe", active: true, feeCents: 900, minutes: 45, points: [] }] }
+// Both hold the fictional street, so the area has to be chosen.
+const box = east => [{ lat: -22.7, lng: -43.5 }, { lat: -22.7, lng: east }, { lat: -22.8, lng: east }, { lat: -22.8, lng: -43.5 }]
+const plan = { version: 1, feeCents: 700, minutes: 30, areas: [{ id: "a", name: "Centro", active: true, feeCents: 400, minutes: 30, points: box(-43.4) }, { id: "b", name: "Longe", active: true, feeCents: 900, minutes: 45, points: box(-43.3) }] }
 const live = { menu, plan, agent, online: true, retry() {}, orders: [], clock: Date.now(), staff: { login: "gerente", permissions: limited ?? permissionList }, whatsapp: { on: true, waiting: 1, approvals: 1, problems: 1, alert: "Os créditos ou o limite da OpenAI acabaram" } }
 
 createRoot(document.getElementById("root")).render(

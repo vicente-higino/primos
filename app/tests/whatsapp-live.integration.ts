@@ -547,10 +547,21 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal(await count(), total)
 
     // An address the map does not know: the area chosen by hand gives the fee.
-    await reset(); const place = { street: "Rua Que Não Existe", number: "12", complement: "", district: "Centro", reference: "" }, away = { ...full, type: "Delivery" as const, address: place }
+    await reset(); const place = { street: "Rua Que Não Existe", number: "12", complement: "", district: "Centro", reference: "", city: "" }, away = { ...full, type: "Delivery" as const, address: place }
     await assert.rejects(send("kitchen", away), /Escolha a área de entrega/)
     const far = await send("kitchen", { ...away, area: "b" }); assert.match(far.said, /Entrega: R\$ 9,00/); assert.match(far.said, /Rua Que Não Existe, 12/)
     assert.equal((await db.delivery.findFirstOrThrow({ where: { order: { number: far.number! } } })).fee.toNumber(), 9)
+    // Marked on the map, the point gives the area and goes to the courier. In two areas or none, the one chosen counts.
+    const at = (lat: number, lng: number) => ({ lat, lng })
+    for (const [point, area, fee] of [[at(-22.75, -43.35), null, 9], [at(-22.75, -43.48), "a", 5], [at(-22.75, -43.41), "b", 9], [at(-22.95, -43.9), "default", 0]] as const) {
+      await reset(); const { number } = await send("kitchen", { ...away, point, area }), saved = await db.delivery.findFirstOrThrow({ where: { order: { number: number! } } })
+      assert.deepEqual([saved.fee.toNumber(), saved.latitude, saved.longitude], [fee, point.lat, point.lng])
+    }
+    await reset(); for (const point of [at(-22.75, -43.41), at(-22.95, -43.9)]) await assert.rejects(send("kitchen", { ...away, point }), /área/)
+    // The location the customer sent is already on the map, and stays when the address is written.
+    await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: -22.75, longitude: -43.48 } } })); await w.step()
+    assert.deepEqual((await conversation(id))!.draft.point, at(-22.75, -43.48))
+    const kept = await send("customer", { ...full, type: "Delivery", address: place }); assert.match(kept.said, /Entrega: R\$ 5,00/); assert.deepEqual((await conversation(id))!.draft.point, at(-22.75, -43.48))
 
     // Closed, the agent could not take it. The team still can. With the agent off, the customer is told by phone.
     await reset(); const shift = await db.cashShift.findFirstOrThrow({ where: { closedAt: null } })
