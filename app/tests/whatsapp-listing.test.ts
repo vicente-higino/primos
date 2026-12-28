@@ -213,3 +213,24 @@ test("troco is money, and does not cancel what was left out", () => {
   assert.deepEqual(takenOff("um x-duplo sem milho, dinheiro troco 100"), ["milho"]); assert.deepEqual(takenOff("troca o refri por coca"), [])
   assert.deepEqual(off(order("um x-duplo sem milho ervilha e um guaravita, troco pra 50", { name: "X-duplo", without: ["Milho", "Ervilha"] }, { name: "Guaravita" }).cart.lines[0].changes), ["Ervilha", "Milho"])
 })
+
+test("one too many, a name that only looks alike, and a sausage without its hot dog", () => {
+  const text = "2 cachorros quentes de linguica, um sem pimentao e o outro sem cebola", three = order(text, { name: dog.name }, { name: dog.name, without: ["Pimentão cru"] }, { name: dog.name, without: ["Cebola crua"] }).cart.lines
+  assert.deepEqual(three.map(l => off(l.changes)), [["Pimentão cru"], ["Cebola crua"]])
+  assert.equal(order("3 x-tudo, um sem ovo, um sem bacon e outro completo", { name: "X-tudo", without: ["Ovo"] }, { name: "X-tudo", without: ["Bacon"] }, { name: "X-tudo" }).cart.lines.length, 3)
+  assert.deepEqual(order("2 guaravitas e um x bacon", { name: "Guaraviton", quantity: 2 }, { name: "X-bacon" }).cart.lines.map(l => [l.name, l.quantity]), [["Guaravita", 2], ["X-bacon", 1]])
+  assert.deepEqual(order("um guaraviton", { name: "Guaraviton" }).cart.lines.map(l => l.name), ["Guaraviton"])
+  for (const [said, kind, quantity] of [["2 de salsicha completos", "Salsicha", 2], ["01 de linguiça sem ervilha", "Linguiça", 1], ["quero dois de linguica", "Linguiça", 2]] as const) {
+    const { cart, answer } = unsure("missing", dog.name, said, () => order(said)); assert.equal(answer, undefined, said); assert.deepEqual(cart.lines.map(l => [l.name, l.quantity, l.changes.Recheio]), [[dog.name, quantity, kind]])
+    assert.deepEqual(off(cart.lines[0].changes), said.includes("ervilha") ? ["Ervilha"] : [])
+  }
+  assert.ok(unsure("missing", dog.name, "sushi", () => order("2 de sushi")).answer)
+})
+test("the words of a list given back as a note, and cheese where there is none", () => {
+  for (const [said, name, note, keeps] of [["1 x duplo so carne queijo e ketchup", "X-duplo", "so carne queijo e ketchup", ["Ketchup", "Queijo prato"]], ["2 x burguer somente carne e queijo", "X-burguer", "somente carne e queijo", ["Queijo prato"]]] as const) {
+    const { cart, answer } = order(said, { name, note }); assert.equal(answer, undefined, said); assert.deepEqual(of(name).removable.filter(n => !off(cart.lines[0].changes).includes(n)).sort(), keeps)
+  }
+  assert.equal(order("1 cachorro de salsicha sem mostarda com molho cru", { name: dog.name, without: ["Mostarda"], note: "com molho cru" }).answer, undefined)
+  assert.match(order("1 hamburguer somente carne e queijo", { name: "Hambúrguer" }).answer!.body, /acrescentar: Queijo prato/)
+  assert.equal(order("1 hamburguer somente carne e queijo", { name: "Hambúrguer", extras: ["Queijo prato"] }).answer, undefined)
+})

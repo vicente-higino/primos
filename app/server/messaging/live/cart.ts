@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, askedTimes, choicesOff, friesNamed, hasSauce, leftOut, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
+import { accounted, askedTimes, byChoice, choicesOff, friesNamed, hasSauce, lacksCheese, leftOut, sharedAmong, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -143,7 +143,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   const note = edit.note && wrote(text, edit.note) && !notNote.test(normalize(edit.note)) && !product.extras.some(e => plain(edit.note!).includes(plain(e.label))) ? tidy(edit.note, 100) : undefined
   // A request the customer made and nobody would see is worse than a question.
   const settled = !!edit.note && dropped.length > 0 && takenOff(edit.note).every(w => w.length < 3 || dropped.some(d => d.words.includes(w)))
-  if (edit.note && !note && !settled) return addons(edit.note)
+  // The words of a list, such as "só carne e queijo", are dealt with where the list is read.
+  if (edit.note && !note && !settled && !accounted(product, edit.note)) return addons(edit.note)
   return { id: randomUUID(), productId: product.id, name: product.name, quantity: edit.quantity ?? 1, changes, ...(note ? { notes: note } : {}) }
 }
 
@@ -169,7 +170,16 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   const unsure = (): Answer => { const names = [...new Set(namedIn(text, products).map(p => p.name))]; return names.length > 1 && names.length <= 8 ? which(names) : { body: words.items, asked: "items" } }
   // The same thing twice, when it was asked for once, is one. And no fries for the straw potato of a sandwich.
   const once = askedTimes(text) === 1 && new Set(d.edits.filter(e => e.op === "add").map(e => e.product)).size === 1, straw = !friesNamed(text) && d.edits.some(e => { const p = e.op === "add" && e.product !== null ? products[e.product - 1] : undefined; return !!p && !!listed(p, parts(text, 1)![0])?.keep.includes("Batata palha") }), alike = new Set<string>()
-  const edits = d.edits.filter(e => {
+  // "2 guaravitas" that came back as Guaraviton. The one written out in full is the one they want.
+  const written = namedIn(text, products), chosen_ = d.edits.filter(e => e.op === "add" && e.product !== null).map(e => products[e.product! - 1]), unmet = written.filter(p => !chosen_.includes(p)), strange = chosen_.filter(p => p && !written.includes(p) && unmet.some(u => u.category === p.category && !u.groups.length && !p.groups.length))
+  const swap = unmet.length === 1 && strange.length === 1 ? { from: products.indexOf(strange[0]) + 1, to: products.indexOf(unmet[0]) + 1 } : null
+  // Nothing at all, for "2 de salsicha completos".
+  const guess = !d.edits.length && !cart.lines.length && d.doubt && ["missing", "product"].includes(d.doubt.about) ? byChoice(products, text) : null
+  const given: Decision["edits"] = guess ? [{ op: "add", line: null, product: products.indexOf(guess.product) + 1, quantity: guess.quantity, without: [], choices: [{ group: guess.group, option: guess.option, quantity: 1, half: "both" }], extras: [], note: null }]
+    : d.edits.map(e => swap && e.op === "add" && e.product === swap.from ? { ...e, product: swap.to, without: [], choices: [], extras: [] } : e)
+  const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
+  const edits = given.filter(e => {
+    if (e === extra) return false
     if (e.op !== "add" || e.product === null) return true
     if (straw && /^batata\b/i.test(products[e.product - 1]?.name ?? "")) return false
     const key = JSON.stringify([e.product, e.quantity]), again = alike.has(key)
@@ -258,9 +268,14 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
+  // "Somente carne e queijo" of a burger that has no cheese is not only the meat.
+  if (!later.length) for (const [i, e] of adds.entries()) {
+    const product = products[e.product! - 1], line = next.lines.find(l => l.productId === product?.id)
+    if (product && line && spoke && lacksCheese(product, spoke[i]) && !Object.keys(line.changes).some(k => /^\+.*(queijo|cheddar|catupiry)/i.test(k))) { later.push({ body: words.addon(product.name, product.extras.filter(x => !x.stockOut).map(x => x.label)), asked: "choice" }); break }
+  }
   // What was in doubt is in the words, and has been dealt with above.
   const answered = !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
-  if (d.doubt && !answered && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  if (d.doubt && !answered && !guess && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })

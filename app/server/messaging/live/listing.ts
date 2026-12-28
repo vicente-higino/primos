@@ -38,7 +38,7 @@ function heard(said: string[], label: string) {
 export function mentioned(product: MenuItem, label: string, text: string) {
   const own = heard(wordsOf(text), label)
   if (!own.length) return false
-  if (own.length === wordsOf(label).length || spoken(product.name, label, text).more) return true
+  if (own.length === wordsOf(label).length || spoken(product.name, label, text).more || (slice(wordsOf(text)) && wordsOf(label)[1] === "prato")) return true
   return ![...product.removable, ...product.parts.map(p => p.name)].some(name => flat(name) !== flat(label) && own.every(w => wordsOf(name).includes(w)))
 }
 /** Words that ask for something to be left out. Otherwise a removal the model made up would reach the kitchen. */
@@ -71,6 +71,19 @@ function shared(own: string[], count: number) {
   const bare = trimmed.findIndex(c => c.at(-1) === "sem"), told = bare < 0 ? -1 : trimmed.findIndex((c, i) => i !== bare && c.includes("com"))
   if (told >= 0) { const at = trimmed[told].indexOf("com"); trimmed[bare].push(...trimmed[told].slice(at + 1)); trimmed[told].splice(at) }
   return trimmed.map(c => [...head, ...c].join(" "))
+}
+/** "Dois de linguiça, um sem isto e o outro sem aquilo" is two, though the first words may look like one more. */
+export const sharedAmong = (text: string, count: number) => shared(goods(text), count) !== null
+/** "Queijo" asked of a sandwich that has none: neither in it nor something to take for granted. */
+export const lacksCheese = (product: MenuItem, part: string) => { const { wanted } = readList(product, part); return (slice(wanted) || wanted.includes("queijo")) && ![...product.removable, ...product.parts.map(p => p.name)].some(name => wordsOf(name)[0] === "queijo" && !(slice(wanted) && wordsOf(name)[1] === "ralado")) }
+const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 }
+/** "2 de salsicha completos" never says hot dog, and no other product comes with salsicha. Only for one thing asked for. */
+export function byChoice(items: MenuItem[], text: string): { product: MenuItem; group: number; option: number; quantity: number } | null {
+  const own = goods(text), cut = cuts(own, true)
+  if (cut.length !== 1) return null
+  const said = cut[0], first = said.find(w => numbers[w] || /^\d{1,2}x?$/.test(w))
+  const found = items.flatMap(product => product.groups.flatMap((group, g) => group.halves || (group.max ?? 1) > 1 ? [] : group.options.flatMap((option, o) => { const name = wordsOf(option.label); return name.length === 1 && name[0].length > 5 && said.some(w => like(w, name[0])) ? [{ product, group: g + 1, option: o + 1 }] : [] })))
+  return found.length === 1 && found[0].product.removable.length ? { ...found[0], quantity: first ? numbers[first] ?? parseInt(first, 10) : 1 } : null
 }
 /** How many different things were asked for, as far as the quantities tell. */
 export const askedTimes = (text: string) => cuts(goods(text), true).length
@@ -133,11 +146,13 @@ export function listed(product: MenuItem, part: string): Listing | null {
 }
 /** What a sandwich is made of, which is never taken off. Named after "só", it means nothing else. */
 const base = /^(carnes?|pao|paes|salsichas?|linguicas?|hamburguer|hamburger|queijo)$/
+/** "Carne e queijo" is the slice, and not the grated one. */
+const slice = (wanted: string[]) => wanted.includes("queijo") && wanted.some(w => /^carnes?$/.test(w)) && !wanted.includes("ralado")
 /** Whether a name was written, whole or by the word that tells it. "Queijo" alone is the slice where there is one. */
 function asked(product: MenuItem, wanted: string[], name: string) {
   if (saysRelish(wanted) && relishOf(product).includes(name)) return true
   const found = heard(wanted, name)
-  if (!found.length) return false
+  if (!found.length || (slice(wanted) && wordsOf(name)[1] === "ralado")) return false
   if (found.length === wordsOf(name).length && (wordsOf(name)[1] !== "prato" || wanted.includes("prato"))) return true
   const others = [...new Set([...product.removable, ...product.extras.map(e => e.label)])].filter(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0])
   if (!others.length) return true
