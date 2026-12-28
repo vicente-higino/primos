@@ -208,21 +208,28 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     }
   }
   const ways = whenUnsaid(text, methods), chosen = d.payment === null ? undefined : methods[d.payment - 1]
+  // "Dinheiro, troco 100" says it all. Written this plainly, it is never lost or asked again.
+  const plainly = said(text, methods)
+  if (plainly) {
+    next.method = plainly.method.id
+    if (plainly.method.category !== "cash") delete next.tender
+    else if (plainly.tender !== undefined) next.tender = plainly.tender
+  }
   // "No pix" may be now or at the door, and only the customer knows. What was settled before stays.
   const unsaid = !!ways.length && (chosen ? ways.includes(chosen) && cart.method !== chosen.id : !next.method)
   if (d.payment !== null) {
     const method = unsaid ? undefined : chosen
-    if (method) {
+    if (method && !plainly) {
       next.method = method.id
       if (method.category !== "cash") delete next.tender
     }
   }
-  if (d.change !== null) {
+  if (d.change !== null && plainly?.tender === undefined) {
     const given = wrote(text, d.change) || d.change === "exato" ? tenderOf(d.change) : null, cash = methods.find(m => m.category === "cash")
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
-  if (d.doubt) {
+  if (d.doubt && !(d.doubt.about === "payment" && plainly)) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if (about === "removal" && one) later.push({ body: words.without(one.name, one.removable), asked: "choice" })
@@ -346,6 +353,20 @@ const isCard = (m: Pick<PayOption, "category">) => ["credit", "debit", "card"].i
 export function askedAbout<T extends Pick<PayOption, "category" | "ahead"> & { base?: string }>(text: string, options: T[]): T[] {
   const said = normalize(text)
   return /\bpix\b/.test(said) ? options.filter(m => m.category === "pix") : /\b(cartao|credito|debito)\b/.test(said) ? options.filter(m => m.ahead === "card" || (isCard(m) && (/\bcartao\b/.test(said) || !m.base || said.includes(normalize(m.base))))) : options
+}
+
+/** The one way to pay that the words name, and the change for it. Nothing when they name two, none, or leave a choice. */
+export function said<T extends Pick<PayOption, "category" | "ahead"> & { base?: string }>(text: string, options: T[]): { method: T; tender?: number | "exact" } | null {
+  const words = normalize(text), kinds = [/\bdinheiro\b|\btroco\b|\bem especie\b/, /\bpix\b/, /\bcredito\b/, /\bdebito\b/].filter(kind => kind.test(words)).length
+  if (kinds !== 1 || /\b(nao|sem) (tenho |aceit\w* |quero |e )?(dinheiro|pix|credito|debito)\b|\bcartao\b.*\bdinheiro\b|\bdinheiro\b.*\bcartao\b/.test(words)) return null
+  if (!/\b(pix|credito|debito)\b/.test(words)) {
+    const method = options.find(m => m.category === "cash"), note = /\btroco\s+(?:(?:p(?:a?ra)?|pro|de)\b\s*\/?\s*)?(?:uma? )?(?:nota )?(?:de )?(?:r\$\s*)?(\d{1,4}(?:[.,]\d{2})?)\b/.exec(words.replace(/p\/\s*/g, "para ")) ?? /\bdinheiro\b[^\d]{0,12}\b(?:nota de|com) (?:r\$\s*)?(\d{1,4}(?:[.,]\d{2})?)\b/.exec(words)
+    if (!method) return null
+    const given = /\b(sem troco|nao precisa de troco|trocado|certinho)\b/.test(words) ? "exact" as const : note ? tenderOf(note[1]) : null
+    return { method, ...(given === null ? {} : { tender: given }) }
+  }
+  const some = askedAbout(text, options)
+  return some.length === 1 && !whenUnsaid(text, options).length ? { method: some[0] } : null
 }
 
 /** The same Pix or card both now and at the door, when they did not say which. */

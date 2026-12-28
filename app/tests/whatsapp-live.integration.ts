@@ -628,6 +628,19 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("a payment written plainly is never lost, whatever the model answers", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const pizza = (await currentMenu()).items.find(i => i.name === "Pizza Gigante 45cm")!, half = pizza.groups.findIndex(g => g.halves), flavour = pizza.groups[half].options.findIndex(o => o.label === "Portuguesa") + 1
+    const text = "Gigante portuguesa sem tomate, cortar fatias, refrigerante, dinheiro troco 100 rua padre boss 448"
+    // As it happened: nothing about the payment came back. Or a doubt, or another way.
+    for (const more of [{}, { doubt: { about: "payment" as const, products: [], text: null } }, { payment: 2 }]) {
+      await reset(); state.script = (_, at) => ({ edits: [item(at(pizza.name), { choices: [{ group: half + 1, option: flavour, quantity: 1, half: "both" }] })], address: { ...place, street: "rua padre boss", number: "448", district: null }, ...more })
+      await w.say(text, rui); const cart = (await w.chat(rui)).cart as { method?: string; tender?: number; lines: object[] }
+      assert.deepEqual([cart.method, cart.tender, cart.lines.length], ["cash", 10_000, 1], JSON.stringify(more))
+    }
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.

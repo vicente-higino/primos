@@ -1,3 +1,4 @@
+import { normalize } from "../../../src/search.ts"
 import { randomBytes, randomInt } from "node:crypto"
 import { Prisma, type OnlineOrder, type WaChat } from "../../../generated/prisma/client.ts"
 import { fits, plannable, type MethodInfo } from "../../../src/payments.ts"
@@ -29,14 +30,24 @@ export const agentActor = { actor: "Atendente virtual", deviceId: "whatsapp" }
 export type PayOption = { id: string; method: string; name: string; /** Without "agora" or "ao receber". */ base: string; category: MethodInfo["category"]; ahead?: "pix" | "card" }
 type Type = "Delivery" | "Pickup"
 
+/**
+ * Methods that only exist for the provider's page, such as "Pix Online", are no way to pay a courier (owner report,
+ * 2026-12-27). Told by the name, or by being the store's own while another of the same kind is taken at the door.
+ */
+export function atDoor<T extends Pick<MethodInfo, "id" | "name" | "category">>(methods: T[], online: string[]) {
+  const named = (m: T) => /\b(on ?line|site|internet|mercado pago)\b/.test(normalize(m.name).replace(/[^a-z0-9]+/g, " "))
+  return methods.filter(m => !named(m) && !(online.includes(m.id) && methods.some(o => o !== m && o.category === m.category && !named(o) && !online.includes(o.id))))
+}
+
 /** The ones Pagamentos accepts for this kind of order, those of the published store that a provider confirms first. */
 export async function payOptions(tx: Tx, type: Type | undefined): Promise<PayOption[]> {
   const { methods } = await paymentConfig(tx), usable = plannable(methods).filter(m => m.active), at = (m: MethodInfo) => (type ? [type] : ["Delivery", "Pickup"] as const).some(orderType => fits(m, { source: "WhatsApp", orderType }))
-  const config = pixReady() || cardsReady() ? (await publishedConfig(await readState(tx), tx))?.config : undefined, now: PayOption[] = []
+  const store = (await publishedConfig(await readState(tx), tx))?.config, config = pixReady() || cardsReady() ? store : undefined, now: PayOption[] = []
   const add = (ahead: "pix" | "card", { method }: StoreConfig["pix"] | StoreConfig["card"], base: string) => { const m = usable.find(x => x.id === method && at(x)); if (m) now.push({ id: "now:" + ahead, method, name: base + " agora", base, category: m.category, ahead }) }
   if (config?.pix.on && pixReady() && !pixProblem(config.pix, methods)) add("pix", config.pix, "Pix")
   if (config?.card.on && cardsReady() && !cardProblem(config.card, methods)) add("card", config.card, "Cartão")
-  return [...now, ...usable.filter(at).map(m => ({ id: m.id, method: m.id, name: now.length ? m.name + " ao receber" : m.name, base: m.name, category: m.category }))]
+  const online = [store?.pix.on && store.pix.method, store?.card.on && store.card.method].filter(m => !!m) as string[]
+  return [...now, ...atDoor(usable.filter(at), online).map(m => ({ id: m.id, method: m.id, name: now.length ? m.name + " ao receber" : m.name, base: m.name, category: m.category }))]
 }
 
 export type Ahead = { card: boolean; details: Details; menuVersion: number; areaVersion: number; when: number }
