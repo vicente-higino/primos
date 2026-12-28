@@ -294,7 +294,7 @@ export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
   const plan = await deliveryPlan(), address = cart.address
   if (!plan.version) return { body: words.lost, hand: "Entrega sem áreas configuradas" }
   // The team has settled it.
-  if (cart.area && address?.street && address.number && plan.areas.some(a => a.active && a.id === cart.area)) return null
+  if (cart.area && address?.street && address.number && (cart.area === "default" || plan.areas.some(a => a.active && a.id === cart.area))) return null
   if (cart.pin && cart.point) {
     if (cart.pin === "said" && address?.street && address.number && await farApart(cart.point, address)) return { body: words.where(address.street + ", " + address.number), asked: "where", choices: taps.where(pinKey(cart)) }
     if (!address?.street) {
@@ -388,7 +388,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
     return { body: words.lost, hand: "Item ou opção inválida" }
   }
   const chosen = cart.area ? quoteArea(plan, cart.point, cart.area) : null
-  const area = cart.type !== "Delivery" || !cart.address ? null : chosen?.area ? { area: { id: chosen.area.id, name: chosen.area.name, minutes: chosen.minutes, feeCents: chosen.feeCents, minimumCents: 0 } } : areaAt(plan, { areas: {} }, cart.point ?? null)
+  const area = cart.type !== "Delivery" || !cart.address ? null : chosen && (chosen.area || (cart.area === "default" && !chosen.matches.length)) ? { area: { id: chosen.area?.id ?? "default", name: chosen.area?.name ?? "", minutes: chosen.minutes, feeCents: chosen.feeCents, minimumCents: 0 } } : areaAt(plan, { areas: {} }, cart.point ?? null)
   if (area && !("area" in area)) return { body: words.pin, asked: "pin", choices: [taps.human] }
   const feeCents = area ? area.area.feeCents : 0, areaId = area && area.area.id !== "default" ? area.area.id : null
   const { pricing } = await priceSale(tx, { source: "WhatsApp", orderType: cart.type, method: method.method, areaId, feeCents },
@@ -409,7 +409,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   if (area) {
     const { reference, ...place } = cart.address!
     order.delivery = locate(plan, { phone, address: addressLine({ ...place, reference }).slice(0, 240), reference: reference.slice(0, 160), fee: "0", minutes: 45, collection: method.ahead ? "prepaid" : method.method,
-      tendered: given === null ? "" : (given / 100).toFixed(2) }, cart.point, areaId ?? undefined)
+      tendered: given === null ? "" : (given / 100).toFixed(2) }, cart.point, areaId ?? cart.area)
     try { deliveryData({ ...order, total: (totalCents - totals.feeCents + totals.feeDiscountCents) / 100 }, plan) } catch { return { body: words.lost, hand: "Endereço ou taxa para conferir" } }
   }
   const when = area ? readyAt + area.area.minutes * 60_000 : readyAt

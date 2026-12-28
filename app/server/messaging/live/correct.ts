@@ -24,13 +24,13 @@ const missing: Partial<Record<Asked, string>> = {
 }
 const explain = (answer: Answer) => answer.asked ? missing[answer.asked] ?? answer.body : answer.hand ? "Confira o pedido: " + answer.hand.toLowerCase() + "." : answer.body
 
-/** The order as the team left it. A location the customer sent stays while the address is the same. */
+/** The order as the team left it. The point on their map is the one that counts, wherever it came from. */
 function cartFrom(old: LiveCart, input: WhatsappOrder): LiveCart {
-  const { address, type } = input, same = !!address && old.address?.street === address.street && old.address.number === address.number && old.address.district === address.district
+  const { address, type, point } = input
   return { lines: input.lines.map(l => ({ id: l.id, productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}) })), ...(type ? { type } : {}),
-    ...(type === "Delivery" && address?.street ? { address: { ...address, city: same ? old.address!.city : "" }, ...(input.area ? { area: input.area } : {}) } : {}),
-    // Whoever corrects has already seen where it is.
-    ...(type === "Delivery" && old.point && (same || (!old.address && old.pin)) ? { point: old.point, ...(old.pin ? { pin: address?.street ? "sure" as const : old.pin } : {}) } : {}),
+    ...(type === "Delivery" && address?.street ? { address, ...(input.area ? { area: input.area } : {}) } : {}),
+    // Whoever corrects has already seen where it is. Without an address yet, it is still the customer's to explain.
+    ...(type === "Delivery" && point ? { point, pin: address?.street ? "sure" as const : old.pin ?? "said" as const } : {}),
     ...(input.method ? { method: input.method } : {}), ...(input.tender ? { tender: tenderOf(input.tender) ?? "exact" } : input.send === "kitchen" || old.tender === "exact" ? { tender: "exact" as const } : {}), ...(input.name ? { name: input.name } : {}) }
 }
 

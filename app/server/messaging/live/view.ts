@@ -62,7 +62,7 @@ export async function inbox(demo: boolean, assign: boolean): Promise<WhatsappVie
 const page = 60
 function draftOf(cart: LiveCart): OrderDraft {
   const { address, tender } = cart
-  return { lines: cart.lines, type: cart.type ?? null, address: address ? { street: address.street, number: address.number, complement: address.complement, district: address.district, reference: address.reference } : null,
+  return { lines: cart.lines, type: cart.type ?? null, address: address ? { street: address.street, number: address.number, complement: address.complement, district: address.district, reference: address.reference, city: address.city } : null, point: cart.point ?? null,
     area: cart.area ?? null, method: cart.method ?? null, tender: typeof tender === "number" ? (tender / 100).toFixed(2).replace(".", ",") : "", name: cart.name ?? "" }
 }
 async function methodsOf(): Promise<OrderMethod[]> {

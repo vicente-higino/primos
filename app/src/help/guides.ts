@@ -98,7 +98,7 @@ const list = [
   ], wrong: "Fechado, ele só recusa pedidos. Cardápio, preços, taxa de entrega, horário, endereço e formas de pagamento continuam sendo respondidos." },
   { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
-    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento.",
+    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento. Para marcar o local, toque em **Marcar no mapa** ou **Corrigir no mapa**.",
     "Toque em **Conferir pedido**.",
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",

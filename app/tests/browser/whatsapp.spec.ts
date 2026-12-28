@@ -11,7 +11,7 @@ const entries: Record<number, Entry[]> = {
   3: [{ id: "m4", at: at(-2), body: "Um x-tudo", from: "customer" }, sent(5, { state: "approval", buttons: ["Confirmar pedido", "Mudar pedido", "Falar com atendente"] })], 4: [sent(6, { state: "uncertain", problem: "Sem confirmação. Confira no celular se chegou.", canResolve: true })], 5: [], 6: [],
 }
 
-const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, area: null, method: null, tender: "", name: "" }
+const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
@@ -185,6 +185,9 @@ test("Enter sends the answer once and keeps the field ready, and Shift+Enter sta
 })
 
 test("staff correct an order, send it back or register it", async ({ page, hasTouch }, info) => {
+  const street = { id: 1, street: "Rua Teste das Flores", district: "Centro", city: "Nova Iguaçu", number: "", point: { lat: -22.75, lng: -43.45 } }
+  await page.route("**/api/map/info", route => route.fulfill({ status: 404, body: "" }))
+  await page.route("**/api/addresses", route => { const body = route.request().postDataJSON(); return route.fulfill({ json: [body.action === "number" ? { ...street, number: body.number } : street] }) })
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), dialog = page.getByRole("dialog"), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
   const { calls, state } = await open(page), last = () => calls.at(-1)!.body as WhatsappOrder
   await tap(button(/Rui Fictício/))
@@ -198,13 +201,20 @@ test("staff correct an order, send it back or register it", async ({ page, hasTo
   await tap(button("Dados", dialog))
   const pick = (group: string, name: string | RegExp) => tap(dialog.getByRole("group", { name: group }).getByRole("button", { name }))
   await pick("Tipo", "Entrega")
-  await dialog.getByLabel("Rua", { exact: true }).fill("Rua Fictícia"); await dialog.getByLabel("Número", { exact: true }).fill("12")
+  // The same address search and map as Entregas.
+  await dialog.getByLabel("Endereço").fill("Rua Teste das"); await tap(button(/Rua Teste das Flores/, dialog).first())
+  await dialog.getByRole("textbox", { name: "Número" }).fill("12")
+  await expect(dialog.getByRole("button", { name: "Confirmar ponto" })).toBeVisible(); await tap(button("Confirmar ponto", dialog))
+  const map = dialog.locator(".maplibregl-canvas"); await expect(map).toBeVisible()
+  await tap(button("Corrigir no mapa", dialog)); await map.scrollIntoViewIfNeeded(); await (hasTouch ? map.tap({ position: { x: 70, y: 170 } }) : map.click({ position: { x: 70, y: 170 } }))
+  await expect(dialog.getByText("Entrada ajustada manualmente")).toBeVisible(); await page.screenshot({ path: info.outputPath("map.png") })
+  await tap(button("Confirmar ponto", dialog))
   await pick("Área de entrega", /^Longe/); await pick("Pagamento", "Dinheiro ao receber")
   await dialog.getByLabel("Troco para (R$)").fill("50")
   await page.screenshot({ path: info.outputPath("details.png"), fullPage: true })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await tap(button("Ver pedido", dialog)); await tap(button("Conferir pedido", dialog))
-  await expect(dialog).toContainText("Rua Fictícia, 12"); await expect(dialog).toContainText("troco para R$ 50"); await expect(dialog).not.toContainText("Guaravita")
+  await expect(dialog).toContainText("Rua Teste das Flores, 12"); await expect(dialog).toContainText("troco para R$ 50"); await expect(dialog).not.toContainText("Guaravita")
   for (const target of await dialog.locator("button:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
   await page.screenshot({ path: info.outputPath("review.png") })
   // Refused, it stays open with the reason.
@@ -213,7 +223,9 @@ test("staff correct an order, send it back or register it", async ({ page, hasTo
   state.refuse = ""
   await tap(button("Registrar pedido", dialog))
   await expect(page.getByText("Pedido #1099 registrado. O cliente recebe o número.")).toBeVisible()
-  expect(last()).toMatchObject({ chatId: 2, send: "kitchen", type: "Delivery", area: "b", method: "cash", tender: "50", name: "Rui Fictício", address: { street: "Rua Fictícia", number: "12" }, lines: [{ productId: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }] })
+  expect(last()).toMatchObject({ chatId: 2, send: "kitchen", type: "Delivery", area: "b", method: "cash", tender: "50", name: "Rui Fictício", address: { street: "Rua Teste das Flores", number: "12", district: "Centro", city: "Nova Iguaçu" }, lines: [{ productId: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }] })
+
+  expect((last().point!.lat).toFixed(1)).toBe("-22.8"); expect(last().point!.lng.toFixed(1)).toMatch(/^-43\.[45]$/)
 
   // Unfinished, only the customer can complete it.
   await tap(button("Corrigir pedido"))
