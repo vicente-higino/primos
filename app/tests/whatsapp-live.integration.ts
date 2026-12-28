@@ -584,6 +584,50 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     assert.equal(asked.length, 2)
   })
 
+  await t.test("the last order comes back, at today's prices and with what is still sold", async () => {
+    const id = (await w.chat(rui)).id, today = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }).format(new Date())
+    const reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const pin = async () => { await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: -22.75, longitude: -43.48 } } })); await w.step() }
+    // Nobody with this number ever ordered.
+    const all = await db.order.findMany({ where: { OR: [{ waQuote: { chatId: id } }, { delivery: { phone: "11900000202" } }, { contactPhone: "11900000202" }] }, select: { id: true } })
+    await reset(); await db.order.updateMany({ where: { id: { in: all.map(o => o.id) } }, data: { canceledAt: new Date() } })
+    const calls = state.calls; assert.match(await w.say("repetir ultimo pedido", rui), /Não encontrei um pedido anterior/); assert.equal(state.calls, calls)
+
+    // One with a removal, an address of the chat, a location and a way to pay.
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 2, without: ["Ovo"] }), item(at("Guaravita"))], type: "Delivery", address: { ...place, street: "Rua Que Não Existe" }, payment: 2 })
+    await w.say("2 x-tudo sem ovo e uma guaravita, entrega na Rua Que Não Existe 12, Centro, no pix", rui); await pin()
+    assert.match(await w.say(codeOf(state.phone.at(-1)!.body), rui), /Pedido confirmado/)
+    // Under way, a person decides, as before.
+    await w.say("repetir ultimo pedido", rui); assert.equal((await w.chat(rui)).state, "waiting")
+
+    await reset(); const before = state.calls, again = await w.say("repetir último pedido", rui)
+    assert.ok(again.startsWith("Trouxe o seu pedido de " + today + ", com os preços de hoje.\n\nConfira o seu pedido:"), again)
+    assert.match(again, /2× X-tudo · R\$ 42,00[^]*Sem ovo[^]*1× Guaravita/i); assert.match(again, /Entrega: R\$ 5,00/); assert.match(again, /Entregar em: Rua Que Não Existe, 12/); assert.match(again, /Pagamento na entrega: Pix/)
+    assert.equal(state.calls, before, "no model")
+    // It is confirmed like any other.
+    const made = await db.order.count({ where: { waQuote: { chatId: id } } }); assert.match(await w.say(codeOf(again), rui), /Pedido confirmado/); assert.equal(await db.order.count({ where: { waQuote: { chatId: id } } }), made + 1)
+
+    // With a change, only the change is read.
+    await reset(); state.script = input => { assert.equal(input.text, "tira a guaravita"); assert.equal(input.cart.lines.length, 2); return { edits: [{ ...item(1), op: "remove", line: 2, product: null, quantity: null }] } }
+    const changed = await w.say("quero o mesmo pedido de ontem, mas tira a guaravita", rui); assert.match(changed, /^Trouxe o seu pedido/); assert.match(changed, /2× X-tudo/); assert.doesNotMatch(changed, /Guaravita/)
+    // In the middle of another one, "a mesma coisa" is for the model, and the last order replaces it only when named.
+    await reset(); state.script = (_, at) => ({ edits: [item(at("X-bacon"))] }); await w.say("um x-bacon", rui); let asked = 0; state.script = () => { asked++; return { intent: "unclear" } }
+    await w.say("a mesma coisa", rui); assert.equal(asked, 1); assert.match(await w.say("melhor repetir meu último pedido", rui) + await w.say("repetir meu último pedido", rui), /Trouxe o seu pedido/)
+
+    // Today's menu: another price, and one product gone.
+    const revision = await currentMenu(), row = await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" } })
+    const items = structuredClone(revision.items); items.find(i => i.name === "X-tudo")!.base += 1; items.find(i => i.name === "Guaravita")!.availability = "soldOut"
+    await db.menuRevision.create({ data: { ...row, version: row.version + 1, items: items as never } })
+    try {
+      await reset(); const later = await w.say("o de sempre", rui); assert.match(later, /Não deu para repetir tudo: 1× Guaravita\./); assert.match(later, /2× X-tudo · R\$ 44,00/); assert.doesNotMatch(later, /1× Guaravita ·/)
+    } finally { await db.menuRevision.delete({ where: { version: row.version + 1 } }) }
+
+    // Made at the counter for the same phone: the items come back, and the address is asked for.
+    await reset(); const last = await db.order.findFirstOrThrow({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" } }); await db.waQuote.updateMany({ where: { chatId: id }, data: { orderId: null } })
+    assert.ok(last); const other = await w.say("repetir ultimo pedido", rui); assert.match(other, /Trouxe o seu pedido/); assert.match(other, /Qual é o endereço/); assert.doesNotMatch(other, /Rua Que Não Existe/)
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.
