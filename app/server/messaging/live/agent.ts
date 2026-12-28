@@ -26,6 +26,7 @@ import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Payin
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
+import { lastOrder, repeatAsk } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
@@ -351,6 +352,16 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (/^((no|em|pago no|pago em|vai ser|quero pagar no) )?(pix|cartao|(cartao de |no )?(credito|debito))$/.test(simple(text))) {
     const some = askedAbout(text, await db.$transaction(tx => payOptions(tx, cart.type)))
     if (some.length > 1) return go(cart, payQuestion(some))
+  }
+  // "Repetir o último pedido" needs no model. In the middle of an order, "a mesma coisa" may be one more of the same.
+  const wish = repeatAsk(text)
+  if (wish && (wish.earlier || !cart.lines.length)) {
+    const last = await lastOrder(chat)
+    if (!last) return { do: "answer", body: words.nothingBefore, choices: [taps.menu], keepQuote: true }
+    const brought = { ...last.cart, ...(cart.pin && cart.point ? { type: "Delivery" as const, point: cart.point, pin: cart.pin, address: undefined, area: undefined } : {}) }, told = words.repeated(last.day, last.gone)
+    if (!wish.rest) return go(brought, undefined, told)
+    const next = await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: brought as unknown as Prisma.JsonObject } }, wish.rest)
+    return after(told, next.do === "answer" && next.cart === undefined ? { ...next, cart: brought, keepQuote: undefined } : next)
   }
   // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
   if (cart.lines.length && isDone(text)) return go(cart)
