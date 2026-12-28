@@ -668,6 +668,29 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("the same address as last time, when it was written in this chat", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const pin = async () => { await w.webhook(w.event("message.received", { from: rui, message_id: crypto.randomUUID(), type: "location", message: { from: rui.slice(1), type: "location", location: { latitude: -22.75, longitude: -43.48 } } })); await w.step() }
+    const order: Script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", payment: 2 })
+    // Nothing delivered from this chat yet: it says so, and asks for all of it.
+    await reset(); await db.waQuote.updateMany({ where: { chatId: id }, data: { orderId: null } }); state.script = order; assert.match(await w.say("um x-tudo pra entregar no pix", rui), /Qual é o endereço/)
+    const calls = state.calls; assert.match(await w.say("Msm endereço", rui), /Não tenho mais o endereço do seu último pedido/); assert.equal(state.calls, calls)
+    // One delivery, with its location.
+    state.script = () => ({ address: { ...place, street: "Rua Que Não Existe" } }); await w.say("Rua Que Não Existe 12, Centro", rui); await pin(); assert.match(await w.say(codeOf(state.phone.at(-1)!.body), rui), /Pedido confirmado/)
+    // As it was written, twice, in a real chat.
+    for (const text of ["Msm endereço", "Último endereço"]) {
+      await reset(); state.script = order; assert.match(await w.say("um x-tudo pra entregar no pix", rui), /Qual é o endereço/); const before = state.calls, again = await w.say(text, rui)
+      assert.match(again, /^Entrega em Rua Que Não Existe, 12, como da última vez\.\n\nConfira o seu pedido/); assert.match(again, /Entrega: R\$ 5,00/); assert.equal(state.calls, before, "no model")
+    }
+    // In one message, the rest is read without it.
+    await reset(); state.script = (input, at) => { assert.equal(input.text, "um x-tudo no pix"); return { edits: [item(at("X-tudo"))], payment: 2 } }
+    assert.match(await w.say("um x-tudo no pix, entrega no mesmo endereço", rui), /como da última vez\.[^]*Entregar em: Rua Que Não Existe, 12/)
+    // A new address in this order is the one that counts.
+    await reset(); state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", payment: 2, address: { ...place, street: "Rua Outra Fictícia", number: "9" } }); await w.say("um x-tudo pra Rua Outra Fictícia 9, Centro, no pix", rui); await pin()
+    assert.match(await w.say("isso, mesmo endereço", rui), /Rua Outra Fictícia, 9/)
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.
