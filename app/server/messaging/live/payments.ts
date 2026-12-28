@@ -27,7 +27,7 @@ const minute = 60_000
 export const agentActor = { actor: "Atendente virtual", deviceId: "whatsapp" }
 
 /** A way to pay, by the id its button carries. `ahead`: now, through the provider. Otherwise on delivery or pickup. */
-export type PayOption = { id: string; method: string; name: string; /** Without "agora" or "ao receber". */ base: string; category: MethodInfo["category"]; ahead?: "pix" | "card" }
+export type PayOption = { id: string; method: string; name: string; /** Without "agora" or "ao receber". */ base: string; /** As the customer reads it: "Pix na entrega". */ label: string; category: MethodInfo["category"]; ahead?: "pix" | "card" }
 type Type = "Delivery" | "Pickup"
 
 /**
@@ -43,11 +43,11 @@ export function atDoor<T extends Pick<MethodInfo, "id" | "name" | "category">>(m
 export async function payOptions(tx: Tx, type: Type | undefined): Promise<PayOption[]> {
   const { methods } = await paymentConfig(tx), usable = plannable(methods).filter(m => m.active), at = (m: MethodInfo) => (type ? [type] : ["Delivery", "Pickup"] as const).some(orderType => fits(m, { source: "WhatsApp", orderType }))
   const store = (await publishedConfig(await readState(tx), tx))?.config, config = pixReady() || cardsReady() ? store : undefined, now: PayOption[] = []
-  const add = (ahead: "pix" | "card", { method }: StoreConfig["pix"] | StoreConfig["card"], base: string) => { const m = usable.find(x => x.id === method && at(x)); if (m) now.push({ id: "now:" + ahead, method, name: base + " agora", base, category: m.category, ahead }) }
+  const add = (ahead: "pix" | "card", { method }: StoreConfig["pix"] | StoreConfig["card"], base: string) => { const m = usable.find(x => x.id === method && at(x)); if (m) now.push({ id: "now:" + ahead, method, name: base + " agora", label: base + " agora", base, category: m.category, ahead }) }
   if (config?.pix.on && pixReady() && !pixProblem(config.pix, methods)) add("pix", config.pix, "Pix")
   if (config?.card.on && cardsReady() && !cardProblem(config.card, methods)) add("card", config.card, "Cartão")
   const online = [store?.pix.on && store.pix.method, store?.card.on && store.card.method].filter(m => !!m) as string[]
-  return [...now, ...atDoor(usable.filter(at), online).map(m => ({ id: m.id, method: m.id, name: now.length ? m.name + " ao receber" : m.name, base: m.name, category: m.category }))]
+  return [...now, ...atDoor(usable.filter(at), online).map(m => ({ id: m.id, method: m.id, name: now.length ? m.name + " ao receber" : m.name, label: now.length ? m.name + (type === "Delivery" ? " na entrega" : type === "Pickup" ? " na retirada" : " ao receber") : m.name, base: m.name, category: m.category }))]
 }
 
 export type Ahead = { card: boolean; details: Details; menuVersion: number; areaVersion: number; when: number }
