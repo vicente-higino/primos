@@ -13,8 +13,10 @@ function distance(a: string, b: string) {
   return row[b.length]
 }
 /** "maio" is maionese, "chedar" is cheddar and "ovos" is ovo. */
-function like(said: string, word: string) {
+export function like(said: string, word: string) {
   if (said === word || said === word + "s" || (said.length >= 4 && word.startsWith(said))) return true
+  // One letter apart, and two different things on every burger.
+  if (/^m[io]lho$/.test(said) && /^m[io]lho$/.test(word)) return false
   return said[0] === word[0] && word.length >= 5 && said.length >= 4 && distance(said, word) <= (word.length >= 8 ? 2 : 1)
 }
 /** Which words of a name were written. Without the first, nothing was. */
