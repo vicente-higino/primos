@@ -6,7 +6,7 @@ import type { MenuItem } from "../src/catalog.ts"
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { menuItems } = await import("../src/catalog.ts")
 const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")
-const { choicesOff, listed, mentioned, onlyTakesOff, parts, removals, takenOff } = await import("../server/messaging/live/listing.ts")
+const { choicesOff, listed, mentioned, onlyTakesOff, parts, relishOf, removals, takenOff } = await import("../server/messaging/live/listing.ts")
 type Decision = Parameters<typeof applyDecision>[1]
 
 const ids = (options: MenuItem["extras"]) => options.map((o, i) => ({ ...o, id: "o" + i }))
@@ -114,4 +114,27 @@ test("whoever takes something off is never offered things to add", () => {
   assert.equal(answer, undefined); assert.equal(cart.lines[0].changes.Refrigerante, "Sem refrigerante")
   const asked = order("tira o abacaxi", { name: pizza.name, note: "sem abacaxi" }).answer; assert.doesNotMatch(asked!.body, /acrescentar/)
   assert.deepEqual(removals(pizza, withSoda).slice(0, 1), ["refrigerante"])
+})
+
+const relish = ["Cebola crua", "Pimentão cru", "Tomate cru"]
+test("molho is the tomato, onion and pepper of every burger and hot dog, and the sauce of a pizza", () => {
+  const with3 = items.filter(i => relish.every(name => i.removable.includes(name))); assert.ok(with3.length >= 9)
+  for (const item of with3) {
+    assert.deepEqual(relishOf(item).sort(), relish, item.name)
+    // As the model answered: the two it knew, and a doubt. Or the word itself, or nothing at all about it.
+    for (const more of [{ without: ["Milho", "Ervilha"] }, { without: ["Milho", "Ervilha", "Molho"] }]) {
+      const { cart } = order(`quero 1 ${item.name} sem milho ervilha molho, vou retirar`, { name: item.name, ...more })
+      assert.deepEqual(off(cart.lines[0].changes), [...relish, "Ervilha", "Milho"].sort(), item.name)
+    }
+    assert.deepEqual(Object.keys(onlyTakesOff([lineOf(item)], items, "tira o molho")!.set!).sort(), relish.map(n => "-" + n))
+    // Asked for, it stays with whatever else was.
+    assert.deepEqual(off(order(`um ${item.name} com milho e molho`, { name: item.name }).cart.lines[0].changes).filter(n => [...relish, "Milho"].includes(n)), [])
+    assert.ok(off(order(`um ${item.name} com milho e molho`, { name: item.name }).cart.lines[0].changes).includes("Ketchup"))
+    assert.deepEqual(off(order("um " + item.name, { name: item.name }).cart.lines[0].changes), [])
+  }
+  for (const item of items.filter(i => i.name.startsWith("Pizza"))) { assert.deepEqual(relishOf(item), []); assert.equal(onlyTakesOff([lineOf(item)], items, "tira o molho"), null) }
+  // Beside a pizza it may be either, unless each item can be told apart.
+  const burger = of("X-duplo"); assert.equal(onlyTakesOff([lineOf(burger), lineOf(pizza, withSoda)], items, "tira o molho"), null)
+  const two = order("uma gigante sem molho e um x-duplo", { name: pizza.name }, { name: burger.name }).cart.lines; assert.deepEqual(off(two[1].changes), [])
+  assert.deepEqual(off(order("uma gigante e um x-duplo sem molho", { name: pizza.name }, { name: burger.name }).cart.lines[1].changes), relish)
 })

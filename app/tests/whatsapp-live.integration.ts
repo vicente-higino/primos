@@ -655,6 +655,19 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("the restaurant's own word: molho is the tomato, onion and pepper", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    await reset(); state.script = (_, at) => ({ edits: [item(at("X-duplo"), { without: ["Milho", "Ervilha"] }), item(at("Guaravita"))], type: "Pickup", doubt: { about: "removal", products: [at("X-duplo")], text: "molho" } })
+    const asked = await w.say("quero 1 xduplo sem milho ervilha molho, Guaravita, retirar pagar ai", rui)
+    assert.doesNotMatch(asked, /dá para tirar/); assert.match(asked, /^Como vai pagar/)
+    const lines = ((await w.chat(rui)).cart as { lines: { name: string; changes: Record<string, string> }[] }).lines
+    assert.deepEqual(lines.map(l => l.name), ["X-duplo", "Guaravita"]); assert.deepEqual(Object.keys(lines[0].changes).sort(), ["-Cebola crua", "-Ervilha", "-Milho", "-Pimentão cru", "-Tomate cru"])
+    // What nobody knows is still asked about.
+    await reset(); state.script = (_, at) => ({ edits: [item(at("X-duplo"))], type: "Pickup", doubt: { about: "removal", products: [at("X-duplo")], text: "abacaxi" } })
+    assert.match(await w.say("um xduplo sem molho e sem abacaxi", rui), /dá para tirar/)
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.

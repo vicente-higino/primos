@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { choicesOff, listed, mentioned, parts, removals, takenOff, takesOff } from "./listing.ts"
+import { choicesOff, hasSauce, listed, mentioned, parts, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -99,7 +99,10 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
+  for (const name of relishOff(product, own)) changes["-" + name] = "remove"
   for (const name of edit.without) {
+    // "Molho" itself, already taken off above.
+    if (/^(molho|vinagrete)$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
     // Nobody asked to leave anything out.
     if (!kept["-" + name] && !takesOff(heard)) continue
     if (!removable.has(name)) return { body: words.without(product.name, [...removable]), asked: "choice" }
@@ -190,6 +193,10 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   // "Tira o refri" that came back as a doubt, or beside something else.
   const off = d.edits.some(e => e.op !== "remove") ? [] : next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), found = product ? choicesOff(product, l.changes, text).filter(c => l.changes[c.group] !== c.option) : []; return found.length ? [{ line: l, found }] : [] })
   if (off.length === 1) next.lines = next.lines.map(l => l === off[0].line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(off[0].found.map(c => [c.group, c.option])) } } : l)
+  // The words may belong to any of the items. With only one they can mean, it is that one.
+  const saucy = next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), names = product ? relishOff(product, text) : []; return names.length ? [{ line: l, product: product!, names }] : [] })
+  if (saucy.length === 1 && !next.lines.some(l => products.some(p => p.id === l.productId && hasSauce(p)))) next.lines = next.lines.map(l => l === saucy[0].line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(saucy[0].names.map(name => ["-" + name, "remove"])) } } : l)
+  const relished = saucy.some(s => s.names.every(name => next.lines.find(l => l.id === s.line.id)?.changes["-" + name]) && !unknownOff(s.product, products, text))
   if (d.type && d.type !== next.type) {
     next.type = d.type
     if (d.type === "Pickup") dropPlace(next)
@@ -227,6 +234,8 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else if (plainly.tender !== undefined) next.tender = plainly.tender
   }
   // "No pix" may be now or at the door, and only the customer knows. What was settled before stays.
+  // "Pagar aí": only how is left to ask.
+  if (!next.method && chosen === undefined && !plainly && methods.some(m => m.ahead) && /\b(pag(o|ar|a)|pagamento)\b.{0,12}\b(ai|la|na (retirada|entrega|hora|loja|porta)|no (local|balcao)|quando (cheg|receb|retir|busc|entreg)\w*|ao receber)\b/.test(normalize(text))) next.door = true
   const unsaid = !!ways.length && (chosen ? ways.includes(chosen) && cart.method !== chosen.id : !next.method)
   if (d.payment !== null) {
     const method = unsaid ? undefined : chosen
@@ -240,7 +249,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
-  if (d.doubt && !(d.doubt.about === "payment" && plainly) && !(off.length === 1 && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  if (d.doubt && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
