@@ -24,6 +24,7 @@ import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
+import { onlyTakesOff } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { lastOrder, repeatAsk } from "./repeat.ts"
@@ -482,6 +483,11 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
   if (/^(e |pode ser |quero |faz )*(o )?(complet[oa]|com tudo)( mesmo)?$/.test(phrase)) {
     const few = cart.lines.filter(l => Object.keys(l.changes).filter(k => k.startsWith("-")).length > 2)
     if (few.length === 1) return { ...cart, asked: undefined, lines: cart.lines.map(l => l === few[0] ? { ...l, changes: Object.fromEntries(Object.entries(l.changes).filter(([k]) => !k.startsWith("-"))) } : l) }
+  }
+  // "Tira o refri", with only one thing it can be.
+  if (cart.lines.length) {
+    const gone = onlyTakesOff(cart.lines, (await db.$transaction(tx => sale(tx))).products, text)
+    if (gone) return { ...cart, asked: undefined, lines: gone.set ? cart.lines.map(l => l.id === gone.line ? { ...l, changes: { ...l.changes, ...gone.set } } : l) : cart.lines.filter(l => l.id !== gone.line) }
   }
   if (cart.asked === "number" && cart.address && /^((numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/?n|sem numero)$/.test(phrase)) {
     const number = /\d+[a-z]?/.exec(phrase)?.[0].toUpperCase() ?? "S/N"

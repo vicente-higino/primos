@@ -6,7 +6,7 @@ import type { MenuItem } from "../src/catalog.ts"
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { menuItems } = await import("../src/catalog.ts")
 const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")
-const { listed, mentioned, parts } = await import("../server/messaging/live/listing.ts")
+const { choicesOff, listed, mentioned, onlyTakesOff, parts, removals, takenOff } = await import("../server/messaging/live/listing.ts")
 type Decision = Parameters<typeof applyDecision>[1]
 
 const ids = (options: MenuItem["extras"]) => options.map((o, i) => ({ ...o, id: "o" + i }))
@@ -77,4 +77,41 @@ test("several items keep their own lists, and in doubt nothing is taken off", ()
 test("short and misspelt names count, and a shared word does not charge", () => {
   for (const [label, text] of [["Cheddar", "com chedar"], ["Catupiry", "com catupiri"], ["Bacon", "com bacom"], ["Queijo prato", "com queijo prato"], ["Queijo prato", "queijo extra"]]) assert.ok(mentioned(dog, label, text), text)
   for (const [label, text] of [["Queijo prato", "com queijo"], ["Bacon", "rua padre boss"], ["Catupiry", "que tal"], ["Presunto", "qual o preço"]]) assert.ok(!mentioned(dog, label, text), text)
+})
+
+const pizza = of("Pizza Gigante 45cm"), soda = pizza.groups.find(g => g.label === "Refrigerante")!.options[1].label, withSoda = { "1ª metade": "Portuguesa", "2ª metade": "Portuguesa", Refrigerante: soda }
+const lineOf = (item: MenuItem, changes: Record<string, string> = {}, quantity = 1) => ({ id: "l-" + item.id, productId: item.id, quantity, changes })
+test("a choice such as the drink of a pizza is taken off like anything else", () => {
+  let checked = 0
+  for (const item of items) for (const group of item.groups) {
+    const none = group.options.find(o => o.label.startsWith("Sem ")), other = group.options.find(o => !o.label.startsWith("Sem "))
+    if (!none || !other || none.label.includes(" ou ")) continue
+    for (const text of ["Tira o refri", "sem refrigerante", "não quero o refri", "pode tirar o refrigerante por favor", "tira o guaraná"]) {
+      assert.deepEqual(onlyTakesOff([lineOf(item, { [group.label]: other.label })], items, text), { line: "l-" + item.id, set: { [group.label]: none.label } }, item.name + ": " + text)
+      checked++
+    }
+  }
+  assert.equal(checked, 15)
+  // Of two things in one choice, only what was named goes, and that is for the model or a person.
+  const fries = of("Batata grande 465g")
+  assert.deepEqual(choicesOff(fries, { Cobertura: "Com cheddar e Catupiry" }, "tira o cheddar"), [])
+  assert.equal(choicesOff(fries, { Cobertura: "Com cheddar" }, "tira o cheddar").length, 1)
+  assert.equal(choicesOff(fries, { Cobertura: "Com cheddar e Catupiry" }, "sem cheddar e sem catupiry").length, 1)
+})
+test("in any doubt the message is read whole", () => {
+  const cart = [lineOf(pizza, withSoda)]
+  for (const text of ["troca o refri por coca", "tira o refri e paga no pix", "tira a cebola", "tira o tomate e o refri", "com refri", "mais um refri", "tira tudo", "um x-tudo sem refri"]) assert.equal(onlyTakesOff(cart, items, text), null, text)
+  assert.equal(onlyTakesOff([...cart, lineOf(of("Pizza Família 40cm"), withSoda)], items, "tira o refri"), null, "two pizzas with one each")
+  assert.equal(onlyTakesOff([...cart, lineOf(of("Refrigerante 2l ou 1,5l"))], items, "tira o refri"), null, "or the bottle on its own")
+  assert.equal(onlyTakesOff([lineOf(pizza, { ...withSoda, Refrigerante: "Sem refrigerante" })], items, "tira o refri"), null)
+  // A whole item of its own.
+  assert.deepEqual(onlyTakesOff([...cart, lineOf(of("Guaravita"))], items, "tira a guaravita"), { line: "l-" + of("Guaravita").id })
+  assert.equal(onlyTakesOff([lineOf(of("Guaravita"), {}, 3)], items, "tira a guaravita"), null, "how many of the three is not said")
+  assert.deepEqual(takenOff("sem cebola com bacon, e tira o ovo"), ["cebola", "e", "o", "ovo"].filter(w => w !== "e"))
+})
+test("whoever takes something off is never offered things to add", () => {
+  const { cart, answer } = order("tira o refri", { name: pizza.name, choices: [{ group: 1, option: pizza.groups[0].options.findIndex(o => o.label === "Portuguesa") + 1, quantity: 1, half: "both" }, { group: 2, option: 2, quantity: 1, half: "both" }], note: "sem refri" })
+  assert.equal(answer, undefined); assert.equal(cart.lines[0].changes.Refrigerante, "Sem refrigerante")
+  const asked = order("tira o abacaxi", { name: pizza.name, note: "sem abacaxi" }).answer; assert.doesNotMatch(asked!.body, /acrescentar/)
+  assert.deepEqual(removals(pizza, withSoda).slice(0, 1), ["refrigerante"])
 })

@@ -72,3 +72,54 @@ export function listed(product: MenuItem, part: string): Listing | null {
   if (!named.length || named.length === free.length || !(named.length > 1 || only || opened)) return null
   return { keep: product.removable.filter(name => sold(name) || named.includes(name)), remove: free.filter(name => !named.includes(name)), sure: named.length > 1 || only }
 }
+
+const takes = /^(sem|tir\w*|retir\w*|remov\w*|exclu\w*)$/, gives = /^(com|mais|so|troc\w*|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
+/** What they want gone, in their words. "Não quero" counts, and "troca o refri por" does not. */
+export function takenOff(text: string): string[] {
+  const said = wordsOf(text), gone: string[] = []
+  let on = false
+  said.forEach((w, i) => {
+    if (takes.test(w) || (/^(quero|precisa|precisava)$/.test(w) && said[i - 1] === "nao")) on = true
+    else if (gives.test(w) || elsewhere.test(w)) on = false
+    else if (on) gone.push(w)
+  })
+  return /\btroc\w*\b/.test(flat(text)) ? [] : gone
+}
+const filler = new Set("o a os as um uma de da do das dos e por favor pf pfv pode ser mais nao quero tudo pizza lanche pedido tambem so isso esse essa ai entao".split(" "))
+type Group = MenuItem["groups"][number]
+/** The option of a group that means nothing, such as "Sem refrigerante", and what it leaves out. */
+function none(group: Group) {
+  const option = group.halves || (group.max ?? 1) > 1 ? undefined : group.options.find(o => /^sem /i.test(o.label))
+  return option && { option, leaves: wordsOf(option.label).slice(1).filter(w => w.length > 3) }
+}
+/** Choices taken off by these words: "tira o refri" on a pizza with "Sem refrigerante". Part of one, such as only the cheddar, is not. */
+export function choicesOff(product: MenuItem, changes: Record<string, string>, text: string): { group: string; option: string; words: string[] }[] {
+  const gone = takenOff(text)
+  if (!gone.length) return []
+  return product.groups.flatMap(group => {
+    const found = none(group)
+    if (!found) return []
+    const now = group.options.find(o => o.label === changes[group.label]), own = now && now !== found.option ? wordsOf(now.label).filter(w => w.length > 3 && !filler.has(w)) : []
+    const names = [...new Set([...found.leaves, ...wordsOf(group.label), ...own])], words = gone.filter(w => names.some(n => like(w, n)))
+    const inside = found.leaves.length > 1 ? found.leaves.filter(l => !now || wordsOf(now.label).some(w => like(w, l))) : []
+    return words.length && inside.every(l => gone.some(w => like(w, l))) ? [{ group: group.label, option: found.option.label, words }] : []
+  })
+}
+/** Everything that may be left out of a product as chosen, for whoever asked to take off something else. */
+export function removals(product: MenuItem, changes: Record<string, string> = {}): string[] {
+  const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])), drinks = product.groups.flatMap(g => { const found = none(g); return found && changes[g.label] && changes[g.label] !== found.option.label ? [found.option.label.slice(4)] : [] })
+  return [...new Set([...drinks, ...product.removable, ...chosen.flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])].filter(name => !changes["-" + name])
+}
+/** The words are all about taking off one thing of one line. Null when there is any doubt, and then the message is read whole. */
+export function onlyTakesOff(lines: { id: string; productId: string; quantity: number; changes: Record<string, string> }[], items: MenuItem[], text: string): { line: string; set?: Record<string, string> } | null {
+  const gone = takenOff(text).filter(w => !filler.has(w)), said = wordsOf(text).filter(w => !takes.test(w) && !filler.has(w))
+  if (!gone.length || gone.length !== said.length) return null
+  const found = lines.flatMap((line): { line: string; set?: Record<string, string> }[] => {
+    const product = items.find(p => p.id === line.productId)
+    if (!product) return []
+    const off = choicesOff(product, line.changes, text).filter(c => line.changes[c.group] !== c.option), names = wordsOf(product.name)
+    if (off.length && gone.every(w => off.some(c => c.words.includes(w)))) return [{ line: line.id, set: Object.fromEntries(off.map(c => [c.group, c.option])) }]
+    return line.quantity === 1 && gone.every(w => w.length > 3 && names.some(n => like(w, n))) ? [{ line: line.id }] : []
+  })
+  return found.length === 1 ? found[0] : null
+}
