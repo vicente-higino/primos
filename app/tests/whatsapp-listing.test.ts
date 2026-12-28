@@ -6,7 +6,7 @@ import type { MenuItem } from "../src/catalog.ts"
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { menuItems } = await import("../src/catalog.ts")
 const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")
-const { choicesOff, listed, mentioned, onlyTakesOff, parts, relishOf, removals, takenOff } = await import("../server/messaging/live/listing.ts")
+const { choicesOff, listed, saucesOf, smallest, mentioned, onlyTakesOff, parts, relishOf, removals, takenOff } = await import("../server/messaging/live/listing.ts")
 type Decision = Parameters<typeof applyDecision>[1]
 
 const ids = (options: MenuItem["extras"]) => options.map((o, i) => ({ ...o, id: "o" + i }))
@@ -146,11 +146,11 @@ test("molho is the tomato, onion and pepper of every burger and hot dog, and the
 
 // The shapes of what real customers write, with nothing of theirs in it (owner, 2026-12-28).
 const left = (text: string, name: string) => { const { cart, answer } = order(text, { name }); const gone = off(cart.lines[0].changes), item = of(name); return { keeps: item.removable.filter(n => !gone.includes(n)).sort(), asked: answer?.asked } }
-test("catchup, parmesão and molhos are what these customers call them", () => {
+test("catchup and parmesão are what these customers call them", () => {
   for (const word of ["catchup", "katchup", "ketchup", "catchap", "ketchap", "quetchup"]) assert.deepEqual(left(`1 x burguer so com maionese ${word} e batata`, "X-burguer").keeps, ["Batata palha", "Ketchup", "Maionese"], word)
   assert.deepEqual(left("um x-duplo sem catchup e sem parmesao", "X-duplo").keeps, of("X-duplo").removable.filter(n => !["Ketchup", "Queijo ralado"].includes(n)).sort())
-  // The ones in a bottle, and not the tomato and onion.
-  assert.deepEqual(left("um x-tudo sem molhos", "X-tudo").keeps, of("X-tudo").removable.filter(n => !["Ketchup", "Mostarda", "Maionese"].includes(n)).sort())
+  // Neither the ones in a bottle nor the tomato and onion: which ones is asked (owner, 2026-12-28).
+  assert.deepEqual(left("um x-tudo sem molhos", "X-tudo"), { keeps: [...of("X-tudo").removable].sort(), asked: "sauces" })
   for (const text of ["um x-tudo sem molho cru", "um x-tudo sem molho"]) assert.deepEqual(left(text, "X-tudo").keeps, of("X-tudo").removable.filter(n => !relish.includes(n)).sort())
   assert.deepEqual(left("um x-duplo so com molho cru", "X-duplo").keeps, relish)
 })
@@ -200,7 +200,7 @@ test("what the words already answer is not asked, and what the model takes off o
   // What cannot be read is still the model's to say, and a real doubt is still asked.
   assert.deepEqual(off(order("um x-tudo sem salada", { name: "X-tudo", without: ["Tomate cru"] }).cart.lines[0].changes), ["Tomate cru"])
   assert.ok(unsure("missing", dog.name, "purê", () => order("um cachorro quente com purê", { name: dog.name })).answer)
-  assert.ok(unsure("addon", "Hambúrguer", "queijo", () => order("1 hamburguer com queijo", { name: "Hambúrguer" })).answer)
+  assert.ok(unsure("addon", "Hambúrguer", "bacon", () => order("1 hamburguer com bacon", { name: "Hambúrguer" })).answer)
   assert.match(unsure("product", "Refrigerante 2l ou 1,5l", "coca 600ml", () => order("dois x burguer e uma coca 600ml", { name: "X-burguer", quantity: 2 })).answer!.body, /Não encontrei "coca 600ml"/)
 })
 test("the courtesy before the first quantity is no item", () => {
@@ -231,6 +231,21 @@ test("the words of a list given back as a note, and cheese where there is none",
     const { cart, answer } = order(said, { name, note }); assert.equal(answer, undefined, said); assert.deepEqual(of(name).removable.filter(n => !off(cart.lines[0].changes).includes(n)).sort(), keeps)
   }
   assert.equal(order("1 cachorro de salsicha sem mostarda com molho cru", { name: dog.name, without: ["Mostarda"], note: "com molho cru" }).answer, undefined)
-  assert.match(order("1 hamburguer somente carne e queijo", { name: "Hambúrguer" }).answer!.body, /acrescentar: Queijo prato/)
-  assert.equal(order("1 hamburguer somente carne e queijo", { name: "Hambúrguer", extras: ["Queijo prato"] }).answer, undefined)
+  // The one that already comes with it (owner, 2026-12-28), and only when nothing else differs.
+  for (const extras of [[], ["Queijo prato"]]) {
+    const { cart, answer, lead } = order("1 hamburguer somente carne e queijo", { name: "Hambúrguer", extras }); assert.equal(answer, undefined)
+    assert.deepEqual([cart.lines[0].name, plus(cart.lines[0].changes), of("X-burguer").removable.filter(n => !off(cart.lines[0].changes).includes(n))], ["X-burguer", [], ["Queijo prato"]]); assert.match(lead!, /Anotei X-burguer, que já vem com queijo prato/i)
+    assert.deepEqual(order("um hamburguer com queijo sem milho", { name: "Hambúrguer", extras, without: ["Milho"] }).cart.lines.map(l => [l.name, off(l.changes)]), [["X-burguer", ["Milho"]]])
+  }
+  assert.deepEqual(unsure("addon", "Hambúrguer", "queijo", () => order("1 hamburguer com queijo", { name: "Hambúrguer" })).answer, undefined)
+  assert.equal(order("um hamburguer com queijo extra", { name: "Hambúrguer", extras: ["Queijo prato"] }).cart.lines[0].name, "Hambúrguer")
+  assert.equal(order("um hamburguer", { name: "Hambúrguer" }).cart.lines[0].name, "Hambúrguer")
+})
+test("pizza pequena is the smallest one, and a small portion of fries stays what it is", () => {
+  for (const [text, next] of [["uma pizza pequena de calabresa", "uma pizza média de calabresa"], ["uma pequena de calabresa", "uma média de calabresa"], ["2 pizzas pequenas", "2 pizzas médias"]]) assert.deepEqual(smallest(items, text), { text: next, name: "Pizza Média 30cm" })
+  for (const text of ["uma batata pequena", "pizza media e batata pequena", "uma pizza grande", "coca pequena"]) assert.equal(smallest(items, text), null, text)
+  assert.equal(smallest([...items, { ...of("Pizza Média 30cm"), id: "x", name: "Pizza Pequena 25cm" }], "uma pizza pequena"), null)
+})
+test("which molhos each answer takes off", () => {
+  assert.deepEqual([...saucesOf(of("X-tudo"), "raw")].sort(), relish); assert.deepEqual([...saucesOf(of("X-tudo"), "bottled")].sort(), ["Ketchup", "Maionese", "Mostarda"]); assert.equal(saucesOf(of("X-tudo"), "all").length, 6)
 })

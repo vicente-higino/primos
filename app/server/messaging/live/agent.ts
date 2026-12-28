@@ -24,7 +24,8 @@ import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
-import { onlyTakesOff } from "./listing.ts"
+import { programsOn } from "../../crm/quote.ts"
+import { onlyTakesOff, saucesOf, smallest } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
@@ -395,6 +396,15 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
   if (cart.lines.length && isDone(text)) return go(cart)
+  const selling = (await db.$transaction(tx => sale(tx))).products
+  // There are none (owner, 2026-12-28), unless one is running in Promoções or has a name on the menu.
+  if (/\bpromo\w*\b/i.test(normalize(text)) && !selling.some(p => /promo/i.test(p.name)) && !(await programsOn()).offers) {
+    const rest = text.split(/\s*(?:[,.;\n?!]|\be\b)\s*/i).filter(part => part && !/promo/i.test(normalize(part)) && !isGreeting(part) && !isThanks(part)).join(", ")
+    if (!rest || !/[a-z]{4}/i.test(rest)) return { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
+    return after(words.noPromo, await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, rest))
+  }
+  const small = smallest(selling, text, cart.before)
+  if (small) return after(words.smallest(small.name), await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, small.text))
   const history = await recentTurns(chat, claimed.messages[0].id, deps.now())
   const d = await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) return { do: "hand", reason: d.failed, body: words.trouble }
@@ -493,6 +503,14 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
   if (cart.asked === "where") {
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(na |a )?(minha )?localizacao( que (eu )?mandei)?$/.test(phrase)) return about("here")
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(no |o )?(meu )?endereco( (escrito|que (eu )?(escrevi|mandei|passei)))?$/.test(phrase)) return about("written")
+  }
+  if (cart.asked === "sauces" && cart.sauces) {
+    const kind = /\b(nenhum|todos|os dois|as duas|ambos|tudo|nada)\b/.test(phrase) ? "all" : /\b(cru|crua|tomate|cebola|pimentao|vinagrete)\b/.test(phrase) ? "raw" : /\b(prontos?|ketchup|catchup|katchup|mostarda|maionese)\b/.test(phrase) ? "bottled" : null
+    if (kind) {
+      const { products } = await db.$transaction(tx => sale(tx)), next: LiveCart = { ...cart, asked: undefined, lines: cart.lines.map(l => { const product = cart.sauces!.includes(l.id) ? products.find(p => p.id === l.productId) : undefined; return product ? { ...l, changes: { ...l.changes, ...Object.fromEntries(saucesOf(product, kind).map(name => ["-" + name, "remove"])) } } : l }) }
+      delete next.sauces; delete next.before
+      return next
+    }
   }
   if (cart.asked === "only" && cart.only) {
     const { line, remove } = cart.only, all = /^(e |pode ser |quero |o )*(complet[oa]|com tudo|normal|tudo)( mesmo)?$/.test(phrase)

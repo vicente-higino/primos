@@ -148,12 +148,12 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
     // A long order does not fit buttons, so it becomes a list with the same choices.
     state.script = (_, at) => ({ edits: many(2, at), type: "Pickup", payment: 2 })
-    const long = await w.say("um de cada, sem os molhos, milho e ervilha")
+    const long = await w.say("um de cada, sem ketchup, mostarda, maionese, milho e ervilha")
     assert.equal(state.phone.at(-1)!.sent.interactive!.type, "list")
     codeOf(long)
     // Longer still, the total would be cut off. A person reads it back instead.
-    const more = [await w.say("mais dois de cada, sem os molhos, milho e ervilha")]
-    if (/Confirmar/.test(more[0])) { assert.match(more[0], /\*Total: R\$/); more.push(await w.say("e mais dois de cada, sem os molhos, milho e ervilha")) }
+    const more = [await w.say("mais dois de cada, sem ketchup, mostarda, maionese, milho e ervilha")]
+    if (/Confirmar/.test(more[0])) { assert.match(more[0], /\*Total: R\$/); more.push(await w.say("e mais dois de cada, sem ketchup, mostarda, maionese, milho e ervilha")) }
     assert.match(more.at(-1)!, /quem combina é a equipe/)
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
     await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`
@@ -688,6 +688,22 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     // A new address in this order is the one that counts.
     await reset(); state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", payment: 2, address: { ...place, street: "Rua Outra Fictícia", number: "9" } }); await w.say("um x-tudo pra Rua Outra Fictícia 9, Centro, no pix", rui); await pin()
     assert.match(await w.say("isso, mesmo endereço", rui), /Rua Outra Fictícia, 9/)
+    await reset()
+  })
+
+  await t.test("sem molhos asks which, pizza pequena is the smallest, and there is no promotion (owner, 2026-12-28)", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const add = (name: string): Script => (_, at) => ({ edits: [item(at(name))], type: "Pickup", payment: 2 })
+    const taken = async () => Object.keys(((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines[0].changes).sort()
+    const cru = ["-Cebola crua", "-Pimentão cru", "-Tomate cru"], prontos = ["-Ketchup", "-Maionese", "-Mostarda"]
+    for (const [answer, gone] of [["Sem molho cru", cru], ["os prontos", prontos], ["Sem nenhum", [...cru, ...prontos].sort()]] as const) {
+      await reset(); state.script = add("X-tudo"); assert.match(await w.say("um x-tudo sem molhos, vou buscar", rui), /Sem quais molhos/)
+      const calls = state.calls; await w.say(answer, rui); assert.deepEqual(await taken(), gone, answer); assert.equal(state.calls, calls, "no model")
+    }
+    await reset(); state.script = (_, at) => ({ edits: [item(at("Pizza Média 30cm"))], type: "Pickup", payment: 2 })
+    assert.match(await w.say("uma pizza pequena, vou buscar", rui), /A nossa menor pizza é a Pizza Média 30cm, então anotei essa/)
+    await reset(); assert.match(await w.say("tem promoção de cachorro quente?", rui), /^Não temos promoção no momento/)
+    state.script = add("X-tudo"); const both = await w.say("tem promoção? quero um x-tudo, vou buscar", rui); assert.match(both, /^Não temos promoção/); assert.match(both, /X-tudo/)
     await reset()
   })
 

@@ -93,7 +93,7 @@ export function promptMenu(products: MenuItem[]) {
 export type Ask = { products: MenuItem[]; categories: string[]; payments: string[]; cart: LiveCart; text: string; before?: string; history?: Turn[] }
 export function requestBody({ products, categories, payments, cart, text, before, history = [] }: Ask) {
   const input = { menu: promptMenu(products), categories, payments,
-    cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked === "near" ? "number" : cart.asked === "where" ? "address" : cart.asked === "only" ? "choice" : cart.asked ?? null, before: before ?? null, history, text }
+    cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked === "near" ? "number" : cart.asked === "where" ? "address" : cart.asked === "only" || cart.asked === "sauces" ? "choice" : cart.asked ?? null, before: before ?? null, history, text }
   return JSON.stringify({
     model: "gpt-6-luna", reasoning: { effort: "none" }, store: false, max_output_tokens: maxOutput,
     instructions, input: JSON.stringify(input),

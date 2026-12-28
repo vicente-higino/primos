@@ -90,6 +90,10 @@ export const words = {
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
   asked: (items: { name: string; cents: number; from: boolean; out: boolean; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
     + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
+  sauces: "Sem quais molhos: o molho cru, que é tomate, cebola e pimentão, ou os prontos, que são ketchup, mostarda e maionese?",
+  smallest: (name: string) => `A nossa menor pizza é a ${name}, então anotei essa.`,
+  already: (product: string, parts: string[]) => `Anotei ${product}, que já vem com ${each(parts)}.`,
+  noPromo: "Não temos promoção no momento.",
   only: (product: string, kept: string[]) => `${product} ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"}. Se quiser completo, escreva "completo".`,
   onlyOrAll: (product: string, kept: string[]) => `${product}: ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"} ou completo?`,
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
