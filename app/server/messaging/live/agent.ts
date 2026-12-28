@@ -27,7 +27,7 @@ import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { onlyTakesOff } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
-import { lastOrder, repeatAsk } from "./repeat.ts"
+import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
@@ -346,6 +346,17 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const told = await tellFee(cart, fee.place)
     if (told) return pin && told.do === "answer" ? { cart, ...told, keepQuote: undefined } : told
     cart.fee = true
+  }
+  // "Mesmo endereço", alone or inside an order. With one already settled here, it is that one.
+  const there = pin ? null : samePlace(text)
+  if (there && repeatAsk(text) === null) {
+    const old = cart.address?.street && cart.address.number ? null : await lastPlace(chat), settled = !!old || !!(cart.address?.street && cart.address.number)
+    const moved: LiveCart = { ...cart, type: "Delivery", ...(old ?? {}), ...(settled ? {} : { asked: "address" }) }
+    const told = old ? words.samePlace([old.address!.street, old.address!.number, old.address!.complement].filter(Boolean).join(", ")) : null
+    if (!settled && !there.rest) return { do: "answer", body: words.noPlace, cart: moved, keepQuote: true }
+    if (!there.rest) return go(moved, undefined, told ?? undefined)
+    const next = await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: moved as unknown as Prisma.JsonObject } }, there.rest)
+    return after(told, next.do === "answer" && next.cart === undefined ? { ...next, cart: moved, keepQuote: undefined } : next)
   }
   const quick = await local(cart, text)
   if (quick) return go(quick)

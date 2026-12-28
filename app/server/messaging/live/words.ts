@@ -105,6 +105,8 @@ export const words = {
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
   repeated: (day: string, gone: string[]) => `Trouxe o seu pedido de ${day}, com os preços de hoje.` + (gone.length ? `\nNão deu para repetir tudo: ${gone.join("; ")}.` : ""),
+  samePlace: (address: string) => `Entrega em ${address}, como da última vez.`,
+  noPlace: "Não tenho mais o endereço do seu último pedido por aqui. Qual é a rua, o número e o bairro?",
   nothingBefore: "Não encontrei um pedido anterior deste número. O que você vai querer? Escreva os itens e as quantidades.",
   corrected: "A equipe ajustou o seu pedido.",
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",

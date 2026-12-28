@@ -45,3 +45,23 @@ export async function lastOrder(chat: Pick<WaChat, "id" | "phone">): Promise<Rep
     cart: { lines: kept.map(({ notes, ...l }) => ({ ...l, ...(notes ? { notes } : {}) })), ...(type ? { type } : {}), ...(old?.name ? { name: old.name } : {}), ...(old?.method ? { method: old.method } : {}),
       ...(type === "Delivery" && old?.address ? { address: old.address, ...(old.point ? { point: old.point, pin: "sure" as const } : {}), ...(old.area ? { area: old.area } : {}) } : {}) } }
 }
+
+const before = "(?:mesm[oa]s?|msm[oa]?|ultim[oa]|anterior|passad[oa])", spot = "(?:endereco|end|local|lugar)", lead = "(?:(?:entreg\\w*|manda\\w*|leva\\w*|e|eh|pode ser|quero|seria)\\s+)*(?:(?:n[oa]|a?o|pr[oa]|par?a o|para|pra|em|de|d[oa]|meu|nesse)\\s+)*"
+const place = new RegExp(`(?<![a-z0-9])${lead}(?:${before}\\s+${spot}(?:\\s+de\\s+(?:sempre|antes|ontem))?|${spot}\\s+(?:(?:e|eh)\\s+)?(?:o\\s+)?(?:${before}|de sempre|de antes|de ontem|d[ao] (?:ultim[oa]|outr[oa])(?:\\s+(?:vez|pedido|compra))?))(?:\\s+(?:de sempre|d[ao] ultim[oa] (?:vez|pedido)|d[ao] pedido anterior))?(?![a-z0-9])`)
+/** "Mesmo endereço" and "último endereço": the one of the last order. What else was written comes back in `rest`. */
+export function samePlace(text: string): { rest: string } | null {
+  // Each letter keeps its position, so the words around can be cut out of what they wrote.
+  const flat = [...text].map(c => { const n = normalize(c); return n.length === 1 ? n : c === " " ? " " : n[0] ?? " " }).join("")
+  // "O mesmo que eu falei" is in this conversation, and is read there.
+  if (/\bque\s+(eu\s+)?(falei|disse|mandei|passei|escrevi)\b/.test(flat) || /\bnao\b[^,.;\n]*\b(endereco|local|lugar)\b/.test(flat)) return null
+  const found = place.exec(flat)
+  if (!found) return null
+  const letters = [...text], rest = letters.slice(0, found.index).join("") + " " + letters.slice(found.index + found[0].length).join("")
+  return { rest: rest.replace(/\s+/g, " ").replace(/\s*,(\s*,)+/g, ",").replace(/^[\s,.;!?]+|[\s,;]+$/g, "").replace(/^[.!?]+$/, "") }
+}
+/** Where the last delivery of this chat went, written by whoever has this number. Never one saved elsewhere. */
+export async function lastPlace(chat: Pick<WaChat, "id">): Promise<Pick<LiveCart, "address" | "point" | "pin" | "area"> | null> {
+  const quotes = await db.waQuote.findMany({ where: { chatId: chat.id, orderId: { not: null } }, orderBy: { createdAt: "desc" }, take: 20, select: { cart: true } })
+  const old = quotes.map(q => q.cart as unknown as LiveCart).find(cart => cart.type === "Delivery" && cart.address?.street && cart.address.number)
+  return old ? { address: old.address, ...(old.point ? { point: old.point, pin: "sure" as const } : {}), ...(old.area ? { area: old.area } : {}) } : null
+}
