@@ -12,6 +12,7 @@ import { dispatch } from "../server/delivery.ts"
 import { setStopped } from "../server/messaging/live/inbox.ts"
 import { correct } from "../server/messaging/live/correct.ts"
 import { command } from "../server/messaging/live/inbox.ts"
+import { doorsOf } from "../server/messaging/live/cart.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import type { WhatsappOrder } from "../src/whatsapp/model.ts"
 import { agentHours } from "../server/messaging/live/view.ts"
@@ -558,6 +559,18 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     const quiet = await correct({ ...(await conversation(id))!.draft, ...full, address: null, area: null, tender: "", chatId: id, version: (await w.chat(rui)).version, send: "kitchen" }, by, null)
     assert.ok(quiet.number); assert.equal(quiet.told, false)
     await reset()
+  })
+
+  await t.test("a house number the map lacks is asked of Google, and nothing else is", async () => {
+    const asked: string[] = [], street = { id: 1, street: "Rua Fictícia de Teste", district: "Centro", city: "Nova Iguaçu", number: "", point: { lat: -22.75, lng: -43.45 } }, there = { lat: -22.751, lng: -43.451 }
+    const google = (found: boolean): Parameters<typeof doorsOf>[2] => async (rows, number) => { asked.push(JSON.stringify([rows[0].street, number])); return found ? [{ ...rows[0], number, point: there, source: "google" }] : rows }
+    assert.deepEqual((await doorsOf([street], "12", google(true))).map(d => d.point), [there])
+    assert.deepEqual(await doorsOf([street], "12", google(false)), [], "not found, so the location is asked for")
+    assert.equal(asked.length, 2)
+    // The map has it, there are two such streets, none, or no number: nothing leaves this computer.
+    assert.equal((await doorsOf([{ ...street, number: "12" }], "12", google(true)))[0].point, street.point)
+    for (const [rows, number] of [[[street, { ...street, id: 2, district: "Posse" }], "12"], [[], "12"], [[street], "S/N"], [[{ ...street, source: "ambiguous" as const }], "12"]] as const) assert.deepEqual(await doorsOf([...rows], number, google(true)), [])
+    assert.equal(asked.length, 2)
   })
 
   await t.test("what the recipe already has is never charged without being asked for", async () => {

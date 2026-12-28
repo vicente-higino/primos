@@ -149,5 +149,5 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 - Combos whose parts need a choice are left to the team.
 - A location gives the area and the fee, and the local map suggests its street. The number always comes from the customer. When the written address is known to be more than 500 metres away, the customer chooses between the two. That distance is a default, not an owner decision.
 - A contact marked **Nunca atender este contato** is skipped before anything is saved. The contact must have a conversation first, by their message or one from the restaurant's phone.
-- An address missing from the local index needs a location or a person. The optional Google search is never used here.
+- An address missing from the local index needs a location or a person. When the map knows the street but not the house number, the optional Google search is asked, with its own key, daily limit and switch (owner decision, 2026-12-27). It gets street, number, district and city. A street the map does not know is never sent.
 - The `pg` driver warns about overlapping queries. It comes from Prisma 7.10, which loads three or more relations of one query at once inside a transaction. `pg` 8 queues them safely. Keep `pg` on version 8 until Prisma changes that.

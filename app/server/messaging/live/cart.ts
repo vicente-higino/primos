@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { WaChat } from "../../../generated/prisma/client.ts"
+import type { AddressMatch } from "../../../src/addresses.ts"
 import { locate, quote as quoteArea, type DeliveryPlan, type Point } from "../../../src/areas.ts"
 import { cents } from "../../../src/cash.ts"
 import type { MenuItem } from "../../../src/catalog.ts"
@@ -15,6 +16,7 @@ import { pricedLines, priceSale } from "../../crm/pricing.ts"
 import { deliveryData } from "../../delivery.ts"
 import { confirmed } from "../../entrances.ts"
 import { kitchenLoad } from "../../load.ts"
+import { withGoogle } from "../../geocoder.ts"
 import { lookup, metresBetween, streetsWithin } from "../../maps.ts"
 import { MenuInvalid } from "../../menu.ts"
 import { priceOrder, type Agreed } from "../../orders.ts"
@@ -276,7 +278,17 @@ async function farApart(point: Point, address: LiveAddress) {
   return exact.length > 0 || (await find(address.street)).length > 0
 }
 
-/** Finds the door in the local index, before any transaction: it reads files and other tables. Never the remote geocoder: nothing about the customer leaves this computer. */
+/**
+ * The doors with this number, among streets of the same name. When the map knows the one street but not the number, Google
+ * is asked, if the owner saved its key and left the search on (owner decision, 2026-12-27). It gets the address alone.
+ */
+export async function doorsOf(named: AddressMatch[], number: string, ask: typeof withGoogle = withGoogle) {
+  const exact = (rows: AddressMatch[]) => rows.filter(r => r.number && r.source !== "ambiguous"), doors = exact(await confirmed(named, number))
+  if (doors.length || named.length !== 1 || named[0].source || !/^\d/.test(number)) return doors
+  return exact(await ask(named, number))
+}
+
+/** Finds the door, before any transaction: it reads files and other tables, and may ask Google for a missing number. */
 export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
   if (cart.type !== "Delivery") return null
   const plan = await deliveryPlan(), address = cart.address
@@ -302,7 +314,7 @@ export async function resolvePlace(cart: LiveCart): Promise<Answer | null> {
   if (!cart.point) {
     const rows = address.number === "S/N" ? [] : await lookup({ action: "search", query: address.street + " " + address.district, number: address.number }) ?? []
     const street = bare(address.street), named = rows.filter(r => bare(r.street) === street)
-    const doors = (await confirmed(named, address.number)).filter(r => r.number && r.source !== "ambiguous")
+    const doors = await doorsOf(named, address.number)
     const districts = [...new Set(named.map(r => r.district + " · " + r.city))]
     if (districts.length > 1) return { body: words.district(address.street, [...new Set(named.map(r => r.district))].slice(0, 4)), asked: "district", choices: taps.say([...new Set(named.map(r => r.district))].slice(0, 4)) }
     if (doors.length !== 1) return { body: words.pin, asked: "pin", choices: [taps.human] }
