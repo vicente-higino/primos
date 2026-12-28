@@ -77,6 +77,8 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
       // Typed, it is no longer in doubt. Tapped, neither.
       assert.match(answer.length > 12 ? await w.say("pix") : await w.say(button(how, "Pix")), /Pagamento na retirada: Pix/, answer)
     }
+    // Written with the order, the first step is skipped.
+    await fresh(); assert.match(await w.say("um x-tudo, vou retirar e pagar aí"), /Como vai pagar na retirada: dinheiro/)
     // Two steps are not a trap: "agora" goes back, and changing the way to pay starts over.
     await fresh(); await w.say("um x-tudo pra retirar"); await w.say("na retirada"); assert.match(await w.say("melhor pagar agora".replace("melhor ", "")), /pix agora ou cartão agora/)
     await fresh(); await w.say("um x-tudo pra retirar")

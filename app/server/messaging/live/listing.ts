@@ -48,6 +48,24 @@ export function parts(text: string, count: number): string[] | null {
   return cut.length === count ? cut.map(c => c.join(" ")) : null
 }
 
+/**
+ * In this restaurant "molho" on a burger or a hot dog is the tomato, onion and pepper (owner, 2026-12-28), and nothing on
+ * the menu says so. Where an ingredient has that name, as on a pizza, it is that one.
+ */
+const relish = ["tomate", "cebola", "pimentao"], saysRelish = (words: string[]) => words.some(w => w === "molho" || w === "vinagrete")
+export const hasSauce = (product: MenuItem) => [...product.parts, ...product.groups.flatMap(g => g.options.flatMap(o => o.parts))].some(p => wordsOf(p.name)[0] === "molho")
+export function relishOf(product: MenuItem): string[] {
+  const names = hasSauce(product) ? [] : product.removable.filter(name => relish.includes(wordsOf(name)[0]))
+  return names.length > 1 ? names : []
+}
+/** What "sem molho" takes off this product. Empty when it was not said, or means something else here. */
+export const relishOff = (product: MenuItem, text: string) => saysRelish(takenOff(text)) ? relishOf(product) : []
+/** Whether something else was to be left out that neither the recipe nor the menu knows, so the question still stands. */
+export function unknownOff(product: MenuItem, items: MenuItem[], text: string) {
+  const known = [...product.removable, ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), ...items.map(i => i.name)].flatMap(wordsOf).filter(w => w.length > 3)
+  return takenOff(text).some(w => w.length > 3 && !filler.has(w) && !saysRelish([w]) && !takes.test(w) && !known.some(k => like(w, k)))
+}
+
 export type Listing = { keep: string[]; remove: string[]; /** One alone may be praise for what already comes. */ sure: boolean }
 /**
  * "Linguiça com milho, maionese e batata" asks for those and nothing else (owner decision, 2026-12-27, for every product). It holds for what
@@ -68,7 +86,7 @@ export function listed(product: MenuItem, part: string): Listing | null {
   // "Queijo prato" is not also "Queijo ralado".
   const whole = (name: string) => heard(wanted, name).length === wordsOf(name).length, names = [...new Set([...product.removable, ...product.extras.map(e => e.label)])]
   const spokenOf = (name: string) => heard(wanted, name).length > 0 && (whole(name) || !names.some(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0] && whole(other)))
-  const sold = (name: string) => product.extras.some(e => flat(e.label) === flat(name)), free = product.removable.filter(name => !sold(name)), named = free.filter(name => spokenOf(name))
+  const sold = (name: string) => product.extras.some(e => flat(e.label) === flat(name)), free = product.removable.filter(name => !sold(name)), named = free.filter(name => spokenOf(name) || (saysRelish(wanted) && relishOf(product).includes(name)))
   if (!named.length || named.length === free.length || !(named.length > 1 || only || opened)) return null
   return { keep: product.removable.filter(name => sold(name) || named.includes(name)), remove: free.filter(name => !named.includes(name)), sure: named.length > 1 || only }
 }
@@ -114,9 +132,12 @@ export function removals(product: MenuItem, changes: Record<string, string> = {}
 export function onlyTakesOff(lines: { id: string; productId: string; quantity: number; changes: Record<string, string> }[], items: MenuItem[], text: string): { line: string; set?: Record<string, string> } | null {
   const gone = takenOff(text).filter(w => !filler.has(w)), said = wordsOf(text).filter(w => !takes.test(w) && !filler.has(w))
   if (!gone.length || gone.length !== said.length) return null
+  // The pizza has a sauce, and the burger next to it has the other molho.
+  if (gone.some(w => saysRelish([w])) && lines.some(l => items.some(p => p.id === l.productId && hasSauce(p)))) return null
   const found = lines.flatMap((line): { line: string; set?: Record<string, string> }[] => {
     const product = items.find(p => p.id === line.productId)
     if (!product) return []
+    if (gone.every(w => saysRelish([w]))) { const names = relishOf(product).filter(name => !line.changes["-" + name]); return names.length ? [{ line: line.id, set: Object.fromEntries(names.map(name => ["-" + name, "remove"])) }] : [] }
     const off = choicesOff(product, line.changes, text).filter(c => line.changes[c.group] !== c.option), names = wordsOf(product.name)
     if (off.length && gone.every(w => off.some(c => c.words.includes(w)))) return [{ line: line.id, set: Object.fromEntries(off.map(c => [c.group, c.option])) }]
     return line.quantity === 1 && gone.every(w => w.length > 3 && names.some(n => like(w, n))) ? [{ line: line.id }] : []
