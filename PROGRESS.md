@@ -37,6 +37,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - Enter sends the answer of the team and Shift+Enter starts a line (owner request, 2026-12-27), in 0.9.27.
 - Only the affected suites ran for 0.9.26, 0.9.27 and 0.9.28 before publishing. The full set last ran for 0.9.25 and should run again soon.
 - Whoever answers can correct what the agent took down, or put an order together, in the chat (owner request, 2026-12-27), in 0.9.28. It goes back to the customer to confirm, with the agent asking what is missing, or is registered at once (`live/correct.ts`). A delivery area may be chosen by hand. Pix or card now still needs the customer. Mine: a corrected order needs no approval, and sending it back needs **Controlar o atendente virtual**.
+- The agent asks Google for a house number the local map lacks on a street it knows (owner decision, 2026-12-27), after 0.9.28 and unreleased, with the key, limit and switch of the staff search. Anything else still asks for the location. Not checked with the real Google.
 - No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.

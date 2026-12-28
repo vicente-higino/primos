@@ -130,6 +130,7 @@ function Group({ group, view, online, seeking, update, open }: {
         {view.fields.STORE_DOMAIN?.value && <span className="[overflow-wrap:anywhere]">Endereço para os avisos, evento Order: <b>https://{view.fields.STORE_DOMAIN.value}/api/store/notices/mercado-pago</b></span>}</>}
       {group.id === "store" && copying && <span>O cardápio e as fotos ficam copiados na Cloudflare. Pedidos só com este computador ligado.</span>}
       {group.id === "email" && <span>O e-mail do cliente e o código passam pela Resend.</span>}
+      {group.id === "google" && <span>O Google recebe só o endereço: rua, número, bairro, cidade e CEP. Também consulta quando o atendente do WhatsApp não acha o número da casa no mapa local. Nunca recebe nome nem telefone.</span>}
       {group.id === "store-map" && <span>O Google recebe o endereço de internet do cliente e o trecho que ele vê no mapa. Use uma chave só para isto, limitada ao endereço da loja.</span>}
       {needsToken ? <Notice severity="warning" action={<Button type="button" onClick={() => open("cloudflare")}>Abrir Cloudflare</Button>}>Falta o token da Cloudflare.</Notice>
         : copying && saved("STORE_COPY").value !== "on" && view.fields.CLOUDFLARE_TOKEN && <Notice severity="info" action={<Button type="button" onClick={() => open("cloudflare")}>Ver permissões</Button>}>O token da Cloudflare precisa de mais permissões.</Notice>}
