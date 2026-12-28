@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { listed, mentioned, parts, takesOff } from "./listing.ts"
+import { choicesOff, listed, mentioned, parts, removals, takenOff, takesOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -96,7 +96,7 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 }
 
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
-function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>): LiveLine | Answer {
+function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
   for (const name of edit.without) {
@@ -122,7 +122,10 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
       changes[group.label] = option.label
     }
   }
-  const addons = () => ({ body: words.addon(product.name, product.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" as const })
+  const dropped = choicesOff(product, changes, own)
+  for (const { group, option } of dropped) changes[group] = option
+  // Whoever takes something off is never offered things to add.
+  const addons = (about = "") => ({ body: takesOff(about) ? words.without(product.name, removals(product, changes)) : words.addon(product.name, product.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" as const })
   for (const pick of edit.extras) {
     const extra = product.extras[pick.extra - 1]
     // Never on the bill without a word of the customer about it.
@@ -136,7 +139,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   }
   const note = edit.note && wrote(text, edit.note) && !notNote.test(normalize(edit.note)) && !product.extras.some(e => plain(edit.note!).includes(plain(e.label))) ? tidy(edit.note, 100) : undefined
   // A request the customer made and nobody would see is worse than a question.
-  if (edit.note && !note) return addons()
+  const settled = !!edit.note && dropped.length > 0 && takenOff(edit.note).every(w => w.length < 3 || dropped.some(d => d.words.includes(w)))
+  if (edit.note && !note && !settled) return addons(edit.note)
   return { id: randomUUID(), productId: product.id, name: product.name, quantity: edit.quantity ?? 1, changes, ...(note ? { notes: note } : {}) }
 }
 
@@ -169,7 +173,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (!product || edit.quantity === null) { later.push(product ? { body: words.quantity, asked: "items" } : unsure()); continue }
     // Heard again from the conversation, not asked for again.
     if (edit.op === "add" && cart.lines.some(l => l.productId === product.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, product.name)) continue
-    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))))
+    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), edit.op === "add" ? spoke?.[adds.indexOf(edit)] ?? "" : d.edits.length === 1 ? text : "")
     if ("body" in line) { later.push(line); continue }
     const list = edit.op === "add" && spoke ? listed(product, spoke[adds.indexOf(edit)]) : null
     if (list?.sure) {
@@ -183,6 +187,9 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else next.lines.push(line)
   }
   next.lines = next.lines.filter(l => !removed.has(l.id))
+  // "Tira o refri" that came back as a doubt, or beside something else.
+  const off = d.edits.some(e => e.op !== "remove") ? [] : next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), found = product ? choicesOff(product, l.changes, text).filter(c => l.changes[c.group] !== c.option) : []; return found.length ? [{ line: l, found }] : [] })
+  if (off.length === 1) next.lines = next.lines.map(l => l === off[0].line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(off[0].found.map(c => [c.group, c.option])) } } : l)
   if (d.type && d.type !== next.type) {
     next.type = d.type
     if (d.type === "Pickup") dropPlace(next)
@@ -233,10 +240,10 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
-  if (d.doubt && !(d.doubt.about === "payment" && plainly)) {
+  if (d.doubt && !(d.doubt.about === "payment" && plainly) && !(off.length === 1 && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
-    else if (about === "removal" && one) later.push({ body: words.without(one.name, one.removable), asked: "choice" })
+    else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
     else if (about === "addon" && one) later.push({ body: words.addon(one.name, one.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" })
     else if (about === "missing" && wrote(text, said)) later.push({ body: words.unknown(tidy(said, 40)), asked: "items", choices: [taps.menu] })
     else if (about === "quantity") later.push({ body: words.quantity, asked: "items" })

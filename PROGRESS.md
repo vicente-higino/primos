@@ -41,6 +41,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - "Repetir último pedido" and "a mesma coisa de sempre" bring back the last order of that number at today's prices (owner request, 2026-12-27), in 0.9.30 (`live/repeat.ts`), also with a change: "mas sem cebola". No model is needed for the first part. Address and payment come back only from an order made in the same chat.
 - A payment written plainly, such as "dinheiro troco 100", is read by the server when the model misses it, and methods made for the provider's page, such as "Pix Online", are no longer offered at the door (owner reports, 2026-12-27), in 0.9.30.
 - With online payments on, the way to pay is asked in two steps (owner decision, 2026-12-27), in 0.9.30: Pix now, card now or on delivery, and only then dinheiro, Pix or card. Without them it is one question, as before.
+- "Tira o refri" takes off a choice of the product, such as the drink of a pizza, and whoever takes something off is never offered things to add (owner report, 2026-12-27), after 0.9.30 and unreleased.
 - No Docker and no relay (owner decision, 2026-12-27). While the computer is off, Action Connect keeps the messages and tries for about 51 hours.
 - One migration, `202612260030_whatsapp_live`, which only adds tables.
 - Fixed on the way: the pilot's relay answered 400 to `account.connected` and `account.disconnected`, so a disconnection never arrived and the provider would have ended the webhook. The PostgreSQL warning of the pilot comes from Prisma and is harmless with `pg` 8.

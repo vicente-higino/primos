@@ -641,6 +641,20 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset()
   })
 
+  await t.test("the drink that comes as a choice of a pizza is taken off", async () => {
+    const id = (await w.chat(rui)).id, reset = async () => { const long = { createdAt: new Date(Date.now() - 7_200_000) }; await db.waOutbound.updateMany({ data: long }); await db.waUsage.updateMany({ data: long }); await db.waChat.update({ where: { id }, data: { cart: { lines: [] }, state: "agent", assignee: null, misses: 0 } }) }
+    const pizza = (await currentMenu()).items.find(i => i.name === "Pizza Gigante 45cm")!, half = pizza.groups.findIndex(g => g.halves), drink = pizza.groups.findIndex(g => g.label === "Refrigerante")
+    const whole = [{ group: half + 1, option: pizza.groups[half].options.findIndex(o => o.label === "Portuguesa") + 1, quantity: 1, half: "both" as const }, { group: drink + 1, option: 2, quantity: 1, half: "both" as const }]
+    const start = async () => { await reset(); state.script = (_, at) => ({ edits: [item(at(pizza.name), { choices: whole })], type: "Pickup", payment: 1, change: "100" }); return w.say("Gigante portuguesa, refrigerante, dinheiro troco 100, vou retirar", rui) }
+    const chosen = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines[0].changes.Refrigerante
+    const before = await start(); assert.match(before, /Guaraná Antarctica/); const calls = state.calls
+    const after = await w.say("Tira o refri", rui); assert.match(after, /Confira o seu pedido/); assert.doesNotMatch(after, /Guaraná Antarctica 1,5|acrescentar/); assert.equal(await chosen(), "Sem refrigerante"); assert.equal(state.calls, calls, "no model")
+    // Beside something else, with the doubt the model had.
+    await start(); state.script = (_, at) => ({ payment: 2, doubt: { about: "addon", products: [at(pizza.name)], text: null } })
+    assert.match(await w.say("tira o refri e pago no pix", rui), /Pagamento na retirada: Pix/); assert.equal(await chosen(), "Sem refrigerante")
+    await reset()
+  })
+
   await t.test("what the recipe already has is never charged without being asked for", async () => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.
