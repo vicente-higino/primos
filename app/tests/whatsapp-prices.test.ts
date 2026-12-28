@@ -59,6 +59,7 @@ test("a question about the menu names none", () => {
 
 test("every product and flavour: included is never charged, more is, and what is taken out leaves", () => {
   let included = 0, charged = 0, removed = 0
+  const swapped: string[] = []
   const order = (item: MenuItem, more: object, text: string) => applyDecision(emptyCart(), { intent: "order", type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null,
     edits: [{ op: "add", line: null, product: demo.indexOf(item) + 1, quantity: 1, without: [], choices: [], extras: [], note: null, ...more }] }, text, { products: demo, categories: [], menu: { items: demo, version: 1, stockVersion: 0 } } as unknown as Sale, [])
   for (const item of demo) {
@@ -68,7 +69,10 @@ test("every product and flavour: included is never charged, more is, and what is
       const own = [...item.parts, ...flavour?.parts ?? []], plain = prepare(item, order(item, { choices }, called).cart.lines[0].changes, true, demo).price
       item.extras.forEach((extra, e) => {
         const has = extra.parts.every(p => own.some(o => o.name === p.name || o.name.startsWith(p.name + " ") || p.name.startsWith(o.name + " "))), one = Math.round(extra.price * 100) * (usesHalves(item) ? 2 : 1), beside = called + " com " + extra.label
-        const costs = (text: string) => { const { cart, answer } = order(item, { choices, extras: [{ extra: e + 1, quantity: 1, half: "both" }] }, text); assert.equal(answer, undefined, text); return Math.round((prepare(item, cart.lines[0].changes, true, demo).price - plain) * 100) }
+        const costs = (text: string) => { const { cart, answer } = order(item, { choices, extras: [{ extra: e + 1, quantity: 1, half: "both" }] }, text); assert.equal(answer, undefined, text)
+          // The sandwich that already comes with it, and nothing charged on top.
+          const line = cart.lines[0]; if (line.productId !== item.id) { swapped.push(text + " → " + line.name); assert.ok(!Object.keys(line.changes).some(k => k.startsWith("+")), text); return one }
+          return Math.round((prepare(item, cart.lines[0].changes, true, demo).price - plain) * 100) }
         assert.equal(costs(beside), has ? 0 : one, beside)
         assert.equal(costs(beside + " extra"), one, beside + " extra")
         if (has) included++; else charged++
@@ -81,5 +85,6 @@ test("every product and flavour: included is never charged, more is, and what is
       }
     }
   }
+  assert.deepEqual(swapped.sort(), ["Hambúrguer com Queijo prato → X-burguer", "X-bacon com Ovo → X-tudo", "X-egg com Bacon → X-tudo"], "the same recipe, whole")
   assert.ok(included > 30 && charged > 100 && removed > 100, [included, charged, removed].join())
 })

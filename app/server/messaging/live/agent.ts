@@ -24,7 +24,8 @@ import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
-import { onlyTakesOff } from "./listing.ts"
+import { programsOn } from "../../crm/quote.ts"
+import { onlyTakesOff, saucesOf, smallest } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
@@ -66,8 +67,12 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 }
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
-const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|👍+|🙏+|👌+)$/u.test(simple(text))
-const isThanks = (text: string) => /^((muito )?obrigad[oa]|valeu|vlw|🙏+|👍+)$/u.test(simple(text))
+const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
+/** Said to close a conversation, in the many ways these customers do it. */
+const isThanks = (text: string) => { const said = simple(text).replace(/[🙏👍]+/gu, " obrigado ").split(/[^a-z0-9]+/).filter(Boolean); return said.some(w => closing.test(w)) && said.every(w => closing.test(w) || polite.has(w)) }
+const closing = /^(obrigad[oa]|obg|brigad[oa]|valeu|vlw|agradeco|igualmente|aguardo|aguardando|esperar)$/
+/** "Estou aguardando" is not here: it asks how long. */
+const polite = new Set("ok okay ta bom boa show beleza blz entendi sim certo otimo muito entao prima primo amigo amiga gente viu pf pfv por favor noite tarde dia semana eu que no to fico vou ficar pra vcs voces vc voce tambem tb de nada".split(" "))
 const isDone = (text: string) => /^((nao|ok|certo|beleza|por enquanto)[ ,]+)?((e |era )?(so|somente|apenas)( isso| isso ai| esse| esses| essas?)?( mesmo| por enquanto| por hoje)?|(mais nada|nada mais)|acho que e (so )?isso|pode fechar|fecha( o pedido)?)([ ,]+((muito )?obrigad[oa]|valeu|por favor))?$/.test(simple(text))
 const isConfirm = (text: string) => /^confirm(o|ado|ar|a|ei)?( (o )?pedido)?$/.test(simple(text))
 /** A clear yes to "Posso confirmar?". An "ok" may only mean that they read it. */
@@ -79,7 +84,11 @@ const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|
 const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w)) }
 const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos manda mande mandar envia envie enviar passa passar mostra mostrar ver veja pode poderia consegue quero queria gostaria tem teria de do da dos o a um uma seu voces vcs ai aqui por favor pf pfv pfvr qual e cardapio cardapios menu completo online link hoje".split(" "))
 const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais( nada)?)$/.test(simple(text))
-const aboutOrder = (text: string) => /\b(cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
+/** "Me avisa quando sair", with nothing else to do about it. */
+const asksNotice = (text: string) => { const said = normalize(text); return /\bavis(a|ar|e|em|o)\b|\binform(a|ar|e)\b/.test(said) && /\b(quando|assim que|qnd|qdo)\b.{0,30}\b(sair|saindo|sai|saiu|estiver|tiver|ficar|pront[oa]|chegar|vindo|entregador)\b/.test(said) && !/\b(nao|sem|troc\w*|mais um\w*|adicion\w*|acrescent\w*|coloca|tira|cancel\w*|x|cachorro|pizza|coca)\b/.test(said) }
+/** "Tá funcionando?", "vocês estão abertos?", "tão entregando ainda?", with no more than a greeting around. */
+const asksOpen = (text: string) => /^((oi+|ola|opa|bom dia|boa (tarde|noite)|tudo bem)[ ,!.?]*)*((vcs?|voces?|ainda|hoje|ja|a loja|o restaurante|ai)\s+)*((ta|tao|esta|estao|to)\s+)?((vcs?|voces?|ainda|ja)\s+)*(funcionando|abert[oa]s?|atendendo|entregando|fazendo entregas?)(\s+(ainda|hoje|ja|agora|ai|por favor|pfv?|pra entrega|para entrega))*[ ?!.]*$/.test(simple(text))
+const aboutOrder = (text: string) => /\b(estou aguardando|to aguardando|to esperando|estou esperando|cade|status|andamento|demora\w*|falta muito|ja saiu|saiu|esta pronto|ta pronto|quanto tempo|meu pedido)\b/.test(normalize(text))
 
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** The last order this chat made that is still under way. */
@@ -183,6 +192,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     if (told && open.open && agreedAlready && cartOf(chat).asked && !order && !await payingOf(chat.id)) return after(told, await takeOrder(deps, config, claimed, ""))
     if (told) return { do: "answer", body: open.open ? told : told + "\n\n" + words.closed(open.when), keepQuote: true }
   }
+  // The first thing many ask. Closed, it is answered with when it opens.
+  if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && asksOpen(text) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: words.open(open.until), choices: [taps.menu], keepQuote: true }
   if (config.askConsent && !chat.consentAt) {
     const agreed = last.choice ? null : /^sim[\s,.!]+(.{3,})$/is.exec(last.body.trim())
     // A "sim" to a question that never reached them agrees to nothing.
@@ -246,6 +257,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // Under a code that is no longer open. What was paid is already an order, or is on its way back.
   if (!said.length && other.at(-1)?.choice?.startsWith("paid:")) return order ? { do: "answer", body: words.status(order.number, states[order.status]), choices: [taps.human] } : { do: "answer", body: words.payNone, choices: [taps.human], keepQuote: true }
   if (order) {
+    // Among what customers ask the most, and it is what already happens.
+    if (asksNotice(text)) return { do: "answer", body: order.delivery?.state === "dispatched" ? words.status(order.number, "saiu para entrega") : words.willTell(order.number, !!order.delivery), choices: [taps.human], keepQuote: true }
     if (aboutOrder(text) || isGreeting(text)) return { do: "answer", body: words.status(order.number, order.delivery?.state === "dispatched" ? "saiu para entrega" : states[order.status]), choices: [taps.human] }
     // It may be a change, one more thing or a new order. Making a second order by mistake is worse than asking.
     return { do: "hand", reason: "Sobre o pedido #" + order.number + ", em andamento", body: words.handoff }
@@ -383,6 +396,15 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
   if (cart.lines.length && isDone(text)) return go(cart)
+  const selling = (await db.$transaction(tx => sale(tx))).products
+  // There are none (owner, 2026-12-28), unless one is running in Promoções or has a name on the menu.
+  if (/\bpromo\w*\b/i.test(normalize(text)) && !selling.some(p => /promo/i.test(p.name)) && !(await programsOn()).offers) {
+    const rest = text.split(/\s*(?:[,.;\n?!]|\be\b)\s*/i).filter(part => part && !/promo/i.test(normalize(part)) && !isGreeting(part) && !isThanks(part)).join(", ")
+    if (!rest || !/[a-z]{4}/i.test(rest)) return { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
+    return after(words.noPromo, await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, rest))
+  }
+  const small = smallest(selling, text, cart.before)
+  if (small) return after(words.smallest(small.name), await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, small.text))
   const history = await recentTurns(chat, claimed.messages[0].id, deps.now())
   const d = await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) return { do: "hand", reason: d.failed, body: words.trouble }
@@ -482,9 +504,17 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(na |a )?(minha )?localizacao( que (eu )?mandei)?$/.test(phrase)) return about("here")
     if (/^((e|entrega|entregar|pode ser|pode entregar) )?(no |o )?(meu )?endereco( (escrito|que (eu )?(escrevi|mandei|passei)))?$/.test(phrase)) return about("written")
   }
+  if (cart.asked === "sauces" && cart.sauces) {
+    const kind = /\b(nenhum|todos|os dois|as duas|ambos|tudo|nada)\b/.test(phrase) ? "all" : /\b(cru|crua|tomate|cebola|pimentao|vinagrete)\b/.test(phrase) ? "raw" : /\b(prontos?|ketchup|catchup|katchup|mostarda|maionese)\b/.test(phrase) ? "bottled" : null
+    if (kind) {
+      const { products } = await db.$transaction(tx => sale(tx)), next: LiveCart = { ...cart, asked: undefined, lines: cart.lines.map(l => { const product = cart.sauces!.includes(l.id) ? products.find(p => p.id === l.productId) : undefined; return product ? { ...l, changes: { ...l.changes, ...Object.fromEntries(saucesOf(product, kind).map(name => ["-" + name, "remove"])) } } : l }) }
+      delete next.sauces; delete next.before
+      return next
+    }
+  }
   if (cart.asked === "only" && cart.only) {
     const { line, remove } = cart.only, all = /^(e |pode ser |quero |o )*(complet[oa]|com tudo|normal|tudo)( mesmo)?$/.test(phrase)
-    if (all || /^(e |pode ser |quero )*(so|somente|apenas)\b/.test(phrase)) {
+    if (all || /^(e |pode ser |quero )*(so|somente|apenas|sem acompanhamentos?|sem nada|puro)\b/.test(phrase)) {
       const next = { ...cart, asked: undefined, lines: all ? cart.lines : cart.lines.map(l => l.id === line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(remove.map(name => ["-" + name, "remove"])) } } : l) }
       delete next.only
       return next

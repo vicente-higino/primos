@@ -2,7 +2,13 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { normalize } from "../../../src/search.ts"
 import { spoken } from "./prices.ts"
 
-const flat = (text: string) => normalize(text).replace(/[^a-z0-9]+/g, " ").trim(), wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
+/**
+ * How the customers of this restaurant write, from their own messages (owner, 2026-12-28): "catchup" and "katchup",
+ * "parmesão" for the grated cheese and "molho cru" for the molho.
+ */
+const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? de (?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bmolhos prontos\b/g, "ketchup mostarda maionese"],
+  [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
+const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), normalize(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim(), wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
 function distance(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
@@ -32,22 +38,101 @@ function heard(said: string[], label: string) {
 export function mentioned(product: MenuItem, label: string, text: string) {
   const own = heard(wordsOf(text), label)
   if (!own.length) return false
-  if (own.length === wordsOf(label).length || spoken(product.name, label, text).more) return true
+  if (own.length === wordsOf(label).length || spoken(product.name, label, text).more || (slice(wordsOf(text)) && wordsOf(label)[1] === "prato")) return true
   return ![...product.removable, ...product.parts.map(p => p.name)].some(name => flat(name) !== flat(label) && own.every(w => wordsOf(name).includes(w)))
 }
 /** Words that ask for something to be left out. Otherwise a removal the model made up would reach the kitchen. */
-export const takesOff = (text: string) => /\b(sem|tir\w*|retir\w*|remov\w*|menos|nao|nada|so|somente|apenas|pur[oa]|sec[oa]|simples|troc\w*|alerg\w*)\b/.test(flat(text))
+export const takesOff = (text: string) => /\b(sem|tir\w*|retir\w*|remov\w*|menos|nao|nada|so|somente|apenas|pur[oa]|sec[oa]|simples|tro(?:ca|car|que)|alerg\w*)\b/.test(flat(text))
 
 const quantities = new Set("um uma dois duas tres quatro cinco seis sete oito nove dez".split(" ")), beside = new Set("com c mais sem e de extra numero n".split(" "))
 /** From here on it is about paying or delivering. "Rua do Milho" is no ingredient. */
 const elsewhere = /^(rua|r|av|avenida|travessa|estrada|bairro|entreg\w*|pag\w*|cartao|credito|debito|pix|dinheiro|troco|retirad\w*|buscar|nome|endereco)$/
 /** The words about each of the items, when they can be told apart. */
 export function parts(text: string, count: number): string[] | null {
-  const said = wordsOf(text), end = said.findIndex((w, i) => i > 0 && elsewhere.test(w)), own = end < 0 ? said : said.slice(0, end)
+  const own = goods(text)
   if (count === 1) return [own.join(" ")]
+  return shared(own, count) ?? (cuts(own).length === count ? cuts(own).map(c => c.join(" ")) : null)
+}
+const goods = (text: string) => { const said = wordsOf(text), end = said.findIndex((w, i) => i > 0 && elsewhere.test(w)); return end < 0 ? said : said.slice(0, end) }
+const opening = new Set("oi oii ola opa bom boa dia tarde noite tudo bem quero queria querer gostaria gostaria vou eu me ve ver manda mandar mande pode poderia fazer faz pedir pedido um favor por pf pfv hoje entao e ok sim de pra mim mais so amigo amiga prima primo anota ai seria serao sao vai ser".split(" ").filter(w => w !== "um"))
+/** Cut at each quantity, and at "o outro" when asked to. */
+function cuts(own: string[], others = false) {
   const cut: string[][] = []
-  own.forEach((w, i) => { if (!cut.length || ((quantities.has(w) || /^\d{1,2}x?$/.test(w)) && !(i > 0 && beside.has(own[i - 1]) && own[i - 1] !== "e"))) cut.push([w]); else cut.at(-1)!.push(w) })
-  return cut.length === count ? cut.map(c => c.join(" ")) : null
+  own.forEach((w, i) => { if (!cut.length || (others && /^outr[oa]s?$/.test(w)) || ((quantities.has(w) || /^\d{1,2}x?$/.test(w)) && !(i > 0 && beside.has(own[i - 1]) && own[i - 1] !== "e"))) cut.push([w]); else cut.at(-1)!.push(w) })
+  // "Quero 1 x-duplo": the courtesy before the first quantity is no item.
+  if (cut.length > 1 && cut[0].every(w => opening.has(w))) cut.splice(0, 2, [...cut[0], ...cut[1]])
+  return cut
+}
+/** "Dois de linguiça, um sem pimentão e o outro sem cebola": the first words are about both. "Um com molho e outro sem" leaves the last word out. */
+function shared(own: string[], count: number) {
+  const [head, ...each] = cuts(own, true)
+  if (each.length !== count || !each.some(c => /^outr[oa]s?$/.test(c[0])) || !/^(dois|duas|tres|quatro|[2-9]x?|0[2-9])$/.test(head[0])) return null
+  const trimmed = each.map(c => { const last = c.findLastIndex(w => !/^(e|o|a|os|as)$/.test(w)); return c.slice(0, last + 1) })
+  const bare = trimmed.findIndex(c => c.at(-1) === "sem"), told = bare < 0 ? -1 : trimmed.findIndex((c, i) => i !== bare && c.includes("com"))
+  if (told >= 0) { const at = trimmed[told].indexOf("com"); trimmed[bare].push(...trimmed[told].slice(at + 1)); trimmed[told].splice(at) }
+  return trimmed.map(c => [...head, ...c].join(" "))
+}
+/** "Dois de linguiça, um sem isto e o outro sem aquilo" is two, though the first words may look like one more. */
+export const sharedAmong = (text: string, count: number) => shared(goods(text), count) !== null
+/** "Queijo" asked of a sandwich that has none: neither in it nor something to take for granted. */
+export const lacksCheese = (product: MenuItem, part: string) => { const { wanted } = readList(product, part); return (slice(wanted) || wanted.includes("queijo")) && ![...product.removable, ...product.parts.map(p => p.name)].some(name => wordsOf(name)[0] === "queijo" && !(slice(wanted) && wordsOf(name)[1] === "ralado")) }
+const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 }
+/** "2 de salsicha completos" never says hot dog, and no other product comes with salsicha. Only for one thing asked for. */
+export function byChoice(items: MenuItem[], text: string): { product: MenuItem; group: number; option: number; quantity: number } | null {
+  const own = goods(text), cut = cuts(own, true)
+  if (cut.length !== 1) return null
+  const said = cut[0], first = said.find(w => numbers[w] || /^\d{1,2}x?$/.test(w))
+  const found = items.flatMap(product => product.groups.flatMap((group, g) => group.halves || (group.max ?? 1) > 1 ? [] : group.options.flatMap((option, o) => { const name = wordsOf(option.label); return name.length === 1 && name[0].length > 5 && said.some(w => like(w, name[0])) ? [{ product, group: g + 1, option: o + 1 }] : [] })))
+  return found.length === 1 && found[0].product.removable.length ? { ...found[0], quantity: first ? numbers[first] ?? parseInt(first, 10) : 1 } : null
+}
+/** How many different things were asked for, as far as the quantities tell. */
+export const askedTimes = (text: string) => cuts(goods(text), true).length
+/** "Batata" in the list of a sandwich is the straw one, and not a portion of fries. */
+export const friesNamed = (text: string) => /\bbatatas? (fritas?|pequenas?|p|medias?|m|grandes?|g|inteiras?|com (cheddar|catupiry|bacon))\b|\b(porcao|porcoes|fritas)\b|\b(uma|duas|\d) batatas?\b/.test(flat(text))
+/** Whether every word is something this sandwich has, so there is nothing left to ask about it. */
+export function accounted(product: MenuItem, text: string) {
+  const own = [...product.removable, ...product.parts.map(p => p.name), ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), product.name].flatMap(wordsOf)
+  const said = wordsOf(text).filter(w => w.length > 2 && !filler.has(w) && !quantities.has(w) && !/^(com|sem|outr[oa]s?|somente|apenas|carnes?|pao|paes|complet[oa]s?|tir\w*|retir\w*)$/.test(w))
+  if (/\b(mais|extras?|dobro|adicional)\b/.test(flat(text))) return false
+  return (said.length > 0 || /\b(carnes?|pao)\b/.test(flat(text))) && said.every(w => (saysRelish([w]) && relishOf(product).length > 0) || own.some(o => like(w, o)))
+}
+const bottled = ["ketchup", "mostarda", "maionese"]
+/** "Sem molhos", when both kinds are still in it. Which one they mean is for them to say (owner, 2026-12-28). */
+export function whichSauces(product: MenuItem, changes: Record<string, string>, part: string): boolean {
+  const still = (names: string[]) => product.removable.some(name => names.includes(wordsOf(name)[0]) && !changes["-" + name])
+  return !hasSauce(product) && takenOff(part).includes("molhos") && still(bottled) && still(relish)
+}
+export const saucesOf = (product: MenuItem, kind: "raw" | "bottled" | "all") => product.removable.filter(name => (kind === "bottled" ? bottled : kind === "raw" ? relish : [...bottled, ...relish]).includes(wordsOf(name)[0]))
+/** "Pequena" of a pizza is the smallest there is, when none has that name (owner, 2026-12-28). A small portion of fries is not. */
+export function smallest(items: MenuItem[], text: string, about = ""): { text: string; name: string } | null {
+  const pizzas = items.filter(i => /\bpizza\b/.test(flat(i.name)) && /\d+ ?cm/.test(flat(i.name))), size = (i: MenuItem) => Number(/(\d+) ?cm/.exec(flat(i.name))![1]), least = [...pizzas].sort((a, b) => size(a) - size(b))[0]
+  if (!least || pizzas.some(i => /pequen|broto/.test(flat(i.name)))) return null
+  const flavours = new Set(pizzas.flatMap(i => i.groups.filter(g => g.halves).flatMap(g => g.options.flatMap(o => wordsOf(o.label)))).filter(w => w.length > 3)), named = /\b(media|grande|familia|gigante)\b/.exec(flat(least.name))?.[1]
+  if (!named) return null
+  let done = false
+  const next = text.replace(/\bpequen(?:a|inha)(s?)\b/gi, (word, many: string, at: number) => {
+    const ahead = wordsOf(text.slice(at + word.length)).slice(0, 4), behind = wordsOf(text.slice(0, at)).slice(-3)
+    if (behind.some(w => /^(batatas?|porcao|coca|refri\w*|fritas?)$/.test(w))) return word
+    if (!behind.some(w => /^pizzas?$/.test(w)) && !ahead.some(w => flavours.has(w)) && !/\bpizzas?\b/.test(flat(about))) return word
+    done = true
+    return named === "media" ? "média" + many : named + many
+  })
+  return done ? { text: next, name: least.name } : null
+}
+/** The sandwich that already has what they ask for: "hambúrguer com queijo" is the X-burguer (owner, 2026-12-28). Only when the whole recipe is the same but for that: the bread, the meat and how much of them too, or a hot dog with cheese would be a burger. */
+export function alreadyWith(product: MenuItem, items: MenuItem[], part: string): { product: MenuItem; with: string[] } | null {
+  if (/\b(mais|extras?|adicional|dobro)\b/.test(flat(part))) return null
+  const { wanted, opened, only } = readList(product, part), wants = opened || only ? product.extras.map(e => e.label).filter(name => !product.removable.includes(name) && !/^carnes?$/.test(flat(name)) && (heard(wanted, name).length === wordsOf(name).length || (slice(wanted) && wordsOf(name)[1] === "prato") || (wordsOf(name)[1] === "prato" && wanted.includes("queijo") && !wanted.includes("ralado")))) : []
+  if (!wants.length || !product.removable.length || product.groups.length) return null
+  const base = (i: MenuItem) => i.parts.filter(p => !i.removable.includes(p.name)).map(p => [p.name, p.amount, p.unit].join()).sort().join("|"), own = base(product)
+  const full = [...product.removable, ...wants].sort().join(), same = items.filter(i => i !== product && i.category === product.category && !i.groups.length && own && base(i) === own && [...i.removable].sort().join() === full).sort((a, b) => (a.prices.WhatsApp ?? a.base) - (b.prices.WhatsApp ?? b.base))
+  return same.length ? { product: same[0], with: wants } : null
+}
+/** Whether the customer left this out, in words that can be found. What cannot be read at all is the model's to say. */
+export function leftOut(product: MenuItem, items: MenuItem[], name: string, part: string) {
+  const gone = takenOff(part)
+  if (gone.includes("molhos") && !heard(gone, name).length && [...bottled, ...relish].includes(wordsOf(name)[0]) && !saysRelish(gone)) return false
+  return heard(gone, name).length > 0 || (saysRelish(gone) && relishOf(product).includes(name)) || unknownOff(product, items, part) || /\b(salada\w*|verdura\w*|legume\w*|nada|pur[oa]|sec[oa]|simples|alerg\w*)\b/.test(flat(part))
 }
 
 /**
@@ -60,8 +145,8 @@ export function relishOf(product: MenuItem): string[] {
   const names = hasSauce(product) ? [] : product.removable.filter(name => relish.includes(wordsOf(name)[0]))
   return names.length > 1 ? names : []
 }
-/** What "sem molho" takes off this product. Empty when it was not said, or means something else here. */
-export const relishOff = (product: MenuItem, text: string) => saysRelish(takenOff(text)) ? relishOf(product) : []
+/** What "sem molho" takes off this product, apart from what the same words ask for. Empty when it was not said, or means something else here. */
+export const relishOff = (product: MenuItem, text: string) => { const { wanted } = readList(product, text); return saysRelish(takenOff(text)) ? relishOf(product).filter(name => !heard(wanted, name).length) : [] }
 /** Whether something else was to be left out that neither the recipe nor the menu knows, so the question still stands. */
 export function unknownOff(product: MenuItem, items: MenuItem[], text: string) {
   const known = [...product.removable, ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), ...items.map(i => i.name)].flatMap(wordsOf).filter(w => w.length > 3)
@@ -75,25 +160,67 @@ export type Listing = { keep: string[]; remove: string[]; /** One alone may be p
  * as add-ons, and whatever is sold as one is never taken off here.
  */
 export function listed(product: MenuItem, part: string): Listing | null {
-  const said = wordsOf(` ${flat(part)} `.replaceAll(` ${flat(product.name)} `, " "))
-  if (said.some((w, i) => /^(mais|extras?|bastante|muit[oa]|caprich\w*|reforc\w*|dobro|troc\w*|lugar|complet[oa]s?|normal)$/.test(w) || (w === "tudo" && i > 0 && ["com", "c"].includes(said[i - 1])))) return null
-  const wanted: string[] = []
-  let off = false, opened = false, only = false
-  for (const w of said) {
+  const { said, wanted, opened, only, trailing } = readList(product, part)
+  if (said.some((w, i) => /^(tro(?:ca|car|que)|lugar|complet[oa]s?|normal)$/.test(w) || (w === "tudo" && i > 0 && ["com", "c"].includes(said[i - 1])))) return null
+  // "Com mais milho" speaks of what comes. After "só", or at the end of a list, "capricha na cebola" changes nothing.
+  if (!only && said.some(w => /^(mais|extras?|bastante|muit[oa]|dobro)$/.test(w))) return null
+  const sold = (name: string) => product.extras.some(e => flat(e.label) === flat(name)), named = product.removable.filter(name => asked(product, wanted, name)), free = product.removable.filter(name => !sold(name)), some = named.filter(name => !sold(name))
+  // "Somente carne e queijo": said in so many words, what is sold as an add-on goes too.
+  if (only && (named.length || wanted.some(w => base.test(w)))) {
+    const remove = product.removable.filter(name => !named.includes(name))
+    return remove.length ? { keep: named, remove, sure: named.length > 0 || !trailing } : null
+  }
+  // "Molho" is one thing to whoever writes it, though it is three to the kitchen.
+  const things = some.filter(name => heard(wanted, name).length > 0).length + (saysRelish(wanted) ? 1 : 0)
+  if (!some.length || some.length === free.length || !(things > 1 || opened)) return null
+  // "Sem mostarda, com molho": they said what goes, and the rest stays.
+  if (things === 1 && takenOff(part).length) return null
+  return { keep: product.removable.filter(name => sold(name) || some.includes(name)), remove: free.filter(name => !some.includes(name)), sure: things > 1 }
+}
+/** What a sandwich is made of, which is never taken off. Named after "só", it means nothing else. */
+const base = /^(carnes?|pao|paes|salsichas?|linguicas?|hamburguer|hamburger|queijo)$/
+/** "Carne e queijo" is the slice, and not the grated one. */
+const slice = (wanted: string[]) => wanted.includes("queijo") && wanted.some(w => /^carnes?$/.test(w)) && !wanted.includes("ralado")
+/** Whether a name was written, whole or by the word that tells it. "Queijo" alone is the slice where there is one. */
+function asked(product: MenuItem, wanted: string[], name: string) {
+  if (saysRelish(wanted) && relishOf(product).includes(name)) return true
+  const found = heard(wanted, name)
+  if (!found.length || (slice(wanted) && wordsOf(name)[1] === "ralado")) return false
+  if (found.length === wordsOf(name).length && (wordsOf(name)[1] !== "prato" || wanted.includes("prato"))) return true
+  const others = [...new Set([...product.removable, ...product.extras.map(e => e.label)])].filter(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0])
+  if (!others.length) return true
+  if (others.some(other => heard(wanted, other).length === wordsOf(other).length)) return false
+  return wordsOf(name)[1] === "prato" || !product.removable.includes(others[0])
+}
+/** What follows "com" and "só", apart from what follows "sem". */
+function readList(product: MenuItem, part: string) {
+  const all = wordsOf(` ${flat(part)} `.replaceAll(` ${flat(product.name)} `, " ")), cut = all.findIndex((w, i) => i > 1 && /^(caprich\w*|reforc\w*)$/.test(w)), said = cut < 0 ? all : all.slice(0, cut), wanted: string[] = []
+  const food = (w: string) => base.test(w) || saysRelish([w]) || product.removable.some(name => like(w, wordsOf(name)[0]))
+  let off = false, opened = false, only = false, trailing = false
+  said.forEach((w, i) => {
     if (/^(sem|tir\w*|retir\w*|menos|nao)$/.test(w)) off = true
     else if (/^(com|c)$/.test(w)) { off = false; opened = true }
-    else if (/^(so|somente|apenas)$/.test(w)) { off = false; only = true }
-    else if (!off) wanted.push(w)
-  }
-  // "Queijo prato" is not also "Queijo ralado".
-  const whole = (name: string) => heard(wanted, name).length === wordsOf(name).length, names = [...new Set([...product.removable, ...product.extras.map(e => e.label)])]
-  const spokenOf = (name: string) => heard(wanted, name).length > 0 && (whole(name) || !names.some(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0] && whole(other)))
-  const sold = (name: string) => product.extras.some(e => flat(e.label) === flat(name)), free = product.removable.filter(name => !sold(name)), named = free.filter(name => spokenOf(name) || (saysRelish(wanted) && relishOf(product).includes(name)))
-  if (!named.length || named.length === free.length || !(named.length > 1 || only || opened)) return null
-  return { keep: product.removable.filter(name => sold(name) || named.includes(name)), remove: free.filter(name => !named.includes(name)), sure: named.length > 1 || only }
+    else if (/^(so|somente|apenas)$/.test(w)) {
+      off = false
+      // "Só um cachorro de linguiça" counts sandwiches. "Só com linguiça" and "batata palha somente" are about what goes in.
+      const next = said.slice(i + 1).find(x => !/^(com|c|o|a|os|as)$/.test(x)), last = said.slice(i + 1).every(x => /^(por|favor|pfv?|mesmo|ta|ok)$/.test(x))
+      if (next && food(next)) only = true
+      else if (last && wanted.some(food)) { only = true; trailing = true }
+    } else if (!off) wanted.push(w)
+  })
+  return { said, wanted, opened, only, trailing }
+}
+/** What was plainly asked to be left out: "sem milho ervilha e catchup". Whatever the same words ask for stays. */
+export function plainlyOff(product: MenuItem, part: string): string[] {
+  const gone = takenOff(part), { wanted } = readList(product, part)
+  if (!gone.length) return []
+  return product.removable.filter(name => {
+    const found = heard(gone, name), alone = !product.removable.some(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0])
+    return ((found.length > 0 && (alone || found.length === wordsOf(name).length)) || (saysRelish(gone) && relishOf(product).includes(name))) && !(heard(wanted, name).length && !saysRelish(heard(wanted, name)))
+  })
 }
 
-const takes = /^(sem|tir\w*|retir\w*|remov\w*|exclu\w*)$/, gives = /^(com|mais|so|troc\w*|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
+const takes = /^(sem|tir\w*|retir\w*|remov\w*|exclu\w*)$/, gives = /^(com|mais|so|tro(?:ca|car|que)|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
 /** What they want gone, in their words. "Não quero" counts, and "troca o refri por" does not. */
 export function takenOff(text: string): string[] {
   const said = wordsOf(text), gone: string[] = []
@@ -103,7 +230,7 @@ export function takenOff(text: string): string[] {
     else if (gives.test(w) || elsewhere.test(w)) on = false
     else if (on) gone.push(w)
   })
-  return /\btroc\w*\b/.test(flat(text)) ? [] : gone
+  return /\btro(ca|car|que|caria)\b/.test(flat(text)) ? [] : gone
 }
 const filler = new Set("o a os as um uma de da do das dos e por favor pf pfv pode ser mais nao quero tudo pizza lanche pedido tambem so isso esse essa ai entao".split(" "))
 type Group = MenuItem["groups"][number]
