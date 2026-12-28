@@ -85,6 +85,10 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] Roles reviewed: **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation and now act on real customers.
 - [ ] Someone answers **Precisam da equipe** during opening hours.
 
+## Words of the customers
+
+`npm run conversas`, from `app`, lists the words customers use that the agent does not know (owner request, 2026-12-28). Export chats on the phone without media, extract the `.txt` files into `app/data/conversas`, and read `resultado/palavras.txt` and `resultado/mensagens.txt` there. It uses no network, database or model. Phones, addresses, names of the chats, links and e-mails are removed, and any other word is shown only when at least three customers used it. No filter is perfect: check the result before showing it to anyone, and delete the chats afterwards. Git ignores the folder.
+
 ## Deployment
 
 Each step needs the owner's explicit approval.

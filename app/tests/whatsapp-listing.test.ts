@@ -132,6 +132,9 @@ test("molho is the tomato, onion and pepper of every burger and hot dog, and the
     assert.ok(off(order(`um ${item.name} com milho e molho`, { name: item.name }).cart.lines[0].changes).includes("Ketchup"))
     assert.deepEqual(off(order("um " + item.name, { name: item.name }).cart.lines[0].changes), [])
   }
+  // One letter away from milho, and another thing.
+  const kept = order("um x-duplo com molho e batata palha", { name: "X-duplo" }).cart.lines[0].changes; assert.ok("-Milho" in kept); assert.ok(!("-Tomate cru" in kept) && !("-Batata palha" in kept))
+  assert.deepEqual(off(order("um x-duplo sem molho", { name: "X-duplo" }).cart.lines[0].changes), relish)
   for (const item of items.filter(i => i.name.startsWith("Pizza"))) { assert.deepEqual(relishOf(item), []); assert.equal(onlyTakesOff([lineOf(item)], items, "tira o molho"), null) }
   // Beside a pizza it may be either, unless each item can be told apart.
   const burger = of("X-duplo"); assert.equal(onlyTakesOff([lineOf(burger), lineOf(pizza, withSoda)], items, "tira o molho"), null)
