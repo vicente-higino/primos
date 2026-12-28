@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { history, receiptItems, recordCash } from "../cash.ts"
-import { charges, decideCharge, startCharge } from "../payments/machines.ts"
+import { charges, decideCharge, machineModes, startCharge } from "../payments/machines.ts"
 import { requestRecorded } from "../once.ts"
 import { courierStep, DeliveryConflict, dispatch, dispatchMany, freeCourierLogins, manageCourier } from "../delivery.ts"
 import { ordersChanged } from "../live.ts"
@@ -109,6 +109,10 @@ export function registerSettlement(app: Api) {
     return c.json({ recorded: await requestRecorded(id, actor) })
   })
   // Charges on a card machine. Whoever may receive may start, cancel and answer for one.
+  app.get("/api/cash/machine-modes", async c => {
+    operator(c, ["cash.operate", "cash.allShifts"])
+    return c.json({ modes: await machineModes() })
+  })
   app.get("/api/cash/machines", async c => {
     operator(c, ["cash.operate", "cash.allShifts"])
     return c.json({ charges: await charges(c.var.device.terminal === "Delivery") })

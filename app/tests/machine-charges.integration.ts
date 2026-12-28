@@ -23,6 +23,7 @@ test("the Caixa charges on a card machine and records each payment once", { skip
   const start = (order: Order, more = {}, who = boss, id = randomUUID()) => call("POST", "cash/machines", who, { id, shiftId: 1, orderId: order.id, method: "credit", terminalId: a, expectedDueCents: due(order), ...more }).then(reply => ({ ...reply, id }))
   const decide = (id: string, action: string, who = boss) => call("POST", "cash/machines/" + id, who, { action })
   const list = async (who = boss) => (await call<{ charges: MachineCharge[] }>("GET", "cash/machines", who)).data.charges
+  const modes = async (who = boss) => (await call<{ modes: Record<string, PointMachine["mode"]> }>("GET", "cash/machine-modes", who)).data.modes
   const row = (id: string) => db.machineCharge.findUniqueOrThrow({ where: { id } }), receipts = (order: Order) => db.payment.findMany({ where: { orderId: order.id, reversedAt: null } })
   /** The next question to the provider, without its usual pause. */
   const later = async (wait = 4 * second) => { await db.machineCharge.updateMany({ where: { checkAt: { not: null } }, data: { checkAt: new Date(0) } }); return machineStep(Date.now() + wait) }
@@ -42,6 +43,7 @@ test("the Caixa charges on a card machine and records each payment once", { skip
     assert.equal((await connect(a, smart)).status, 200); assert.equal(bank.machines.get(smart), "PDV")
     assert.match((await connect(b, smart)).error!, /já está ligada/); assert.equal((await connect(b, pro)).status, 200)
     assert.equal((await r.settings({ action: "terminalState", id: a, version: await version(a), state: "archived" })).status, 409)
+    assert.deepEqual(await modes(cashier), { [a]: "integrated", [b]: "integrated" })
   })
 
   await t.test("a paid charge becomes one receipt of the shift, with nothing about the customer sent", async () => {
@@ -112,12 +114,35 @@ test("the Caixa charges on a card machine and records each payment once", { skip
     assert.equal(await db.managementEvent.count({ where: { action: "Cobrança confirmada na maquininha" } }), 1)
   })
 
-  await t.test("a method turned off meanwhile does not lose the money, and a machine out of the mode is refused", async () => {
+  await t.test("a method turned off meanwhile does not lose the money", async () => {
     const order = await place(), id = await sent(order, { method: "debit" }), debit = await db.paymentMethod.findUniqueOrThrow({ where: { id: "debit" } })
     await set({ action: "methodState", id: "debit", version: debit.version, state: "inactive" }); bank.pay(id); await later()
     assert.equal((await receipts(order))[0]?.method, "debit")
-    bank.machines.set(smart, "STANDALONE"); const other = await place(), failed = await sent(other)
-    assert.equal((await row(failed)).state, "failed"); assert.equal((await r.pay(other, "cash")).status, 200)
+  })
+
+  await t.test("manual mode pauses only that terminal, even on a stale checkout, and PDV resumes without reconnecting", async () => {
+    const blocked = await place(), pending = await place(), id = await sent(pending)
+    const before = bank.calls.filter(c => c.startsWith("PATCH")).length
+    bank.machines.set(smart, "STANDALONE")
+    const waitMode = (mode: PointMachine["mode"]) => t.waitFor(async () => assert.equal((await modes(cashier))[a], mode), { timeout: 5000, interval: 200 })
+    await waitMode("alone")
+    assert.deepEqual(await modes(cashier), { [a]: "alone", [b]: "integrated" })
+    assert.equal((await start(pending, {}, boss, id)).status, 201)
+    bank.pay(id); await later()
+    assert.equal((await receipts(pending)).length, 1)
+    const denied = await start(blocked)
+    assert.equal(denied.status, 409); assert.match(denied.error!, /modo manual/)
+    assert.equal(await db.machineCharge.count({ where: { orderId: blocked.id } }), 0)
+    assert.equal((await r.pay(blocked, "credit", { terminalId: a })).status, 200)
+    bank.will("down")
+    await waitMode("unknown")
+    const next = await place()
+    assert.match((await start(next)).error!, /modo PDV/)
+    bank.machines.set(smart, "PDV"); bank.will("ok")
+    await waitMode("integrated")
+    const active = await sent(next); bank.pay(active); await later()
+    assert.equal((await receipts(next)).length, 1)
+    assert.equal(bank.calls.filter(c => c.startsWith("PATCH")).length, before)
   })
 
   await t.test("disconnected, the machine is recorded by hand again", async () => {

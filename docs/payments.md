@@ -41,7 +41,8 @@ In the Caixa, choosing a method of that machine shows **Cobrar em** and its name
 - **Cancelar cobrança** ends it only when Mercado Pago agrees. Pro models and older software may need the cancellation on the machine itself.
 - Without a certain answer, the Caixa asks someone to look at the machine and say whether it was approved. That answer is audited.
 - Money that arrives after a charge was ended, or that cannot be recorded, shows at the top of the Caixa until someone settles it.
-- **Já cobrei: só registrar** records by hand, for when the internet is out.
+- While a linked machine is selected, the Caixa checks its mode with Mercado Pago every five seconds. **Modo manual** means enter the amount on the terminal. **Modo não confirmado** means check the terminal and wait for another reading. Neither mode allows automatic charging. Switching back to **Modo PDV** restores the charge button without reconnecting in Gestão.
+- For a payment already approved on the terminal, choose **Já cobrei: só registrar**. This stays a manual receipt even if the terminal returns to PDV. Check any pending charge before taking money again.
 - Refunds and reversals are still made on the machine or in Mercado Pago, then recorded here.
 
 ## Fees

@@ -6,12 +6,13 @@ import { BenefitLines } from "./crm/OrderBenefits"
 import { amountDue, cashSettles, cents, type CashCommand } from "./cash"
 import type { RestaurantOrder } from "./domain"
 import { MethodDetails, MethodPicker, paidWith, payingIssue, TerminalChoice, withTerminal } from "./PaymentFields"
-import type { MachineCharge } from "./machineCharge"
+import type { MachineCharge, PointMachine } from "./machineCharge"
 import type { Charge } from "./MachineCharging"
 import { ledgerLine, stack } from "./styles"
 import { money } from "./ticketLabels"
 import { Field, FilterGroup, Loading } from "./ui"
 import { usePayments } from "./usePayments"
+import { usePolling } from "./usePolling"
 
 /** summary: what is being recorded, without customer names. Kept on screen if the answer is lost. */
 export type Submit = (command: CashCommand, summary: string) => Promise<boolean>
@@ -79,9 +80,11 @@ export default function CounterPayment({ order, shiftId, submit, charge, retry, 
   const terminalId = withTerminal(method, paying.terminalId) ?? (connected.length === 1 ? connected[0].id : undefined)
   const [byHand, setByHand] = useState(false)
   const machine = charge && !settling ? connected.find(t => t.id === terminalId) : undefined
+  const { data, failed } = usePolling<{ modes: Record<string, PointMachine["mode"]> }>("/api/cash/machine-modes", !!machine, 5_000)
+  const mode = failed ? "unknown" : machine && data ? data.modes[machine.id] ?? "unknown" : undefined
   const sending = !!machine && !byHand
   const issue = sending ? "" : payingIssue(method, paying)
-  const blocked = amount === null || !!issue || (method!.category === "cash" && !cashSettles(amount, received)) || (method!.category === "customerCredit" && !creditOk)
+  const blocked = (sending && mode !== "integrated") || amount === null || !!issue || (method!.category === "cash" && !cashSettles(amount, received)) || (method!.category === "customerCredit" && !creditOk)
   const setAmount = (value?: string) => { setPart(value); setReceived({ value: "", confirmed: false }) }
   const parts = order.receipt && (order.receipt.parts ?? [order.receipt])
   return <form className={stack} onSubmit={e => {
@@ -116,7 +119,14 @@ export default function CounterPayment({ order, shiftId, submit, charge, retry, 
     {method?.category === "customerCredit" && amount !== null && <CreditTerms key={order.customerId} customerId={order.customerId} amount={amount} ready={setCreditOk} />}
     {method && (sending ? <TerminalChoice method={method} value={terminalId} change={id => setPaying({ terminalId: id })} />
       : <MethodDetails method={method} value={paying} update={setPaying} />)}
-    {machine && <Button type="button" onClick={() => { setPaying({ terminalId: machine.id }); setByHand(!byHand) }}>{byHand ? "Cobrar na maquininha" : "Já cobrei: só registrar"}</Button>}
+    {machine && <div className="grid gap-2">
+      <p role="status" className={"m-0 [overflow-wrap:anywhere] " + (mode === "integrated" ? "text-ok" : "text-warning")}>
+        <strong>{machine.name} · {mode === "integrated" ? "Modo PDV" : mode === "alone" ? "Modo manual" : mode === "unknown" ? "Modo não confirmado" : "Verificando modo…"}</strong>
+        {sending && mode === "alone" && <span className="block">Digite o valor na maquininha. Registre só depois da aprovação.</span>}
+        {sending && mode === "unknown" && <span className="block">Confira a maquininha. O Caixa vai consultar de novo.</span>}
+      </p>
+      <Button type="button" onClick={() => { setPaying({ terminalId: machine.id }); setByHand(!byHand) }}>{byHand ? "Cobrar na maquininha" : "Já cobrei: só registrar"}</Button>
+    </div>}
     {/* Always in sight, however many methods or fields come before it. */}
     <div className="sticky -bottom-[22px] z-10 bg-white py-2.5 max-[660px]:-bottom-4">
       <Button type="submit" fullWidth variant="contained" color="primary" disabled={blocked}>{!method ? "Escolha a forma de pagamento" : sending ? `Cobrar em ${machine.name}` + (amount === null ? "" : " · " + money(amount / 100))

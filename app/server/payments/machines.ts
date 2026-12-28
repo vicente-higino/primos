@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Prisma, type MachineCharge as Row } from "../../generated/prisma/client.ts"
 import { CashError, payable, payOrder, type PayBody } from "../cash.ts"
 import { db } from "../db.ts"
@@ -44,6 +45,41 @@ export async function machines(): Promise<PointMachine[]> {
   const found = await asking(pointMachines(await needToken())), linked = await db.paymentTerminal.findMany({ where: { machineId: { not: null } }, select: { id: true, machineId: true } })
   return found.map(m => ({ ...m, terminalId: linked.find(t => t.machineId === m.id)?.id ?? null }))
 }
+
+// Only a checkout with a payment form open asks. Share one read across screens, separately
+// from the charge worker so a slow terminal list never holds up an approval or cancellation.
+type Modes = Map<string, PointMachine["mode"]>
+type Reading = { account: string; at: number; modes: Modes }
+const accountKey = (token: string) => createHash("sha256").update(token).digest("hex")
+let latest: Reading | undefined
+let reading: { account: string; result: Promise<Reading> } | undefined
+
+async function readModes(token: string) {
+  const account = accountKey(token)
+  if (reading?.account === account) return reading.result
+  if (latest?.account === account && Date.now() - latest.at < 2 * second) return latest
+  const result = pointMachines(token).then(
+    rows => new Map(rows.map(m => [m.id, m.mode])),
+    () => new Map<string, PointMachine["mode"]>(),
+  ).then(modes => ({ account, at: Date.now(), modes }))
+  reading = { account, result }
+  const found = await result
+  if (reading?.result === result) {
+    latest = found
+    reading = undefined
+  }
+  return found
+}
+
+/** Cashiers see only local terminal IDs. Missing, unrecognized and unreachable are all unknown. */
+export async function machineModes() {
+  const linked = await db.paymentTerminal.findMany({ where: { active: true, archivedAt: null, machineId: { not: null } }, select: { id: true, machineId: true } })
+  if (!linked.length) return {}
+  const settings = await saved()
+  const found = settings && await readModes(settings.token)
+  return Object.fromEntries(linked.map(t => [t.id, found?.modes.get(t.machineId!) ?? "unknown"]))
+}
+
 type By = { actor: string; deviceId: string }
 export async function connectMachine({ terminalId, version, machineId }: { terminalId: string; version: number; machineId: string | null }, by: By) {
   const before = await db.paymentTerminal.findUnique({ where: { id: terminalId } })
@@ -64,6 +100,7 @@ export async function connectMachine({ terminalId, version, machineId }: { termi
     await tx.paymentPolicy.update({ where: { id: 1 }, data: { version: { increment: 1 } } })
     await tx.managementEvent.create({ data: { ...by, action: machineId ? "Cobrança automática ligada" : "Cobrança automática desligada", target: before.name, detail: machineId ?? before.machineId! } })
   })
+  latest = reading = undefined
   if (machineId) return { alone: true }
   // Already off here. When the provider does not answer, the machine itself has the same switch.
   const token = (await saved())?.token
@@ -75,7 +112,8 @@ const inCents = (value: Prisma.Decimal) => value.times(100).toNumber()
 
 /** Writes the charge down after every check of an ordinary payment, then sends it. The same id again is the same charge. */
 export async function startCharge(id: string, body: PayBody, staff: Employee, deviceId: string, terminal: Terminal | null) {
-  if (!await saved()) throw new PaymentError("Sem conexão com o Mercado Pago. Registre o pagamento sem cobrar por aqui.")
+  const settings = await saved()
+  if (!settings) throw new PaymentError("Sem conexão com o Mercado Pago. Registre o pagamento sem cobrar por aqui.")
   try {
     await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "CashShift" WHERE id = ${body.shiftId} FOR UPDATE`
@@ -92,6 +130,12 @@ export async function startCharge(id: string, body: PayBody, staff: Employee, de
       if (collection) throw new CashError("O entregador já recebeu este pedido. Faça o acerto.")
       const chosen = await chooseMethod(tx, request, { login: staff.login, sale: { source: order.source, orderType: order.orderType as never } })
       if (!chosen.terminal?.machineId) throw new PaymentError("Esta maquininha não recebe cobranças do Caixa.")
+      // A stale screen cannot send after another screen saw the switch. Never block a replay
+      // or change the outcome of an existing charge on the basis of the machine's current mode.
+      const mode = latest?.account === accountKey(settings.token) && Date.now() - latest.at < 15 * second
+        ? latest.modes.get(chosen.terminal.machineId) : undefined
+      if (mode === "alone") throw new PaymentError("Maquininha em modo manual. Digite o valor nela.")
+      if (mode !== "integrated") throw new PaymentError("Aguarde a confirmação do modo PDV antes de cobrar.")
       if (amount.lte(0)) throw new CashError("Não há valor a cobrar.")
       const now = Date.now()
       await tx.machineCharge.create({ data: { id, orderId: order.id, shiftId: shift.id, terminalId: chosen.terminal.id, machineId: chosen.terminal.machineId, method: chosen.row.id, amount,

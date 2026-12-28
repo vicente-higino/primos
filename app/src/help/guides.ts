@@ -229,13 +229,14 @@ const list = [
     "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
     "Toque em registrar.",
   ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
-  { id: "machine-charge", title: "Cobrar na maquininha pelo Caixa", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cartão crédito débito point mercado pago automático", steps: [
+  { id: "machine-charge", title: "Cobrar na maquininha pelo Caixa", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cartão crédito débito point mercado pago automático manual pdv standalone", steps: [
     "Toque no pedido e escolha a forma, como Crédito ou Débito.",
-    "Confira a maquininha no botão vermelho e toque nele. O valor aparece nela.",
-    "O cliente paga. O Caixa registra sozinho quando o pagamento é aprovado.",
+    "Confira o nome e o modo da maquininha. Se mudar o modo nela, aguarde alguns segundos para o Caixa atualizar.",
+    "Em modo PDV, toque no botão de cobrança para enviar o valor. O Caixa registra o pagamento quando o Mercado Pago confirma.",
+    "Em modo manual, digite o valor na maquininha. Após a aprovação, toque em **Já cobrei: só registrar** e registre o pagamento.",
     "Se recusar, cobre de novo ou escolha outra forma. Para desistir, toque em **Cancelar cobrança**.",
     "Se aparecer para olhar a maquininha, veja o resultado nela e toque em **Aprovado na maquininha** ou **Não foi aprovado**.",
-  ], wrong: "Sem internet, cobre digitando em uma maquininha que não esteja ligada ao Caixa e toque em **Já cobrei: só registrar**. Nunca cobre de novo sem olhar a maquininha." },
+  ], wrong: "Se o modo não for confirmado, o Caixa consulta de novo. Antes de cobrar por outro meio, confira na maquininha se o cliente já pagou." },
   { id: "settle", title: "Acertar com o entregador", at: ["cash", "delivery/Para acerto", "delivery/Entregadores"], any: ["cash.operate", "cash.allShifts"], words: "motoboy entregador prestação contas dinheiro troco", steps: [
     "No Caixa, toque no entregador em **Acertos pendentes**. Em Entregas, use **Para acerto**.",
     "Confira as entregas da lista.",

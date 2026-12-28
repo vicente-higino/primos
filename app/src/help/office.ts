@@ -363,7 +363,7 @@ export const officeGuides = [
     "Toque em **Cobrança automática** e escolha a máquina pelo número de série da etiqueta.",
     "Toque em **Ligar cobrança automática** e confirme.",
     "Desligue e ligue a maquininha. Faça uma cobrança pequena para testar.",
-  ], wrong: "Não ligue a maquininha que o entregador leva. Para voltar a digitar valores, use **Desligar cobrança automática** e reinicie a maquininha." },
+  ], wrong: "Não ligue a maquininha do entregador. O Caixa reconhece a troca entre modo manual e PDV na própria maquininha. Para encerrar o vínculo, use **Desligar cobrança automática** e reinicie a maquininha." },
   { id: "role", title: "Definir o que cada função pode fazer", at: ["manager/Funções"], words: "permissão cargo acesso", steps: [
     "Em **Funções**, toque em **Nova função**. Para partir de uma pronta, use **Duplicar**.",
     "Dê um nome e marque só o necessário. **Buscar permissão** acha pelo nome ou pelo que ela faz.",

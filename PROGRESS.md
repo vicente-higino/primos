@@ -3,9 +3,11 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
-## Point machine selection
+## Point machine selection and mode detection
 
-In Gestão, the model and serial now have separate lines and the buttons wrap to fit the dialog. The browser check covers five machines with long serials on desktop and phone. Next, check the mode of linked machines in Caixa.
+In Gestão, the model and serial now have separate lines and the buttons wrap to fit the dialog. In Caixa, selecting a linked machine checks its mode with Mercado Pago every five seconds. Manual or unknown mode pauses new automatic charges. Returning to PDV keeps the link and restores charging. A receipt being entered by hand stays manual. The server requires a recent PDV reading for a new charge and continues following previous charges independently. Dedicated Cashier and Delivery screens now admit the documented cashier routes with their existing staff and order checks.
+
+The simulated Point tests cover changes on the machine, lost connectivity, a pending approval, manual receipts and five long serials on desktop and emulated phone. All 68 parts of `npm test -- changed` passed after linking the ignored map bundle for the desktop settings retry. The skipped map unit check passed separately. Next, verify the mode change and restart on a physical terminal before rollout. No live payments tested.
 
 ## WhatsApp customer and draft tools, 0.9.34
 

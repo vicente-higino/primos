@@ -24,6 +24,13 @@ test("a manager connects a machine and the Caixa charges on it", async ({ page, 
   }
   /** The customer or the operator, on the machine. Waits for the charge to get there. */
   const press = (key: string) => expect.poll(async () => (await page.request.get(`http://127.0.0.1:${livePorts.bank}/fake/machine/${key}`)).text()).not.toBe("")
+  const switchMode = async (mode: "STANDALONE" | "PDV" | "UNDEFINED") => {
+    const result = await page.request.patch(`http://127.0.0.1:${livePorts.bank}/terminals/v1/setup`, {
+      headers: { authorization: "Bearer APP_USR-ficticio-0000000000000000" },
+      data: { terminals: [{ id: "NEWLAND_N950__TESTE0001", operating_mode: mode }] },
+    })
+    expect(result.ok()).toBe(true)
+  }
   const version = await menuVersion(page, headers), place = async (): Promise<{ id: string; number: string; total: number }> => api("orders", { ...session.draft, id: randomUUID(), customer: "Maquininha", menuVersion: version, lines: session.draft.lines.map(l => ({ ...l, id: randomUUID() })) })
   const name = "Balcão " + info.project.name, dialog = page.getByRole("dialog")
   await api("settings", { values: { MERCADO_PAGO_TOKEN: "APP_USR-ficticio-0000000000000000" } })
@@ -55,7 +62,16 @@ test("a manager connects a machine and the Caixa charges on it", async ({ page, 
     await page.goto("/"); await openView(page, "Caixa", tap)
     const row = (number: string) => page.getByRole("group", { name: "Pedidos a receber" }).getByRole("button", { name: new RegExp("^#" + number + "\\b") })
     const waiting = dialog.getByRole("region", { name: "Cobrança na maquininha" }), send = button(dialog, new RegExp("^Cobrar em " + name))
-    await tap(row(paid.number)); await tap(button(dialog, "Crédito")); await uncovered(send); await small(dialog); await page.screenshot({ path: info.outputPath("charge.png") })
+    await tap(row(paid.number)); await tap(button(dialog, "Crédito")); await expect(send).toBeEnabled()
+    const mode = dialog.getByRole("status").filter({ hasText: name })
+    await switchMode("STANDALONE")
+    await expect(mode).toContainText("Modo manual", soon); await expect(send).toBeDisabled()
+    await small(dialog); await page.screenshot({ path: info.outputPath("manual.png") })
+    await switchMode("UNDEFINED")
+    await expect(mode).toContainText("Modo não confirmado", soon); await expect(send).toBeDisabled()
+    await switchMode("PDV")
+    await expect(mode).toContainText("Modo PDV", soon); await expect(send).toBeEnabled()
+    await uncovered(send); await small(dialog); await page.screenshot({ path: info.outputPath("charge.png") })
     await tap(send); await expect(waiting.getByText("Aguardando o cliente em " + name)).toBeVisible(); await page.screenshot({ path: info.outputPath("waiting.png") })
     // A reload in the middle finds it again.
     await page.reload(); await tap(button(page.getByRole("region", { name: "Cobranças na maquininha" }), new RegExp("#" + paid.number))); await expect(waiting).toBeVisible(); await small(dialog)
@@ -70,7 +86,12 @@ test("a manager connects a machine and the Caixa charges on it", async ({ page, 
     await expect(waiting.getByText("Olhe a maquininha " + name)).toBeVisible(soon); await small(dialog); await page.screenshot({ path: info.outputPath("check.png") })
     await tap(button(waiting, "Aprovado na maquininha")); await expect(page.getByRole("status").filter({ hasText: "Pagamento registrado · #" + doubtful.number })).toBeVisible()
 
-    await tap(row(byHand.number)); await tap(button(dialog, "Crédito")); await tap(button(dialog, "Já cobrei: só registrar")); await tap(button(dialog, /^Registrar Crédito/))
+    await switchMode("STANDALONE")
+    await tap(row(byHand.number)); await tap(button(dialog, "Crédito")); await expect(mode).toContainText("Modo manual", soon)
+    await tap(button(dialog, "Já cobrei: só registrar"))
+    // A return to PDV must not change an explicit manual receipt into a second charge.
+    await switchMode("PDV"); await expect(mode).toContainText("Modo PDV", soon)
+    await tap(button(dialog, /^Registrar Crédito/))
     await expect(page.getByRole("status").filter({ hasText: "#" + byHand.number })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   } finally {
