@@ -15,6 +15,7 @@ const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tu
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
+  const chats = structuredClone(rows)
   const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
@@ -22,16 +23,21 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       if (state.refuse) return route.fulfill({ status: 409, json: { error: state.refuse } })
       const body = route.request().postDataJSON()
       calls.push({ path: url.pathname, body })
+      if (body.action === "take") {
+        const chat = chats.find(c => c.id === body.chatId)!
+        chat.assignee = "gerente"; chat.state = "human"; chat.version++
+      }
       if (url.pathname.endsWith("/order")) return route.fulfill({ json: { number: body.send === "kitchen" ? "1099" : null, told: true } })
       if ("stopped" in body) state.stopped = body.stopped ? { by: "gerente", at: at(0) } : null
       return route.fulfill({ json: { ok: true } })
     }
+    if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
-      const chat = rows.find(r => r.id === Number(url.searchParams.get("id")))!
+      const chat = chats.find(r => r.id === Number(url.searchParams.get("id")))!
       const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
-    return route.fulfill({ json: { chats: rows, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+    return route.fulfill({ json: { chats, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
   })
   await page.goto("/tests/browser/whatsapp.html" + "?" + (only && "only=" + only) + more)
   return { calls, state }
@@ -50,7 +56,7 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await expect(log).toContainText("Tenho alergia a leite")
   await expect(page.getByRole("status").filter({ hasText: "Alergia ou restrição alimentar" })).toBeVisible()
   await expect(log.getByRole("link", { name: "Abrir no mapa" })).toHaveAttribute("rel", "noreferrer")
-  await tap(page.getByText("Pedido sendo montado"))
+  await expect(page.getByText("Rascunho", { exact: true })).toBeVisible()
   await expect(page.getByText("1× X-tudo · sem cebola crua")).toBeVisible()
   await tap(button("Assumir atendimento"))
   await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "take", chatId: 2, version: 3 })
@@ -90,6 +96,7 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await back()
   await tap(button(/^Todas/))
   await tap(button(/Um nome fictício/))
+  await tap(page.getByText("Com você", { exact: true }))
   await expect(page.getByText("O atendente virtual volta sozinho 2 horas depois da última resposta da equipe.")).toBeVisible()
   await back()
   await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })

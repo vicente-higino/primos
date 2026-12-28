@@ -1,4 +1,8 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { phoneKey } from "../../../src/customers.ts"
+import type { ChatProfile } from "../../../src/whatsapp/model.ts"
+import { listed } from "../../customers.ts"
+import { recentOrdersFor } from "../../orders.ts"
 import { settingField } from "../../../src/settings.ts"
 import { outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
@@ -89,8 +93,35 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
   return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => [l.quantity + "× " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), l.notes].filter(Boolean).join(" · ")),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
-    quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString() }, order, entries: entries.slice(-page), more: entries.length > page,
+    quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,
     audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }
+}
+
+/** Match the same numbers as the counter. A shared number never joins separate people's histories. */
+export async function chatProfile(id: number, offset: number, mayMatch: boolean, amounts: boolean): Promise<ChatProfile | null> {
+  const chat = await db.waChat.findUnique({ where: { id }, select: { phone: true, name: true, mutedAt: true } })
+  if (!chat || chat.mutedAt) return null
+  const phone = phoneKey(chat.phone)
+  const matches = mayMatch && /^\d{10,11}$/.test(phone) ? await db.customer.findMany({
+    where: { ...listed, status: { not: "archived" }, OR: [{ phone }, { phones: { some: { phone } } }] },
+    select: { id: true, name: true, registeredAt: true, shared: true }, take: 2,
+  }) : []
+  const shared = matches.length > 1 || !!matches[0]?.shared
+  const profile = shared ? undefined : matches[0]
+  const where: Prisma.OrderWhereInput = { OR: [
+    { waQuote: { chatId: id } },
+    ...(profile ? [{ profile: { OR: [{ id: profile.id }, { mergedIntoId: profile.id }] } }] : []),
+  ] }
+  const completed: Prisma.OrderWhereInput = { ...where, status: "completed", canceledAt: null }
+  const [orders, stats, last] = await Promise.all([
+    recentOrdersFor(where, offset, 11),
+    db.order.aggregate({ where: completed, _count: true, _sum: { total: true } }),
+    db.order.findFirst({ where: { ...completed, delivery: { isNot: null } }, orderBy: { createdAt: "desc" },
+      select: { createdAt: true, delivery: { select: { address: true } } } }),
+  ])
+  return { name: profile?.name || chat.name, since: iso(profile?.registeredAt ?? null), shared,
+    lastDelivery: last?.delivery ? { address: last.delivery.address, at: last.createdAt.toISOString() } : null,
+    completed: stats._count, total: amounts ? stats._sum.total?.toNumber() ?? 0 : null, orders: orders.slice(0, 10), more: orders.length > 10 }
 }
 
 /** Whoever opens the drawer sees this too, without seeing any conversation. */

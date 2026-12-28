@@ -68,7 +68,7 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     const { id: chatId } = await w.chat(), version = async () => (await w.chat()).version
     const status = async (headers: Headers, body: object, options = {}) => (await send("whatsapp", headers, body, options)).status
     assert.equal((await send("whatsapp", {})).status, 401)
-    for (const headers of [blind, other]) for (const path of ["whatsapp", "whatsapp/chat?id=" + chatId]) assert.equal((await send(path, headers)).status, 403)
+    for (const headers of [blind, other]) for (const path of ["whatsapp", "whatsapp/chat?id=" + chatId, "whatsapp/profile?id=" + chatId]) assert.equal((await send(path, headers)).status, 403)
     assert.equal((await send("whatsapp", { ...await enroll({ station: "Grill" }) })).status >= 401, true)
     const view = await (await send("whatsapp/chat?id=" + chatId, looks)).json() as ChatView
     assert.deepEqual(view.entries.map(e => e.from), ["customer", "agent"])
@@ -103,6 +103,30 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     for (const bad of [{ lines: [] }, { lines: [{ ...draft.lines[0], quantity: 0 }] }, { lines: [{ ...draft.lines[0], price: 0 }] }, { total: 1 }, { send: "both" }, { tender: "-5" }]) assert.equal(await correct(boss, bad), 400, JSON.stringify(bad))
     assert.equal(await db.order.count(), made)
     assert.equal(await correct(takes), 200); assert.equal(await db.order.count(), made + 1); await db.order.updateMany({ data: { status: "completed" } })
+    const history = async (headers: Headers) => (await send("whatsapp/profile?id=" + chatId, headers)).json()
+    const profile = await history(boss)
+    assert.equal(profile.completed, 1); assert.equal(profile.total, 21); assert.equal(profile.orders[0].lines[0].name, "X-tudo")
+    assert.equal((await history(looks)).total, null)
+    assert.equal((await send("whatsapp/profile?id=" + chatId + "&offset=-1", boss)).status, 400)
+    const sent = await db.waOutbound.count(), messages = await db.waMessage.count()
+    assert.equal(await correct(takes, { send: "draft" }), 200)
+    const discard = { chatId, version: await version(), action: "discardDraft" }
+    assert.equal(await status(answers, discard), 403)
+    assert.equal(await status(boss, discard), 409, "only the operator handling it")
+    assert.equal(await status(takes, discard, { target: demo }), 403)
+    assert.equal(await status(takes, { ...discard, version: discard.version - 1 }), 409)
+    const expiring = await db.waQuote.create({ data: { id: randomUUID(), chatId, cart: {}, state: "ending", summary: "Teste", totalCents: 2100, expiresAt: new Date() } })
+    assert.equal(await status(takes, discard), 409)
+    assert.equal(await correct(takes, { send: "draft" }), 409)
+    await db.waQuote.update({ where: { id: expiring.id }, data: { state: "open" } })
+    assert.equal(await status(takes, discard), 200)
+    assert.equal((await db.waQuote.findUniqueOrThrow({ where: { id: expiring.id } })).state, "void")
+    assert.equal((await w.chat()).cart, null)
+    assert.equal(await status(takes, discard), 409)
+    assert.equal(await correct(takes, { send: "draft", version: discard.version + 1 }), 200)
+    assert.equal(await status(takes, { ...discard, version: await version() }), 200)
+    assert.equal(await db.waOutbound.count(), sent); assert.equal(await db.waMessage.count(), messages)
+    assert.deepEqual(await history(boss), profile)
     assert.equal(await status(boss, { action: "resume", chatId, version: await version() }), 200)
   })
 
@@ -136,6 +160,13 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
   await t.test("a customer can take their conversation, and have it erased", async () => {
     const chat = await w.chat()
     const customer = await db.customer.create({ data: { name: "Ana Fictícia", searchName: "ana ficticia", phone: ana.slice(3), addresses: [], actor: "gerente" } })
+    // Restore revoked the earlier sessions.
+    const signedIn = await login(manager.login, w.secret)
+    const profile = async () => (await send("whatsapp/profile?id=" + chat.id, signedIn)).json()
+    assert.equal((await profile()).name, customer.name)
+    await db.customer.create({ data: { name: "Outra pessoa", searchName: "outra", shared: true, phone: customer.phone, addresses: [], actor: "gerente" } })
+    assert.equal((await profile()).shared, true)
+    assert.equal((await profile()).since, null)
     const copy = await db.$transaction(tx => customerCopy(tx, { ...audit } as never, customer.id))
     assert.ok(copy.whatsapp[0].mensagens.some(m => m.de === "cliente") && copy.whatsapp[0].mensagens.some(m => m.de === "restaurante"))
     await db.$transaction(tx => anonymize(tx, { ...audit } as never, { customerId: customer.id, version: customer.version, reason: "Pedido do titular" }))

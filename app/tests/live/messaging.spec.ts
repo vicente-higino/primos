@@ -2,6 +2,60 @@ import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
 import { openView } from "../management"
 
+test("WhatsApp team reviews, repeats, discards and restores a draft without sending", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const at = new Date().toISOString()
+  const chat = { id: 4, name: "Vicente", phone: "+5521900000164", state: "human", assignee: session.login, version: 1, problems: 0, approvals: 0 }
+  const order = { ...session.draft, number: "1128", status: "completed" }
+  const { id, productId, name } = order.lines[0]
+  let lines = [{ id, productId, name, changes: {}, quantity: 1 }]
+  const actions: string[] = []
+  await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
+  await page.route("**/api/queue", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), whatsapp: { on: true } } }) })
+  await page.route("**/api/whatsapp**", async route => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    if (request.method() === "POST") {
+      const body = request.postDataJSON()
+      expect(body.version).toBe(chat.version)
+      actions.push(body.action ?? body.send)
+      lines = body.lines ?? []
+      chat.version++
+      return route.fulfill({ json: { ok: true, number: null, told: false } })
+    }
+    if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Vicente Fictício", since: at, completed: 1, total: order.total, orders: [order], lastDelivery: { address: "Rua de Teste, 12", at } } })
+    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
+      entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
+      draft: { lines, type: "Pickup", method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
+    return route.fulfill({ json: { chats: [chat], health: { mode: "off" }, agents: [] } })
+  })
+  await signIn(page)
+  await openView(page, "WhatsApp", tap)
+  await tap(page.getByRole("button", { name: /^Todas/ }))
+  await tap(page.getByRole("button", { name: /Vicente/ }))
+  await expect(button("Corrigir pedido")).toBeVisible()
+  if (await button("Perfil e pedidos").isVisible()) await tap(button("Perfil e pedidos"))
+  await expect(page.getByText("Vicente Fictício")).toBeVisible()
+  await tap(page.getByText(/#1128 ·/))
+  await page.screenshot({ path: info.outputPath("whatsapp-profile.png"), fullPage: true })
+  await tap(button("Repetir no rascunho"))
+  await tap(button("Conferir pedido"))
+  await tap(button("Salvar rascunho"))
+  await expect(page.getByText("Rascunho salvo. Nada foi enviado.")).toBeVisible()
+  await tap(button("Corrigir pedido"))
+  await tap(button("Remover " + name))
+  await tap(button("Descartar rascunho"))
+  await tap(button("Manter rascunho"))
+  await tap(button("Descartar rascunho"))
+  await tap(button("Sim, descartar"))
+  await expect(button("Montar pedido")).toBeVisible()
+  await tap(button("Desfazer"))
+  await expect(button("Corrigir pedido")).toBeVisible()
+  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("último pedido")
+  expect(actions).toEqual(["draft", "discardDraft", "draft"])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("WhatsApp demo matches a customer and mirrors staff and phone replies", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()

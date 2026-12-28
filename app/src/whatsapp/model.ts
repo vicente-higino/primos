@@ -1,4 +1,5 @@
 import type { SettingsView } from "../settings.ts"
+import type { RestaurantOrder } from "../domain.ts"
 import type { Point } from "../areas.ts"
 import { whenText } from "../store/hours.ts"
 
@@ -40,7 +41,13 @@ export type Entry = { id: string; at: string; body: string } & (
 export type OrderLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string; city: string }
 export type OrderDraft = { lines: OrderLine[]; type: "Delivery" | "Pickup" | null; address: OrderPlace | null; /** Where it is on the map, from the customer, the map or the team. */ point: Point | null; /** Chosen by hand. "default" is the fee of the store, outside every area. */ area: string | null; method: string | null; /** Cash the customer will pay with, as typed. Empty needs no change. */ tender: string; name: string }
-export type WhatsappOrder = OrderDraft & { chatId: number; version: number; /** To the customer to confirm, or straight to the kitchen. */ send: "customer" | "kitchen" }
+export type WhatsappOrder = OrderDraft & { chatId: number; version: number; send: "customer" | "kitchen" | "draft" }
+export type ChatProfile = {
+  name: string; since: string | null; shared: boolean
+  lastDelivery: { address: string; at: string } | null
+  completed: number; total: number | null
+  orders: RestaurantOrder[]; more: boolean
+}
 /** `ahead`: paid by the customer in the chat, before the order exists. */
 export type OrderMethod = { id: string; name: string; cash: boolean; ahead: boolean; types: ("Delivery" | "Pickup")[] }
 export type ChatView = ChatRow & {
@@ -48,7 +55,7 @@ export type ChatView = ChatRow & {
   /** Until when free text may be sent, or null when it may not. */
   openUntil: string | null
   cart: string[]
-  quote: { text: string; expiresAt: string } | null
+  quote: { text: string; expiresAt: string; totalCents: number } | null
   /** Waiting for a Pix or a card before the order exists. */
   paying: { cents: number; until: string } | null
   order: { id: string; number: string } | null
@@ -95,7 +102,7 @@ export type WhatsappCommand = { chatId: number } & (
   | { action: "assign"; version: number; login: string }
   | { action: "reply"; id: string; body: string }
   | { action: "approve" | "discard" | "arrived" | "resend"; outboundId: number }
-  | { action: "erase"; version: number })
+  | { action: "erase" | "discardDraft"; version: number })
 
 const accounts: Record<string, string> = { disconnected: "Número desconectado do WhatsApp", token: "O WhatsApp recusou o acesso ao número", restricted: "Número restrito pelo WhatsApp", alert: "Alerta do WhatsApp sobre a conta" }
 /** What someone has to act on, the most serious first. */

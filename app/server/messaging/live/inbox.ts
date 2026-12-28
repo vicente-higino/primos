@@ -230,6 +230,7 @@ export async function setStopped(stopped: boolean, by: { actor: string; deviceId
 
 export function command(input: WhatsappCommand, { actor, assign }: Staff, current: LiveConfig | null, now = Date.now()) {
   return db.$transaction(async tx => {
+    if (input.action === "discardDraft") await readStopped(tx)
     const chat = await lockChat(tx, input.chatId) ?? conflict()
     // A chat of a number used before cannot be answered from the one in use now.
     const config = current?.account === chat.account ? current : null
@@ -243,6 +244,12 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       await set({ state: "human", assignee: login }, login === actor ? "Assumiu o atendimento" : "Atribuiu a " + login)
     }
     switch (input.action) {
+      case "discardDraft":
+        if (chat.state !== "human" || chat.assignee !== actor || !chat.cart) conflict()
+        if (await tx.waQuote.count({ where: { chatId: chat.id, state: { in: ["paying", "ending"] } } })) conflict("Há um pagamento aberto nesta conversa.")
+        await dropAnswers(tx, chat.id)
+        await voidQuotes(tx, chat.id)
+        return set({ cart: Prisma.DbNull, misses: 0 }, "Descartou o rascunho do pedido")
       case "take": return take(actor)
       case "assign": return take(input.login)
       case "mute":

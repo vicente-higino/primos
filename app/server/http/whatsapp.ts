@@ -1,10 +1,11 @@
 import { z } from "zod"
 import type { WhatsappCommand, WhatsappOrder } from "../../src/whatsapp/model.ts"
 import { ordersChanged } from "../live.ts"
+import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
 import { correct } from "../messaging/live/correct.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
-import { conversation, inbox } from "../messaging/live/view.ts"
+import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
 import { forbidden, parse, readJson, type Api } from "./context.ts"
 import { inboxAccess } from "./messaging.ts"
@@ -16,10 +17,11 @@ const input: z.ZodType<WhatsappCommand> = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("reply"), ...chat, id: z.uuid(), body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s) }),
   z.strictObject({ action: z.enum(["approve", "discard", "arrived", "resend"]), ...chat, outboundId }),
   z.strictObject({ action: z.literal("erase"), ...chat, version }),
+  z.strictObject({ action: z.literal("discardDraft"), ...chat, version }),
 ])
 
 const words = (max: number) => z.string().trim().max(max).refine(s => !/[\p{Cc}]/u.test(s))
-const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send: z.enum(["customer", "kitchen"]), type: z.enum(["Delivery", "Pickup"]).nullable(), area: words(80).min(1).nullable(), method: words(80).min(1).nullable(),
+const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send: z.enum(["customer", "kitchen", "draft"]), type: z.enum(["Delivery", "Pickup"]).nullable(), area: words(80).min(1).nullable(), method: words(80).min(1).nullable(),
   lines: z.array(z.strictObject({ id: words(80).min(1), productId: words(100).min(1), name: words(120), quantity: z.int().min(1).max(60), changes: z.record(z.string().max(120), z.string().max(120)), notes: words(100).optional() })).min(1).max(40),
   address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120), city: words(60) }).nullable(), point: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
 
@@ -35,6 +37,12 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     const found = await conversation(query.id, query.before ? new Date(query.before) : undefined)
     return found ? c.json(found) : c.json({ error: "Conversa não encontrada." }, 404)
   })
+  app.get("/api/whatsapp/profile", async c => {
+    const { access } = inboxAccess(c)
+    const query = parse(z.strictObject({ id: z.string().transform(Number).pipe(key), offset: z.coerce.number().int().min(0).max(1_000_000).default(0) }), c.req.query())
+    const found = await chatProfile(query.id, query.offset, access["orders.create"], access["customers.insights"] && !await counting(c.var.staff!))
+    return found ? c.json(found) : c.json({ error: "Perfil indisponível." }, 404)
+  })
   app.post("/api/whatsapp", async c => {
     const { actor, access } = inboxAccess(c)
     if (demo || !access["messaging.reply"]) forbidden()
@@ -42,7 +50,7 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     if (body.action === "assign" && !access["messaging.assign"]) forbidden()
     if ((body.action === "resume" || body.action === "unmute") && !access["messaging.automate"]) forbidden()
     // The order behind an answer is accepted by whoever may register orders.
-    if (body.action === "approve" && !access["orders.create"]) forbidden()
+    if ((body.action === "approve" || body.action === "discardDraft") && !access["orders.create"]) forbidden()
     if ((body.action === "arrived" || body.action === "resend") && !access["messaging.recover"]) forbidden()
     if (body.action === "erase" && !access["customers.consent"]) forbidden()
     await command(body, { actor, assign: access["messaging.assign"] }, await readConfig())

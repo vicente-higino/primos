@@ -193,7 +193,11 @@ export async function orderReceipt(id: string): Promise<RestaurantOrder | null> 
 
 /** A customer's most recent orders, for Clientes and Repetir pedido. */
 export async function customerOrders(customerId: number, deliveryOnly = false) {
-  return listed(await db.order.findMany({ where: { profile: { OR: [{ id: customerId }, { mergedIntoId: customerId }] }, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, include: detailed, orderBy: newest, take: 30 }))
+  return recentOrdersFor({ profile: { OR: [{ id: customerId }, { mergedIntoId: customerId }] }, ...(deliveryOnly ? { delivery: { isNot: null } } : {}) }, 0, 30)
+}
+
+export async function recentOrdersFor(where: Prisma.OrderWhereInput, skip: number, take: number) {
+  return listed(await db.order.findMany({ where, include: detailed, orderBy: newest, skip, take }))
 }
 
 function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {

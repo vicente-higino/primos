@@ -8,11 +8,14 @@ import { AreaPicker } from "../AreaPicker"
 import { locate, quote, type DeliveryPlan } from "../areas"
 import type { Menu } from "../catalog"
 import type { DeliveryInput } from "../delivery"
+import type { RestaurantOrder } from "../domain"
+import { Dialog } from "../financial/parts"
 import { HelpButton } from "../help/Help"
 import { TicketLine } from "../Ingredients"
 import { useLive } from "../live"
 import { MenuPicker } from "../MenuPicker"
 import { draftTotal, previewLine, type Draft } from "../recipes"
+import { repeatOrder } from "../review"
 import { Notice } from "../Shell"
 import { entryForm, modalActions, reviewContent } from "../styles"
 import { money } from "../ticketLabels"
@@ -36,9 +39,14 @@ function addressOf({ draft, reference }: DeliveryInput, district: string): Order
 }
 
 /** The order of a chat, corrected by the team. Then the customer confirms it, or it goes to the kitchen at once. */
-export default function WhatsappOrder({ chat, menu, canSend, close, done }: { chat: ChatView; menu: Menu; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; done: (message: string) => void }) {
+export default function WhatsappOrder({ chat, menu, previous, canSend, close, done }: { chat: ChatView; menu: Menu; previous?: RestaurantOrder; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; done: (message: string, discarded?: boolean) => void }) {
   const { online, plan } = useLive(), [items] = useState(() => menu.items.map(item => ({ ...item, base: item.prices.WhatsApp ?? item.base })))
-  const [lines, setLines] = useState<Draft[]>(() => chat.draft.lines.filter(l => items.some(i => i.id === l.productId))), [lost] = useState(() => chat.draft.lines.filter(l => !items.some(i => i.id === l.productId)).map(l => l.name))
+  const [repeat] = useState(() => previous && repeatOrder(previous, "WhatsApp", menu, newId))
+  const [lines, setLines] = useState<Draft[]>(() => repeat?.lines ?? chat.draft.lines.filter(line => {
+    try { previewLine(line, items); return true } catch { return false }
+  }))
+  const [lost] = useState(() => repeat?.unavailable ?? chat.draft.lines.filter(line => !lines.includes(line)).map(l => l.name))
+  const [discard, setDiscard] = useState(false)
   const [form, setForm] = useState(() => ({ type: chat.draft.type, district: chat.draft.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name }))
   const [place, setPlace] = useState(() => placeOf(chat.draft, plan))
   const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("")
@@ -47,6 +55,17 @@ export default function WhatsappOrder({ chat, menu, canSend, close, done }: { ch
   const address = addressOf(place, form.district), found = quote(plan, place.point, place.areaId), feeCents = delivery && plan.version && found.resolved && (place.point || place.areaId) ? found.feeCents : null
   const total = draftTotal(lines, items), checking = !delivery ? "" : place.draft?.pending ? "Aguarde a localização do endereço." : place.point && place.draft?.review ? "Confirme o ponto no mapa." : "", badTender = !!form.tender && !/^\d{1,4}([.,]\d{1,2})?$/.test(form.tender)
   const missing = [!form.type && "entrega ou retirada", delivery && !address && "endereço", delivery && address && !address.number && "número", !method && "pagamento", !form.name.trim() && "nome"].filter(text => !!text)
+  async function removeDraft() {
+    if (!online || busy) return
+    setBusy(true); setError("")
+    try {
+      await request("/api/whatsapp", { method: "POST", body: JSON.stringify({ action: "discardDraft", chatId: chat.id, version: chat.version }), signal: AbortSignal.timeout(20_000) })
+      done("Rascunho descartado.", true)
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Feche e confira a conversa.")
+      setBusy(false)
+    }
+  }
   async function send(to: Sent["send"]) {
     if (busy || !online) return
     setBusy(true); setError("")
@@ -55,7 +74,7 @@ export default function WhatsappOrder({ chat, menu, canSend, close, done }: { ch
       lines: lines.map(({ id, productId, name, quantity, changes, notes }) => ({ id, productId, name, quantity, changes, ...(notes?.trim() ? { notes: notes.trim() } : {}) })) }
     try {
       const { number, told } = await request<{ number: string | null; told: boolean }>("/api/whatsapp/order", { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) })
-      done(number ? `Pedido #${number} registrado. ${told ? "O cliente recebe o número." : "Avise o cliente pelo celular."}` : "Pedido enviado ao cliente. O atendente voltou para a conversa.")
+      done(to === "draft" ? "Rascunho salvo. Nada foi enviado." : number ? `Pedido #${number} registrado. ${told ? "O cliente recebe o número." : "Avise o cliente pelo celular."}` : "Pedido enviado ao cliente. O atendente voltou para a conversa.")
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Feche e confira a conversa antes de repetir.")
       setBusy(false)
@@ -63,9 +82,15 @@ export default function WhatsappOrder({ chat, menu, canSend, close, done }: { ch
   }
   return <Modal variant={review ? "card" : "workspace"} aria-labelledby={review ? "whatsapp-order-review" : "new-title"} onCancel={event => { if (busy) event.preventDefault(); else close() }}>
     {!review ? <form noValidate className={entryForm} onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }} onSubmit={event => { event.preventDefault(); setError(""); setReview(true) }}>
-      <MenuPicker title="Corrigir pedido" submitLabel="Conferir pedido" lines={lines} update={setLines} menuItems={items} newId={newId} total={total + (feeCents ?? 0) / 100} fee={feeCents === null ? null : feeCents / 100} packed
+      <MenuPicker title={previous ? "Repetir pedido #" + previous.number : chat.cart.length ? "Corrigir pedido" : "Montar pedido"} submitLabel="Conferir pedido" lines={lines} update={setLines} menuItems={items} newId={newId} total={total + (feeCents ?? 0) / 100} fee={feeCents === null ? null : feeCents / 100} packed
+        flags={repeat?.flags}
+        cartNotice={previous ? <Notice severity="info">Itens aos preços de hoje. Confira os dados da conversa.{chat.cart.length > 0 && " Ao salvar ou enviar, eles substituem os itens do rascunho."}</Notice> :
+          chat.cart.length > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <strong>{lines.length ? "Rascunho" : "Sem itens. Descarte para remover o rascunho."}</strong>
+            <Button type="button" variant="outlined" color="error" onClick={() => { setError(""); setDiscard(true) }}>Descartar rascunho</Button>
+          </div>}
         summary={[form.name, form.type && (delivery ? "Entrega" : "Retirada"), method?.name].filter(Boolean).join(" · ")} issue={checking || (badTender ? "Confira o valor do troco." : "")} saving={false} blocked={!online} close={close}
-        notice={lost.length > 0 && <Notice severity="warning">Fora do cardápio: {lost.join(", ")}.</Notice>}>
+        notice={lost.length > 0 && <Notice severity="warning">Item ou opção indisponível · {lost.join(", ")}. Confira antes de continuar.</Notice>}>
         <Field label="Nome" value={form.name} input={{ maxLength: 40 }} onChange={event => set({ name: event.target.value })} />
         <ChoiceGroup label="Tipo" value={form.type ?? ""} change={type => set({ type: type as "Delivery" | "Pickup" })} options={[["Delivery", "Entrega"], ["Pickup", "Retirada"]]} />
         {delivery && <>
@@ -87,9 +112,18 @@ export default function WhatsappOrder({ chat, menu, canSend, close, done }: { ch
       {error && <Notice severity="error">{error}</Notice>}
       <div className={modalActions}>
         <Button disabled={busy} onClick={() => { setError(""); setReview(false) }}>Voltar</Button>
+        <Button variant="outlined" disabled={busy || !online} onClick={() => void send("draft")}>Salvar rascunho</Button>
         <Button variant="outlined" disabled={busy || !online || missing.length > 0 || !!method?.ahead} onClick={() => void send("kitchen")}>Registrar pedido</Button>
         {canSend && <Button variant="contained" color="primary" disabled={busy || !online} onClick={() => void send("customer")}>{busy ? "Enviando…" : "Enviar para o cliente confirmar"}</Button>}
       </div>
     </div>}
+    {discard && <Dialog title="Descartar rascunho?" busy={busy} close={() => setDiscard(false)}>
+      <p>O resumo anterior perde a validade. A conversa e os pedidos registrados ficam no histórico. Nenhuma mensagem será enviada.</p>
+      {error && <Notice severity="error">{error}</Notice>}
+      <div className={modalActions}>
+        <Button disabled={busy} onClick={() => setDiscard(false)}>Manter rascunho</Button>
+        <Button color="error" variant="contained" disabled={!online || busy} onClick={() => void removeDraft()}>Sim, descartar</Button>
+      </div>
+    </Dialog>}
   </Modal>
 }

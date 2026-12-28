@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp customer and draft tools
+
+The staff conversation now shows a customer profile and paged order history. Shared numbers stay scoped to the conversation. Repeat uses the existing menu, current prices and order editor. Operators can save, discard and undo a draft without sending a message. A registered order still opens in Pedidos. Undo lasts only in this open chat, until its version changes.
+
+Checked with `npm test -- changed` on isolated PostgreSQL and Playwright desktop and emulated phone, including all six WhatsApp suites. All 83 parts passed. The guide length, access test session after restore and browser fixtures were corrected during the run. The editing script timed out once and passed alone. Next, run the full release checks. Physical devices and live messages remain untested.
+
 ## Charging on Mercado Pago machines, in 0.9.24
 
 Built 2026-12-27 (owner request), off for every machine. A manager connects each one in **Gestão → Pagamentos → Maquininhas → Cobrança automática**. The Caixa then sends the amount and records the payment once Mercado Pago confirms it. Migration `202612270030_machine_charges` only adds a table and a column. See [payments](docs/payments.md#charging-on-the-machine).

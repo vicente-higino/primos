@@ -19,10 +19,12 @@
 | --- | --- |
 | GET / | Chats, health and, with messaging.assign, who may answer |
 | GET chat?id=&before= | One conversation, 60 entries a page |
+| GET profile?id=&offset= | Chat orders, newest first, 10 per page. With orders.create also includes a uniquely matched customer and linked orders. Combined value only with customers.insights outside a blind count |
+| POST / discardDraft | messaging.reply and orders.create, own human chat, matching version, no payment pending. Invalidates the summary and clears only the draft |
 | POST / take, release, reply, discard | messaging.reply. Someone else's chat also needs messaging.assign |
 | POST / assign; resume; approve; arrived, resend; erase | messaging.assign; messaging.automate; orders.create; messaging.recover; customers.consent |
 | POST stop | messaging.reply or messaging.automate to stop, messaging.automate to start again |
-| POST /api/whatsapp/order | messaging.reply and orders.create, and messaging.automate to send it to the customer. `{ chatId, version, send, lines, type, address, area, method, tender, name }`. Prices again on the server. `{ number, told }`, 409 with what is missing |
+| POST /api/whatsapp/order | messaging.reply and orders.create, and messaging.automate to send it to the customer. `{ chatId, version, send, lines, type, address, area, point, method, tender, name }`. `draft` saves only the operator's own draft without sending. `customer` and `kitchen` price again on the server. `{ number, told }`, 409 with what is missing |
 | POST /api/settings/whatsapp-live/connect | settings.manage where `trusted`. `{ key, account?, domain? }`. Registers the webhook, makes the agent's own key and saves the result with the key sent, which only looks after the webhook and is never returned. `{ ask: "number", numbers }` or `{ ask: "domain", hosts }` when something is missing, with nothing changed, else `{ ask: null, view }` |
 | POST /api/settings/whatsapp-live/check | settings.manage where `trusted`. Reads the provider's account, sends nothing |
 

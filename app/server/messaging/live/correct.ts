@@ -1,5 +1,6 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
 import type { WhatsappOrder } from "../../../src/whatsapp/model.ts"
+import { previewLine } from "../../../src/recipes.ts"
 import { db } from "../../db.ts"
 import { DeliveryError } from "../../delivery.ts"
 import { CrmError } from "../../crm/common.ts"
@@ -9,7 +10,7 @@ import { MenuInvalid } from "../../menu.ts"
 import { createOrder } from "../../orders.ts"
 import { PaymentError } from "../../payments/config.ts"
 import { offer, openNow } from "./agent.ts"
-import { cartOf, nextStep, resolvePlace, tenderOf, type Answer, type Asked, type LiveCart } from "./cart.ts"
+import { cartOf, nextStep, resolvePlace, sale, tenderOf, type Answer, type Asked, type LiveCart } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
 import { conflict, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
 import { payingOf } from "./payments.ts"
@@ -44,7 +45,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
   const before = await db.waChat.findUnique({ where: { id: input.chatId } }) ?? conflict()
   const cart = cartFrom(cartOf(before), input)
   // Before the transaction: it reads the map. What it finds is kept, and an area chosen by hand settles any doubt.
-  const tried = structuredClone(cart), place = await resolvePlace(tried)
+  const tried = structuredClone(cart), place = input.send === "draft" ? null : await resolvePlace(tried)
   if (!place) Object.assign(cart, { address: tried.address, point: tried.point })
   const doubt = place && !(cart.area && cart.address?.street && cart.address.number) ? place : null
   try {
@@ -59,6 +60,19 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       const take = async (data: Prisma.WaChatUpdateInput) => {
         await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, "Pedido corrigido pela equipe", undefined, now)
         return tx.waChat.update({ where: { id: chat.id }, data: { ...data, reason: "", misses: 0, version: { increment: 1 } } })
+      }
+      if (input.send === "draft") {
+        if (chat.state !== "human" || chat.assignee !== by.actor) conflict()
+        if (await tx.waQuote.count({ where: { chatId: chat.id, state: { in: ["paying", "ending"] } } })) conflict("Há um pagamento aberto nesta conversa.")
+        const { menu, products } = await sale(tx)
+        for (const line of cart.lines) {
+          const product = products.find(p => p.id === line.productId) ?? conflict("Produto indisponível. Confira o cardápio.")
+          line.name = product.name
+          try { previewLine(line, menu.items) } catch { conflict("O cardápio mudou. Confira as opções do pedido.") }
+        }
+        await take({ cart: json(cart) })
+        await note(tx, chat.id, by.actor, "Salvou o rascunho do pedido")
+        return { number: null, told: false }
       }
       if (input.send === "customer") {
         if (!config || stopped) conflict("O atendente está desligado ou parado. Registre o pedido você.")

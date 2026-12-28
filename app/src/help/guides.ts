@@ -88,7 +88,7 @@ const list = [
     "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
     "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
     "Para mudar ou anotar o pedido, toque em **Corrigir pedido** ou **Montar pedido**.",
-    "Ao terminar, toque em **Voltar ao atendente virtual**. Sem isso, ele volta sozinho 2 horas depois da última resposta da equipe. Para outra pessoa continuar, toque em **Devolver à fila**.",
+    "Abra **Com você** e toque em **Devolver à fila** ou **Voltar ao atendente virtual**. O atendente volta sozinho 2 horas após a última resposta da equipe.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
   { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [
     "O atendente do **WhatsApp** só recebe pedidos com um caixa aberto e dentro do horário publicado da loja online.",
@@ -99,10 +99,22 @@ const list = [
   { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
     "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento. Para marcar o local, toque em **Marcar no mapa** ou **Corrigir no mapa**.",
-    "Toque em **Conferir pedido**.",
+    "Toque em **Conferir pedido**. Para continuar depois sem enviar nada, toque em **Salvar rascunho**.",
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
   ], wrong: "Depois de registrado, abra o pedido pelo botão com o número, no alto da conversa, para mudar ou cancelar." },
+  { id: "whatsapp-history", title: "Consultar o histórico de pedidos no WhatsApp", at: ["messaging"], any: ["messaging.view"], words: "perfil cliente endereço compras anteriores repetir", steps: [
+    "Abra a conversa em **WhatsApp**. Em telas menores, toque em **Perfil e pedidos**.",
+    "Confira o nome e a última entrega. Se o número for compartilhado, só aparecem pedidos desta conversa.",
+    "Em **Histórico de pedidos**, toque no número para ver os itens. Abra o pedido para conferir a ficha completa.",
+    "Se puder registrar pedidos e responder, toque em **Repetir no rascunho** num pedido concluído. Confira os itens, os preços de hoje, a entrega e o pagamento antes de salvar ou enviar.",
+  ], wrong: "Repetir substitui os itens do rascunho só ao salvar ou enviar. Feche a edição para sair sem substituí-los." },
+  { id: "whatsapp-discard", title: "Descartar um rascunho do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "limpar excluir apagar remover pedido inteiro desistiu cancelar desfazer", steps: [
+    "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**.",
+    "Para tirar só um item, diminua a quantidade. Para limpar o pedido inteiro, toque em **Descartar rascunho**.",
+    "Confira e toque em **Sim, descartar**. A conversa e os pedidos registrados ficam no histórico.",
+    "Se foi por engano, toque em **Desfazer** antes de a conversa mudar. Confira o pedido de novo, pois o resumo antigo perdeu a validade.",
+  ], wrong: "Com pagamento em andamento, não é possível descartar. Para cancelar um pedido registrado, abra o pedido pelo número." },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
     "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",
