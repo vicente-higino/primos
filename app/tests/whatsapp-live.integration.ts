@@ -148,12 +148,12 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
     // A long order does not fit buttons, so it becomes a list with the same choices.
     state.script = (_, at) => ({ edits: many(2, at), type: "Pickup", payment: 2 })
-    const long = await w.say("um de cada, sem os molhos")
+    const long = await w.say("um de cada, sem os molhos, milho e ervilha")
     assert.equal(state.phone.at(-1)!.sent.interactive!.type, "list")
     codeOf(long)
     // Longer still, the total would be cut off. A person reads it back instead.
-    const more = [await w.say("mais dois de cada, sem os molhos")]
-    if (/Confirmar/.test(more[0])) { assert.match(more[0], /\*Total: R\$/); more.push(await w.say("e mais dois de cada")) }
+    const more = [await w.say("mais dois de cada, sem os molhos, milho e ervilha")]
+    if (/Confirmar/.test(more[0])) { assert.match(more[0], /\*Total: R\$/); more.push(await w.say("e mais dois de cada, sem os molhos, milho e ervilha")) }
     assert.match(more.at(-1)!, /quem combina é a equipe/)
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", reason: "" } })
     await db.$executeRaw`UPDATE "WaChat" SET cart = NULL`

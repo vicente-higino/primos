@@ -13,8 +13,10 @@ const ids = (options: MenuItem["extras"]) => options.map((o, i) => ({ ...o, id: 
 const items = menuItems.map((p, i): MenuItem => ({ ...p, id: "p" + i, availability: "active", minutes: null, prices: {}, extras: ids(p.extras), groups: p.groups.map(g => ({ ...g, options: ids(g.options) })) }))
 const of = (name: string) => items.find(i => i.name === name)!, dog = of("Cachorro quente (20cm)")
 type Edit = Partial<Decision["edits"][number]>
+let doubt: Decision["doubt"] = null
+const unsure = <T>(about: NonNullable<Decision["doubt"]>["about"], name: string, text: string, run: () => T) => { doubt = { about, products: [items.indexOf(of(name)) + 1], text }; try { return run() } finally { doubt = null } }
 const order = (text: string, ...edits: ({ name: string; extras?: string[] } & Omit<Edit, "extras">)[]) => {
-  const d = { intent: "order", type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null, edits: edits.map(({ name, extras = [], ...more }) => ({ op: "add", line: null, product: items.indexOf(of(name)) + 1, quantity: 1, without: [], choices: [], note: null, ...more,
+  const d = { intent: "order", type: null, address: null, payment: null, change: null, name: null, doubt, category: null, edits: edits.map(({ name, extras = [], ...more }) => ({ op: "add", line: null, product: items.indexOf(of(name)) + 1, quantity: 1, without: [], choices: [], note: null, ...more,
     extras: extras.map(label => ({ extra: of(name).extras.findIndex(e => e.label === label) + 1, quantity: 1, half: "both" })) })) } as Decision
   return applyDecision(emptyCart(), d, text, { products: items, categories: [], menu: { items, version: 1, stockVersion: 0 } }, [])
 }
@@ -174,4 +176,40 @@ test("lists, care and completo as they are really written", () => {
   for (const text of ["1 cachorro quente completo", "2 de salsicha completos", "1 cachorro quente completo sem mostarda"]) assert.deepEqual(left(text, dog.name).keeps, dog.removable.filter(n => !text.includes("mostarda") || n !== "Mostarda").sort(), text)
   assert.deepEqual(left("um cachorro quente so sem mostarda o resto completo", dog.name).keeps, dog.removable.filter(n => n !== "Mostarda").sort())
   assert.deepEqual(left("1 cachorro quente de linguica sem milho ervilha pimentao e maionese", dog.name).keeps, dog.removable.filter(n => !["Milho", "Ervilha", "Pimentão cru", "Maionese"].includes(n)).sort())
+})
+
+// What the real model answered to messages like these, on 2026-12-28.
+test("the same thing twice is one, and the straw potato is no portion of fries", () => {
+  const text = "2 com salsicha tomate pimentao milho e batata palha somente", twice = unsure("missing", dog.name, "tomate pimentao milho e batata palha somente", () => order(text, { name: dog.name, quantity: 2 }, { name: dog.name, quantity: 2 }))
+  assert.equal(twice.answer, undefined); assert.deepEqual(twice.cart.lines.map(l => l.quantity), [2]); assert.deepEqual(off(twice.cart.lines[0].changes), dog.removable.filter(n => !["Tomate cru", "Pimentão cru", "Milho", "Batata palha"].includes(n)).sort())
+  const fries = unsure("addon", "X-duplo", "ketchup maionese e milho", () => order("1x x duplo batata ketchup maionese e milho", { name: "X-duplo" }, { name: "Batata pequena 145g" }))
+  assert.equal(fries.answer, undefined); assert.deepEqual(fries.cart.lines.map(l => l.name), ["X-duplo"]); assert.ok(off(fries.cart.lines[0].changes).includes("Mostarda"))
+  for (const real of ["um x-duplo com milho e maionese e uma batata pequena", "x duplo completo, batata frita media", "um x-tudo e a batata"]) assert.equal(order(real, { name: "X-duplo" }, { name: "Batata pequena 145g" }).cart.lines.length, 2, real)
+  assert.equal(order("um x-tudo e um x-tudo sem ovo", { name: "X-tudo" }, { name: "X-tudo" }).cart.lines.length, 2)
+})
+test("one without this and the other without that", () => {
+  const apart = order("2 cachorros quentes de linguica, um sem pimentao e o outro sem cebola", { name: dog.name }, { name: dog.name, without: ["Cebola crua", "Pimentão cru"] }).cart.lines
+  assert.deepEqual(apart.map(l => off(l.changes)), [["Pimentão cru"], ["Cebola crua"]])
+  const relished = unsure("removal", "X-tudo", "um com molho cru e outro sem", () => order("2x x tudo um com molho cru e outro sem", { name: "X-tudo" }, { name: "X-tudo" }))
+  assert.equal(relished.answer, undefined); assert.deepEqual(relished.cart.lines.map(l => off(l.changes)), [[], relish])
+})
+test("what the words already answer is not asked, and what the model takes off on its own stays", () => {
+  const cru = unsure("missing", dog.name, "molho cru", () => order("1 cachorro de salsicha sem mostarda com molho cru", { name: dog.name, without: ["Mostarda"] })); assert.equal(cru.answer, undefined); assert.deepEqual(off(cru.cart.lines[0].changes), ["Mostarda"])
+  const meat = unsure("addon", "X-duplo", "só carne", () => order("1 x duplo so carne queijo e ketchup", { name: "X-duplo" })); assert.equal(meat.answer, undefined); assert.deepEqual(off(meat.cart.lines[0].changes), of("X-duplo").removable.filter(n => !["Queijo prato", "Ketchup"].includes(n)).sort())
+  assert.deepEqual(off(order("1 x tudo sem molho sem mostarda", { name: "X-tudo", without: ["Ketchup", "Maionese", "Mostarda"] }).cart.lines[0].changes), [...relish, "Mostarda"].sort())
+  // What cannot be read is still the model's to say, and a real doubt is still asked.
+  assert.deepEqual(off(order("um x-tudo sem salada", { name: "X-tudo", without: ["Tomate cru"] }).cart.lines[0].changes), ["Tomate cru"])
+  assert.ok(unsure("missing", dog.name, "purê", () => order("um cachorro quente com purê", { name: dog.name })).answer)
+  assert.ok(unsure("addon", "Hambúrguer", "queijo", () => order("1 hamburguer com queijo", { name: "Hambúrguer" })).answer)
+  assert.match(unsure("product", "Refrigerante 2l ou 1,5l", "coca 600ml", () => order("dois x burguer e uma coca 600ml", { name: "X-burguer", quantity: 2 })).answer!.body, /Não encontrei "coca 600ml"/)
+})
+test("the courtesy before the first quantity is no item", () => {
+  for (const open of ["quero", "oi, boa noite! eu gostaria de", "me ve", "vou querer", "pode mandar pra mim"]) {
+    assert.deepEqual(parts(open + " 1 x-duplo sem milho e um x-tudo", 2)?.map(p => /x (duplo|tudo)/.exec(p)?.[1]), ["duplo", "tudo"], open)
+    assert.equal(order(open + " 2 de linguica completos", { name: dog.name, quantity: 2 }, { name: dog.name, quantity: 2 }).cart.lines.length, 1, open)
+  }
+})
+test("troco is money, and does not cancel what was left out", () => {
+  assert.deepEqual(takenOff("um x-duplo sem milho, dinheiro troco 100"), ["milho"]); assert.deepEqual(takenOff("troca o refri por coca"), [])
+  assert.deepEqual(off(order("um x-duplo sem milho ervilha e um guaravita, troco pra 50", { name: "X-duplo", without: ["Milho", "Ervilha"] }, { name: "Guaravita" }).cart.lines[0].changes), ["Ervilha", "Milho"])
 })

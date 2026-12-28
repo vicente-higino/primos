@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { choicesOff, hasSauce, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
+import { accounted, askedTimes, choicesOff, friesNamed, hasSauce, leftOut, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -96,7 +96,7 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 }
 
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
-function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string): LiveLine | Answer {
+function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string, products: MenuItem[]): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
   for (const name of plainlyOff(product, own)) changes["-" + name] = "remove"
@@ -104,7 +104,7 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // "Molho" itself, already taken off above.
     if (/^(molho|vinagrete)( cru)?$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
     // Nobody asked to leave anything out.
-    if (!kept["-" + name] && !takesOff(heard)) continue
+    if (!kept["-" + name] && (!takesOff(heard) || (removable.has(name) && product.removable.includes(name) && !leftOut(product, products, name, own || heard)))) continue
     if (!removable.has(name)) return { body: words.without(product.name, [...removable]), asked: "choice" }
     changes["-" + name] = "remove"
   }
@@ -167,8 +167,17 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   const which = (names: string[]): Answer => ({ body: words.which(names), asked: "choice", choices: taps.say(names) })
   /** "Uma pizza" without a size names several products. Asking which is better than asking for everything again. */
   const unsure = (): Answer => { const names = [...new Set(namedIn(text, products).map(p => p.name))]; return names.length > 1 && names.length <= 8 ? which(names) : { body: words.items, asked: "items" } }
-  const adds = d.edits.filter(e => e.op === "add"), spoke = parts(text, adds.length), heard = recent + "\n" + text
-  for (const edit of d.edits) {
+  // The same thing twice, when it was asked for once, is one. And no fries for the straw potato of a sandwich.
+  const once = askedTimes(text) === 1 && new Set(d.edits.filter(e => e.op === "add").map(e => e.product)).size === 1, straw = !friesNamed(text) && d.edits.some(e => { const p = e.op === "add" && e.product !== null ? products[e.product - 1] : undefined; return !!p && !!listed(p, parts(text, 1)![0])?.keep.includes("Batata palha") }), alike = new Set<string>()
+  const edits = d.edits.filter(e => {
+    if (e.op !== "add" || e.product === null) return true
+    if (straw && /^batata\b/i.test(products[e.product - 1]?.name ?? "")) return false
+    const key = JSON.stringify([e.product, e.quantity]), again = alike.has(key)
+    alike.add(key)
+    return !(again && once)
+  })
+  const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = parts(text, adds.length), heard = recent + "\n" + text
+  for (const edit of edits) {
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
     if (edit.op !== "add" && !old) { later.push({ body: words.line, asked: "line" }); continue }
     if (edit.op === "remove") { removed.add(old!.id); continue }
@@ -176,7 +185,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (!product || edit.quantity === null) { later.push(product ? { body: words.quantity, asked: "items" } : unsure()); continue }
     // Heard again from the conversation, not asked for again.
     if (edit.op === "add" && cart.lines.some(l => l.productId === product.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, product.name)) continue
-    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), edit.op === "add" ? spoke?.[adds.indexOf(edit)] ?? "" : d.edits.length === 1 ? text : "")
+    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), edit.op === "add" ? spoke?.[adds.indexOf(edit)] ?? "" : d.edits.length === 1 ? text : "", products)
     if ("body" in line) { later.push(line); continue }
     const list = edit.op === "add" && spoke ? listed(product, spoke[adds.indexOf(edit)]) : null
     if (list?.sure) {
@@ -249,7 +258,9 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     if (given !== null && cash) { next.tender = given; next.method = cash.id }
   }
   if ((wrote(text, d.name) || (!next.name && wrote(recent, d.name))) && /^[\p{L} .'-]{2,40}$/u.test(tidy(d.name, 40))) next.name = tidy(d.name, 40)
-  if (d.doubt && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  // What was in doubt is in the words, and has been dealt with above.
+  const answered = !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
+  if (d.doubt && !answered && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
@@ -260,7 +271,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else if (about === "payment") {
       const some = askedAbout(text, methods)
       later.push(some.length > 1 ? payQuestion(some, next.type) : askPayment(methods, next.type, next.door))
-    } else later.push(unsure())
+    } else later.push(wrote(text, said) && about === "product" && !namedIn(said, products).length ? { body: words.unknown(tidy(said, 40)), asked: "items", choices: [taps.menu] } : unsure())
   }
   if (unsaid && !later.length) later.push(payQuestion(ways, next.type))
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
