@@ -67,20 +67,32 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
   await t.test("Pix: the code comes alone, and the order only with the money", async () => {
     await fresh()
     const ways = await w.say("um x-tudo pra retirar")
-    for (const title of ["Pix agora", "Cartão agora", "Pix ao receber", "Dinheiro ao receber"]) button(ways, title)
+    // Three buttons, as many as WhatsApp shows. How to pay at the counter is asked only of whoever wants to.
+    assert.match(ways, /Como vai pagar: pix agora, cartão agora ou na retirada\?/)
+    for (const title of ["Pix agora", "Cartão agora", "Na retirada"]) button(ways, title)
+    assert.doesNotMatch(ways, /Dinheiro|ao receber/)
+    for (const answer of [button(ways, "Na retirada"), "na retirada", "vou pagar quando buscar", "pago aí"]) {
+      await fresh(); await w.say("um x-tudo pra retirar"); const how = await w.say(answer); assert.match(how, /Como vai pagar na retirada: dinheiro, pix, crédito ou débito\?/, answer)
+      for (const title of ["Dinheiro", "Pix", "Crédito", "Débito"]) button(how, title)
+      // Typed, it is no longer in doubt. Tapped, neither.
+      assert.match(answer.length > 12 ? await w.say("pix") : await w.say(button(how, "Pix")), /Pagamento na retirada: Pix/, answer)
+    }
+    // Two steps are not a trap: "agora" goes back, and changing the way to pay starts over.
+    await fresh(); await w.say("um x-tudo pra retirar"); await w.say("na retirada"); assert.match(await w.say("melhor pagar agora".replace("melhor ", "")), /pix agora ou cartão agora/)
+    await fresh(); await w.say("um x-tudo pra retirar")
     // Asked what is accepted, it says when each can be paid.
     assert.match(await w.say("vocês aceitam pix?"), /^Aceitamos pix agora, cartão agora, .+ ao receber\./)
     // Nor does it inside an order, whether the model picks one or says nothing. Saying when is enough.
     for (const payment of [1, null]) {
       await fresh(); state.script = (_, at) => ({ edits: [item(at("X-tudo"), { quantity: 3 })], type: "Pickup", payment })
-      assert.match(await w.say("me ve 3 x tudo pra eu buscar ai, vou pagar no pix"), /pix agora ou pix ao receber/)
+      assert.match(await w.say("me ve 3 x tudo pra eu buscar ai, vou pagar no pix"), /pix agora ou pix na retirada/)
     }
     await fresh(); state.script = (input, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: input.payments.indexOf("Pix ao receber") + 1 })
     assert.match(await w.say("um x-tudo pra retirar, pix quando chegar aí"), /Pagamento na retirada: Pix/)
     await fresh(); await w.say("um x-tudo pra retirar")
     // The word alone does not say when.
     const which = await w.say("pix")
-    assert.match(which, /pix agora ou pix ao receber/)
+    assert.match(which, /pix agora ou pix na retirada/)
     const summary = await w.say(button(which, "Pix agora"))
     assert.match(summary, /Pagamento: Pix agora, pelo Mercado Pago/)
     const before = await orders()
@@ -173,7 +185,7 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     const again = await w.say(button(ended, "Tentar de novo"))
     assert.match(again, /Pagamento: Pix agora/)
     const ways = await w.say(button(ended, "Pagar de outro jeito"))
-    const change = await w.say(button(ways, "Dinheiro ao receber")), summary = await w.say(button(change, "Sem troco"))
+    const change = await w.say(button(await w.say(button(ways, "Na retirada")), "Dinheiro")), summary = await w.say(button(change, "Sem troco"))
     assert.match(await w.say(button(summary, "Confirmar pedido")), /Pedido confirmado/)
     assert.equal(await orders(), before + 1)
   })
@@ -205,7 +217,7 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     assert.match(last(), /Não consegui gerar o pagamento agora/)
     assert.equal((await row()).state, "canceled"); assert.equal(await orders(), before)
     bank.will("ok")
-    button(await w.say(button(last(), "Pagar de outro jeito")), "Dinheiro ao receber")
+    button(await w.say(button(last(), "Pagar de outro jeito")), "Na retirada")
   })
 
   await t.test("a chat that goes to the team, to silence or to a stop takes its code with it", async () => {

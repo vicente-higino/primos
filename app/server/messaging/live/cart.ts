@@ -42,6 +42,8 @@ export type LiveCart = {
   method?: string; tender?: number | "exact"; name?: string; asked?: Asked
   /** Chosen by the team, when the map cannot tell or the point is in more than one. */
   area?: string
+  /** They pay on delivery or pickup, and have not said how. */
+  door?: true
   /** What to take off a line, should they want only what they named. */
   only?: { line: string; remove: string[] }
   /** They asked what the delivery costs, and it depends on an address still to come. */
@@ -207,9 +209,11 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       next.type ??= "Delivery"
     }
   }
-  const ways = whenUnsaid(text, methods), chosen = d.payment === null ? undefined : methods[d.payment - 1]
+  // Once they said that it is on delivery, "pix" is no longer in doubt.
+  const open = cart.door && !/\b(agora|online|link)\b/.test(normalize(text)) ? methods.filter(m => !m.ahead) : methods
+  const ways = whenUnsaid(text, open), chosen = d.payment === null ? undefined : methods[d.payment - 1]
   // "Dinheiro, troco 100" says it all. Written this plainly, it is never lost or asked again.
-  const plainly = said(text, methods)
+  const plainly = said(text, open)
   if (plainly) {
     next.method = plainly.method.id
     if (plainly.method.category !== "cash") delete next.tender
@@ -239,10 +243,10 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     else if (about === "line" && cart.lines.length) later.push({ body: words.line, asked: "line" })
     else if (about === "payment") {
       const some = askedAbout(text, methods)
-      later.push(payQuestion(some.length > 1 ? some : methods))
+      later.push(some.length > 1 ? payQuestion(some, next.type) : askPayment(methods, next.type, next.door))
     } else later.push(unsure())
   }
-  if (unsaid && !later.length) later.push(payQuestion(ways))
+  if (unsaid && !later.length) later.push(payQuestion(ways, next.type))
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
   const lead = leads.length ? [...new Set(leads)].join("\n") : undefined
   if (!later.length) return { cart: next, lead }
@@ -377,8 +381,22 @@ function whenUnsaid<T extends Pick<PayOption, "category" | "ahead"> & { base?: s
   return some.some(m => m.ahead) && some.some(m => !m.ahead) ? some : []
 }
 
-export const payQuestion = (options: Pick<PayOption, "id" | "name" | "category" | "ahead">[]): Answer => ({ asked: "payment", choices: taps.pay(options),
-  body: options.length > 1 && options.every(m => isCard(m) && !m.ahead) ? words.card(options.map(m => m.name.toLowerCase())) : words.method(options.map(m => m.name.toLowerCase())) })
+type Shown = Pick<PayOption, "id" | "name" | "category" | "ahead"> & { label?: string; base?: string }
+/** The kind of order may have been told in the same message, after the options were read. */
+const labels = (options: Shown[], type?: LiveCart["type"]) => options.map(m => ({ id: m.id, name: (m.label ?? m.name).replace(/ ao receber$/, type === "Delivery" ? " na entrega" : type === "Pickup" ? " na retirada" : "$&") }))
+export const payQuestion = (options: Shown[], type?: LiveCart["type"]): Answer => ({ asked: "payment", choices: taps.pay(labels(options, type)),
+  body: options.length > 1 && options.every(m => isCard(m) && !m.ahead) ? words.card(labels(options, type).map(m => m.name.toLowerCase())) : words.method(labels(options, type).map(m => m.name.toLowerCase())) })
+/**
+ * Now or on delivery first, and only then how (owner decision, 2026-12-27): WhatsApp shows three buttons, and more become a
+ * list to open. Without a provider there is only one question.
+ */
+export function askPayment(options: Shown[], type: LiveCart["type"], door = false): Answer {
+  const now = options.filter(m => m.ahead), later = options.filter(m => !m.ahead), where = type === "Delivery" ? "na entrega" : type === "Pickup" ? "na retirada" : "ao receber"
+  if (!now.length || !later.length || later.length === 1) return payQuestion(options, type)
+  const names = later.map(m => ({ id: m.id, name: m.base ?? m.name }))
+  if (door) return { asked: "payment", choices: taps.pay(names), body: words.methodAt(where, names.map(m => m.name.toLowerCase())) }
+  return { asked: "payment", choices: [...taps.pay(labels(now)), taps.door(where[0].toUpperCase() + where.slice(1))], body: words.method([...labels(now).map(m => m.name.toLowerCase()), where]) }
+}
 
 export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, cart: LiveCart, now: number, place: Answer | null = null): Promise<Answer | Priced> {
   const current = await sale(tx), { menu } = current
@@ -388,7 +406,8 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   if (!cart.type) return { body: words.type, asked: "type", choices: [taps.delivery, taps.pickup] }
   const methods = await payOptions(tx, cart.type), method = methods.find(m => m.id === cart.method)
   if (!methods.length) return { body: words.lost, hand: "Nenhuma forma de pagamento para o WhatsApp" }
-  if (!method) { delete cart.method; return { body: words.method(methods.map(m => m.name.toLowerCase())), asked: "payment", choices: taps.pay(methods) } }
+  if (!method) { delete cart.method; return askPayment(methods, cart.type, cart.door) }
+  delete cart.door
 
   const phone = phoneKey(chat.phone)
   const known = await tx.customer.findFirst({ where: { phone, shared: false, mergedIntoId: null, anonymizedAt: null, status: { not: "archived" } }, select: { id: true, name: true, version: true } })
@@ -421,7 +440,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
   if (given !== null && given > totalCents + 20_000) { delete cart.tender; return { body: words.tooMuch(totalCents), asked: "change" } }
 
   // Nothing to pay means no code to make.
-  if (method.ahead && totalCents <= 0) { delete cart.method; return { body: words.method(methods.filter(m => !m.ahead).map(m => m.name.toLowerCase())), asked: "payment", choices: taps.pay(methods.filter(m => !m.ahead)) } }
+  if (method.ahead && totalCents <= 0) { delete cart.method; return askPayment(methods.filter(m => !m.ahead), cart.type) }
   const prep = prepMinutes(base.lines, menu.items) + kitchenDelay(await kitchenLoad(tx), ticketStations(priced.lines)), readyAt = now + prep * 60_000
   const change = given !== null && given > totalCents ? given : null
   const order: NewRestaurantOrder = { ...base, total: totalCents / 100, promisedAt: new Date(readyAt).toISOString(),

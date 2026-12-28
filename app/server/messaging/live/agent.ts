@@ -311,7 +311,7 @@ async function whilePaying(paying: Paying, { chat, messages, text }: Claim): Pro
   if (gone) return { do: "answer", body: words.discarded, cart: null, unpay }
   if (wants === "stop") return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" }, unpay }
   if (wants === "other" || wants === "again") {
-    if (wants === "other") { delete cart.method; delete cart.tender }
+    if (wants === "other") { delete cart.method; delete cart.tender; delete cart.door }
     return { do: "order", cart, place: await resolvePlace(cart), unpay }
   }
   if (!claims && words_.length > 0 && words_.every(body => isAck(body) || isThanks(body))) return { do: "silent" }
@@ -348,9 +348,15 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   const quick = await local(cart, text)
   if (quick) return go(quick)
+  if (cart.asked === "payment" && /^((vou |quero |prefiro )?(pagar|pago) |e )?(agora|ja|adiantado|online|pelo (link|site))( mesmo)?$/.test(simple(text))) {
+    const now = (await db.$transaction(tx => payOptions(tx, cart.type))).filter(m => m.ahead)
+    delete cart.door
+    if (now.length === 1) { cart.method = now[0].id; delete cart.tender; return go(cart) }
+    if (now.length) return go(cart, payQuestion(now))
+  }
   // "Pix", when it can be now or at the door.
   if (/^((no|em|pago no|pago em|vai ser|quero pagar no) )?(pix|cartao|(cartao de |no )?(credito|debito))$/.test(simple(text))) {
-    const some = askedAbout(text, await db.$transaction(tx => payOptions(tx, cart.type)))
+    const some = askedAbout(text, (await db.$transaction(tx => payOptions(tx, cart.type))).filter(m => !(cart.door && m.ahead)))
     if (some.length > 1) return go(cart, payQuestion(some))
   }
   // "Repetir o último pedido" needs no model. In the middle of an order, "a mesma coisa" may be one more of the same.
@@ -422,12 +428,13 @@ async function tap(cart: LiveCart, choice: string) {
   if (kind === "type" && (value === "Delivery" || value === "Pickup")) {
     cart.type = value
     if (value === "Pickup") dropPlace(cart)
-  } else if (kind === "pay") {
+  } else if (kind === "pay" && value === "door") { cart.door = true; delete cart.method; delete cart.tender }
+  else if (kind === "pay") {
     const method = (await db.$transaction(tx => payOptions(tx, cart.type))).find(m => m.id === value)
     if (method) { cart.method = method.id; if (method.category !== "cash") delete cart.tender }
   } else if (kind === "change" && value === "exact") cart.tender = "exact"
   else if (["near", "elsewhere", "here", "written"].includes(kind) && cart.pin && value === pinKey(cart)) aboutPin(cart, kind)
-  else if (kind === "other") { delete cart.method; delete cart.tender }
+  else if (kind === "other") { delete cart.method; delete cart.tender; delete cart.door }
 }
 
 /** What they said about the location they sent, only while it is still in question. */
@@ -441,10 +448,11 @@ function aboutPin(cart: LiveCart, said: string) {
 
 /** Short answers to the question just asked, exact enough to need no model. */
 async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
-  const phrase = simple(text), methods = await db.$transaction(tx => payOptions(tx, cart.type))
+  const phrase = simple(text), methods = (await db.$transaction(tx => payOptions(tx, cart.type))).filter(m => !(cart.door && m.ahead))
   if (/^((e |vai ser |quero )?(para |pra )?(retirar|retirada|buscar|levar)|(vou )?(retirar|buscar)( ai)?)$/.test(phrase)) { const next = { ...cart, type: "Pickup" as const }; dropPlace(next); delete next.asked; return next }
   if (/^(e |vai ser |quero )?(para |pra )?(entrega|entregar|delivery)$/.test(phrase)) return { ...cart, type: "Delivery", asked: undefined }
-  const method = methods.filter(m => simple(m.name) === phrase.replace(/^(no |em |pago no |pago em |vai ser |cartao de |no cartao de )/, ""))
+  if (cart.asked === "payment" && methods.some(m => m.ahead) && /^((vou |quero |prefiro )?(pagar|pago) |e |so )*(na (entrega|retirada|hora|porta|loja)|ao receber|no (local|balcao)|ai|quando (chegar|receber|entregar(em)?|retirar|buscar)( ai)?)$/.test(phrase)) return { ...cart, door: true, method: undefined, tender: undefined, asked: undefined }
+  const method = methods.filter(m => [m.name, m.label].some(name => simple(name) === phrase.replace(/^(no |em |pago no |pago em |vai ser |cartao de |no cartao de )/, "")))
   if (!method.length && !methods.some(m => m.ahead && ["pix", "cartao", "credito", "debito"].includes(phrase))) method.push(...methods.filter(m => simple(m.base) === phrase))
   if (method.length === 1) { const next = { ...cart, method: method[0].id, asked: undefined }; if (method[0].category !== "cash") delete next.tender; return next }
   if (cart.asked === "change" && /^(para |pra |com |troco (para |pra )?|uma (nota )?de |r\$ ?)*(\d{1,4}([.,]\d{1,2})?( reais)?|exato|certinho|sem troco|nao( precisa)?)$/.test(phrase)) {

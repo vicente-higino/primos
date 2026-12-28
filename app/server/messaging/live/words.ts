@@ -14,6 +14,8 @@ export const taps = {
   delivery: { id: "type:Delivery", title: "Entrega" }, pickup: { id: "type:Pickup", title: "Retirada" }, exact: { id: "change:exact", title: "Sem troco" },
   confirm: (quote: string, ahead = false): Choice[] => [{ id: "ok:" + quote, title: ahead ? "Confirmar e pagar" : "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
   pay: (methods: { id: string; name: string }[]): Choice[] => methods.map(m => ({ id: "pay:" + m.id, title: m.name })),
+  /** Any of the ways to pay the courier or at the counter. Which one is asked next. */
+  door: (title: string): Choice => ({ id: "pay:door", title }),
   /** Under a code or a link to pay. The id says which request, so an old button never cancels a newer one. */
   paying: (id: string): Choice[] => [{ id: "paid:" + id, title: "Já paguei" }, { id: "stop:" + id, title: "Mudar pedido" }, taps.human],
   again: (id: string): Choice => ({ id: "again:" + id, title: "Tentar de novo" }), otherPay: (id: string): Choice => ({ id: "other:" + id, title: "Pagar de outro jeito" }),
@@ -63,6 +65,7 @@ export const words = {
   outside: "Ainda não entregamos nesse endereço. Quer retirar aqui? Se for outro endereço, é só escrever.",
   borderline: "Esse endereço fica no limite entre duas áreas de entrega. Vou chamar alguém da equipe para confirmar a taxa.",
   method: (names: string[]) => `Como vai pagar: ${list(names)}?`,
+  methodAt: (where: string, names: string[]) => `Como vai pagar ${where}: ${list(names)}?`,
   card: (names: string[]) => `O cartão é ${list(names)}?`,
   change: (total: number) => `O total é ${reais(total)}. Precisa de troco para quanto?`,
   short: (total: number, given: number) => `O total é ${reais(total)}, e ${reais(given)} não cobre. Faltam ${reais(total - given)}. Vai pagar com quanto?`,
