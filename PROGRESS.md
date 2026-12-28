@@ -3,7 +3,7 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
-## WhatsApp customer and draft tools
+## WhatsApp customer and draft tools, 0.9.34
 
 The staff conversation now shows a customer profile and paged order history. Shared numbers stay scoped to the conversation. Repeat uses the existing menu, current prices and order editor. Operators can save, discard and undo a draft without sending a message. A registered order still opens in Pedidos. Undo lasts only in this open chat, until its version changes.
 
@@ -41,7 +41,7 @@ Built 2026-12-27 (owner request, [prompt](docs/whatsapp-production-prompt.md)). 
 - The full set was not run for 0.9.26 (owner decision, 2026-12-27). Its two changes passed their affected suites (32 and 64 parts) before merging, and GitHub runs the Windows package test.
 - Only what the customer asked for goes in an order (owner report and decision, 2026-12-27), in 0.9.27, for every product (`live/listing.ts`). In a real message the model added three paid add-ons nobody wrote: now one goes in only when the customer spoke of it, and a removal only when something was to be left out. "Com milho, maionese e batata" takes off the rest of what comes free, and says so. Mine: one ingredient alone is asked, and what is also sold as an add-on (bacon, egg, cheese) stays in the sandwich.
 - Enter sends the answer of the team and Shift+Enter starts a line (owner request, 2026-12-27), in 0.9.27.
-- Only the affected suites ran for 0.9.26 to 0.9.33 before publishing. The full set last ran for 0.9.25 and should run again soon.
+- Only the affected suites ran for 0.9.26 to 0.9.33 before publishing. The full set is scheduled for 0.9.34.
 - Whoever answers can correct what the agent took down, or put an order together, in the chat (owner request, 2026-12-27), in 0.9.28. It goes back to the customer to confirm, with the agent asking what is missing, or is registered at once (`live/correct.ts`). The address uses the search, map and areas of Entregas (owner request, 2026-12-27), in 0.9.29. Pix or card now still needs the customer. Mine: a corrected order needs no approval, and sending it back needs **Controlar o atendente virtual**.
 - The agent asks Google for a house number the local map lacks on a street it knows (owner decision, 2026-12-27), in 0.9.29, with the key, limit and switch of the staff search. Anything else still asks for the location. Not checked with the real Google.
 - "Repetir último pedido" and "a mesma coisa de sempre" bring back the last order of that number at today's prices (owner request, 2026-12-27), in 0.9.30 (`live/repeat.ts`), also with a change: "mas sem cebola". No model is needed for the first part. Address and payment come back only from an order made in the same chat.
