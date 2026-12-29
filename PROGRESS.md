@@ -17,6 +17,35 @@ Verified on 2026-12-29: 300 unit tests, every suite `npm test -- changed` picked
 
 What the real menu showed, still open: Lata has eight flavours, so Novo pedido shows a list instead of buttons (the limit is six), and an iFood burger without its meat waits for staff although the meat has a default.
 
+## WhatsApp agent: 600 without the options lookup
+
+Paid run on 2026-12-30 without `consultar_opcoes`, on 60 new sentence patterns (`tests/whatsapp-holdout-cases-16.ts`), US$ 0.101 of the US$ 0.20 proposed. **The owner then had it switched off in the real agent too** (`noLookup` in `live/worker.ts`). Its code and tests stay, and `WA_LOOKUP=1` brings it back in the conversation tests.
+
+| 600 conversations each | As expected | Second tries | Slowest twentieth of the readings |
+|---|---|---|---|
+| Sample 14, with it, before its bug was fixed | 94.7% | 56 of 325 | 24.1 s |
+| Sample 15, with it | 96.1% | 108 of 518 | 23.5 s |
+| **Sample 16, without it** | **98.7%** | **0 of 489** | **17.7 s** |
+
+The sentences and the code differ between the runs, so not all of the difference is the lookup. Eight at a time, the times are longer than one customer would see.
+
+- **592 of 600 (98.7%). The target of 99% is missed by two conversations.** 3 complaints did not reach the team, 1 question about discounts went there on purpose, and 4 orders failed.
+- **Wrong orders, 3 of 559:** "dá pra pôr ovo?" was dropped without a word, "desce um x-bacon" was taken for a delivery, and a needless question about cheddar on the other burger got the wrong answer from the simulated customer.
+- **Fixed, not measured with the real model:** those, and the three complaints. "Traz" and "desce" no longer choose the delivery by themselves.
+
+## WhatsApp agent: 600 more, with the lookup fixed
+
+Paid run on 2026-12-30 on the code of 0f338f3, 60 new sentence patterns (`tests/whatsapp-holdout-cases-15.ts`), US$ 0.117 of the US$ 0.20 approved. The answers that were not one plain form are kept in `data/wa-holdout-15/raw.jsonl`.
+
+- **572 of the 595 that finished (96.1%). The target of 99% is not met.** Five more never finished, and at least two of the 23 failed, in one short stall of this computer's test database.
+- **Of the 23:** 7 complaints in new words, 5 unusable answers, 4 of them refusals of OpenAI ("Request blocked") to harmless orders, 4 that are the test's own fault ("traz um x-bacon" is a delivery), 2 or 3 of the stall, and the others real.
+- **2 real wrong orders in about 550:** "um x-burguer, digo, três" made four, and a pizza lost every ingredient when the form listed the whole recipe to take off.
+- **Fixed:** those two, "só dois", "não gosto de maionese, me vê um x-bacon sem" (which took the bacon off where it is removable), an item given up in the same breath, and complaints: when the model finds no order, words such as "péssimo", "não mandaram" or "já confirmei" go to the team.
+- **The lookup** was asked for in 78 readings. In 32 the model wrote two messages, often the lookup's arguments beside a good form, and both were thrown away. The one good form is used now.
+- The simulated customer now sends a message again when asked to.
+
+None of this has met the real model. Of 25 complaints and requests for the team, 5 and then 7 were missed on first sight, so new ones will be.
+
 ## WhatsApp agent: 600 conversations, numbered choices and the lookup that gave up
 
 Paid run on 2026-12-30 with the cached menu and numbered choices, on the restaurant's menu: 600 conversations nobody had seen (`tests/whatsapp-holdout-cases-14.ts`, 54 sentence patterns filled at random, and 40 messages written one by one), US$ 0.095 of the US$ 0.30 approved.
@@ -27,8 +56,6 @@ Paid run on 2026-12-30 with the cached menu and numbered choices, on the restaur
 - **1 wrong order** lost "uma pepsi lata" in both readings. A can is told from a bottle now.
 - 2 went to the team for lack of an answer in the test's settings, such as the address.
 - **Numbered choices:** in the menu of the first reading each choice and add-on has its number beside it, so the model no longer counts. The customer was asked to choose between two readings, or to confirm one, in 2 of 600 conversations, against 38 of 671 in samples 10 to 13. The caching came in at the same time and the sentences are simpler, so not all of it is the numbers.
-
-None of the fixes has met the real model. Next: the same size again on frozen code, when the owner approves it.
 
 ## WhatsApp menu caching and options lookup
 

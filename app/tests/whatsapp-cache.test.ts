@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
 import { askModel, cost, formOnly, requestBody, withOptions, worstCost } from "../server/messaging/live/model.ts"
@@ -40,6 +41,14 @@ test("every choice and add-on has its own number beside it, and the second readi
   assert.doesNotMatch(JSON.stringify(prefix(secondBody(products, []))), /\{\\"1\\":/)
 })
 
+test("without the lookup there are no tools, not even on a second try, and the menu is the same", () => {
+  const bare = requestBody({ products, categories: [], payments: [], cart, text: "texto privado", lookup: false }), menu = (body: string) => JSON.parse(body).input[1]
+  assert.match(readFileSync("server/messaging/live/worker.ts", "utf8"), /noLookup: true/, "the real agent goes without it")
+  assert.equal(JSON.parse(first).tools.length, 1)
+  for (const body of [bare, formOnly(bare)]) { assert.equal(JSON.parse(body).tools, undefined); assert.equal(JSON.parse(body).tool_choice, undefined) }
+  assert.deepEqual(menu(bare), menu(first)); assert.doesNotMatch(bare, /ferramenta|consultar_opcoes/)
+})
+
 test("arguments in ordinary model text cannot trigger a lookup", async () => {
   const result = await askModel("test", first, new AbortController().signal, async () => Response.json({
     status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },
@@ -48,6 +57,14 @@ test("arguments in ordinary model text cannot trigger a lookup", async () => {
   assert.equal(result.choice, null)
   assert.equal(result.calls, undefined)
   assert.equal(JSON.parse(formOnly(first)).tool_choice, "none")
+})
+
+test("one form beside a stray message is that form, and two forms are none", async () => {
+  const form = (quantity: number) => JSON.stringify({ intent: "order", edits: [{ op: "add", line: null, product: 1, quantity, without: [], choices: [], extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null })
+  const said = (...texts: string[]) => askModel("test", first, new AbortController().signal, async () => Response.json({ status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },
+    output: texts.map(text => ({ type: "message", role: "assistant", content: [{ type: "output_text", text }] })) }))
+  assert.equal((await said('{"products":[1]}', form(2))).choice?.edits[0].quantity, 2)
+  assert.equal((await said(form(1), form(2))).choice, null)
 })
 
 test("only one bounded lookup can run, without exposing prices or renumbering unavailable extras", () => {

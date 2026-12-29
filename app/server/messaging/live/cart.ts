@@ -147,6 +147,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // It never has it, so there is nothing to take off and nothing to ask.
     if (!removable.has(name) && product.removable.length && products.some(p => p.removable.includes(name)) && !product.parts.some(p => flat(p.name) === flat(name))) { leads.push(words.never(product.name, name)); continue }
     if (!removable.has(name)) { impossible = true; continue }
+    // What comes with a flavour goes only by its name, or by what such words mean. The form has listed the whole recipe.
+    if (!product.removable.includes(name) && !kept["-" + name] && !wordsOf(own || text).some(w => like(w, wordsOf(name)[0])) && !/\b(salada|verdura|legume|nada|so|somente|apenas|pur[oa]|molhos?|queijos?|carnes?)\w*\b/.test(flat(own || text))) continue
     // "Sem o verdinho" is the form's word alone for what it is.
     if (own && !kept["-" + name] && product.removable.includes(name) && !refused(name, own) && !namedOut(product, name, own)) { unsure.push({ kind: "ingredient", label: name }); continue }
     changes["-" + name] = "remove"
@@ -332,6 +334,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   for (const [i, e] of given.entries()) given[i] = toppedNotHalved(e, products, text)
   toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
+  const corrected = /\b(?:digo|quer dizer|ops|alias|corrigindo)\b/.test(flat(text)) && given.length === 2 && given.every(e => e.op === "add" && e.product === given[0].product) && JSON.stringify([given[0].without, given[0].extras]) === JSON.stringify([given[1].without, given[1].extras])
+  // "Um x-burguer, digo, três" is three, and not four.
+  if (corrected) given.shift()
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
   const edits = given.filter(e => {
     if (e === extra) return false
@@ -423,7 +428,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const relished = saucy.some(s => s.names.every(name => next.lines.find(l => l.id === s.line.id)?.changes["-" + name]) && !unknownOff(s.product, products, text))
   const pickup = !d.address && d.type !== "Delivery" && !/\b(nao|entreg\w*|delivery)\b/.test(plain(text))
     && /\bretirar( (ai|no|em|e|pagar|pago|pix|dinheiro|cartao|credito|debito))*$/.test(plain(text))
-  const type = d.type ?? (pickup ? "Pickup" : null)
+  // "Traz um x-bacon" and "desce um x-tudo" only order it. How it goes is asked, unless something says that it is to be brought.
+  const brought = d.type !== "Delivery" || !!d.address || !/\b(traz|traga|desce|desca|manda|mande)\b/.test(plain(text)) || /\b(entreg\w*|delivery|casa|rua|r|av|avenida|travessa|bairro|endereco|aqui|trabalho|apto|apartamento|portao|moto|motoboy|receber|recebo)\b/.test(plain(text))
+  const type = (brought ? d.type : null) ?? (pickup ? "Pickup" : null)
   if (type && type !== next.type) goesBy(next, type)
   const { address } = d
   if (address && next.type !== "Pickup") {
@@ -607,7 +614,7 @@ function toExisting(cart: LiveCart, edits: Decision["edits"], products: MenuItem
   if (cart.lines.length !== 1 || edits.length !== 1 || cart.before) return
   const [edit] = edits, [line] = cart.lines, product = products.find(p => p.id === line.productId), at = products.indexOf(product!) + 1
   // "Adiciona cheddar e bacon", and the form has an empty row.
-  const plus = product && edit.op === "add" && edit.product === null && !edit.extras.length && !edit.without.length && !edit.choices.length && /\b(adicion\w*|acrescent\w*|coloc\w*|bot\w*|poe|inclu\w*|com)\b/.test(flat(text)) && !/\b(um|uma|dois|duas|mais|outr[oa]|x)\b/.test(flat(text)) ? addedIn(product, text) : []
+  const plus = product && edit.op === "add" && edit.product === null && !edit.extras.length && !edit.without.length && !edit.choices.length && /\b(adicion\w*|acrescent\w*|coloc\w*|bot\w*|poe|por|inclu\w*|com)\b/.test(flat(text)) && !/\b(um|uma|dois|duas|mais|outr[oa]|x)\b/.test(flat(text)) ? addedIn(product, text.replace(/\bp[oô]r\b/gi, "põe")) : []
   if (plus.length) { Object.assign(edit, { op: "set", line: 1, product: at, quantity: line.quantity, extras: plus.map(e => ({ extra: product!.extras.indexOf(e) + 1, quantity: 1, half: "both" })) }); return }
   if (!product || edit.op !== "add" || (edit.product !== null && edit.product !== at) || !(edit.extras.length || edit.without.length || edit.choices.length)) return
   if (edit.product === at && asksFor(text, line.name)) return

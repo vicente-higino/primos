@@ -25,12 +25,14 @@ import * as eleventh from "./whatsapp-holdout-cases-11.ts"
 import * as twelfth from "./whatsapp-holdout-cases-12.ts"
 import * as thirteenth from "./whatsapp-holdout-cases-13.ts"
 import * as fourteenth from "./whatsapp-holdout-cases-14.ts"
+import * as fifteenth from "./whatsapp-holdout-cases-15.ts"
+import * as sixteenth from "./whatsapp-holdout-cases-16.ts"
 import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 /** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "6" ? sixth : process.env.WA_HOLDOUT_SET === "7" ? seventh : process.env.WA_HOLDOUT_SET === "8" ? eighth : process.env.WA_HOLDOUT_SET === "9" ? ninth : process.env.WA_HOLDOUT_SET === "10" ? tenth : process.env.WA_HOLDOUT_SET === "11" ? eleventh : process.env.WA_HOLDOUT_SET === "12" ? twelfth : process.env.WA_HOLDOUT_SET === "13" ? thirteenth : process.env.WA_HOLDOUT_SET === "14" ? fourteenth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "6" ? sixth : process.env.WA_HOLDOUT_SET === "7" ? seventh : process.env.WA_HOLDOUT_SET === "8" ? eighth : process.env.WA_HOLDOUT_SET === "9" ? ninth : process.env.WA_HOLDOUT_SET === "10" ? tenth : process.env.WA_HOLDOUT_SET === "11" ? eleventh : process.env.WA_HOLDOUT_SET === "12" ? twelfth : process.env.WA_HOLDOUT_SET === "13" ? thirteenth : process.env.WA_HOLDOUT_SET === "14" ? fourteenth : process.env.WA_HOLDOUT_SET === "15" ? fifteenth : process.env.WA_HOLDOUT_SET === "16" ? sixteenth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
 const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : /^\d+$/.test(process.env.WA_HOLDOUT_SET ?? "") ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
@@ -78,8 +80,10 @@ function customer(i: number, order: string, delivery: boolean, items: string[] =
     return parts(brief({ id: "", productId: p.id, name: p.name, quantity: Number(count), changes }, menu)) }))
   let nudges = 0
   const has = (word: string) => order.toLowerCase().includes(word.toLowerCase())
-  return (reply: string, count: number): string | undefined => {
+  return (reply: string, count: number, last?: string): string | undefined => {
     if (!reply || count > 9) return
+    // Asked to send it again, a person does, once.
+    if (/Pode mandar de novo/.test(reply)) return nudges++ < 1 ? last : undefined
     const pair = /\*Opção 1\*\n([\s\S]+?)\n\n\*Opção 2\*\n([\s\S]+?)(?:\n\[|$)/.exec(reply)
     if (pair) { const at = [pair[1], pair[2]].findIndex(block => sum(block.split("\n").filter(l => l.startsWith("• ")).map(l => parts(l.slice(2)))) === wanted); return at < 0 ? "Nenhuma das duas" : "Opção " + (at + 1) }
     const guess = /Entendi assim:\n([\s\S]+?)\n\nEstá certo\?/.exec(reply)
@@ -195,14 +199,16 @@ test("new conversations on the restaurant's menu", { timeout: 45 * 60_000 }, asy
     if (stop || spent + most > limit) { stop ||= "limite"; throw new Error(stop) }
     spent += most
     const answer = await fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
-    const usage = (await answer.clone().json().catch(() => null))?.usage
+    const said = await answer.clone().json().catch(() => null), usage = said?.usage
+    // Whatever is not one plain form is kept as it came, so a failure never has to be guessed.
+    if (said?.status !== "completed" || said.output?.length !== 1 || said.output[0].type !== "message") appendFileSync(dir + "raw.jsonl", JSON.stringify({ http: answer.status, form: JSON.parse(body).text.format.name, status: said?.status, error: said?.error, output: said?.output }) + "\n")
     if (usage) spent += cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details) - most
     if ([401, 403].includes(answer.status)) stop = "chave recusada"
     return answer
   }
   const results: Result[] = [], waiting = talks.filter(({ talk }) => (!only || only.includes(talk.id) || only.includes(talk.group)) && (process.env.WA_HOLDOUT_DRY || process.env.WA_HOLDOUT_SET === "treino" || (only2 ? recorded.has(talk.id) : !!key !== recorded.has(talk.id))))
   queries.count = 0
-  await Promise.all(Array.from({ length: ["treino", "14"].includes(process.env.WA_HOLDOUT_SET ?? "") ? 8 : 5 }, async () => {
+  await Promise.all(Array.from({ length: ["treino", "14", "15", "16"].includes(process.env.WA_HOLDOUT_SET ?? "") ? 8 : 5 }, async () => {
     for (let next = waiting.shift(); next && !stop; next = waiting.shift()) {
       const { talk, follow } = next, old = recorded.get(talk.id)
       // A replay answers each message with the form the model gave to the same words then.

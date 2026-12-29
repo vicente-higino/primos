@@ -51,7 +51,8 @@ const patience = 3
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
   /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
-  /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true }
+  /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true
+  /** The model cannot look options up. On in the real agent (owner decision, 2026-12-30): the menu has their numbers, and the lookup only brought second calls. */ noLookup?: true }
 
 /** The published hours of the store at this moment, and when they open or close next. */
 export async function serviceHours(tx: Tx | typeof db, now: number): Promise<{ hours: boolean; open: boolean; change: number | null }> {
@@ -82,7 +83,7 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
 /** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
-const concerns = (text: string) => { const said = simple(text); return /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
+const concerns = (text: string) => { const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
 const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
 /** Said to close a conversation, in the many ways these customers do it. */
@@ -168,7 +169,7 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
   // Out of credit or with a refused key, the next call fails the same way. One in five minutes finds out when it is back.
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
   const current = await shelf.sale(), methods = await shelf.ways(cart.type), began = Date.now()
-  let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
+  let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history, lookup: !deps.noLookup })
   let budget = config.budgetMicroUsd, looked = false
   for (let attempt = 1; ; attempt++) {
     if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }
