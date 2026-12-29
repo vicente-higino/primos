@@ -42,13 +42,17 @@ import { taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
+/** Questions a number alone may answer. */
+const numbered = new Set<LiveCart["asked"]>(["check", "choice", "number", "change", "line", "target", "pair"])
 /** Only a timing hint. The whole batch still goes through the same checks and interpretation. */
-export function pauseMs(last: Pick<WaMessage, "body" | "kind" | "choice">) {
+export function pauseMs(last: Pick<WaMessage, "body" | "kind" | "choice">, cart: Pick<LiveCart, "asked" | "before"> = {}) {
   if (last.choice) return 0
   if (last.kind !== "text") return 2_500
   const text = normalize(last.body).replace(/\s+/g, " ")
   if (/^(?:(?:no |por |via )?pix|(?:cartao de )?(?:debito|credito))[.!]?$/.test(text)) return 300
   if (/^(?:retirada|retirar|vou buscar|vou retirar|retiro no balcao|eu passo ai pra pegar)[.!]?$/.test(text)) return 500
+  // "2" is the whole answer to "Quantas unidades?". With nothing open it may be the start of "2 x-tudo".
+  if (/^(?:\d{1,4}(?: reais)?|uma?|dois|duas|tres)[.!]?$/.test(text) && cart.asked && (numbered.has(cart.asked) || (cart.asked === "items" && cart.before))) return 1_200
   // A dangling conjunction, quantity or greeting often precedes another bubble.
   if (/[,+:…]$|\.{2,}$|\b(?:e|mais|sem|com|de|do|da|pra|para|meia|metade|quero|queria|manda|tira|coloca|troca|um|uma|dois|duas|tres)$|^\d{1,2}$|^(?:oi+|ola|bom dia|boa tarde|boa noite)[!.]*$/.test(text)) return 3_500
   if (/[?？]$|\b(?:pix|debito|credito|retirada|retirar|buscar|por favor|pfv?|obrigad[oa])[.!]*$/.test(text)) return 1_200
@@ -143,8 +147,9 @@ function claim(chatId: number, config: LiveConfig, now: number, settle?: number)
     const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND account = ${config.account} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
     if (!free) return null
     const messages = await tx.waMessage.findMany({ where: { chatId, handledAt: null, origin: "customer" }, orderBy: { id: "asc" } }), last = messages.at(-1)
-    if (!last || +last.createdAt + (settle ?? pauseMs(last)) > now) return null
+    if (!last) return null
     const row = await tx.waChat.findUniqueOrThrow({ where: { id: chatId } })
+    if (+last.createdAt + (settle ?? pauseMs(last, cartOf(row))) > now) return null
     // Before anything is paid for. Left alone, it would come back every second.
     if (config.phones && !config.phones.has(row.phone)) { await pauseChat(tx, config, row, "Número fora dos atendidos", undefined, now); return null }
     // It waited here, through a stop or a failure. The answer would come out of nowhere.
@@ -597,18 +602,25 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
   if (cart.lines.length && isDone(text)) return go(cart)
   const { products: selling, menu: { items: listed } } = await shelf.sale()
+  /** What was being asked, or the summary, comes again after the answer to something else. */
+  const goOn = async (body: string): Promise<Outcome | null> => {
+    if (!cart.lines.length && !cart.before) return null
+    if (!cart.before) return after(body, await go(cart))
+    const open = await lastPrompt(chat.id, claimed.messages.at(-1)!.at)
+    return open?.key.startsWith("primos:doubt:") ? go(cart, { body: open.body, choices: open.choices, asked: cartOf(chat).asked }, body) : null
+  }
   // Asking what is available never applies an offer. Pricing still checks eligibility at checkout.
   if (!pin && asksOffers(text)) {
     const publicOffers = await announced(clock(deps.now()).day, "WhatsApp")
     const body = publicOffers.length || (await programsOn()).offers || selling.some(p => /promo/i.test(p.name))
       ? words.promotions(publicOffers.slice(0, 5).map(o => o.text)) : words.noPromo
-    return { do: "answer", body, choices: [taps.menu, taps.human], keepQuote: true }
+    return await goOn(body) ?? { do: "answer", body, choices: [taps.menu, taps.human], keepQuote: true }
   }
   if (/^(?:me )?(?:faz|da|consegue|aplica) (?:um )?desconto(?: pra mim| para mim)?$/.test(simple(text))) return { do: "hand", reason: reasons.human, body: words.handoff }
   // There are none (owner, 2026-12-28), unless one is running in Promoções or has a name on the menu.
   if (/\bpromo\w*\b/i.test(normalize(text)) && !selling.some(p => /promo/i.test(p.name)) && !(await programsOn()).offers) {
     const rest = text.split(/\s*(?:[,.;\n?!]|\be\b)\s*/i).filter(part => part && !/promo/i.test(normalize(part)) && !isGreeting(part) && !isThanks(part)).join(", ")
-    if (!rest || !/[a-z]{4}/i.test(rest)) return { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
+    if (!rest || !/[a-z]{4}/i.test(rest)) return (pin ? null : await goOn(words.noPromo)) ?? { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
     return after(words.noPromo, await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, rest))
   }
   if (cart.lines.length && !cart.before && asksChange(text) && (await shelf.ways(cart.type)).some(m => m.category === "cash")) return go(cart, undefined, words.bringsChange)
@@ -1013,7 +1025,7 @@ export async function waitingChats(account: string, now: number, settle?: number
   const chats = await db.waChat.findMany({
     where: { account, state: "agent", withdrawnAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date(now) } }], messages: { some: pending } },
     orderBy: [{ inboundAt: "asc" }, { id: "asc" }], take: 20,
-    select: { id: true, messages: { where: pending, orderBy: { id: "desc" }, take: 1, select: { createdAt: true, body: true, kind: true, choice: true } } },
+    select: { id: true, cart: true, messages: { where: pending, orderBy: { id: "desc" }, take: 1, select: { createdAt: true, body: true, kind: true, choice: true } } },
   })
-  return chats.flatMap(({ id, messages: [last] }) => last && +last.createdAt + (settle ?? pauseMs(last)) <= now ? [id] : [])
+  return chats.flatMap(({ id, cart, messages: [last] }) => last && +last.createdAt + (settle ?? pauseMs(last, cartOf({ cart }))) <= now ? [id] : [])
 }

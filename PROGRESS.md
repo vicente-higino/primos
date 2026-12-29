@@ -3,6 +3,13 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: the open question after a discount answer
+
+Done on 2026-12-29 (owner request), after a review of the two changes below that found no wrong order.
+
+- An answer about discounts or promotions in the middle of an order ends with what was being asked, or with the summary and its buttons.
+- A number alone waits 1.2 seconds instead of 3.5 when it can answer the open question.
+
 ## WhatsApp greetings, discount questions and separate pizzas
 
 “Tem alguém?” now gets the greeting and a button for staff. General discount questions use public WhatsApp offers. Asking for a special price still goes to staff. “Pode me mandar” works before a quantity, and both model readings distinguish separate whole pizzas from two halves without changing the cached prefix.

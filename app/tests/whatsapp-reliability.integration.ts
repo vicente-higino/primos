@@ -103,6 +103,9 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.equal(delay("quanto custa?"), 1_200)
     assert.equal(delay("um x-tudo"), 2_500)
     assert.equal(delay("quero um x-tudo e"), 3_500)
+    const reply = (body: string, cart: Parameters<typeof pauseMs>[1]) => pauseMs({ kind: "text", body, choice: null }, cart)
+    for (const [body, cart] of [["2", { asked: "check" }], ["duas", { asked: "items", before: "x-tudo" }], ["42", { asked: "number" }], ["100", { asked: "change" }]] as const) assert.equal(reply(body, cart), 1_200, body)
+    for (const [body, cart] of [["2", {}], ["2", { asked: "type" }], ["2", { asked: "items" }], ["2 e", { asked: "check" }]] as const) assert.equal(reply(body, cart), 3_500, body)
     const seen: string[] = []
     state.script = (input, at) => { seen.push(input.text); return simple(input, at) }
     await w.webhook(w.message("quero um x-tudo e"))

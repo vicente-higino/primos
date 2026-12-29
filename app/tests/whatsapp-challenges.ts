@@ -247,6 +247,9 @@ for (const say of ["oi, quero falar com alguém", "tem algum atendente aí?"]) t
 for (const say of ["tem desconto hoje?", "tem algum desconto?", "vocês têm descontos hoje?", "hoje tem desconto?", "oi, tem promoção hoje?", "boa noite, tem algum desconto por aí?"]) {
   talk("Desconto", [[say, person, { reply: /Não temos promoção/, never: /vou chamar/ }]], { items: [] })
 }
+// The question that was open, or the summary, comes again with the answer.
+for (const say of ["tem desconto hoje?", "vocês têm promoção?"]) talk("Desconto", [["um x-tudo", { edits: [tudo] }], [say, person, { reply: /Não temos promoção[^]*entrega ou retirada/ }], "retirada", [say, person, { reply: /Não temos promoção[^]*Como vai pagar/ }], "pix", [say, person, { reply: /Não temos promoção[^]*Confira o seu pedido/ }], "@confirm"], { items: ["1 X-tudo"], type: "Pickup", pay: "pix" })
+talk("Desconto", [["quero uma pizza de calabresa", { doubt: { about: "product", products: ["Pizza Gigante 45cm", "Pizza Família 40cm", "Pizza Média 30cm"] } }], ["tem desconto hoje?", person, { reply: /Não temos promoção[^]*Pizza Média 30cm/ }]], { items: [] })
 for (const say of ["faz um desconto pra mim?", "quero falar com o gerente sobre um desconto"]) talk("Desconto", [[say, person]], { hand, items: [] })
 const pie = (size: string, first: string, second = first) => "1 Pizza " + size + " 1ª metade=" + first + " 2ª metade=" + second
 for (const [say, size, first, second] of [
