@@ -29,6 +29,23 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: 145 new conversations with the real model
+
+Approved by the owner and run once on 2026-12-29 at 4d67df3, on a copy of menu revision 139, for US$ 0.057. The sentences and the expected orders were written before the model saw any. The simulated customer answers questions and confirms every summary, so a mistake shows even where a person would have noticed it.
+
+Of 135 purchases, 111 matched, **10 became a different order** and 14 stopped at a question. Of 10 messages that are no purchase, 9 were handled. "O lanche de ontem veio cru" was not handed to the team.
+
+In 7 of the 10 the form was right and the server spoiled it:
+
+- nov-29, nov-111: "não gosto de cebola" and "s cebola" lose the removal, since the words are not among those that take something off.
+- nov-46, nov-47: two preparations are joined in one, and then both units get the removal.
+- nov-12, nov-67: "carne normal" and "tirar o refri" are undone by what was there before. The drink of a pizza has no "Sem refrigerante" any more.
+- nov-28: "o x-egg com cheddar", of an X-egg already said, is read as one more. The model is not asked.
+
+In the other three the model was wrong and no check caught it: fries in the place of a guaraná (nov-56), cheddar in both burgers (nov-113) and a drink corrected in the same message (nov-125).
+
+The recording is in the ignored `app/data/wa-holdout-139`. Copy its two files to `data/wa-holdout` and run `tests/whatsapp-holdout.ts` without a key to replay it. Next: fix these causes, replay for free, and measure again with sentences written anew. **No pilot before that.**
+
 ## WhatsApp agent: repairs after the stress test
 
 Started by Codex and finished by Claude Code on 2026-12-29. The 500 recorded conversations, replayed offline on menu revision 108 with the forms the model gave then: 38 wrong orders before and none now, 60 purchases without an order before and none now. The other 347 fictional conversations still pass.

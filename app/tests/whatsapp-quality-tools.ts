@@ -78,7 +78,7 @@ const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(repl
 let phones = 0
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
-export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined): Promise<Result> {
+export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
   const confirms: string[] = []
@@ -93,10 +93,11 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
       if (down > 0) { down--; return new Response("{}", { status: 503 }) }
       if (ask) { const answered = await ask(body), copy = await answered.clone().json().catch(() => null); spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0); try { form.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { /* Shown as a failure of the turn. */ } return answered }
       const input = JSON.parse(JSON.parse(body).input) as { payments: string[] }
-      if (!step.model) missing++
-      const answer = answerOf(step.model ?? { intent: "unclear" }, sellable(items), input.payments)
-      form.push(answer)
-      return Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(answer) }] }] })
+      const prepared = step.model ?? answer?.(step.say)
+      if (!prepared) missing++
+      const answered = answerOf(prepared ?? { intent: "unclear" }, sellable(items), input.payments)
+      form.push(answered)
+      return Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(answered) }] }] })
     } }
   const pending = [...talk.steps]
   let followups = 0
@@ -161,7 +162,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   return { id: talk.id, group: talk.group, turns, wrong, orders, state: row?.state ?? "agent", reason: row?.reason ?? "", draft, clarified, recovered: !wrong.length && talk.steps.some(s => s.slip || s.down), microUsd: spent }
 }
 /** "Sem refrigerante" is what a pizza has when nobody says anything. */
-const canon = (line: string) => line.replace(/ Refrigerante=Sem refrigerante/, "").split(/ (?=[-+#]|\d[ªa] metade|[^ ]+=)/).sort().join("¦")
+const canon = (line: string) => line.replace(/ Refrigerante=Sem refrigerante| Cobertura=Com cheddar(?! e)/, "").split(/ (?=[-+#]|\d[ªa] metade|[^ ]+=)/).sort().join("¦")
 /** One line of two and two lines of one are the same order. */
 const joined = (lines: string[]) => { const units = new Map<string, number>(); for (const line of lines) { const [, count, rest] = /^(\d+) (.*)$/.exec(line)!, key = canon(rest); units.set(key, (units.get(key) ?? 0) + Number(count)) } return JSON.stringify([...units].sort()) }
 const same = (a: string[], b: string[]) => joined(a) === joined(b)
