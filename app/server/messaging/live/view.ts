@@ -4,7 +4,7 @@ import type { ChatProfile } from "../../../src/whatsapp/model.ts"
 import { listed } from "../../customers.ts"
 import { recentOrdersFor } from "../../orders.ts"
 import { settingField } from "../../../src/settings.ts"
-import { outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
@@ -91,7 +91,7 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
   const [summary] = await rowsOf([row]), paying = await payingOf(id)
   return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
-    cart: ((cart as LiveCart | null)?.lines ?? []).map(l => [l.quantity + "× " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), l.notes].filter(Boolean).join(" · ")),
+    cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,
     audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }

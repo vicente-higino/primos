@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
+import type { Performance, ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
 const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
@@ -12,6 +12,8 @@ const entries: Record<number, Entry[]> = {
 }
 
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
+const figures: Performance = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
+  corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", before: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, changed: ["items"], verdict: null, example: "" }] }
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
@@ -31,6 +33,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       if ("stopped" in body) state.stopped = body.stopped ? { by: "gerente", at: at(0) } : null
       return route.fulfill({ json: { ok: true } })
     }
+    if (url.pathname.endsWith("/performance")) return route.fulfill({ json: figures })
     if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
       const chat = chats.find(r => r.id === Number(url.searchParams.get("id")))!
@@ -254,4 +257,37 @@ test("works by keyboard alone", async ({ page, hasTouch }) => {
   await page.keyboard.type("Oi")
   await page.keyboard.press("Tab")
   await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeFocused()
+})
+
+test("whoever controls the agent sees its figures and says what a correction was", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string) => page.getByRole("button", { name, exact: true })
+  const { calls, state } = await open(page)
+  await tap(button("Desempenho"))
+  await expect(page.getByRole("definition").filter({ hasText: "75%" })).toContainText("3 de 4")
+  await expect(page.getByRole("definition").filter({ hasText: "80%" })).toContainText("10 respostas")
+  await expect(page.getByRole("region", { name: "Por que passou à equipe" })).toContainText("Cliente pediu atendimento humano")
+  const card = page.getByRole("region", { name: "Correções da equipe" })
+  await expect(card).toContainText("2× X-tudo · sem cebola crua")
+  await expect(button("Salvar revisão")).toHaveCount(0)
+  await tap(button("Erro do atendente"))
+  await page.getByLabel("Exemplo para os testes (opcional)").fill("dois x-tudo sem cebola")
+  for (const name of ["Erro do atendente", "Salvar revisão", "Abrir conversa"]) expect((await button(name).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("desempenho.png"), fullPage: true })
+  // A refusal keeps what was written.
+  state.refuse = "Tire nome, telefone e endereço do exemplo."
+  await tap(button("Salvar revisão"))
+  await expect(page.getByRole("alert").filter({ hasText: "Tire nome" })).toBeVisible()
+  await expect(page.getByLabel("Exemplo para os testes (opcional)")).toHaveValue("dois x-tudo sem cebola")
+  state.refuse = ""
+  await tap(button("Salvar revisão"))
+  await expect.poll(() => calls.at(-1)).toEqual({ path: "/api/whatsapp/correction", body: { id: 7, verdict: "agent", example: "dois x-tudo sem cebola" } })
+  await tap(button("Abrir conversa"))
+  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+})
+
+test("the figures are only for whoever controls the agent", async ({ page }) => {
+  await open(page, {}, "messaging.view,messaging.reply,orders.view")
+  await expect(page.getByRole("button", { name: /^Precisam da equipe/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Desempenho", exact: true })).toHaveCount(0)
 })

@@ -254,6 +254,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         if (await tx.waQuote.count({ where: { chatId: chat.id, state: { in: ["paying", "ending"] } } })) conflict("Há um pagamento aberto nesta conversa.")
         await dropAnswers(tx, chat.id)
         await voidQuotes(tx, chat.id)
+        await tx.waCorrection.deleteMany({ where: { chatId: chat.id, sentAt: null } })
         return set({ cart: Prisma.DbNull, misses: 0 }, "Descartou o rascunho do pedido")
       case "take": return take(actor)
       case "assign": return take(input.login)
@@ -323,6 +324,7 @@ export async function eraseChats(tx: Tx, ids: number[]) {
   // Without its summary nobody could tell what a payment was for. Money that comes even so goes back.
   for (const { id } of await tx.waQuote.findMany({ where: { ...where, state: { in: ["paying", "ending"] } }, select: { id: true } })) await cancelPaying(tx, id, Date.now())
   for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit]) await (table as typeof tx.waMessage).deleteMany({ where })
+  await tx.waCorrection.updateMany({ where, data: { chatId: null } })
   await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null, mutedAt: null } })
   await tx.waChat.updateMany({ where: { id: { in: ids } }, data: { name: "", cart: Prisma.DbNull, inboundAt: null } })
 }

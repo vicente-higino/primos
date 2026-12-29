@@ -17,6 +17,14 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: performance and what the team corrects
+
+**WhatsApp → Desempenho** shows orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the OpenAI cost, for 7, 30 or 90 days. Each day is saved when it ends, as counts only, and stays after the conversations are erased.
+
+When the team changes an order the agent took down, both versions are kept without the customer's name, phone, address or notes. A manager says whether it was the agent's mistake, and can write a fictional example, which downloads as a test file. The migration only adds two tables.
+
+Mine, not the owner's: three hours for "without the team", 10 seconds, a year for the corrections, and **Controlar o atendente virtual** as the permission. Limits: a conversation of two days counts in both, and mistakes nobody corrects do not appear. Next: the pilot with the owner's number, reviewing its corrections here.
+
 ## WhatsApp agent: memory, corrections, fewer calls and an evaluation without cost
 
 Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid evaluation, replayed with the answers the model gave then, and 134 new ones with a stand-in for the model. Five more were added after the paid run below. Nothing real was contacted or turned on.

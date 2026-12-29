@@ -14,6 +14,7 @@ import { cartOf, nextStep, resolvePlace, sale, tenderOf, type Answer, type Asked
 import type { LiveConfig } from "./config.ts"
 import { conflict, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
 import { payingOf } from "./payments.ts"
+import { noteCorrection } from "./performance.ts"
 import { taps, words } from "./words.ts"
 
 type By = { actor: string; deviceId: string; assign: boolean }
@@ -56,7 +57,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       if (chat.assignee && chat.assignee !== by.actor && !by.assign) conflict("Conversa com " + chat.assignee + ". Peça para devolver.")
       if (await payingOf(chat.id, tx)) conflict("Há um pagamento aberto nesta conversa. Assuma o atendimento e tente de novo em um minuto.")
       const reaches = !!config && !stopped && (!config.phones || config.phones.has(chat.phone)) && now <= +(chat.inboundAt ?? 0) + windowMs
-      const json = (value: LiveCart) => value as unknown as Prisma.InputJsonValue
+      const json = (value: LiveCart) => value as unknown as Prisma.InputJsonValue, learn = () => noteCorrection(tx, chat, cart, input.send, by.actor, now)
       const take = async (data: Prisma.WaChatUpdateInput) => {
         await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, "Pedido corrigido pela equipe", undefined, now)
         return tx.waChat.update({ where: { id: chat.id }, data: { ...data, reason: "", misses: 0, version: { increment: 1 } } })
@@ -70,6 +71,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
           line.name = product.name
           try { previewLine(line, menu.items) } catch { conflict("O cardápio mudou. Confira as opções do pedido.") }
         }
+        await learn()
         await take({ cart: json(cart) })
         await note(tx, chat.id, by.actor, "Salvou o rascunho do pedido")
         return { number: null, told: false }
@@ -81,6 +83,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
         if (!(await openNow(tx, now)).open) conflict("O atendente está respondendo que o restaurante está fechado. Abra o caixa ou registre o pedido você.")
         const step = await nextStep(tx, chat, cart, now, doubt)
         if ("body" in step && step.hand) return conflict(explain(step))
+        await learn()
         await take({ state: "agent", assignee: null, cart: json({ ...cart, asked: "body" in step ? step.asked : undefined }) })
         await note(tx, chat.id, by.actor, "Corrigiu o pedido e devolveu ao atendente")
         // Somebody of the team has just read it, so it needs no approval.
@@ -92,6 +95,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       if ("body" in step) return conflict(explain(step))
       if (step.ahead) return conflict("Pix ou cartão agora é pago pelo cliente. Envie para ele confirmar ou escolha outra forma.")
       const saved = await createOrder(tx, step.order, { actor: by.actor, deviceId: by.deviceId }, false, undefined, undefined, null, step.agreed)
+      await learn()
       await take({ state: "human", assignee: by.actor, cart: Prisma.DbNull })
       await tx.waQuote.create({ data: { id: step.order.id, chatId: chat.id, cart: json(cart), summary: step.summary, totalCents: step.totalCents, state: "used", orderId: saved.id, expiresAt: new Date(now), createdAt: new Date(now) } })
       await note(tx, chat.id, by.actor, "Registrou o pedido #" + saved.number)

@@ -37,6 +37,9 @@ export type End = {
 }
 export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true }
 
+/** The file of WhatsApp → Desempenho → Baixar exemplos: what a customer says, and the order the team left. */
+export type Learned = { id: number; say: string; items: string[]; type: "Delivery" | "Pickup" | null; was: string[] }
+export const learnedTalks = (rows: Learned[]): Conversation[] => rows.map(({ id, say, items }) => ({ id: "apr-" + id, group: "Aprendidas", steps: [{ say }], end: { made: false, items } }))
 export const show = (l: { name: string; quantity: number; changes: Record<string, string> }) => [l.quantity + " " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v).sort()].join(" ")
 const full = (edit: Partial<Decision["edits"][number]>): Decision["edits"][number] => ({ op: "add", line: null, product: null, quantity: null, without: [], choices: [], extras: [], note: null, ...edit })
 const empty: Decision = { intent: "order", edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }

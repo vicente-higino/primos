@@ -17,6 +17,7 @@ import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, Loading, PageHead
 import { useReport } from "../useReport"
 import AgentClosed from "./AgentClosed"
 import WhatsappOrder from "./WhatsappOrder"
+import WhatsappPerformance from "./WhatsappPerformance"
 import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
@@ -252,7 +253,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
 type Filter = "needs" | "all"
 /** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
 export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: (opened: { id: string; number: string }, close: () => void) => ReactNode }) {
-  const { orders } = useLive(), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs"), [opened, setOpened] = useState<{ id: string; number: string }>()
+  const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs"), [opened, setOpened] = useState<{ id: string; number: string }>()
   const { data, failed } = useReport<WhatsappView>("/api/whatsapp", true, refresh, orders), call = useCommand(() => setRefresh(n => n + 1))
   const chats = data?.chats ?? [], asking = chats.filter(needs), shown = (filter === "needs" ? asking : chats).toSorted((a, b) => Number(needs(b)) - Number(needs(a)))
   // The open conversation stays in the list, or answering it would make it vanish.
@@ -264,6 +265,8 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
     {data && <>
       <Status health={data.health} access={access} call={call} />
       {data.health.mode !== "off" && !data.health.stopped && <AgentClosed openCash={openCash} />}
+      {access["messaging.automate"] && <ChoiceGroup label="Mostrar" className={"mb-4 " + (current && tab === "chats" ? "max-[799px]:hidden" : "")} options={[["chats", "Conversas"], ["performance", "Desempenho"]]} value={tab} change={setTab} />}
+      {tab === "performance" ? <WhatsappPerformance open={id => { select(id); setTab("chats") }} /> : <>
       {call.error && !current && <Notice severity="error">{call.error}</Notice>}
       <FilterGroup label="Conversas" className={`mb-3 ${current ? "max-[799px]:hidden" : ""}`}>
         <FilterButton pressed={filter === "needs"} count={asking.length} onClick={() => setFilter("needs")}>Precisam da equipe</FilterButton>
@@ -277,6 +280,7 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
         {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} openOrder={setOpened} />
           : list.length > 0 && <p className="m-auto p-6 max-[799px]:hidden">Escolha uma conversa.</p>}
       </div>
+      </>}
     </>}
     {opened && order(opened, () => setOpened(undefined))}
   </section>

@@ -42,6 +42,7 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 | Every sentence the customer can receive | `live/words.ts` |
 | Ready and on its way | `live/orderNotices.ts` |
 | Paying in the chat | `live/payments.ts` |
+| Daily figures and corrections | `live/performance.ts` |
 | Outbox and provider | `live/send.ts`, `live/provider.ts` |
 | Connecting with one key, and the webhook | `live/connect.ts` |
 
@@ -95,6 +96,18 @@ Only the owner can do these. **Any one missing is a no-go.**
 `npm run eval:quality`, from `app`, replays the fictional conversations on a database of its own and writes `node_modules/.tmp/whatsapp-quality.json`, with every message, answer, form and draft. Add a name or a group to run only some: `npm run eval:quality -- cor-9`. It contacts nobody. The first 200 use the answers the real model gave on 2026-12-28. The others use a stand-in, so they measure the server and not the model.
 
 `npm run eval:quality -- --pay` asks the real model instead, with `WA_EVAL_OPENAI_KEY` in `app/.env`. It costs about US$ 0.07 and stops before US$ 0.50. **Only with the owner's approval, each time.**
+
+## Following the agent
+
+**WhatsApp → Desempenho**, for whoever has **Controlar o atendente virtual** (owner request, 2026-12-29): orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the cost of OpenAI, for 7, 30 or 90 days.
+
+- Each day is counted once, when it ends, into `WaDay`. It stays when the conversations are erased, and holds only counts.
+- "Feitos sem a equipe" leaves out an order when somebody took over, wrote or corrected in the three hours before it. Approving a reply does not count as help.
+- When the team changes what the agent took down and sends or registers it, `WaCorrection` keeps both versions: items, delivery or pickup, and the payment method. Of the name, address and notes it only says that they changed. It is kept for a year.
+- Primos cannot know whose mistake it was, so a manager says it: **Erro do atendente**, **Cliente mudou** or **Outro motivo**. Only the first counts as a mistake.
+- For a mistake, the manager can write the request again without anybody's data. The server refuses a phone, an e-mail, a street other than Rua Teste, and the customer's name or street. **No filter is perfect: read each example before it goes to Git.**
+
+**Baixar exemplos** gives `whatsapp-learned.json`. Read it, put it in `app/tests/` and run `npm run eval:quality`: the server has to reach the order the team left. The ones only the model can read are listed apart, and count only in a paid run.
 
 ## Words of the customers
 

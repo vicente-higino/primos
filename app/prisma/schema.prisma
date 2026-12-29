@@ -3052,6 +3052,7 @@ model WaChat {
   quotes      WaQuote[]
   outbound    WaOutbound[]
   audit       WaAudit[]
+  corrections WaCorrection[]
 
   @@unique([account, phone])
   @@index([state, inboundAt])
@@ -3146,6 +3147,36 @@ model WaReceipt {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([createdAt])
+}
+
+/// What the agent did each day, kept after the conversations are gone. Counts only.
+model WaDay {
+  /// Of the restaurant, as 2026-12-29.
+  day     String @id
+  figures Json
+}
+
+/// What the team changed in an order the agent took down. Never a name, an address or a note: only that they changed.
+model WaCorrection {
+  id         Int       @id @default(autoincrement())
+  chatId     Int?
+  chat       WaChat?   @relation(fields: [chatId], references: [id], onDelete: SetNull)
+  actor      String
+  before     Json
+  after      Json
+  changed    String[]
+  /// customer or kitchen. Empty while it is only a draft.
+  sent       String    @default("")
+  sentAt     DateTime? @db.Timestamptz(3)
+  /// agent, customer or other, once a manager looked.
+  verdict    String    @default("")
+  reviewedBy String    @default("")
+  /// Written by the manager without anybody's data, for the tests.
+  example    String    @default("")
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([chatId])
+  @@index([sentAt])
 }
 
 model WaAudit {

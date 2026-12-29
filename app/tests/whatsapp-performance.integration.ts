@@ -1,0 +1,115 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { db } from "../server/db.ts"
+import { createApp } from "../server/http/app.ts"
+import { correct } from "../server/messaging/live/correct.ts"
+import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
+import { closeDays, examples, performance, personal } from "../server/messaging/live/performance.ts"
+import { conversation } from "../server/messaging/live/view.ts"
+import { sumFigures, type Performance, type WhatsappOrder } from "../src/whatsapp/model.ts"
+import { audit, enroll, isolated, manager } from "./operations.ts"
+import { ana, codeOf, item, rui, world } from "./whatsapp-live-tools.ts"
+
+test("the agent's figures and what the team corrected", { skip: !isolated }, async t => {
+  t.after(() => db.$disconnect())
+  const w = await world(), app = createApp({ demo: false, tls: true, checkDatabase: async () => {} }), by = { ...audit, assign: true }
+  const totals = async () => sumFigures((await performance(7)).days)
+  const saved = () => db.waCorrection.findMany({ orderBy: { id: "asc" } })
+  /** What the editor sends back, changed by the team. */
+  const edited = async (phone: string, send: WhatsappOrder["send"], change: (order: WhatsappOrder) => void = () => {}) => {
+    const { id } = await w.chat(phone), view = (await conversation(id))!, body: WhatsappOrder = { ...structuredClone(view.draft), chatId: id, version: view.version, send }
+    change(body)
+    return correct(body, by, w.config)
+  }
+  const take = async (phone: string) => { const { id, version } = await w.chat(phone); await command({ action: "take", chatId: id, version }, { actor: audit.actor, assign: true }, w.config) }
+  const again = async (phone: string) => { const { id } = await w.chat(phone); await db.waChat.update({ where: { id }, data: { state: "agent", assignee: null, reason: "" } }); await db.order.updateMany({ where: { waQuote: { chatId: id } }, data: { status: "completed" } }) }
+  w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 })
+
+  await t.test("an order the agent closed alone, and a customer handed over", async () => {
+    assert.match(await w.say(codeOf(await w.say("um x-tudo pra retirar no pix"))), /Pedido confirmado/)
+    await w.say("tenho alergia a leite", rui)
+    await w.say("alergia a ovo também", rui)
+    const sum = await totals()
+    assert.deepEqual([sum.chats, sum.orders, sum.alone, sum.corrected, sum.canceled], [2, 1, 1, 0, 0])
+    assert.deepEqual(sum.handoffs, { "Alergia ou restrição alimentar": 1 }, "once for each conversation")
+    assert.equal(sum.calls, 1); assert.ok(sum.microUsd > 0)
+    assert.equal(sum.replies.reduce((a, b) => a + b, 0), 2, "the summary and the handover"); assert.equal(sum.replies.at(-1), 0)
+  })
+
+  await t.test("several drafts are one correction, against what the agent wrote", async () => {
+    await again(ana); await again(rui)
+    await w.say("um x-tudo pra retirar no pix", rui)
+    await take(rui)
+    await edited(rui, "draft", o => { o.lines[0].quantity = 2 })
+    assert.equal((await performance(7)).corrections.length, 0, "a draft is not one yet")
+    await edited(rui, "draft", o => { o.lines[0].changes = { "-Cebola crua": "remove" }; o.name = "Rui Fictício" })
+    await edited(rui, "customer")
+    const [row, ...rest] = (await performance(7)).corrections
+    assert.equal(rest.length, 0)
+    assert.deepEqual(row.before, { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" })
+    assert.deepEqual(row.after.lines, [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }])
+    assert.deepEqual(row.changed, ["items", "name"]); assert.equal(row.sent, "customer")
+    assert.doesNotMatch(JSON.stringify(await saved()), /Rui|Fict|5511900/, "nothing of the customer is kept with it")
+    // Somebody of the team was in the conversation, so the order is not the agent's alone.
+    const { id } = await w.chat(rui), quote = await db.waQuote.findFirstOrThrow({ where: { chatId: id, state: "open" } })
+    assert.match(await w.say(`[Confirmar pedido](ok:${quote.id})`, rui), /Pedido confirmado/)
+    const sum = await totals()
+    assert.deepEqual([sum.orders, sum.alone, sum.corrected], [2, 1, 1])
+    assert.ok(!Object.keys(sum.handoffs).some(r => /equipe/.test(r)), "taking over is no handoff")
+  })
+
+  await t.test("sent as it was, put together from nothing or thrown away, there is no correction", async () => {
+    await again(ana)
+    await w.say("um x-tudo pra retirar no pix")
+    await edited(ana, "customer")
+    await take(ana)
+    await edited(ana, "draft", o => { o.lines[0].quantity = 3 })
+    const chat = await w.chat()
+    await command({ action: "discardDraft", chatId: chat.id, version: chat.version }, { actor: audit.actor, assign: true }, w.config)
+    assert.equal((await saved()).length, 1)
+    const product = (await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" } })).items as { id: string; name: string }[]
+    await edited(ana, "kitchen", o => { o.lines = [{ id: "l1", productId: product.find(p => p.name === "X-tudo")!.id, name: "X-tudo", quantity: 1, changes: {} }]; o.type = "Pickup"; o.method = "pix" })
+    assert.equal((await saved()).length, 1)
+  })
+
+  await t.test("only whoever controls the agent sees and reviews, and an example names nobody", async () => {
+    const device = await enroll(), signed = await (await app.request("/api/session", { method: "POST", headers: device, body: JSON.stringify({ login: manager.login, secret: w.secret }) })).json(), boss = { ...device, "x-staff-session": signed.token as string }
+    const role = await db.role.create({ data: { name: "responde", nameKey: "responde", permissions: ["orders.view", "messaging.view", "messaging.reply"] } })
+    const { secret } = await (await app.request("/api/manager", { method: "POST", headers: boss, body: JSON.stringify({ action: "add", login: "responde", roleId: role.id }) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } })).json()
+    const phone = await enroll(), other = { ...phone, "x-staff-session": (await (await app.request("/api/session", { method: "POST", headers: phone, body: JSON.stringify({ login: "responde", secret }) })).json()).token as string }
+    const get = (path: string, headers: Record<string, string>) => app.request("/api/whatsapp/" + path, { headers }), review = (body: object, headers: Record<string, string> = boss) => app.request("/api/whatsapp/correction", { method: "POST", headers, body: JSON.stringify(body) })
+    const [{ id, chatId }] = await saved()
+    for (const path of ["performance?days=7", "examples"]) assert.equal((await get(path, other)).status, 403)
+    assert.equal((await review({ id, verdict: "agent", example: "" }, other)).status, 403)
+    assert.equal((await get("performance?days=5000", boss)).status, 400)
+    assert.equal(((await (await get("performance?days=30", boss)).json()) as Performance).days.length >= 1, true)
+    await db.waChat.update({ where: { id: chatId! }, data: { name: "Rui Fictício", cart: { lines: [], address: { street: "Rua das Acácias", number: "9", complement: "", district: "", reference: "", city: "" } } } })
+    for (const example of ["sou o Rui, quero dois x-tudo", "dois x-tudo, me liga 11 90000-0202", "dois x-tudo na rua das palmeiras 3", "entrega nas acacias", "manda em rui@exemplo.com"]) assert.match((await (await review({ id, verdict: "agent", example })).json()).error, /Tire nome, telefone/, example)
+    assert.equal(personal("dois x-tudo sem cebola pra entregar na Rua Teste 12 Centro, troco pra 100", null), false)
+    assert.equal((await review({ id, verdict: "agent", example: "dois x-tudo sem cebola" })).status, 200)
+    assert.deepEqual(await (await get("examples", boss)).json(), [{ id, say: "dois x-tudo sem cebola", items: ["2 X-tudo -Cebola crua"], type: "Pickup", was: ["1 X-tudo"] }])
+    // Another answer takes the example away.
+    assert.equal((await review({ id, verdict: "customer", example: "dois x-tudo" })).status, 200)
+    assert.deepEqual(await examples(), [])
+    assert.equal((await review({ id: 999_999, verdict: "other", example: "" })).status, 409)
+  })
+
+  await t.test("a day that ended keeps its figures when the conversations go", async () => {
+    const day = 86_400_000, before = await totals()
+    for (const table of ["WaMessage", "WaOutbound", "WaAudit", "WaUsage"]) await db.$executeRawUnsafe(`UPDATE "${table}" SET "createdAt" = "createdAt" - interval '2 days'${table === "WaOutbound" ? `, "firstTryAt" = "firstTryAt" - interval '2 days'` : ""}`)
+    await db.$executeRaw`UPDATE "Order" SET "createdAt" = "createdAt" - interval '2 days' WHERE id IN (SELECT "orderId" FROM "WaQuote")`
+    await db.$executeRaw`UPDATE "WaCorrection" SET "sentAt" = "sentAt" - interval '2 days'`
+    await Promise.all([closeDays(), closeDays()])
+    assert.equal(await db.waDay.count(), 2, "the day itself and yesterday, once each")
+    const ids = (await db.waChat.findMany({ select: { id: true } })).map(c => c.id)
+    await db.$transaction(tx => eraseChats(tx, ids))
+    await forgetConversations(1)
+    assert.equal(await db.waMessage.count(), 0)
+    assert.deepEqual(await totals(), before)
+    const { corrections, days } = await performance(7)
+    assert.equal(corrections[0].chatId, null); assert.equal(days.at(-1)!.chats, 0)
+    // A year later it teaches nothing.
+    await closeDays(Date.now() + 370 * day)
+    assert.equal(await db.waCorrection.count(), 0)
+  })
+})

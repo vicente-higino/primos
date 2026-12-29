@@ -5,6 +5,7 @@ import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
 import { correct } from "../messaging/live/correct.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
+import { examples, performance, reviewCorrection } from "../messaging/live/performance.ts"
 import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
 import { forbidden, parse, readJson, type Api } from "./context.ts"
@@ -42,6 +43,21 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     const query = parse(z.strictObject({ id: z.string().transform(Number).pipe(key), offset: z.coerce.number().int().min(0).max(1_000_000).default(0) }), c.req.query())
     const found = await chatProfile(query.id, query.offset, access["orders.create"], access["customers.insights"] && !await counting(c.var.staff!))
     return found ? c.json(found) : c.json({ error: "Perfil indisponível." }, 404)
+  })
+  // Counts, cost and what the team corrected, for whoever controls the agent.
+  app.get("/api/whatsapp/performance", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    return c.json(await performance(Number(parse(z.strictObject({ days: z.enum(["7", "30", "90"]).default("7") }), c.req.query()).days)))
+  })
+  app.get("/api/whatsapp/examples", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    return c.json(await examples(), 200, { "Content-Disposition": 'attachment; filename="whatsapp-learned.json"' })
+  })
+  app.post("/api/whatsapp/correction", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (demo || !access["messaging.automate"]) forbidden()
+    await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    return c.json({ ok: true })
   })
   app.post("/api/whatsapp", async c => {
     const { actor, access } = inboxAccess(c)

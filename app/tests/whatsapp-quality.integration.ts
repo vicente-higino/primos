@@ -7,7 +7,7 @@ import { worstCost, type Decision } from "../server/messaging/live/model.ts"
 import { audit, isolated } from "./operations.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { challenges } from "./whatsapp-challenges.ts"
-import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
+import { converse, learnedTalks, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 type Saved = { id: number; group: string; want: string; script: string[]; model: Record<string, Partial<Decision>>
   end: { state: string; reason?: string; withdrawn?: boolean; orders: { lines: [number, string, Record<string, string>, string?][]; type: string; total: number; address?: string; collection?: string; tendered?: number | null }[]; pay?: string; cart: { lines: [number, string, Record<string, string>][] } | null } }
@@ -34,14 +34,19 @@ test("conversations replayed", { skip: !isolated }, async t => {
     return fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
   } : undefined
   const wanted = process.env.WA_QUALITY?.split(","), failures: Result[] = [], report: Record<string, ReturnType<typeof summary>> = {}, all: Result[] = []
-  for (const [name, set] of [["base", talks], ["novas", challenges]] as const) {
+  // What managers called a mistake of the agent, downloaded from WhatsApp → Desempenho.
+  const learned = learnedTalks(JSON.parse(await readFile("tests/whatsapp-learned.json", "utf8")))
+  for (const [name, set] of [["base", talks], ["novas", challenges], ["aprendidas", learned]] as const) {
     const results: Result[] = [], waiting = set.filter(talk => !wanted || wanted.some(id => talk.id === id || talk.group === id || name === id))
     if (!waiting.length) continue
     queries.count = 0
     await Promise.all(Array.from({ length: 4 }, async () => { for (let talk = waiting.shift(); talk; talk = waiting.shift()) results.push(await converse(w, talk, ask)) }))
     report[name] = summary(results, queries.count)
     t.diagnostic(name + " " + JSON.stringify(report[name]))
-    failures.push(...results.filter(r => r.wrong.length))
+    // Without the real model, one the server does not read by itself proves nothing.
+    const unread = name === "aprendidas" && !key ? results.filter(r => r.turns.some(x => x.missing)) : []
+    if (unread.length) t.diagnostic("Só o modelo real responde: " + unread.map(r => r.id).join(", "))
+    failures.push(...results.filter(r => r.wrong.length && !unread.includes(r)))
     all.push(...results)
   }
   await mkdir("node_modules/.tmp", { recursive: true })

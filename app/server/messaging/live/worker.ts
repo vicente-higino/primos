@@ -8,6 +8,7 @@ import { keepWebhook } from "./connect.ts"
 import { forgetConversations } from "./inbox.ts"
 import { tellOrders } from "./orderNotices.ts"
 import { tellPayments } from "./payments.ts"
+import { closeDays } from "./performance.ts"
 import { askAbout, sendDue } from "./send.ts"
 import { beginRun, endRun } from "./state.ts"
 
@@ -64,7 +65,7 @@ export function startWhatsapp() {
   loop(1_500, () => tellPayments(deps))
   loop(20_000, () => askAbout(deps))
   loop(5_000, async () => keepWebhook(await readConfig(), signal, fetch, Date.now()))
-  loop(3_600_000, async () => forgetConversations(keepDays(await settingValues())))
+  loop(3_600_000, async () => { await closeDays(); await forgetConversations(keepDays(await settingValues())) })
 }
 export function stopWhatsapp() {
   endRun()

@@ -97,6 +97,27 @@ export const serviceText = (state: Exclude<AgentState, "open">, when = "") => ({
   unset: "Sem horário publicado na loja online: o atendente recebe pedidos sempre que houver um caixa aberto.",
 })[state]
 
+/** Seconds that end each group of answers. The last group is whatever took longer. */
+export const replyLimits = [5, 10, 20, 40, 60] as const
+/** One day of the agent. Counts only, so they stay when the conversations are erased. */
+export type DayFigures = {
+  chats: number; orders: number; /** Made without anybody of the team in the conversation. */ alone: number; canceled: number
+  /** Conversations handed over, by reason. */ handoffs: Record<string, number>; corrected: number
+  /** Answers by how long they took, as in replyLimits. */ replies: number[]; calls: number; microUsd: number
+}
+export const noFigures: DayFigures = { chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [...replyLimits.map(() => 0), 0], calls: 0, microUsd: 0 }
+export type Snapshot = { lines: { name: string; quantity: number; changes: Record<string, string> }[]; type: "Delivery" | "Pickup" | null; method: string | null }
+export const verdicts = { agent: "Erro do atendente", customer: "Cliente mudou", other: "Outro motivo" } as const
+export type Verdict = keyof typeof verdicts
+export type Correction = { id: number; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen"; before: Snapshot; after: Snapshot; changed: string[]; verdict: Verdict | null; example: string }
+export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
+export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }
+/** A line of a draft, as the team reads it. */
+export const lineText = ({ name, quantity, changes }: Snapshot["lines"][number], notes?: string) => [quantity + "× " + name, ...Object.entries(changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), notes].filter(Boolean).join(" · ")
+/** The days together. */
+export const sumFigures = (days: DayFigures[]): DayFigures => days.reduce((sum, d) => ({ chats: sum.chats + d.chats, orders: sum.orders + d.orders, alone: sum.alone + d.alone, canceled: sum.canceled + d.canceled, corrected: sum.corrected + d.corrected, calls: sum.calls + d.calls, microUsd: sum.microUsd + d.microUsd,
+  handoffs: Object.entries(d.handoffs).reduce((all, [reason, n]) => ({ ...all, [reason]: (all[reason] ?? 0) + n }), sum.handoffs), replies: sum.replies.map((n, i) => n + (d.replies[i] ?? 0)) }), noFigures)
+
 export type WhatsappCommand = { chatId: number } & (
   | { action: "take" | "release" | "resume" | "mute" | "unmute"; version: number }
   | { action: "assign"; version: number; login: string }

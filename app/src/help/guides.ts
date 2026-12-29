@@ -134,6 +134,14 @@ const list = [
     "Quando estiver resolvido, toque em **Retomar atendente**.",
     "Devolva cada conversa com **Voltar ao atendente virtual**. As que você não devolver ficam com a equipe.",
   ] },
+  { id: "whatsapp-performance", title: "Ver o desempenho do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "relatório números erros custo ia tempo resposta correção revisar", steps: [
+    "Em **WhatsApp**, toque em **Desempenho** e escolha o período.",
+    "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho. **Por que passou à equipe** lista os motivos.",
+    "Em **Correções da equipe**, compare **Atendente anotou** com **Equipe deixou**. Na dúvida, toque em **Abrir conversa**.",
+    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro.",
+    "Se foi erro, você pode reescrever o pedido em **Exemplo para os testes (opcional)**, sem nome, telefone ou endereço.",
+    "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
+  ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
   { id: "whatsapp-notices", title: "Avisar pelo WhatsApp que o pedido está pronto ou saiu", at: ["messaging", "orders", "delivery"], any: ["messaging.view"], words: "notificação aviso cliente retirada entrega saiu pronto", steps: [
     "Vale só para pedidos feitos pelo atendente do **WhatsApp**. O aviso sai sozinho, uma vez.",
     "Na retirada, ele sai quando o pedido fica pronto: pelas estações da **Cozinha** ou por **Pronto**.",
