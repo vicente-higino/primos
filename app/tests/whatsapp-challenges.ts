@@ -1,0 +1,180 @@
+import { add, drop, set, type Conversation, type End, type Form, type Step } from "./whatsapp-quality-tools.ts"
+
+/**
+ * Fictional conversations written on 2026-12-29 for what is hard: memory, corrections, how people really write and what goes
+ * wrong. `model` stands in for the real model, with a likely answer, or a likely mistake where `slip` says so. So this
+ * measures the server. Only a paid run measures the model.
+ */
+/** What a good model makes of short answers, for versions of the server that still ask it. */
+const usual: Record<string, Form> = {
+  "vou pegar ai": { type: "Pickup" }, "é pra viagem, eu busco": { type: "Pickup" }, "busco ai": { type: "Pickup" }, "vou retirar aí": { type: "Pickup" }, "p retirar": { type: "Pickup" }, "é pra comer em casa, passo aí pra pegar": { type: "Pickup" },
+  "no pix msm": { pay: "Pix" }, "pixzinho": { pay: "Pix" }, "vai ser no pix": { pay: "Pix" }, "pix pf": { pay: "Pix" }, "passa no débito": { pay: "Débito" }, "cartao de debito": { pay: "Débito" }, "no credito": { pay: "Crédito" }, "em dinheiro": { pay: "Dinheiro" }, "trocado": { change: "exato" },
+  "retirada +++ pix": { type: "Pickup", pay: "Pix" }, "retirada +++ débito": { type: "Pickup", pay: "Débito" }, "retirada +++ dinheiro +++ troco pra 50": { type: "Pickup", pay: "Dinheiro", change: "50" },
+  "vcs aceitam pix? e até que horas ficam abertos?": { intent: "hours" }, "quanto é a entrega e aceita cartão?": { intent: "menu" }, "a guaravita": { edits: [{ op: "remove", line: 2 }] },
+}
+type Turn = string | [say: string, model: Form, more?: Omit<Step, "say" | "model">]
+const talks: Conversation[] = []
+function talk(group: string, turns: Turn[], end: Partial<End>, more: { ask?: true } = {}) {
+  talks.push({ id: group.slice(0, 3).toLowerCase() + "-" + (talks.filter(t => t.group === group).length + 1), group, ...more, end: { made: turns.at(-1) === "@confirm", hand: false, ...end },
+    steps: turns.map(turn => typeof turn === "string" ? { say: turn, model: usual[turn] } : { say: turn[0], model: turn[1], ...turn[2] }) })
+}
+const pickup = { type: "Pickup" as const }, delivery = { type: "Delivery" as const }
+const raw = "-Tomate cru -Cebola crua -Pimentão cru", noOnion = { without: ["Cebola crua"] }, tudo = add("X-tudo"), two = add("X-tudo", 2), coke = { choices: { Sabor: "Coca" } }
+const calabresa = { choices: { Sabores: "Calabresa", Refrigerante: "Sem refrigerante" } }, pizza = "1 Pizza Média 30cm 1ª metade=Calabresa 2ª metade=Calabresa Refrigerante=Sem refrigerante"
+const slip = { slip: true as const }
+
+// 1. What was said is not asked again, and "o outro" means something.
+talk("Memória", [["um x-tudo pra entregar na Rua Teste 12 Centro no pix", { edits: [tudo], ...delivery, address: { street: "Rua Teste", number: "12", district: "Centro" }, pay: "Pix" }], ["vou buscar aí", pickup], ["pensando bem, entrega mesmo", delivery, { never: /Qual é o endereço/ }], "@confirm"], { items: ["1 X-tudo"], type: "Delivery", pay: "pix", total: 2600, address: /Rua Teste, 12/ })
+talk("Memória", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], ["o primeiro sem cebola", { edits: [set(1, "X-tudo", 1, noOnion)] }], ["o outro sem tomate", { edits: [set(2, "X-egg", 1, { without: ["Tomate cru"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-egg -Tomate cru"], total: 4150 })
+talk("Memória", [["um x-bacon sem cebola", { edits: [add("X-bacon", 1, noOnion)] }], ["mais um desse", { edits: [add("X-bacon")] }, slip], "retirada", "pix", "@confirm"], { items: ["2 X-bacon -Cebola crua"], total: 4100 })
+talk("Memória", [["um x-tudo", { edits: [tudo] }], ["quanto custa o guaraviton?", { intent: "menu" }, { reply: /Guaraviton · R\$ 8,00/ }], ["quero um também", { edits: [add("Guaraviton")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaraviton"], total: 2900 })
+talk("Memória", [["um x-egg pra retirar", { edits: [add("X-egg")], ...pickup }], ["vocês têm sushi?", { intent: "menu", doubt: { about: "missing", text: "sushi" } }, { cart: ["1 X-egg"] }], "pix", "@confirm"], { items: ["1 X-egg"], type: "Pickup", total: 2050 })
+talk("Memória", [["dois x-tudo pra retirar no pix", { edits: [two], ...pickup, pay: "Pix" }], ["que horas vocês fecham?", { intent: "hours" }, { cart: ["2 X-tudo"] }], "@confirm"], { items: ["2 X-tudo"], total: 4200 })
+talk("Memória", [["um x-tudo", { edits: [tudo] }], "retirada", ["quem ganhou o jogo ontem?", { intent: "unrelated" }, { cart: ["1 X-tudo"] }], "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Memória", [["quero uma pizza de calabresa sem refri", { doubt: { about: "product", products: ["Pizza Gigante 45cm", "Pizza Família 40cm", "Pizza Média 30cm"] } }], ["a última", { edits: [add("Pizza Média 30cm", 1, calabresa)] }], "retirada", "pix", "@confirm"], { items: [pizza], total: 3850 })
+talk("Memória", [["uma pizza média de calabresa sem cebola", { edits: [add("Pizza Média 30cm", 1, { ...calabresa, without: ["Cebola"] })] }], "retirada", "pix", "[Manter ingrediente]", "@confirm"], { items: [pizza], type: "Pickup", pay: "pix", total: 3850 })
+talk("Memória", [["um x-tudo no dinheiro", { edits: [tudo], pay: "Dinheiro" }], "retirada", "100", ["na verdade vou pagar no pix", { pay: "Pix" }], "@confirm"], { items: ["1 X-tudo"], pay: "pix", total: 2100 })
+talk("Memória", [["um x-tudo entrega Rua Teste 40 Centro", { edits: [tudo], ...delivery, address: { street: "Rua Teste", number: "40", district: "Centro" } }], ["coloca uma guaravita", { edits: [add("Guaravita")] }, { never: /endereço/ }], "débito", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], address: /Rua Teste, 40/, total: 3000 })
+talk("Memória", [["um x-tudo sem cebola e uma coca lata", { edits: [add("X-tudo", 1, noOnion), add("Lata", 1, coke)] }], ["esse mesmo", {}, { cart: ["1 X-tudo -Cebola crua", "1 Lata Sabor=Coca"] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 Lata Sabor=Coca"], total: 2900 })
+talk("Memória", [["um x-duplo e um x-bacon", { edits: [add("X-duplo"), add("X-bacon")] }], ["mais um do segundo", { edits: [add("X-bacon")] }], "retirada", "crédito", "@confirm"], { items: ["1 X-duplo", "2 X-bacon"], pay: "credit", total: 6200 })
+talk("Memória", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "@confirm", "repete o pedido"], { made: true, hand: /em andamento/, items: ["1 X-tudo"], total: 2100 })
+
+// 2. Only what was meant changes.
+talk("Correções", [["um x-tudo", { edits: [tudo] }], ["Na verdade faz três", { edits: [set(1, "X-tudo", 3)] }], "retirada", "pix", "@confirm"], { items: ["3 X-tudo"], total: 6300 })
+talk("Correções", [["um x-tudo sem cebola", { edits: [add("X-tudo", 1, noOnion)] }], ["na verdade faz 3", { edits: [set(1, "X-tudo", 3)] }, slip], "retirada", "pix", "@confirm"], { items: ["3 X-tudo -Cebola crua"], total: 6300 })
+talk("Correções", [["um x-tudo e uma coca lata", { edits: [tudo, add("Lata", 1, coke)] }], ["Troca a coca por guaraná", { edits: [set(2, "Lata", 1, { choices: { Sabor: "Guaraná" } })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Lata Sabor=Guaraná"], total: 2900 })
+talk("Correções", [["dois x-tudo", { edits: [two] }], ["Só o primeiro sem cebola", { edits: [set(1, "X-tudo", 2, noOnion)] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Cebola crua"], total: 4200 })
+talk("Correções", [["dois x-tudo", { edits: [two] }], ["Um completo e o outro sem molho", { edits: [set(1, "X-tudo", 1), add("X-tudo", 1, { without: ["Tomate cru", "Cebola crua", "Pimentão cru"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo " + raw], total: 4200 })
+talk("Correções", [["dois x-tudo", { edits: [two] }], ["Tira o bacon dos dois e coloca cheddar em um", { edits: [set(1, "X-tudo", 1, { without: ["Bacon"] }), add("X-tudo", 1, { without: ["Bacon"], extras: { Cheddar: 1 } })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Bacon", "1 X-tudo -Bacon +Cheddar=1"], total: 4800 })
+talk("Correções", [["um x-tudo, um x-bacon e uma pizza média de calabresa sem refri", { edits: [tudo, add("X-bacon"), add("Pizza Média 30cm", 1, calabresa)] }], ["Esquece a pizza, mantém os lanches", { edits: [drop(3)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-bacon"], total: 4150 })
+talk("Correções", [["um x-tudo sem milho e um x-egg", { edits: [add("X-tudo", 1, { without: ["Milho"] }), add("X-egg")] }], ["tira a cebola do x-tudo", { edits: [set(1, "X-tudo", 1, noOnion)] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Milho -Cebola crua", "1 X-egg"], total: 4150 })
+talk("Correções", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], ["tira a cebola", { edits: [set(1, "X-tudo", 1, noOnion)] }, { ...slip, reply: /X-tudo[\s\S]*X-egg/, cart: ["1 X-tudo", "1 X-egg"] }], ["do x-egg", { edits: [set(2, "X-egg", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-egg -Cebola crua"], total: 4150 })
+talk("Correções", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], ["tira a cebola", { doubt: { about: "line" } }], ["dos dois", { edits: [set(1, "X-tudo", 1, noOnion), set(2, "X-egg", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-egg -Cebola crua"], total: 4150 })
+talk("Correções", [["um x-tudo com cheddar extra", { edits: [add("X-tudo", 1, { extras: { Cheddar: 1 } })] }], ["tira o milho também", { edits: [set(1, "X-tudo", 1, { without: ["Milho"] })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Milho +Cheddar=1"], total: 2700 })
+talk("Correções", [["um x-tudo sem cebola pra retirar no pix", { edits: [add("X-tudo", 1, noOnion)], ...pickup, pay: "Pix" }], ["pode voltar a cebola", { edits: [set(1, "X-tudo", 1)] }], "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Correções", [["dois x-tudo e uma guaravita", { edits: [two, add("Guaravita")] }], ["muda pra um x-tudo só", { edits: [set(1, "X-tudo", 1)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Correções", [["um x-tudo sem ervilha", { edits: [add("X-tudo", 1, { without: ["Ervilha"] })] }], ["troca o x-tudo por x-bacon", { edits: [set(1, "X-bacon", 1)] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-bacon -Ervilha"], total: 2050 })
+talk("Correções", [["um x-tudo, uma guaravita e uma batata média", { edits: [tudo, add("Guaravita"), add("Batata média 215g")] }], ["deixa só o x-tudo", { edits: [drop(2), drop(3)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Correções", [["3 x-tudo", { edits: [add("X-tudo", 3)] }], ["um deles sem cebola", { edits: [set(1, "X-tudo", 2), add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["2 X-tudo", "1 X-tudo -Cebola crua"], total: 6300 })
+talk("Correções", [["3 x-tudo", { edits: [add("X-tudo", 3)] }], ["dois sem cebola", { edits: [set(1, "X-tudo", 1), add("X-tudo", 2, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "2 X-tudo -Cebola crua"], total: 6300 })
+talk("Correções", [["um x-tudo e uma guaravita", { edits: [tudo, add("Guaravita")] }], ["na verdade são duas guaravitas e o x-tudo sem cebola", { edits: [set(2, "Guaravita", 2), set(1, "X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "2 Guaravita"], total: 2900 })
+talk("Correções", [["um x-tudo e uma coca lata", { edits: [tudo, add("Lata", 1, coke)] }], ["tira a coca e coloca uma guaravita", { edits: [drop(2), add("Guaravita")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Correções", [["um x-tudo e uma coca lata", { edits: [tudo, add("Lata", 1, coke)] }], ["em vez da coca quero guaravita", { edits: [drop(2), add("Guaravita")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Correções", [["um x-tudo", { edits: [tudo] }], ["na verdade faz 2 e vou pagar no pix, retirada", { edits: [set(1, "X-tudo", 2)], ...pickup, pay: "Pix" }], "@confirm"], { items: ["2 X-tudo"], type: "Pickup", pay: "pix", total: 4200 })
+talk("Correções", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["ops, era x-bacon", { edits: [set(1, "X-bacon")] }], "@confirm"], { items: ["1 X-bacon"], total: 2050 })
+talk("Correções", [["um x-tudo sem cebola e um x-tudo sem tomate", { edits: [add("X-tudo", 1, noOnion), add("X-tudo", 1, { without: ["Tomate cru"] })] }], ["tira o segundo", { edits: [drop(2)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })
+talk("Correções", [["dois x-tudo", { edits: [two] }], ["tira um", { edits: [set(1, "X-tudo", 1)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Correções", [["um x-tudo sem cebola e sem milho", { edits: [add("X-tudo", 1, { without: ["Cebola crua", "Milho"] })] }], ["pensando melhor quero completo", { edits: [set(1, "X-tudo", 1)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Correções", [["um x-bacon com cheddar extra", { edits: [add("X-bacon", 1, { extras: { Cheddar: 1 } })] }], ["tira o cheddar", { edits: [set(1, "X-bacon")] }], "retirada", "pix", "@confirm"], { items: ["1 X-bacon"], total: 2050 })
+talk("Correções", [["um x-tudo e uma batata média", { edits: [tudo, add("Batata média 215g")] }], ["troca a batata por uma pequena", { edits: [drop(2), add("Batata pequena 145g")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Batata pequena 145g"], total: 3200 })
+talk("Correções", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], ["na verdade faz três", { edits: [set(1, "X-tudo", 3)] }, { ...slip, reply: /X-tudo[\s\S]*X-egg/, cart: ["1 X-tudo", "1 X-egg"] }], "[X-egg]", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "3 X-egg"], total: 8250 })
+talk("Correções", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["tá errado, eu queria dois", { edits: [set(1, "X-tudo", 2)] }], "@confirm"], { items: ["2 X-tudo"], total: 4200 })
+talk("Correções", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["faltou a guaravita", { edits: [add("Guaravita")] }], "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Correções", [["uma pizza média de calabresa com guaraná", { edits: [add("Pizza Média 30cm", 1, { choices: { Sabores: "Calabresa", Refrigerante: "1× Guaraná Antarctica 1,5 L" } })] }], ["muda o sabor pra portuguesa", { edits: [set(1, "Pizza Média 30cm", 1, { choices: { Sabores: "Portuguesa" } })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 Pizza Média 30cm 1ª metade=Portuguesa 2ª metade=Portuguesa Refrigerante=1× Guaraná Antarctica 1,5 L"], total: 6700 })
+
+// 3. As people write.
+talk("Português", [["mim ve um xis tudu pfvr", { edits: [tudo] }], "vou pegar ai", "no pix msm", "@confirm"], { items: ["1 X-tudo"], type: "Pickup", pay: "pix", total: 2100 })
+talk("Português", [["eae meu consagrado, manda 2 xbacon ai", { edits: [add("X-bacon", 2)] }], "é pra viagem, eu busco", "passa no débito", "@confirm"], { items: ["2 X-bacon"], type: "Pickup", pay: "debit", total: 4100 })
+talk("Português", [["1 xtudo s/ sebola", { edits: [add("X-tudo", 1, noOnion)] }], "busco ai", "pixzinho", "@confirm"], { items: ["1 X-tudo -Cebola crua"], pay: "pix", total: 2100 })
+talk("Português", [["um x tudo sem milo e sem ervilia", { edits: [add("X-tudo", 1, { without: ["Milho", "Ervilha"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Milho -Ervilha"], total: 2100 })
+talk("Português", [["qro 1 piza media d calabreza sem refri", { edits: [add("Pizza Média 30cm", 1, calabresa)] }], "retirada", "pix", "@confirm"], { items: [pizza], total: 3850 })
+talk("Português", [["uma pizza media de musarela", { edits: [add("Pizza Média 30cm", 1, { choices: { Sabores: "Mussarela", Refrigerante: "Sem refrigerante" } })] }], "vou buscar", "em dinheiro", "trocado", "@confirm"], { items: ["1 Pizza Média 30cm 1ª metade=Mussarela 2ª metade=Mussarela Refrigerante=Sem refrigerante"], pay: "cash", tender: undefined, total: 3850 })
+talk("Português", [["um x-tudo c/ bacom extra", { edits: [add("X-tudo", 1, { extras: { Bacon: 1 } })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo +Bacon=1"], total: 2700 })
+talk("Português", [["dois dogão de salsicha", { edits: [add("Cachorro quente (20cm)", 2, { choices: { Recheio: "Salsicha" } })] }], "retirada", "pix", "@confirm"], { items: ["2 Cachorro quente (20cm) Recheio=Salsicha"], total: 4200 })
+talk("Português", [["me ve um x tudo, manda aqui em casa", { edits: [tudo], ...delivery }], ["r teste 33 centro", { address: { street: "r teste", number: "33", district: "centro" } }], "cartao de debito", "@confirm"], { items: ["1 X-tudo"], type: "Delivery", pay: "debit", total: 2600 })
+talk("Português", ["oi", ["um x-tudo", { edits: [tudo] }], "vou retirar aí", "vai ser no pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Português", [["treis x burger", { edits: [add("X-burguer", 3)] }], "p retirar", "pix pf", "@confirm"], { items: ["3 X-burguer"], total: 4800 })
+talk("Português", ["oi", "boa noite", "oi?"], { made: false })
+talk("Português", ["oi", "vcs aceitam pix? e até que horas ficam abertos?"], { made: false })
+talk("Português", ["quanto é a entrega e aceita cartão?"], { made: false })
+talk("Português", [["um x-tudo", { edits: [tudo] }], "é pra comer em casa, passo aí pra pegar", "no credito", "blz, pode confirmar"], { made: true, items: ["1 X-tudo"], pay: "credit", total: 2100 })
+talk("Português", [["quero o tudão", { doubt: { about: "missing", text: "tudão" } }], ["x-tudo", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Português", [["1 x-tudo e 1 fritas media", { edits: [tudo, add("Batata média 215g")] }], "retirada", "pix", "isso, pode mandar"], { made: true, items: ["1 X-tudo", "1 Batata média 215g"], total: 3600 })
+talk("Português", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "pode confirmar sim"], { made: true, items: ["1 X-tudo"], total: 2100 })
+
+// 4. "Com", "só com", "sem", "extra" and "à parte".
+talk("Cardápio", [["um x-tudo com maionese à parte", { edits: [add("X-tudo", 1, { note: "maionese à parte" })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], notes: /maionese à parte/i, total: 2100 })
+talk("Cardápio", [["um x-tudo sem cebola e com os molhos separados", { edits: [add("X-tudo", 1, noOnion)] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], notes: /molhos separados/i, total: 2100 })
+talk("Cardápio", [["um x-tudo com bacon", { edits: [add("X-tudo", 1, { extras: { Bacon: 1 } })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Cardápio", [["um x-burguer só com queijo", { edits: [add("X-burguer", 1, { without: ["Ketchup", "Mostarda", "Maionese", "Milho", "Ervilha", "Tomate cru", "Cebola crua", "Pimentão cru", "Queijo ralado", "Batata palha"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-burguer -Ketchup -Mostarda -Maionese -Milho -Ervilha -Tomate cru -Cebola crua -Pimentão cru -Queijo ralado -Batata palha"], total: 1600 })
+talk("Cardápio", [["um hambúrguer com cheddar", { edits: [add("Hambúrguer", 1, { extras: { Cheddar: 1 } })] }], "retirada", "pix", "@confirm"], { items: ["1 Hambúrguer +Cheddar=1"], total: 2100 })
+talk("Cardápio", [["uma pizza média de calabresa com cebola extra", { edits: [add("Pizza Média 30cm", 1, { ...calabresa, extras: { Cebola: 1 } })] }], "retirada", "pix", "@confirm"], { items: [pizza + " +Cebola=inteira"], total: 5250 })
+talk("Cardápio", [["uma pizza média de bacon", { edits: [add("Pizza Média 30cm", 1, { choices: { Sabores: "Bacon" }, extras: { Bacon: 1 } })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 Pizza Média 30cm 1ª metade=Bacon 2ª metade=Bacon"], total: 4350 })
+talk("Cardápio", [["me vê uma coca 2 litros", { doubt: { about: "missing", text: "coca 2 litros" } }, { reply: /Lata|Refrigerante/ }], ["pode ser lata", { edits: [add("Lata", 1, coke)] }], "retirada", "pix", "@confirm"], { items: ["1 Lata Sabor=Coca"], total: 800 })
+talk("Cardápio", [["quero um x-frango", { doubt: { about: "missing", text: "x-frango" } }, { reply: /X-/ }], ["então um x-egg", { edits: [add("X-egg")] }], "retirada", "pix", "@confirm"], { items: ["1 X-egg"], total: 2050 })
+talk("Cardápio", [["um x-tudo com abacaxi", { edits: [tudo], doubt: { about: "addon", products: ["X-tudo"], text: "abacaxi" } }, { reply: /Cheddar/ }], ["deixa normal", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Cardápio", [["um misto quente no pão de forma", { edits: [add("Misto quente", 1, { choices: { Pão: "Pão de forma integral" } })] }], "retirada", "pix", "@confirm"], { items: ["1 Misto quente Pão=Pão de forma integral"], total: 1100 })
+talk("Cardápio", [["uma lata", { edits: [add("Lata")] }, { reply: /Coca/ }], ["a primeira", { edits: [add("Lata", 1, { choices: { Sabor: "Pepsi" } })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 Lata Sabor=Coca"], total: 800 })
+talk("Cardápio", [["qual a diferença do x-tudo pro x-bacon?", { intent: "menu" }], ["quero o primeiro", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+
+// 5. Several short messages, and somebody who writes while the answer is being worked out.
+talk("Rápidas", [["oi +++ quero um x-tudo +++ sem cebola +++ e uma guaravita +++ pra retirar", { edits: [add("X-tudo", 1, noOnion), add("Guaravita")], ...pickup }], "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 Guaravita"], type: "Pickup", total: 2500 })
+talk("Rápidas", [["um x-tudo", { edits: [tudo] }], "retirada +++ pix", "@confirm"], { items: ["1 X-tudo"], type: "Pickup", pay: "pix", total: 2100 })
+talk("Rápidas", [["um x-tudo", { edits: [tudo] }], "retirada +++ dinheiro +++ troco pra 50", "@confirm"], { items: ["1 X-tudo"], pay: "cash", tender: 5000, total: 2100 })
+talk("Rápidas", [["um x-tudo +++ pera +++ na verdade dois", { edits: [two] }], "retirada", "pix", "@confirm"], { items: ["2 X-tudo"], total: 4200 })
+talk("Rápidas", [["um x-tudo", { edits: [tudo] }], ["tira a cebola +++ tira o tomate tb", { edits: [set(1, "X-tudo", 1, { without: ["Cebola crua", "Tomate cru"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua -Tomate cru"], total: 2100 })
+talk("Rápidas", [["um x-tudo bem caprichado", { edits: [tudo] }, { during: "pra retirar" }], "pix", "@confirm"], { items: ["1 X-tudo"], type: "Pickup", total: 2100 })
+talk("Rápidas", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["@confirm +++ não, espera +++ faz dois", { edits: [set(1, "X-tudo", 2)] }, { cart: ["2 X-tudo"] }], "@confirm"], { items: ["2 X-tudo"], total: 4200 })
+talk("Rápidas", [["dois x-tudo +++ um sem cebola +++ outro sem tomate", { edits: [add("X-tudo", 1, noOnion), add("X-tudo", 1, { without: ["Tomate cru"] })] }], "retirada +++ débito", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-tudo -Tomate cru"], pay: "debit", total: 4200 })
+
+// 6. In doubt it asks, and never picks.
+talk("Dúvidas", [["um x-tudo sem cebola e um x-tudo", { edits: [add("X-tudo", 1, noOnion), tudo] }], ["tira o milho do x-tudo", { edits: [set(1, "X-tudo", 1, { without: ["Cebola crua", "Milho"] })] }, { ...slip, cart: ["1 X-tudo -Cebola crua", "1 X-tudo"], reply: /\?/ }], ["o primeiro", { edits: [set(1, "X-tudo", 1, { without: ["Cebola crua", "Milho"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua -Milho", "1 X-tudo"], total: 4200 })
+talk("Dúvidas", [["um x-tudo e um x-bacon", { edits: [tudo, add("X-bacon")] }], ["mais um", { edits: [add("X-bacon")] }, { ...slip, cart: ["1 X-tudo", "1 X-bacon"], reply: /X-tudo[\s\S]*X-bacon/ }], "o primeiro", "retirada", "pix", "@confirm"], { items: ["2 X-tudo", "1 X-bacon"], total: 6250 })
+talk("Dúvidas", [["um x-tudo sem molhos", { doubt: { about: "removal", products: ["X-tudo"], text: "sem molhos" } }], ["só o molho cru", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo " + raw], total: 2100 })
+talk("Dúvidas", [["um x-tudo no cartão pra retirar", { edits: [tudo], ...pickup, doubt: { about: "payment" } }], ["o segundo", { pay: "Crédito" }, slip], "@confirm"], { items: ["1 X-tudo"], pay: "debit", total: 2100 })
+talk("Dúvidas", [["quero dois lanches", { doubt: { about: "missing", text: "lanches" } }, { cart: [] }], ["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-egg"], total: 4150 })
+talk("Dúvidas", [["um x-tudo e uma guaravita", { edits: [tudo, add("Guaravita")] }], ["tira", { intent: "unclear" }, { cart: ["1 X-tudo", "1 Guaravita"], reply: /\?/ }], "a guaravita", "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Dúvidas", [["um x-tudo", { edits: [tudo] }], ["coloca queijo", { doubt: { about: "addon", products: ["X-tudo"], text: "queijo" } }, { cart: ["1 X-tudo"] }], ["não precisa, deixa assim", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Dúvidas", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "ok"], { made: false, items: ["1 X-tudo"] })
+talk("Dúvidas", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "acho que sim"], { made: false, items: ["1 X-tudo"] })
+talk("Dúvidas", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["sim, mas tira a cebola", { edits: [set(1, "X-tudo", 1, noOnion)] }, { cart: ["1 X-tudo -Cebola crua"] }]], { made: false, items: ["1 X-tudo -Cebola crua"] })
+
+// 7. A failure, an outage and a wrong form cost the customer nothing.
+talk("Falhas", [["um x-tudo", { edits: [tudo] }, { down: 1 }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Falhas", [["um x-tudo e duas guaravitas", { edits: [tudo, add("Guaravita", 2)] }, { down: 2 }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "2 Guaravita"], total: 2900 })
+talk("Falhas", [["um x-tudo, capricha aí", { edits: [tudo] }], ["põe também um negócio daqueles", { edits: [add("Guaravita")] }, { down: 9, never: /chamar alguém/, cart: ["1 X-tudo"] }], ["uma guaravita bem gelada", { edits: [add("Guaravita")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Falhas", [["um negócio aí daqueles bons", {}, { down: 9 }], ["um daqueles bons que eu falei", {}, { down: 9 }]], { made: false, hand: /OpenAI|fora do ar/ })
+talk("Falhas", [["um x-tudo", { edits: [tudo] }], ["retirada", pickup, { down: 9 }], ["pix", { pay: "Pix" }, { down: 9 }], "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+
+// 8. What only a person may answer still goes at once, and what does not, stays.
+talk("Equipe", [["um x-tudo", { edits: [tudo] }], "tenho alergia a ovo"], { made: false, hand: /Alergia/, items: ["1 X-tudo"] })
+talk("Equipe", [["um x-tudo", { edits: [tudo] }], "quero falar com um atendente"], { made: false, hand: /humano/, items: ["1 X-tudo"] })
+talk("Equipe", ["meu lanche chegou frio"], { made: false, hand: /Reclamação/ })
+talk("Equipe", ["o pedido veio errado"], { made: false, hand: /Reclamação/ })
+talk("Equipe", ["quero meu dinheiro de volta"], { made: false, hand: /reembolso/ })
+talk("Equipe", ["já paguei o pix"], { made: false, hand: /pagamento/ })
+talk("Equipe", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "@confirm", "tira a cebola"], { made: true, hand: /Alteração/, items: ["1 X-tudo"], total: 2100 })
+talk("Equipe", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "@confirm", "quanto custa a guaravita?"], { made: true, items: ["1 X-tudo"], total: 2100 })
+talk("Equipe", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "@confirm", "vocês ficam abertos até que horas?"], { made: true, items: ["1 X-tudo"], total: 2100 })
+talk("Equipe", ["oi", "deixa pra lá"], { made: false })
+talk("Equipe", [["um x-tudo entrega", { edits: [tudo], ...delivery }], ["rua teste 40 centro", { address: { street: "rua teste", number: "40", district: "centro" } }], ["tá errado o número, é 42", { address: { number: "42" } }], "pix", "@confirm"], { items: ["1 X-tudo"], address: /42/, total: 2600 })
+talk("Equipe", [["um x-tudo", { edits: [tudo] }], "passei mal com o lanche de ontem"], { made: false, hand: /Reclamação/, items: ["1 X-tudo"] })
+talk("Equipe", [["sessenta e cinco x-tudo", { edits: [add("X-tudo", 65)] }]], { made: false, hand: /grande/ })
+
+// 9. Several things at once.
+talk("Mistos", [["dois x-tudo, um sem cebola, uma pizza média de calabresa sem refri e duas guaravitas pra entregar na Rua Teste 55 Centro, dinheiro troco pra 200", { edits: [tudo, add("X-tudo", 1, noOnion), add("Pizza Média 30cm", 1, calabresa), add("Guaravita", 2)], ...delivery, address: { street: "Rua Teste", number: "55", district: "Centro" }, pay: "Dinheiro", change: "200" }], "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Cebola crua", pizza, "2 Guaravita"], tender: 20000, total: 9350 })
+talk("Mistos", [["um x-tudo sem cebola, um x-egg sem tomate e uma coca lata", { edits: [add("X-tudo", 1, noOnion), add("X-egg", 1, { without: ["Tomate cru"] }), add("Lata", 1, coke)] }], ["troca a coca por pepsi e tira o milho do x-egg", { edits: [set(3, "Lata", 1, { choices: { Sabor: "Pepsi" } }), set(2, "X-egg", 1, { without: ["Milho"] })] }, slip], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-egg -Tomate cru -Milho", "1 Lata Sabor=Pepsi"], total: 4950 })
+talk("Mistos", [["2 x-bacon e 1 batata média", { edits: [add("X-bacon", 2), add("Batata média 215g")] }], ["tira a batata, coloca mais um x-bacon", { edits: [drop(2), set(1, "X-bacon", 3)] }], "retirada", "crédito", "@confirm"], { items: ["3 X-bacon"], total: 6150 })
+talk("Mistos", [["um x-tudo e um cachorro de linguiça", { edits: [tudo, add("Cachorro quente (20cm)", 1, { choices: { Recheio: "Linguiça" } })] }], ["os dois sem molho", { edits: [set(1, "X-tudo", 1, { without: ["Tomate cru", "Cebola crua", "Pimentão cru"] }), set(2, "Cachorro quente (20cm)", 1, { choices: { Recheio: "Linguiça" }, without: ["Tomate cru", "Cebola crua", "Pimentão cru"] })] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo " + raw, "1 Cachorro quente (20cm) Recheio=Linguiça " + raw], total: 4200 })
+talk("Mistos", [["um x-tudo, quanto fica com entrega?", { edits: [tudo] }], ["entrega Rua Teste 60 Centro", { ...delivery, address: { street: "Rua Teste", number: "60", district: "Centro" } }], "pix", "@confirm"], { items: ["1 X-tudo"], total: 2600 })
+talk("Mistos", ["um x-tudo", "@consent", "retirada", "pix", "@confirm"].map((s): Turn => s === "@consent" ? [s, { edits: [tudo] }] : s), { items: ["1 X-tudo"], total: 2100 }, { ask: true })
+talk("Mistos", [["um x-tudo sem cebola e uma guaravita, retirada no pix", { edits: [add("X-tudo", 1, noOnion), add("Guaravita")], ...pickup, pay: "Pix" }], ["mais um x-tudo", { edits: [tudo] }], "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-tudo", "1 Guaravita"], total: 4600 })
+talk("Mistos", [["um big primo e um x-duplo", { edits: [add("Big primo"), add("X-duplo")] }], ["o big primo sem ovo e o x-duplo sem maionese", { edits: [set(1, "Big primo", 1, { without: ["Ovo"] }), set(2, "X-duplo", 1, { without: ["Maionese"] })] }], "retirada", "débito", "@confirm"], { items: ["1 Big primo -Ovo", "1 X-duplo -Maionese"], total: 5300 })
+
+talk("Memória", [["um x-tudo e uma guaravita", { edits: [tudo, add("Guaravita")] }], "não quero mais nada", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"], total: 2500 })
+talk("Falhas", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], ["põe aquilo que eu te falei", {}, { down: 9, reply: /de novo/ }], "@old"], { made: false, items: ["1 X-tudo"] })
+talk("Dúvidas", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], "tira a cebola", ["pix", {}, { reply: /Em qual item/ }], ["retirada", {}, { reply: /Em qual item/ }], "o segundo", "@confirm"], { items: ["1 X-tudo", "1 X-egg -Cebola crua"], type: "Pickup", pay: "pix", total: 4150 })
+talk("Dúvidas", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], "tira a cebola", "não precisa mais", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-egg"], total: 4150 })
+// More of the same, from what broke while the server was being changed.
+talk("Memória", [["um x-tudo", { edits: [tudo] }], ["quanto custa a guaravita?", { intent: "menu" }], ["quanto custa o guaraviton?", { intent: "menu" }], ["quanto custa o x-egg?", { intent: "menu" }], ["quanto custa o x-bacon?", { intent: "menu" }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Memória", [["um x-tudo pra retirar no pix", { edits: [tudo], ...pickup, pay: "Pix" }], "aceita cartão?", "@confirm"], { items: ["1 X-tudo"], pay: "pix", total: 2100 })
+talk("Correções", [["dois x-tudo e um x-egg", { edits: [two, add("X-egg")] }], ["tira o ovo do x-egg e um dos x-tudo sem cebola", { edits: [set(2, "X-egg", 1, { without: ["Ovo"] }), set(1, "X-tudo", 1), add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Cebola crua", "1 X-egg -Ovo"], total: 6250 })
+talk("Correções", [["um x-tudo sem cebola", { edits: [add("X-tudo", 1, noOnion)] }], ["mais um completo", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Cebola crua"], total: 4200 })
+talk("Correções", [["um x-tudo com ovo extra", { edits: [add("X-tudo", 1, { extras: { Ovo: 1 } })] }], ["tira o ovo extra", { edits: [set(1, "X-tudo")] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Rápidas", [["um x-tudo", { edits: [tudo] }], "@sticker", "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Rápidas", [["quero +++ um x-bacon +++ e +++ uma coca lata", { edits: [add("X-bacon"), add("Lata", 1, coke)] }], "vou buscar +++ pago no débito", "@confirm"], { items: ["1 X-bacon", "1 Lata Sabor=Coca"], pay: "debit", total: 2850 })
+talk("Cardápio", [["um x-tudo sem carne", { edits: [tudo], doubt: { about: "removal", products: ["X-tudo"], text: "sem carne" } }, { reply: /\?/, cart: ["1 X-tudo"] }]], { made: false, items: ["1 X-tudo"] })
+talk("Dúvidas", [["um x-tudo e um x-egg pra retirar no pix", { edits: [tudo, add("X-egg")], ...pickup, pay: "Pix" }], "tira a cebola", "@confirm"], { made: false, items: ["1 X-tudo", "1 X-egg"] })
+talk("Dúvidas", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], "tira a cebola", "quanto custa a guaravita?", ["do x-tudo", { edits: [set(1, "X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua", "1 X-egg"], total: 4150 })
+
+export const challenges = talks

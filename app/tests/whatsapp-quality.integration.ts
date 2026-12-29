@@ -1,0 +1,53 @@
+import assert from "node:assert/strict"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import test from "node:test"
+import { publishAreas } from "../server/areas.ts"
+import { db } from "../server/db.ts"
+import { worstCost, type Decision } from "../server/messaging/live/model.ts"
+import { audit, isolated } from "./operations.ts"
+import { world } from "./whatsapp-live-tools.ts"
+import { challenges } from "./whatsapp-challenges.ts"
+import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
+
+type Saved = { id: number; group: string; want: string; script: string[]; model: Record<string, Partial<Decision>>
+  end: { state: string; reason?: string; withdrawn?: boolean; orders: { lines: [number, string, Record<string, string>, string?][]; type: string; total: number; address?: string; collection?: string; tendered?: number | null }[]; pay?: string; cart: { lines: [number, string, Record<string, string>][] } | null } }
+
+test("conversations replayed", { skip: !isolated }, async t => {
+  t.after(() => db.$disconnect())
+  const w = await world({ WA_LIVE_PHONES: "todos" })
+  w.state.store = "https://loja.exemplo.invalid"
+  await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
+  const saved = JSON.parse(await readFile("tests/whatsapp-baseline.json", "utf8")) as Saved[]
+  const line = ([quantity, name, changes]: [number, string, Record<string, string>, string?]) => [quantity + " " + name, ...Object.entries(changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v)].join(" ")
+  const talks = saved.map((c): Conversation => ({ id: "base-" + c.id, group: c.group, ...(c.group === "Consentimento" ? { ask: true as const } : {}), steps: c.script.map((say, i) => ({ say, model: c.model[i] })),
+    end: { made: !!c.end.orders.length, hand: c.end.state === "agent" ? false : new RegExp((c.end.reason ?? "").replace("#", "#\\d+")), ...(c.end.orders[0] ? { items: c.end.orders[0].lines.map(line), type: c.end.orders[0].type as "Pickup", total: c.end.orders[0].total, ...(c.end.orders[0].lines.some(l => l[3]) ? { notes: new RegExp(c.end.orders[0].lines.map(l => l[3] ?? "").filter(Boolean).join("|")) } : {}) } : c.end.cart ? { items: c.end.cart.lines.map(line) } : {}) } }))
+  // Since f73e1f1 a fixed ingredient is asked about before anybody is called, so this one goes on without the team.
+  const changed = talks.find(talk => talk.id === "base-74")!
+  changed.steps.splice(1, 0, { say: "[Manter ingrediente]" })
+  changed.end = { made: true, hand: false, items: ["1 Pizza Média 30cm 1ª metade=Calabresa 2ª metade=Calabresa"], total: 3850 }
+  // Only scripts/whatsapp-quality.mjs --pay sets the key, with the owner's approval. Without it nothing leaves this process.
+  const key = process.env.WA_QUALITY_KEY, limit = 500_000
+  let spent = 0
+  const ask = key ? async (body: string) => {
+    spent += worstCost(body)
+    if (spent > limit) throw new Error("Passou do limite desta avaliação")
+    return fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
+  } : undefined
+  const wanted = process.env.WA_QUALITY?.split(","), failures: Result[] = [], report: Record<string, ReturnType<typeof summary>> = {}, all: Result[] = []
+  for (const [name, set] of [["base", talks], ["novas", challenges]] as const) {
+    const results: Result[] = [], waiting = set.filter(talk => !wanted || wanted.some(id => talk.id === id || talk.group === id || name === id))
+    if (!waiting.length) continue
+    queries.count = 0
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let talk = waiting.shift(); talk; talk = waiting.shift()) results.push(await converse(w, talk, ask)) }))
+    report[name] = summary(results, queries.count)
+    t.diagnostic(name + " " + JSON.stringify(report[name]))
+    failures.push(...results.filter(r => r.wrong.length))
+    all.push(...results)
+  }
+  await mkdir("node_modules/.tmp", { recursive: true })
+  await writeFile(process.env.WA_QUALITY_OUT ?? "node_modules/.tmp/whatsapp-quality.json", JSON.stringify({ report, results: all }, null, 1))
+  for (const r of failures) t.diagnostic(`${r.id} ${r.wrong.join(" · ")}\n` + r.turns.map(x => `   > ${x.say}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 260)}${x.missing ? " (modelo sem resposta preparada)" : ""}`).join("\n"))
+  if (failures.length) t.diagnostic("Para repetir uma: WA_QUALITY=" + failures[0].id)
+  // The real model is measured. The stand-in has to be right every time.
+  if (!key) assert.deepEqual(failures.map(r => r.id), [])
+})
