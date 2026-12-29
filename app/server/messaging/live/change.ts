@@ -344,6 +344,9 @@ function swapped(words: string[]): [from: string[] | null, to: string[]] | null 
   if (instead) return [instead[1].split(" "), instead[2].split(" ")]
   const after = /^(?:quero |coloca |bota |poe |manda )?(.+?) (?:em vez|ao inves|no lugar) (?:de |d[oa]s? )?(.+)$/.exec(said)
   if (after) return [after[2].split(" "), after[1].split(" ")]
+  // "A coca pode ser pepsi", "a batata vai ser pequena".
+  const becomes = /^(?:[oa]s? )(.+?) (?:pode ser|vai ser|agora e|muda pra|vira) (?:[oa] |uma? )?(.+)$/.exec(said)
+  if (becomes) return [becomes[1].split(" "), becomes[2].split(" ")]
   if (words[0] === "era" && words.length > 1 && numberOf(words[1]) === undefined) return [null, words.slice(1).filter(w => w !== "pra" && w !== "para")]
   return null
 }

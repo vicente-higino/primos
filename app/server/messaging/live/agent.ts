@@ -29,7 +29,7 @@ import { programsOn } from "../../crm/quote.ts"
 import { flat, onlyTakesOff, saucesOf, smallest } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
-import { confirmsRecipe, plainOrder, preparedOrder, priceAsk } from "./read.ts"
+import { asksThenOrders, confirmsRecipe, firstThenChange, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { howItGoes, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -103,7 +103,7 @@ const asksNotice = (text: string) => { const said = normalize(text); return /\ba
 const asksOpen = (text: string) => /^((oi+|ola|opa|bom dia|boa (tarde|noite)|tudo bem)[ ,!.?]*)*((vcs?|voces?|ainda|hoje|ja|a loja|o restaurante|ai)\s+)*((ta|tao|esta|estao|to)\s+)?((vcs?|voces?|ainda|ja)\s+)*(funcionando|abert[oa]s?|atendendo|entregando|fazendo entregas?)(\s+(ainda|hoje|ja|agora|ai|por favor|pfv?|pra entrega|para entrega))*[ ?!.]*$/.test(simple(text))
 // A status question must stand on its own. "Meu pedido" is just as common in a cancellation or a change.
 const asksDelivery = (text: string) => /^((oi|ola|vcs|voces)[, ]+)*(tem|temos|faz|fazem) (entregas?|delivery)( hoje| agora)?$/.test(simple(text))
-const statusWords = new Set("oi ola bom boa dia tarde noite e o a os as do da de meu minha pedido entrega entregador motoboy lanche pizza ja ainda ai aqui por favor pf pfv vcs voces podem me dizer saber queria quero qual como que onde quando esta ta ficou fica vai pra para pro buscar retirar chegar sair saiu entregar pronto pronta em preparo caminho falta muito mais tempo quanto demora demorando estou to aguardando esperando cade status andamento".split(" "))
+const statusWords = new Set("vai vao demorar demoram oi ola bom boa dia tarde noite e o a os as do da de meu minha pedido entrega entregador motoboy lanche pizza ja ainda ai aqui por favor pf pfv vcs voces podem me dizer saber queria quero qual como que onde quando esta ta ficou fica vai pra para pro buscar retirar chegar sair saiu entregar pronto pronta em preparo caminho falta muito mais tempo quanto demora demorando estou to aguardando esperando cade status andamento".split(" "))
 function aboutOrder(text: string) {
   const phrase = simple(text)
   return /\b(aguardando|esperando|cade|onde|status|andamento|demora\w*|falta muito|saiu|pront[oa]|quanto tempo|meu pedido)\b/.test(phrase)
@@ -527,8 +527,10 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const asked = priceAsk(text, listed)
     if (asked) return prices(asked)
   }
+  // "Quanto tá o x-tudo de picanha?", "quero um": the question says of what.
+  if (here && !cart.lines.length) text = asksThenOrders(text, selling) ?? text
   // Read here when every word is understood. The model gets the rest.
-  let d: Decision | { failed: string; passing?: true } | null = null
+  let d: (Decision & { said?: string }) | { failed: string; passing?: true } | null = null
   if (here && cart.lines.length) {
     const changed = change(cart, selling, text)
     // After a price, "mais um" may be of what they have just asked about.
@@ -541,7 +543,13 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (here && ![...placeAsks, "name", "choice", "sauces", "only", "target"].includes(cart.asked)) {
     const orderText = cart.lines.length ? text : preparedOrder(text, selling)
     d = plainOrder(orderText, selling, cart.lines.length > 0)
-    if (d) text = orderText
+    // An order and its correction in the same breath.
+    const both = !d && !cart.lines.length ? firstThenChange(orderText, selling) : null
+    if (both) {
+      const made = applyDecision(cart, both.first, both.said, await shelf.sale(), await shelf.ways(cart.type)), changed = made.answer && made.answer.asked !== "payment" ? null : change(made.cart, selling, both.rest)
+      if (changed && "lines" in changed) return go({ ...made.cart, lines: changed.lines, last: changed.last, asked: undefined }, undefined, made.lead)
+    }
+    if (d) { text = d.said ?? orderText; delete d.said }
   }
   const history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())
   d ??= await interpret(deps, config, claimed, text, cart, history)

@@ -195,4 +195,13 @@ talk("Preparo", ["1 x-egg e uma latinha de guaraná", "retirada", "pix", "@confi
 talk("Preparo", [["quanto fica se eu pedir 2 x-tudo e uma guaravita?", {}, { reply: /46,00/ }]], { items: [] })
 talk("Preparo", ["acabei de fazer um pix, já caiu?"], { hand: /pagamento/ })
 
+// From the paid sample of 2026-12-29: the form was right and the server spoiled it.
+talk("Preparo", [["um x-tudo mas não gosto de cebola", { edits: [add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })
+talk("Preparo", [["dois x-tudo: o meu sem cebola, o da minha esposa completo", { edits: [add("X-tudo", 1, noOnion), tudo] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Cebola crua"], total: 4200 })
+talk("Preparo", ["um x-tudo +++ e uma guaravita +++ a guaravita pode ser guaraviton", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaraviton"], total: 2900 })
+talk("Equipe", ["o lanche de ontem veio cru"], { made: false, hand: /Reclamação/ })
+talk("Equipe", ["achei um cabelo na pizza"], { made: false, hand: /Reclamação/ })
+talk("Equipe", [["um x-tudo", { edits: [tudo] }], "tinha um bicho no lanche que vocês mandaram"], { made: false, hand: /Reclamação/, items: ["1 X-tudo"] })
+talk("Cardápio", [["um x-tudo sem molho cru", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo " + raw], total: 2100 })
+
 export const challenges = talks

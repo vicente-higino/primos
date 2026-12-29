@@ -29,6 +29,17 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: causes of the wrong orders in the sample
+
+Fixed on 2026-12-29 and replayed offline with the recorded forms: none of the 145 is a wrong order now, and 141 end as expected. Of the other four, two have no recorded answer for an address reached only now, one asks a fair question about "big prime", and "bastante bacon, pode cobrar a mais" still gets the list of add-ons.
+
+- **Food safety.** Raw, burnt, spoiled or mouldy food, and hair or insects in it, go to the team at once.
+- **What the server spoiled.** "Não gosto de", "odeio" and "s cebola" take off. Two preparations are two lines, and "o x-egg com cheddar" is the one already said. "A carne normal" and "tira o refri" undo the earlier choice, also for a drink without a "Sem refrigerante".
+- **What the model got wrong.** A product nobody spoke of gives way to the one the words name, or is asked about. A correction in the same message is applied.
+- **Read without the model.** "Dois x-tudo, um sem cebola", "duas pizzas, uma de calabresa e outra de mussarela" and "quanto tá o x-tudo? quero um". A price includes the usual meat, or the one asked about.
+
+Other words were tried after that, and three more silent mistakes in the new code were found and fixed. **These are the sentences the fixes were written for, so 145 proves little.** Next: a paid sample with sentences written anew, about US$ 0.06, when the owner approves it. No pilot before that.
+
 ## WhatsApp agent: 145 new conversations with the real model
 
 Approved by the owner and run once on 2026-12-29 at 4d67df3, on a copy of menu revision 139, for US$ 0.057. The sentences and the expected orders were written before the model saw any. The simulated customer answers questions and confirms every summary, so a mistake shows even where a person would have noticed it.

@@ -7,7 +7,9 @@ const spelling: [RegExp, string][] = [
   [/\b(x?)(?:bacom|beicon|beycon|becon|baicon|baco)\b/g, "$1bacon"], [/\b(?:sebola|cebolla|ceboula)(s?)\b/g, "cebola$1"], [/\b(?:milo|milio|mio)\b/g, "milho"], [/\bervil(?:ia|a)(s?)\b/g, "ervilha$1"],
   [/\b(?:mu[sc]+arela|mozz?arela|mus+arella|mucarela)\b/g, "mussarela"], [/\bcalabr(?:eza|esaa|ezza)\b/g, "calabresa"], [/\bportugueza\b/g, "portuguesa"], [/\bcatupir[iy]\b/g, "catupiry"], [/\bchedd?ar?\b/g, "cheddar"],
   [/\b(?:piza|pitza|pissa|pitsa)(s?)\b/g, "pizza$1"], [/\b(?:hot ?dog|dog|dogao|cachorrao)(?:s|oes)?\b/g, "cachorro quente"], [/\bling[uü]?i[cs]+a\b/g, "linguica"], [/\bsalxixa\b/g, "salsicha"],
-  [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bnao (?:coloc[ae]|bota|ponha|poe|inclu[ai]|quero com|leva)\b/g, "sem"],
+  [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bnao (?:coloc[ae]|bota|ponha|poe|inclu[ai]|quero com|leva|(?:gosto|curto|suporto) (?:muito )?d[eoa]s?|gosto muito d[eoa]s?|(?:como|curto|suporto)|pode (?:ter|vir com)|precisa (?:de|por|vir com))\b|\b(?:odeio|detesto|dispenso)\b/g, "sem"],
+  // "X egg s cebola" and "um c cheddar". Alone at the end, "s" is a yes.
+  [/\bs (?=[a-z]{3,})/g, "sem "], [/\bc (?=[a-z]{3,})/g, "com "], [/\bbatatinhas?\b/g, "batata"],
   [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],
 ]
 /** The same words without accents, spelled as on the menu. Apply it to both sides of a comparison. */

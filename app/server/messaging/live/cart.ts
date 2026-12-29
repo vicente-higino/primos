@@ -129,7 +129,7 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // "Molho" itself, already taken off above.
     if (/^(molho|vinagrete)( cru)?$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
     // Nobody asked to leave anything out.
-    if (!kept["-" + name] && (!takesOff(heard) || (removable.has(name) && product.removable.includes(name) && !leftOut(product, products, name, own || heard)))) continue
+    if (!kept["-" + name] && !refused(name, own || heard) && (!takesOff(heard) || (removable.has(name) && product.removable.includes(name) && !leftOut(product, products, name, own || heard)))) continue
     // The model lists the ham of a burger that has none. Only what the customer named is a request nobody can honour.
     if (!removable.has(name) && !takenOff(own || heard).some(w => w.length > 2 && wordsOf(name).some(n => like(w, n)))) continue
     if (!removable.has(name)) { impossible = true; continue }
@@ -252,6 +252,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     const named = namedIn(text, products)
     const pizzas = /\bpizzas?\b/.test(plain(text)) ? named.filter(p => p.groups.some(g => g.halves)) : []
     const names = [...new Set((pizzas.length ? pizzas : named).map(p => p.name))]
+    if (names.length === 1 && !cart.lines.some(l => l.name === names[0])) return { body: words.thisOne(names[0]), asked: "choice", choices: taps.say(names) }
     return names.length > 1 && names.length <= 8 ? which(names) : { body: words.items, asked: "items" }
   }
   // A flavour alone does not pick a size, even when the model supplied one.
@@ -286,7 +287,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     if (e === extra) return false
     if (e.op !== "add" || e.product === null) return true
     if (straw && /^batata\b/i.test(products[e.product - 1]?.name ?? "")) return false
-    const key = JSON.stringify([e.product, e.quantity]), again = alike.has(key)
+    const key = JSON.stringify([e.product, e.quantity, [...e.without].sort(), e.extras, e.choices.filter(c => !products[e.product! - 1]?.groups[c.group - 1] || !counted(products[e.product! - 1].groups[c.group - 1]))]), again = alike.has(key)
     alike.add(key)
     return !(again && once)
   })
@@ -295,6 +296,12 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   for (const given_ of edits) {
     let edit = given_
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
+    // Fries nobody spoke of, where a guaraná was asked for. The item their words name takes its place, or is asked about.
+    if (edit.op === "add" && edit.product !== null) {
+      const meant = instead(edit, spoke?.[adds.indexOf(given_)] ?? "", products, cart)
+      if (Array.isArray(meant)) { later.push(which(meant)); continue }
+      if (meant) edit = meant
+    }
     if (edit.note && beside.said.some(s => flat(edit.note!).includes(flat(s)) || flat(s).includes(flat(edit.note!)))) edit = { ...edit, note: null }
     if (edit.op !== "add" && !old) { later.push({ body: words.line, asked: "line" }); continue }
     if (edit.op === "remove") { removed.add(old!.id); continue }
@@ -409,16 +416,21 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   }
   // What was in doubt is in the words, and has been dealt with above.
   const settledAside = !!d.doubt?.text && beside.said.some(s => flat(s).includes(flat(d.doubt!.text!)) || flat(d.doubt!.text!).includes(flat(s)))
-  const answered = !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
+  // A doubt about nothing in particular, beside items it understood, is no doubt.
+  const idle = d.doubt?.about === "missing" && !d.doubt.text && !d.doubt.products.length && d.edits.length > 0
+  // "A guaravita pode ser guaraviton": both are on the menu, and only one is in the order.
+  const between = (d.doubt?.products.length ?? 0) > 1 && namedIn(text, products).some(p => d.doubt!.products.includes(products.indexOf(p) + 1) && !next.lines.some(l => l.productId === p.id))
+  const answered = !between && !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
   const collecting = pickup && d.doubt?.about === "removal" && plain(d.doubt.text ?? "") === "retirar"
   const extraNamed = d.doubt?.about === "addon" && d.doubt.text ? plain(d.doubt.text).replace(/ extra$/, "") : ""
   const added = extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
-  if (d.doubt && !chosenNow && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  if (d.doubt && !idle && !chosenNow && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
     else if (about === "addon" && one) later.push({ body: words.addon(one.name, one.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" })
     else if (about === "missing" && /^(quero |queria )?(um )?lanche$/.test(plain(text))) later.push({ body: words.items, asked: "items", choices: [taps.menu] })
+    else if (between) later.push(which([...new Set(some.map(p => p.name))]))
     else if (about === "missing" && wrote(text, said)) later.push(notFound(tidy(said, 40), menu.items, products))
     else if (about === "quantity") later.push({ body: words.quantity, asked: "items" })
     else if (about === "line" && cart.lines.length) later.push({ body: words.line, asked: "line" })
@@ -473,6 +485,8 @@ function keepChanges(old: LiveLine, line: LiveLine, product: MenuItem, text: str
   const same = old.productId === line.productId, groups = new Set(product.groups.filter(g => g.halves ? halfKeys.some(k => line.changes[k]) : (g.max ?? 1) > 1 ? g.options.some(o => line.changes["#" + o.id]) : line.changes[g.label]).map(g => g.label))
   for (const [key, value] of Object.entries(old.changes)) {
     if (line.changes[key] !== undefined) continue
+    // "Pode tirar o refri" of a drink that is only an option.
+    if (key.startsWith("#") && choicesOff(product, old.changes, text).some(c => c.swap?.drop.includes(key))) continue
     if (key.startsWith("-")) { if (!all && !named(key.slice(1)) && !(said.some(w => /^(molhos?|vinagrete)$/.test(w)) && /^(tomate|cebola|pimentao|ketchup|mostarda|maionese)/.test(flat(key.slice(1)))) && (same || product.removable.includes(key.slice(1)))) line.changes[key] = value }
     else if (key.startsWith("+")) { if (!named(key.slice(1)) && !said.some(w => /^(extras?|adicional|adicionais|normal)$/.test(w)) && (same || product.extras.some(e => e.label === key.slice(1) && !e.stockOut))) line.changes[key] = value }
     else if (same) { const group = product.groups.find(g => g.label === key || (g.halves && (halfKeys as readonly string[]).includes(key)) || g.options.some(o => "#" + o.id === key)); if (group && !groups.has(group.label)) line.changes[key] = value }
@@ -480,12 +494,29 @@ function keepChanges(old: LiveLine, line: LiveLine, product: MenuItem, text: str
   if (same && old.notes && !line.notes) line.notes = old.notes
 }
 
+/** The customer spoke of it against it: "não gosto de cebola". Asked for beside "com", it stays. */
+const refused = (name: string, text: string) => { const said = wordsOf(text), at = said.findIndex(w => like(w, wordsOf(name)[0])); return at > 0 && takenOff(text).some(w => like(w, wordsOf(name)[0])) && !/^(com|mais|extra)$/.test(said[at - 1]) }
+
 /** What is nearest to a name nobody knows, or in the place of what ran out. Only what is on sale now. */
 function notFound(said: string, items: MenuItem[], products: MenuItem[]): Answer {
   const words_ = wordsOf(said).filter(w => !/^(quero|um|uma|com|sem|de|do|da|o|a|litros?|\d+)$/.test(w)), out = namedIn(said, items.filter(i => !products.some(p => p.id === i.id) && i.availability !== "archived"))[0]
   const kin = products.filter(p => out ? p.category === out.category : words_.some(w => wordsOf(p.name).some(n => n === w || (w.length > 3 && like(w, n))) || p.groups.some(g => !g.halves && g.options.some(o => !o.stockOut && wordsOf(o.label).includes(w) && !/^sem /i.test(o.label)))))
   const names = [...new Set(kin.map(p => p.name))].slice(0, 6), body = out ? words.soldOut(out.name, names) : words.unknown(said, names)
   return { body, asked: "items", choices: names.length ? taps.say(names) : [taps.menu] }
+}
+
+/** Whether the words of an item name the product of the form. When they name another, that one, or the ones they may mean. */
+function instead(edit: Decision["edits"][number], own: string, products: MenuItem[], cart: LiveCart): Decision["edits"][number] | string[] | null {
+  const said = wordsOf(own).filter(w => w.length > 3 || /^\d+$/.test(w)), telling = said.filter(w => w.length > 3), given = products[edit.product! - 1]
+  if (!given || !telling.length || cart.before || namedIn(own, products).includes(given) || wordsOf(given.name).some(w => w.length === 3 && wordsOf(own).some(s => like(s, w)))) return null
+  const spoken = (label: string) => wordsOf(label).filter(w => (w.length > 3 || /^\d+$/.test(w)) && said.some(s => s === w || (w.length > 3 && like(s, w))))
+  if (spoken(given.name).length || given.groups.some(g => g.options.some(o => spoken(o.label).some(w => w.length > 3))) || wordsOf(given.category).some(w => telling.some(s => like(s, w))) || (friesNamed(own) && /batata/.test(flat(given.name + given.category)))) return null
+  const found = products.flatMap((p, i) => [{ i, option: null as [number, number] | null, words: spoken(p.name) }, ...p.groups.flatMap((g, a) => g.halves || counted(g) ? [] : g.options.flatMap((o, b) => o.stockOut ? [] : [{ i, option: [a + 1, b + 1] as [number, number], words: spoken(o.label) }]))]).filter(f => f.words.some(w => w.length > 3))
+  const best = Math.max(0, ...found.map(f => f.words.length)), top = found.filter(f => f.words.length === best)
+  if (!top.length) return null
+  if (top.length === 1) return { ...edit, product: top[0].i + 1, without: [], extras: [], choices: top[0].option ? [{ group: top[0].option[0], option: top[0].option[1], quantity: 1, half: "both" }] : [] }
+  const names = [...new Set(top.map(f => products[f.i].name))]
+  return names.length <= 8 ? names : null
 }
 
 function lineChecks(product: MenuItem, line: LiveLine, own: string, verify: boolean): Check[] {

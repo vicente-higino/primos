@@ -31,6 +31,13 @@ talk([["um x-tudo de frango e picanha", one("X-tudo", 1, meat(P))], ["só de fra
 talk([["um x-tudo com uma carne extra", one("X-tudo", 1, meat(H))]], [`1 X-tudo {${H}×2}`], 2700)
 talk([["um x-tudo com 2 hambúrgueres", one("X-tudo", 1, meat(H))]], [`1 X-tudo {${H}×2}`], 2700)
 talk([["quero dois x-tudo caprichados", one("X-tudo", 2, meat(H))]], [`2 X-tudo {${H}}`], 4200)
+// One of the two, and never both.
+talk(["dois x-tudo, um de frango"], [`1 X-tudo {${H}}`, `1 X-tudo {${F}}`], 4200)
+talk([["um big primo com carne de frango e carne normal", one("Big primo", 1, meat(F))]], [`1 Big primo {${H}} {${F}}`], 3200)
+talk([["um x-bacon de picanha", one("X-bacon", 1, meat(P))], ["pensando bem deixa com a carne normal mesmo", { edits: [set(1, "X-bacon", 1, meat(H))] }]], [`1 X-bacon {${H}}`], 2050)
+talk(["quanto tá o x-tudo de picanha? +++ quero um"], [`1 X-tudo {${P}}`], 2600)
+// Fries nobody asked for, where a guaraná was.
+talk([["me vê uma média de calabresa e um guaraná de 1,5 litro", { edits: [add("Pizza Média 30cm", 1, { choices: calabresa }), add("Batata pequena 145g")] }]], [`${pie} {${none}}`, "1 Refrigerante 2l ou 1,5l Sabor=Guaraná Antarctica 1,5 L"], 5300)
 // Each its own.
 talk([["um x-tudo de frango e um x-egg", { edits: [add("X-tudo"), add("X-egg", 1, meat(F))] }]], [`1 X-tudo {${F}}`, `1 X-egg {${H}}`], 4150)
 // A later change keeps the meat, and one of the meat keeps the rest.

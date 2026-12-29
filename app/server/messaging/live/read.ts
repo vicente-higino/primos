@@ -1,7 +1,7 @@
 import type { MenuItem } from "../../../src/catalog.ts"
 import type { LiveCart } from "./cart.ts"
 import { leaves, numberOf } from "./change.ts"
-import { flat, wordsOf } from "./listing.ts"
+import { counted, countedIn, flat, wordsOf } from "./listing.ts"
 import type { Decision } from "./model.ts"
 import { initialChoices } from "../../../src/recipes.ts"
 import { priceOf, quoted } from "./prices.ts"
@@ -15,6 +15,14 @@ const sized = / \(?\d+ ?(cm|g|ml|l)\)?$/
 
 type Edit = Decision["edits"][number]
 type Pick = Edit["choices"][number]
+/** Of the pizzas of a size, those with nothing else in the name that was not said: "pizza média" is not the sweet one. */
+const sized_ = (all: MenuItem[], word: string | undefined, words: string[]) => {
+  const own = (p: MenuItem) => wordsOf(p.name).slice(1).filter(w => !/\d/.test(w)), found = all.filter(p => own(p).some(w => w === word || w + "s" === word)), plain = found.filter(p => own(p).every(w => w === word || w + "s" === word || words.includes(w)))
+  // "Pizza doce de chocolate", when there is one size of it.
+  if (!plain.length) return found
+  const full = plain.filter(p => own(p).length === Math.max(...plain.map(x => own(x).length)))
+  return full.length === 1 ? full : plain
+}
 /** Reads one name from here on, however it is spaced: "x tudo", "xtudo" and "x-tudos". The words it took, or zero. */
 function taken(words: string[], at: number, name: string) {
   const wanted = name.replaceAll(" ", "")
@@ -59,20 +67,41 @@ export function preparedOrder(text: string, items: MenuItem[]) {
  * delivered and paid. One word that is not understood and the answer is null. What it reads goes through the same checks as
  * the model's form. `more`: there is an order already, so it has to say that it adds.
  */
-export function plainOrder(text: string, items: MenuItem[], more = false): Decision | null {
+export function plainOrder(text: string, items: MenuItem[], more = false): (Decision & { /** The same order with each preparation on its own, for the checks that follow. */ said?: string }) | null {
   if (/[?？]/u.test(text)) return null
-  const words = spelled(text).replace(/[,;.!+\n]+/g, " | ").replace(/[^a-z0-9|]+/g, " ").trim().split(" ").filter(Boolean), edits: Edit[] = []
+  let split = false, unclear = false
+  // "Eu gostaria de fazer um pedido: um x-tudo", "queria um lanche, o x-tudo".
+  const words = spelled(text).replace(/\b(?:eu )?(?:gostaria de|queria|quero|vou) (?:fazer|pedir) (?:um|meu|o meu) pedido\b/g, " ").replace(/\b(?:um|uns) lanches?\b(?=[ ,:]+(?:o|um|uma) )/g, " ").replace(/\b(?:n?um|n?uma) d(?:eles|elas)\b/g, "um deles").replace(/[,;.!+\n]+/g, " | ").replace(/[^a-z0-9|]+/g, " ").trim().split(" ").filter(Boolean), edits: Edit[] = []
   if (more && !words.some(w => adding.has(w))) return null
   let at = 0, added = false, item: MenuItem | undefined, tail: string[] = []
   const skip = (test: RegExp) => { while (at < words.length && test.test(words[at])) at++ }
   while (at < words.length) {
     const start = at
+    if (edits.length && item && (several(edits.at(-1)!, item) || another(item))) continue
+    // "X-bacon e x-egg, o x-egg com cheddar" speaks of the one already said.
+    if (/^(o|a)$/.test(words[at]) && edits.length) {
+      const again = product(at + 1), same = again && edits.filter(e => e.product === items.indexOf(again.item) + 1)
+      if (again && same?.length) {
+        if (same.length > 1 || same[0].quantity !== 1 || again.choices.length) return null
+        at += 1 + again.size
+        const before = at
+        if (!details(same[0], again.item) || at === before) return null
+        split = true
+        continue
+      }
+    }
     // "Um" may be the quantity, so it is tried before being passed over.
-    const quantity = numberOf(words[at]?.replace(/^(\d+)x$/, "$1")) ?? 1, from = numberOf(words[at]?.replace(/^(\d+)x$/, "$1")) === undefined ? at : at + 1
+    const count = /^outr[oa]$/.test(words[at]) && edits.length ? 1 : numberOf(words[at]?.replace(/^(\d+)x$/, "$1")), from = count === undefined ? at : at + 1
+    let quantity = count ?? 1
+    const list = quantity > 1 && pizzas(from, quantity)
+    if (list) { edits.push(...list.edits); at = list.at; item = undefined; split = true; continue }
     const read = product(from)
     if (read) {
       if (quantity > 30) return null
       item = read.item; at = from + read.size
+      // "X-tudo, 2 unidades".
+      const after = words[at] === "|" ? at + 1 : at
+      if (count === undefined && numberOf(words[after]) && /^(unidades?|un)$/.test(words[after + 1] ?? "")) { quantity = numberOf(words[after])!; at = after + 2 }
       edits.push({ op: "add", line: null, product: items.indexOf(item) + 1, quantity, without: [], choices: read.choices, extras: [], note: null })
       if (!details(edits.at(-1)!, item)) return null
       continue
@@ -81,11 +110,75 @@ export function plainOrder(text: string, items: MenuItem[], more = false): Decis
     tail = words.slice(start)
     break
   }
-  if (!edits.length) return null
+  if (!edits.length || unclear) return null
   const go = tail.length ? howItGoes(tail.filter(w => w !== "|").join(" ")) : { type: undefined }
   // Glue passed over just before it, such as "no pix", is no reason to doubt.
   if (!go) return null
-  return { intent: "order", edits, type: go.type ?? null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
+  return { intent: "order", edits, type: go.type ?? null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...(split ? { said: edits.map(told).join(" e ") + (tail.length ? ", " + tail.filter(w => w !== "|").join(" ") : "") } : {}) }
+
+  function told(edit: Edit) {
+    const p = items[edit.product! - 1], chosen = edit.choices.map(c => { const g = p.groups[c.group - 1], label = flat(g.options[c.option - 1].label); return g.halves ? (c.half === "both" ? "de " : c.half === "first" ? "metade " : "e metade ") + label : counted(g) ? (c.quantity > (g.min ?? 1) || edit.choices.filter(x => x.group === c.group).length > 1 ? "com " + c.quantity + " " + label : "de " + label) : label })
+    return [edit.quantity, flat(p.name).replace(sized, ""), ...chosen, ...(edit.without.length ? ["sem " + edit.without.map(flat).join(" e ")] : []), ...edit.extras.map(x => "com " + flat(p.extras[x.extra - 1].label) + " extra")].join(" ")
+  }
+  /** "Um sem cebola e outro com cheddar", of the two just said. */
+  function several(edit: Edit, p: MenuItem): boolean {
+    const back = at
+    let left = edit.quantity!, found = false
+    if (left < 2) return false
+    const made: Edit[] = []
+    for (;;) {
+      const here = at
+      // "Dois x-tudo e um sem cebola" may well be three.
+      if (!made.length && words[at] === "e" && !words.slice(at, at + 4).some(w => /^d(eles|elas)$/.test(w))) { unclear ||= numberOf(words[at + 1]) !== undefined && /^(sem|com|complet[oa]s?|normal|normais)$/.test(words[at + 2] ?? ""); break }
+      skip(/^(\||e|sendo|mas|so|em|de|o|a)$/)
+      const n = /^outr[oa]$/.test(words[at] ?? "") ? 1 : numberOf(words[at])
+      if (n === undefined || n > left || (n === left && !made.length)) { at = here; break }
+      at++
+      if (/^(deles|delas)$/.test(words[at] ?? "")) at++
+      const one: Edit = { ...edit, quantity: n, without: [...edit.without], choices: [...edit.choices], extras: [...edit.extras] }, from = at
+      if (/^(complet[oa]s?|normal|normais)$/.test(words[at] ?? "")) at++
+      else if (!details(one, p) || at === from) { at = here; break }
+      made.push(one); left -= n; found = true
+      if (!left) break
+    }
+    if (!found) { at = back; return false }
+    split = true
+    edits.pop()
+    if (left) edits.push({ ...edit, quantity: left })
+    edits.push(...made)
+    return true
+  }
+  /** "Duas latas de pepsi e uma de fanta uva": another of the same, by what is chosen in it. */
+  function another(p: MenuItem): boolean {
+    const last = edits.at(-1)!, back = at
+    skip(/^(\||e|mais)$/)
+    const n = numberOf(words[at]), g = p.groups.findIndex(x => !x.halves && (x.max ?? 1) === 1 && last.choices.some(c => p.groups[c.group - 1] === x))
+    const chosen = n !== undefined && g >= 0 && words[at + 1] === "de" ? only(longest(words, at + 2, p.groups[g].options.filter(o => !o.stockOut), o => [flat(o.label)])) : null
+    if (!chosen) { at = back; return false }
+    at += 2 + chosen.size
+    split = true
+    edits.push({ op: "add", line: null, product: items.indexOf(p) + 1, quantity: n!, without: [], choices: [{ group: g + 1, option: p.groups[g].options.indexOf(chosen.one) + 1, quantity: 1, half: "both" }], extras: [], note: null })
+    return details(edits.at(-1)!, p)
+  }
+  /** "Duas pizzas médias, uma de calabresa e uma de mussarela". */
+  function pizzas(i: number, total: number): { edits: Edit[]; at: number } | null {
+    const all = items.filter(p => p.groups.some(g => g.halves)), kind = wordsOf(all[0]?.name ?? "")[0]
+    if (!kind || words[i]?.replace(/s$/, "") !== kind) return null
+    const size = sized_(all, words[i + 1], words)
+    if (size.length !== 1) return null
+    const [p] = size, g = p.groups.findIndex(x => x.halves), made: Edit[] = []
+    let next = i + 2, left = total
+    while (left > 0) {
+      while (/^(\||e|sendo)$/.test(words[next] ?? "")) next++
+      const n = /^outr[oa]$/.test(words[next] ?? "") ? 1 : numberOf(words[next])
+      if (!n || n > left) return null
+      const at = next + (words[next + 1] === "de" ? 2 : 1), chosen = only(longest(words, at, p.groups[g].options.filter(o => !o.stockOut), o => [flat(o.label)]))
+      if (!chosen) return null
+      made.push({ op: "add", line: null, product: items.indexOf(p) + 1, quantity: n, without: [], choices: [{ group: g + 1, option: p.groups[g].options.indexOf(chosen.one) + 1, quantity: 1, half: "both" }], extras: [], note: null })
+      left -= n; next = at + chosen.size
+    }
+    return made.length > 1 ? { edits: made, at: next } : null
+  }
 
   function product(i: number): { item: MenuItem; size: number; choices: Pick[] } | null {
     const names = (p: MenuItem) => [flat(p.name), flat(p.name).replace(sized, "")]
@@ -110,7 +203,7 @@ export function plainOrder(text: string, items: MenuItem[], more = false): Decis
     let next = i + 1, chosen: MenuItem | undefined, first: string | undefined, second: string | undefined
     const labels = [...new Set(sizes.flatMap(p => p.groups.filter(g => g.halves).flatMap(g => g.options.filter(o => !o.stockOut).map(o => o.label))))]
     for (let guard = 0; guard < 12 && next < words.length; guard++) {
-      const size = sizes.filter(p => wordsOf(p.name).slice(1).some(w => !/\d/.test(w) && w === words[next]))
+      const size = sized_(sizes, words[next], words)
       if (!chosen && size.length === 1) { chosen = size[0]; next++; continue }
       if (/^(de|sabor|tamanho)$/.test(words[next]) || (/^(meia|meio|metade|e)$/.test(words[next]) && !second && (words[next] !== "e" || /^(meia|meio|metade)$/.test(words[next + 1] ?? "")))) { next++; continue }
       const flavour = only(longest(words, next, labels, l => [flat(l)]))
@@ -123,6 +216,31 @@ export function plainOrder(text: string, items: MenuItem[], more = false): Decis
     if (halved !== !!second || !option(first) || (second && !option(second))) return null
     const choices: Pick[] = second ? [{ group: g + 1, option: option(first), quantity: 1, half: "first" }, { group: g + 1, option: option(second), quantity: 1, half: "second" }] : [{ group: g + 1, option: option(first), quantity: 1, half: "both" }]
     return { item: chosen, size: next - i, choices }
+  }
+  /** "De frango", "com uma carne a mais", "as duas carnes de picanha": the longest run of words that says which and how many. */
+  function meats(edit: Edit, p: MenuItem): boolean {
+    for (const [i, g] of p.groups.entries()) {
+      if (!counted(g) || edit.choices.some(c => c.group === i + 1)) continue
+      const own = new Set([...wordsOf(g.label), ...g.options.flatMap(o => wordsOf(o.label))].filter(w => w.length > 3)), fits = (w: string) => /^(com|de|a|as|o|os|um|uma|dois|duas|tres|quatro|\d|e|outr[oa]|mais|extras?|adiciona(l|is)|normal|normais|junto|todas?)$/.test(w) || own.has(w) || own.has(w.replace(/(es|s)$/, ""))
+      let end = at
+      while (end < words.length && end - at < 9 && fits(words[end])) end++
+      for (; end > at; end--) {
+        const run = words.slice(at, end)
+        if (/^(e|com|de|a|as|o|os|um|uma|mais)$/.test(run.at(-1)!) && run.slice(-2).join(" ") !== "a mais" || !run.some(w => own.has(w) || own.has(w.replace(/(es|s)$/, "")))) continue
+        // "Dois x-tudo, um de frango" is one of the two. "Uma carne de frango" is in each.
+        const lead = run.findIndex(w => numberOf(w) !== undefined || /^outr[oa]$/.test(w))
+        if (lead >= 0 && lead <= 1 && edit.quantity! > 1 && !new RegExp("^" + wordsOf(g.label)[0] + "s?$|^hamburguer(es)?$").test(run[lead + 1] ?? "")) return false
+        // "E outra normal" and "a normal" add nothing: the rest is as it comes.
+        const counts = countedIn(p, g, flat(p.name) + " " + run.join(" "))
+        if (!counts || counts === "ask" || !Object.keys(counts).length) continue
+        // The words of the next item are its own.
+        if (run.some((w, k) => k > 0 && numberOf(w) !== undefined && product(at + k + 1))) continue
+        edit.choices.push(...Object.entries(counts).map(([id, quantity]) => ({ group: i + 1, option: g.options.findIndex(o => o.id === id) + 1, quantity, half: "both" as const })))
+        at = end
+        return true
+      }
+    }
+    return false
   }
   /** "Sem cebola e milho", "com cheddar", "bacon extra" and "sem refri", up to the next item. */
   function details(edit: Edit, p: MenuItem): boolean {
@@ -141,6 +259,7 @@ export function plainOrder(text: string, items: MenuItem[], more = false): Decis
         while (words[at] === "|" || words[at] === "e") { const more = leaves(p, words.slice(at + 1, at + 2)); if (!more || product(at + 1)) break; edit.without.push(...more.filter(n => !edit.without.includes(n))); at += 2 }
         continue
       }
+      if (meats(edit, p)) continue
       const told = words[at] === "com" ? 1 : 0, extra = only(longest(words, at + told, p.extras.filter(e => !e.stockOut), e => [flat(e.label)]))
       if (extra && !p.removable.some(name => wordsOf(name)[0] === wordsOf(extra.one.label)[0]) || extra && words[at + told + extra.size] === "extra") {
         const end = at + told + extra!.size, paid = words[end] === "extra"
@@ -182,4 +301,25 @@ export function priceAsk(text: string, items: MenuItem[]) {
   if (!found.length) return null
   const names = new Set(items.filter(p => found.some(f => f.name.startsWith(p.name))).flatMap(p => [...wordsOf(p.name), wordsOf(p.name).join(""), ...p.groups.flatMap(g => g.options.flatMap(o => wordsOf(o.label))), ...p.extras.flatMap(e => wordsOf(e.label))]))
   return words.every(w => pricing.has(w) || courtesy.has(w) || /^(com|extra|meia|meio|metade|x)$/.test(w) || [...names].some(n => n === w || n + "s" === w || n === "x" + w)) ? found : null
+}
+
+/** "Um x-tudo", "e uma guaravita", "a guaravita pode ser guaraviton": the lines that are an order, and those that change it. */
+export function firstThenChange(text: string, items: MenuItem[]): { first: Decision; said: string; rest: string } | null {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean)
+  for (let n = lines.length - 1; n > 0; n--) {
+    const said = lines.slice(0, n).join("\n"), read = plainOrder(said, items)
+    if (read) { const { said: apart, ...first } = read; return { first, said: apart ?? said, rest: lines.slice(n).join("\n") } }
+  }
+  return null
+}
+/** "Quanto tá o x-tudo de picanha?" and then "quero um", as one order. Only when the question is about a single thing on the menu. */
+export function asksThenOrders(text: string, items: MenuItem[]): string | null {
+  const lines = text.split("\n").map(l => l.trim()).filter(Boolean), last = lines.at(-1) ?? ""
+  if (lines.length < 2 || !/[?？]/u.test(lines.slice(0, -1).join(" "))) return null
+  const wants = /^(?:entao )?(?:quero|queria|manda|me ve|ve|vou querer|pode mandar|faz|me manda) (um|uma|\d{1,2}|dois|duas|tres|quatro)(?: dess[ea]s?| entao| pra mim| por favor)*[.! ]*$/.exec(spelled(last))
+  if (!wants) return null
+  const asked = spelled(lines.slice(0, -1).join(" ")).replace(/[?？.!,]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite) )+/, "")
+    .replace(/^(?:quanto (?:ta|esta|custa|e|fica|sai)|qnto (?:ta|custa|e)|qual (?:o )?(?:valor|preco) d|o que (?:vem|tem) n|(?:voces |vcs )?tem) ?(?:[oa] )?/, "")
+  const whole = wants[1] + " " + asked
+  return plainOrder(whole, items)?.edits.length === 1 ? whole : null
 }

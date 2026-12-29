@@ -73,6 +73,7 @@ export const words = {
   short: (total: number, given: number) => `O total é ${reais(total)}, e ${reais(given)} não cobre. Faltam ${reais(total - given)}. Vai pagar com quanto?`,
   tooMuch: (total: number) => `O total é ${reais(total)}. Com que nota você vai pagar?`,
   name: "Qual nome coloco no pedido?",
+  thisOne: (name: string) => `É ${name} que você quer?`,
   which: (names: string[]) => `Qual deles: ${list(names)}?`,
   unknown: (text: string, near: string[] = []) => `Não encontrei "${text}" no cardápio. ` + (near.length ? `Temos ${each(near, false)}. Quer algum?` : "Quer escolher outra opção?"),
   soldOut: (name: string, near: string[]) => `${name} está em falta hoje. ` + (near.length ? `Temos ${each(near, false)}. Quer trocar?` : "Quer escolher outra opção?"),

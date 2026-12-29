@@ -267,7 +267,7 @@ function none(group: Group) {
   return option && { option, leaves: wordsOf(option.label).slice(1).filter(w => w.length > 3) }
 }
 /** Options that are counted in each unit, with one that comes when nobody asks: the meats of a burger, the drinks of a pizza. */
-export const counted = (group: Group) => !group.halves && (group.max ?? 1) > 1 && !!group.defaultLabel
+export const counted = (group: Group) => !group.halves && (group.max ?? 1) > 1 && (!!group.defaultLabel || group.min === 0)
 const usual = (group: Group) => group.options.find(o => o.label === group.defaultLabel)
 /** The words that tell an option from the usual one: "picanha", and "guaraná". */
 const tells = (group: Group, label: string) => { const common = wordsOf(group.defaultLabel ?? ""); return wordsOf(label).filter(w => w.length > 3 && !common.includes(w)) }
@@ -278,12 +278,12 @@ export const asksOption = (group: Group, text: string) => asks(group, wordsOf(te
  * they name more than fit. The number of sandwiches is never the number of burgers in each.
  */
 export function countedIn(product: MenuItem, group: Group, own: string): Record<string, number> | "ask" | null {
+  // A drink nobody has to choose has no "Sem refrigerante", so taking it off leaves nothing.
   const normal = usual(group), min = group.min ?? 1
-  if (!normal) return null
-  const said = (" " + flat(own) + " ").replace(" " + flat(product.name) + " ", " / ").trim(), words = said.split(" "), gone = takenOff(own), bare = /^sem /i.test(normal.label)
+  const said = (" " + flat(own) + " ").replace(" " + flat(product.name) + " ", " / ").trim(), words = said.split(" "), gone = takenOff(own), bare = !normal || /^sem /i.test(normal.label)
   const named = asks(group, words), wanted = named.filter(o => !tells(group, o.label).some(t => gone.some(w => like(w, t)))), others = group.options.filter(o => o !== normal)
-  if (named.length && !wanted.length) return { [normal.id!]: min }
-  const n = "(\\d|um|uma|dois|duas|tres|quatro)", unit = "(?:" + [wordsOf(group.label)[0], ...(bare ? [] : [wordsOf(normal.label)[0]])].map(w => w + "(?:s|es)?").join("|") + ")", count = (word: string | undefined) => word === undefined ? 1 : numbers[word] ?? Number(word)
+  if (named.length && !wanted.length) return normal ? { [normal.id!]: min } : {}
+  const n = "(\\d|um|uma|dois|duas|tres|quatro)", unit = "(?:" + [wordsOf(group.label)[0], ...(bare ? [] : [wordsOf(normal!.label)[0]])].map(w => w + "(?:s|es)?").join("|") + ")", count = (word: string | undefined) => word === undefined ? 1 : numbers[word] ?? Number(word)
   const more = new RegExp(`\\b(?:mais|extra de|adicional de) (?:${n} )?${unit}\\b`).exec(said) ?? new RegExp(`\\b(?:${n} )?${unit}(?: de \\w+)? (?:a mais|extras?|adiciona(?:l|is))\\b`).exec(said), twice = min === 1 && new RegExp(`\\b${unit} (?:dupl[oa]|em dobro)\\b`).test(said), all = twice ? ["", "2"] : new RegExp(`\\bcom ${n} ${unit}\\b`).exec(said)
   if (wanted.length > 1) return min === wanted.length ? Object.fromEntries(wanted.map(o => [o.id!, 1])) : "ask"
   const [one] = wanted
@@ -294,10 +294,13 @@ export function countedIn(product: MenuItem, group: Group, own: string): Record<
     const many = new RegExp(`\\b${n} (?:${tells(group, drink.label).join("|")})s?\\b`).exec(said)
     return { [drink.id!]: Math.max(1, count(many?.[1])) }
   }
+  if (!normal) return null
+  // "Deixa com a carne normal" takes back a dearer one.
+  if (!one && !more && new RegExp(`\\b${unit}(?: de sempre)? (?:normal|normais|comum|comuns|tradiciona(?:l|is)|padrao)\\b`).test(said)) return { [normal.id!]: min }
   if (one) {
     const single = new RegExp(`\\b(?:um|uma|1) (?:${unit} )?(?:de )?(?:${tells(group, one.label).join("|")})\\b`).test(said)
     if (more) return { [normal.id!]: min, [one.id!]: count(more[1]) }
-    if (min === 2 && /\b(meio|meia|metade)\b/.test(said)) return { [normal.id!]: 1, [one.id!]: 1 }
+    if (min === 2 && (/\b(meio|meia|metade)\b/.test(said) || new RegExp(`\\b(?:${unit}|outr[oa]) (?:normal|comum|tradicional)\\b`).test(said))) return { [normal.id!]: 1, [one.id!]: 1 }
     if (single && min > 1) return { [normal.id!]: min - 1, [one.id!]: 1 }
     return { [one.id!]: Math.max(min, all ? count(all[1]) : min) }
   }
@@ -306,19 +309,19 @@ export function countedIn(product: MenuItem, group: Group, own: string): Record<
 }
 
 /** Choices taken off by these words: "tira o refri" on a pizza with "Sem refrigerante". Part of one, such as only the cheddar, is not. */
-type Off = { group: string; option: string; words: string[]; /** Of a counted group, what is there now and what comes in its place. */ swap?: { drop: string[]; add: [string, string] } }
+type Off = { group: string; option: string; words: string[]; /** Of a counted group, what is there now and what comes in its place. */ swap?: { drop: string[]; add?: [string, string] } }
 /** The line without that choice. */
 export function without(changes: Record<string, string>, { group, option, swap }: Off): Record<string, string> {
   if (!swap) return { ...changes, [group]: option }
-  return { ...Object.fromEntries(Object.entries(changes).filter(([key]) => !swap.drop.includes(key))), [swap.add[0]]: swap.add[1] }
+  return { ...Object.fromEntries(Object.entries(changes).filter(([key]) => !swap.drop.includes(key))), ...(swap.add ? { [swap.add[0]]: swap.add[1] } : {}) }
 }
 export function choicesOff(product: MenuItem, changes: Record<string, string>, text: string): Off[] {
   const gone = takenOff(text)
   if (!gone.length) return []
   return product.groups.flatMap((group): Off[] => {
-    if (counted(group) && /^sem /i.test(group.defaultLabel!)) {
+    if (counted(group) && (!group.defaultLabel || /^sem /i.test(group.defaultLabel))) {
       const normal = usual(group), there = group.options.filter(o => o !== normal && changes["#" + o.id]), names = [...wordsOf(normal?.label ?? "").slice(1), ...wordsOf(group.label), ...(there.length ? there : group.options).flatMap(o => tells(group, o.label))], words = gone.filter(w => names.some(n => like(w, n)))
-      return normal && words.length ? [{ group: group.label, option: normal.label, words, swap: { drop: there.map(o => "#" + o.id), add: ["#" + normal.id, String(group.min ?? 1)] } }] : []
+      return words.length ? [{ group: group.label, option: normal?.label ?? "", words, swap: { drop: there.map(o => "#" + o.id), ...(normal ? { add: ["#" + normal.id, String(group.min ?? 1)] as [string, string] } : {}) } }] : []
     }
     const found = none(group)
     if (!found) return []
@@ -351,7 +354,8 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
     const name = flat(product.name).replace(/ \d+ ?cm$/, "").replace(/\s/g, "")
     let expected = 0
     for (const [i, word] of said.entries()) {
-      const count = numbers[word] ?? (/^\d{1,2}x?$/.test(word) ? parseInt(word, 10) : 0)
+      const count = numbers[word] ?? (/^outr[oa]$/.test(word) ? 1 : /^\d{1,2}x?$/.test(word) ? parseInt(word, 10) : 0)
+      if (count && expected && said[i + 1] === "de" && product.groups.some(g => g.options.some(o => (" " + said.slice(i + 2).join(" ") + " ").startsWith(" " + flat(o.label) + " ")))) { expected += count; continue }
       if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
       let joined = ""
       for (let j = i + 1; j < said.length && joined.length < name.length; j++) joined += said[j].length > 3 ? said[j].replace(/s$/, "") : said[j]
@@ -418,7 +422,7 @@ export function onlyTakesOff(lines: { id: string; productId: string; quantity: n
     if (!product) return []
     if (gone.every(w => saysRelish([w]))) { const names = relishOf(product).filter(name => !line.changes["-" + name]); return names.length ? [{ line: line.id, set: Object.fromEntries(names.map(name => ["-" + name, "remove"])) }] : [] }
     const off = choicesOff(product, line.changes, text).filter(stillThere(line.changes)), names = wordsOf(product.name)
-    if (off.length && gone.every(w => off.some(c => c.words.includes(w)))) return [{ line: line.id, set: Object.fromEntries(off.map(c => c.swap ? c.swap.add : [c.group, c.option])), ...(off.some(c => c.swap) ? { drop: off.flatMap(c => c.swap?.drop ?? []) } : {}) }]
+    if (off.length && gone.every(w => off.some(c => c.words.includes(w)))) return [{ line: line.id, set: Object.fromEntries(off.flatMap(c => c.swap ? c.swap.add ? [c.swap.add] : [] : [[c.group, c.option]])), ...(off.some(c => c.swap) ? { drop: off.flatMap(c => c.swap?.drop ?? []) } : {}) }]
     const remove = plainlyOff(product, text)
     if (line.quantity === 1 && remove.length && gone.every(w => remove.some(name => wordsOf(name).some(n => like(w, n)))))
       return [{ line: line.id, set: Object.fromEntries(remove.map(name => ["-" + name, "remove"])) }]

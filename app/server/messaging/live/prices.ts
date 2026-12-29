@@ -1,11 +1,14 @@
 import type { MenuItem, Option } from "../../../src/catalog.ts"
 import { channelItems, inChannel } from "../../../src/channelPrices.ts"
-import { available, halfKeys, prepare, usesHalves } from "../../../src/recipes.ts"
+import { available, halfKeys, initialChoices, prepare, usesHalves } from "../../../src/recipes.ts"
+import { counted, countedIn } from "./listing.ts"
 import { spelled } from "./speech.ts"
 
 /** What it costs in the WhatsApp. With something to choose, the least it can cost. */
 export function priceOf(item: MenuItem, items: MenuItem[], changes: Record<string, string> = {}) {
-  const plain = prepare(inChannel(item, "WhatsApp"), changes, true, item.components?.length ? channelItems(items, "WhatsApp") : [])
+  // The usual meat comes without being chosen, unless another was.
+  const chosen = item.groups.filter(g => g.options.some(o => changes["#" + o.id])).flatMap(g => g.options.map(o => "#" + o.id)), usual = Object.fromEntries(Object.entries(initialChoices(item, items)).filter(([key]) => !chosen.includes(key)))
+  const plain = prepare(inChannel(item, "WhatsApp"), { ...usual, ...changes }, true, item.components?.length ? channelItems(items, "WhatsApp") : [])
   return { name: item.name, cents: Math.round(plain.price * 100), from: plain.missing.length > 0, out: !available(item, items) || !!item.packagingOut }
 }
 
@@ -37,7 +40,9 @@ function match(text: string, items: MenuItem[]): { found: MenuItem[]; left: stri
   const rest = left.filter(w => w !== null)
   if (whole.length) return { found: whole.length > most ? [] : items.filter(i => whole.includes(i)), left: whole.length > 1 ? [] : rest }
   const telling = said.filter(w => w.length > 2 && !empty.has(w)), score = (words: string[]) => telling.some(w => !sizes.has(w) && words.includes(w)) ? telling.filter(w => words.includes(w)).length : 0
-  const best = Math.max(0, ...sale.map(p => score(p.words))), some = best ? sale.filter(p => score(p.words) === best) : []
+  const best = Math.max(0, ...sale.map(p => score(p.words))), tied = best ? sale.filter(p => score(p.words) === best) : [], unsaid = (p: typeof sale[number]) => p.words.filter(w => !said.includes(w) && !/\d/.test(w)).length, least = Math.min(...tied.map(unsaid))
+  // "Pizza média" is not the sweet one, which has one word more.
+  const some = tied.filter(p => unsaid(p) === least)
   return { found: some.length > most ? [] : some.map(p => p.item), left: rest.filter(w => !some.every(p => p.words.includes(w))) }
 }
 export const namedIn = (text: string, items: MenuItem[]) => match(text, items).found
@@ -114,6 +119,15 @@ export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof pric
     const plain = priceOf(item, items), changes: Record<string, string> = {}, chosen: Option[] = []
     let rest = said, name = item.name
     for (const group of item.groups) {
+      // "X-tudo de picanha" costs what that meat costs.
+      const counts = counted(group) ? countedIn(item, group, text) : null
+      if (counts && counts !== "ask") {
+        const asked = group.options.filter(o => counts[o.id!])
+        for (const o of asked) changes["#" + o.id] = String(counts[o.id!])
+        name += asked.filter(o => o.label !== group.defaultLabel).map(o => ", " + o.label).join("")
+        chosen.push(...asked)
+        rest = rest.filter(w => !asked.some(o => wordsOf(o.label).includes(w)))
+      }
       const options = picked(group.options, rest), halves = group.halves && options.length === 2 && said.some(w => /^(meia|meio|metade)$/.test(w))
       if ((options.length !== 1 && !halves) || (!group.halves && (group.max ?? 1) > 1)) continue
       if (group.halves) halfKeys.forEach((key, i) => { changes[key] = (options[i] ?? options[0]).label })

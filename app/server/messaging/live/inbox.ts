@@ -66,7 +66,7 @@ export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: 
 }
 
 /** Of something they already received. A draft cannot be cold, or have come without the fries. */
-const hadMeal = /\b(veio|vieram|chegou|chegaram|recebi\w*|entreg(aram|ue)|reclam\w*|fri[oa]|gelad[oa]s?|estragad\w*|faltando|passei mal|intoxica\w*|ontem|comi|comemos)\b/
+const hadMeal = /\b(veio|vieram|chegou|chegaram|recebi\w*|entreg(aram|ue)|reclam\w*|fri[oa]|gelad[oa]s?|estragad\w*|faltando|passei mal|intoxica\w*|cabelos?|bichos?|baratas?|insetos?|larvas?|mof\w+|azed\w*|ontem|comi|comemos)\b/
 /** What a person must answer, whatever the model would make of it. */
 export function handoffReason(body: string): { reason: string; message?: string } | null {
   const text = normalize(body), found = risk(body)
@@ -75,7 +75,7 @@ export function handoffReason(body: string): { reason: string; message?: string 
   if (/\b(atendente|humano|gerente|pessoa de verdade)\b|\bfalar com (alguem|uma pessoa|a equipe|o dono|a dona|voces)\b/.test(text)) return { reason: reasons.human, message: words.handoff }
   if (/\b(estorno|reembolso|dinheiro de volta)\b/.test(text)) return { reason: reasons.cancel, message: words.handoff }
   if (/\b(ja paguei|paguei|comprovante|transferi|(?:fiz|mandei|enviei|acabei de (?:fazer|mandar|enviar)) (?:(?:o|um) )?pix|(?:me )?cobraram duas vezes)\b/.test(text)) return { reason: reasons.payment, message: words.payment }
-  if (/\b(reclam\w*|(veio|chegou|esta|ta) (tudo )?(errad\w*|fri[oa]|gelad[oa]s?|faltando|estragad\w*)|faltou|passei mal|intoxica\w*)\b/.test(text)) return { reason: reasons.complaint, message: words.handoff }
+  if (/\b(reclam\w*|(veio|chegou|esta|ta) (tudo )?(errad\w*|fri[oa]|gelad[oa]s?|faltando|estragad\w*)|(veio|chegou|chegaram|vieram|estava|tava|achei|encontrei)( \w+){0,3} (cr[ua]s?|queimad\w*|azed\w*|mofad\w*|mofo|vencid\w*|cabelos?|bichos?|baratas?|insetos?|larvas?)|faltou|passei mal|intoxica\w*)\b|\b(cabelos?|bichos?|insetos?|larvas?|baratas?) (no|na|dentro|em cima)\b/.test(text)) return { reason: reasons.complaint, message: words.handoff }
   return null
 }
 
