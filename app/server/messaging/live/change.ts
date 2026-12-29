@@ -15,8 +15,8 @@ const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres:
 export const numberOf = (word: string | undefined) => word === undefined ? undefined : Object.hasOwn(numbers, word) ? numbers[word] : /^\d{1,2}$/.test(word) && Number(word) > 0 ? Number(word) : undefined
 const articles = set("o a os as"), glue = set("de do da dos das no na nos nas em ao aos por pelo pela para pra")
 /** Said around a correction, and meaning nothing by itself. */
-const around = set("nao e eh ah oi opa pera perai espera calma ops eita entao agora ai aliás alias mas so que na verdade pensando pensei bem melhor desculpa foi mal olha tambem por favor pf pfv pfvr ta errado eu queria tinha pedido mudei ideia ok sim isso amigo amiga moco moca viu tudo")
-const corrects = /\b(na verdade|alias|pens(ando|ei|ar) (bem|melhor)|errad[oa]|ops|corrigindo|mudei de ideia|(nao|pera|perai|espera|calma)\b.*\b(faz|quero|sao|manda)|(nao|pera|perai|espera|calma|opa|ops) (sao |so )?(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez))\b/
+const around = set("digo nao e eh ah oi opa pera perai espera calma ops eita entao agora ai aliás alias mas so que na verdade pensando pensei bem melhor desculpa foi mal olha tambem por favor pf pfv pfvr ta errado eu queria tinha pedido mudei ideia ok sim isso amigo amiga moco moca viu tudo")
+const corrects = /\b(na verdade|alias|pens(ando|ei|ar) (bem|melhor)|errad[oa]|ops|corrigindo|mudei de ideia|(nao|pera|perai|espera|calma)\b.*\b(faz|quero|sao|manda)|(nao|pera|perai|espera|calma|opa|ops|digo|quer dizer) (sao |so )?(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez))\b/
 const off = /^(sem|tir\w+|retir\w+|remov\w+|exclu\w+|menos)$/, dropping = /^(esquec(?:e|er|a|am)|cancel\w+|dispens\w+)$/, putting = /^(coloc\w+|bota\w*|poe|por|adicion\w+|acrescent\w+|inclu\w+|falt\w+)$/, keeping = /^(mant\w+|deix\w+|fic\w+)$/
 const whole = /^(complet[oa]s?|normal|normais)$/
 const kinds: [RegExp, RegExp][] = [[/^(lanches?|sanduiches?|hamburguer(es)?)$/, /^(sanduiches?|lanches?|hamburguer(es)?)/], [/^(bebidas?|refris?|refrigerantes?)$/, /^(bebidas?|refrigerantes?)/], [/^pizzas?$/, /^pizzas?/], [/^(batatas?|fritas|porc(ao|oes))$/, /^(batatas?|porcoes)/], [/^doces?$/, /^(doces?|sobremesas?)/]]
@@ -47,7 +47,7 @@ export function change(cart: { lines: LiveLine[]; last?: string[] }, items: Menu
   try {
     const clauses = split(said)
     if (!clauses.length) return null
-    const marked = corrects.test(flat(text))
+    const marked = corrects.test(flat(text)) || /^(so|somente|apenas) (um|uma|dois|duas|tres|quatro|cinco|\d{1,2})( mesmo)?$/.test(flat(text))
     let before: string[] | undefined
     for (const words of clauses) before = clause(work, items, words, { marked: marked || clauses.length > 1 && before !== undefined, only, before, cart, whole: clauses }) ?? before
     // "Esquece a pizza, mantém os lanches": whatever is kept must still be there, which `keep` has checked.

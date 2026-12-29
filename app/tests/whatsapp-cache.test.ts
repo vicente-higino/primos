@@ -50,6 +50,14 @@ test("arguments in ordinary model text cannot trigger a lookup", async () => {
   assert.equal(JSON.parse(formOnly(first)).tool_choice, "none")
 })
 
+test("one form beside a stray message is that form, and two forms are none", async () => {
+  const form = (quantity: number) => JSON.stringify({ intent: "order", edits: [{ op: "add", line: null, product: 1, quantity, without: [], choices: [], extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null })
+  const said = (...texts: string[]) => askModel("test", first, new AbortController().signal, async () => Response.json({ status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },
+    output: texts.map(text => ({ type: "message", role: "assistant", content: [{ type: "output_text", text }] })) }))
+  assert.equal((await said('{"products":[1]}', form(2))).choice?.edits[0].quantity, 2)
+  assert.equal((await said(form(1), form(2))).choice, null)
+})
+
 test("only one bounded lookup can run, without exposing prices or renumbering unavailable extras", () => {
   const call = { type: "function_call" as const, name: "consultar_opcoes", call_id: "abc", arguments: '{"products":[1]}' }
   const changed = structuredClone(products)

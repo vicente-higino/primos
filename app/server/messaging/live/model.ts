@@ -209,7 +209,7 @@ export async function askModel<T = Decision>(key: string, body: string, signal: 
   if (!parsed.success) throw new ModelError("A resposta da OpenAI veio incompleta", { retry: true })
   const { usage, output } = parsed.data, messages = output.filter(o => o.type === "message")
   if (output.some(o => o.type === "function_call")) return { usage, choice: null, calls: output }
-  let choice
-  try { choice = form.safeParse(JSON.parse(messages.length === 1 ? messages[0].content[0].text : "")) } catch { /* Reported below. */ }
-  return { usage, choice: choice?.success ? choice.data : null }
+  // The form sometimes comes after a stray message, such as the arguments of a lookup in words. Only one of them can be a form.
+  const forms = messages.flatMap(m => { try { const read = form.safeParse(JSON.parse(m.content[0].text)); return read.success ? [read.data] : [] } catch { return [] } })
+  return { usage, choice: forms.length === 1 ? forms[0] : null }
 }

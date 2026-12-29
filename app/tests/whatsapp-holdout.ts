@@ -79,8 +79,10 @@ function customer(i: number, order: string, delivery: boolean, items: string[] =
     return parts(brief({ id: "", productId: p.id, name: p.name, quantity: Number(count), changes }, menu)) }))
   let nudges = 0
   const has = (word: string) => order.toLowerCase().includes(word.toLowerCase())
-  return (reply: string, count: number): string | undefined => {
+  return (reply: string, count: number, last?: string): string | undefined => {
     if (!reply || count > 9) return
+    // Asked to send it again, a person does, once.
+    if (/Pode mandar de novo/.test(reply)) return nudges++ < 1 ? last : undefined
     const pair = /\*Opção 1\*\n([\s\S]+?)\n\n\*Opção 2\*\n([\s\S]+?)(?:\n\[|$)/.exec(reply)
     if (pair) { const at = [pair[1], pair[2]].findIndex(block => sum(block.split("\n").filter(l => l.startsWith("• ")).map(l => parts(l.slice(2)))) === wanted); return at < 0 ? "Nenhuma das duas" : "Opção " + (at + 1) }
     const guess = /Entendi assim:\n([\s\S]+?)\n\nEstá certo\?/.exec(reply)

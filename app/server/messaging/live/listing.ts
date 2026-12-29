@@ -295,9 +295,11 @@ function readList(product: MenuItem, part: string) {
   })
   return { said, wanted, opened, only, trailing }
 }
+/** The words without the name of the product, whose bacon nobody takes off. */
+const unnamed = (product: MenuItem, text: string) => (" " + flat(text) + " ").replaceAll(" " + flat(product.name) + " ", " ")
 /** What was plainly asked to be left out: "sem milho ervilha e catchup". Whatever the same words ask for stays. */
 export function plainlyOff(product: MenuItem, part: string): string[] {
-  const gone = takenOff(part), { wanted } = readList(product, part)
+  const gone = takenOff(unnamed(product, part)), { wanted } = readList(product, part)
   if (!gone.length) return []
   return product.removable.filter(name => {
     const found = heard(gone, name), alone = !product.removable.some(other => other !== name && wordsOf(other)[0] === wordsOf(name)[0])
@@ -396,7 +398,8 @@ export function choicesOff(product: MenuItem, changes: Record<string, string>, t
 export const stillThere = (changes: Record<string, string>) => (c: Off) => c.swap ? c.swap.drop.length > 0 : changes[c.group] !== c.option
 /** Never proceed past a request the selected recipe cannot honour. */
 export function fixedIngredients(product: MenuItem, changes: Record<string, string>, text: string) {
-  const gone = takenOff(text)
+  // The bacon of "não gosto de maionese, me vê um x-bacon sem" is in the name.
+  const gone = takenOff(unnamed(product, text))
   if (!gone.length) return []
   const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id]))
   return [...product.parts, ...chosen.flatMap(o => o.parts)].filter(p => !product.groups.some(g => counted(g) && g.defaultLabel === p.name && asksOption(g, gone.join(" ")).length) && !p.removable && wordsOf(p.name)[0] !== wordsOf(product.name)[0] && !product.removable.includes(p.name) && wordsOf(p.name).every(w => gone.includes(w))).map(p => p.name)
@@ -433,6 +436,8 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
     const actual = lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0)
     // "Um hambúrguer de frango e um de carne" are the meats of the burger already there.
     if (!actual && lines.some(l => named.some(p => p !== product && p.id === l.productId && p.groups.some(g => counted(g) && wordsOf(g.defaultLabel ?? "")[0] === wordsOf(product.name)[0])))) continue
+    // "Um x-bacon, não, um duplo cheddar": given up for the one after it.
+    if (!actual && new RegExp(`\\b${flat(product.name).replace(/ \d+ ?cm$/, "")}s? (nao|digo|ops|alias|quer dizer|melhor|na verdade)\\b`).test(flat(text))) continue
     if (expected && actual !== expected) issues.push({ product, expected, actual })
   }
   return issues

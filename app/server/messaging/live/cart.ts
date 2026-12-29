@@ -147,6 +147,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // It never has it, so there is nothing to take off and nothing to ask.
     if (!removable.has(name) && product.removable.length && products.some(p => p.removable.includes(name)) && !product.parts.some(p => flat(p.name) === flat(name))) { leads.push(words.never(product.name, name)); continue }
     if (!removable.has(name)) { impossible = true; continue }
+    // What comes with a flavour goes only by its name, or by what such words mean. The form has listed the whole recipe.
+    if (!product.removable.includes(name) && !kept["-" + name] && !wordsOf(own || text).some(w => like(w, wordsOf(name)[0])) && !/\b(salada|verdura|legume|nada|so|somente|apenas|pur[oa]|molhos?|queijos?|carnes?)\w*\b/.test(flat(own || text))) continue
     // "Sem o verdinho" is the form's word alone for what it is.
     if (own && !kept["-" + name] && product.removable.includes(name) && !refused(name, own) && !namedOut(product, name, own)) { unsure.push({ kind: "ingredient", label: name }); continue }
     changes["-" + name] = "remove"
@@ -332,6 +334,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   for (const [i, e] of given.entries()) given[i] = toppedNotHalved(e, products, text)
   toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
+  const corrected = /\b(?:digo|quer dizer|ops|alias|corrigindo)\b/.test(flat(text)) && given.length === 2 && given.every(e => e.op === "add" && e.product === given[0].product) && JSON.stringify([given[0].without, given[0].extras]) === JSON.stringify([given[1].without, given[1].extras])
+  // "Um x-burguer, digo, três" is three, and not four.
+  if (corrected) given.shift()
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
   const edits = given.filter(e => {
     if (e === extra) return false

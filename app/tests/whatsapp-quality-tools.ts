@@ -78,7 +78,7 @@ const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(repl
 let phones = 0
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
-export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
+export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number, last?: string) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
   const confirms: string[] = [], read2: unknown[] = []
@@ -112,7 +112,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   let followups = 0
   while (pending.length) {
     step = pending.shift()!
-    const followup = follow?.(turns.at(-1)?.reply ?? "", followups)
+    const followup = follow?.(turns.at(-1)?.reply ?? "", followups, turns.at(-1)?.say)
     if (followup && turns.at(-1)?.state === "agent") {
       followups++
       pending.unshift(step)
