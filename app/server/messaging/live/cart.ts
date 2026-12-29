@@ -7,7 +7,7 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { phoneKey } from "../../../src/customers.ts"
 import type { NewRestaurantOrder } from "../../../src/domain.ts"
 import { ticketStations } from "../../../src/kitchen.ts"
-import { halfKeys, prepare, prepMinutes, usesHalves, withRemovals } from "../../../src/recipes.ts"
+import { halfKeys, initialChoices, prepare, prepMinutes, usesHalves, withRemovals } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
 import { missingRemovals } from "../../../src/stock.ts"
 import { kitchenDelay } from "../../../src/times.ts"
@@ -139,7 +139,11 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     const group = product.groups[pick.group - 1], picked = group?.options[pick.option - 1]
     // A wrong index must not replace the one whole flavour written with the pizza size.
     const named = group?.halves && pick.half === "both" && own ? byChoice([product], plain(own).replace(/ sem (refri|refrigerante)$/, "")) : null
-    const option = named && named.group === pick.group ? group.options[named.option - 1] : picked && asWritten(picked, group.options, text)
+    const phrase = " " + flat(own || text) + " "
+    const written = group && !group.halves && (group.max ?? 1) === 1
+      ? group.options.filter(o => phrase.includes(" " + flat(o.label) + " ")).filter((o, _, all) =>
+        !all.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " "))) : []
+    const option = written.length === 1 ? written[0] : named && named.group === pick.group ? group.options[named.option - 1] : picked && asWritten(picked, group.options, text)
     // Sometimes the model invents a group for a plain item. Ignore it only when the item is all that was named.
     if (!group && !product.groups.length && plain(own).replace(/^(um|uma|1) /, "").replace(/ (para |pra )?retirar( no)?$/, "") === plain(product.name)) continue
     if (!option) return { body: words.items, asked: "items" }
@@ -150,6 +154,12 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
       changes[key] = option.label
     }
     else if ((group.max ?? 1) > 1) {
+      // For a group priced per unit, the number of sandwiches is not the number of patties per sandwich.
+      if (group.extraPrice !== undefined && group.defaultLabel && flat(group.label) === "carne") {
+        const said = flat(own || text)
+        const explicit = /\b(?:carnes?|hamburguer(?:es)?) (?:a mais|extra[s]?|adiciona(?:l|is))\b|\b(?:extra|adicional) de (?:carne|hamburguer)\b|\bcom (?:\d+|uma|duas|tres|quatro) (?:carnes?|hamburguer(?:es)?)\b/.test(said)
+        if (!explicit && !/\b(?:frango|picanha)\b/.test(said)) continue
+      }
       units.set("#" + option.id, (units.get("#" + option.id) ?? 0) + pick.quantity)
       changes["#" + option.id] = String(units.get("#" + option.id))
     } else {
@@ -545,6 +555,14 @@ function itemsAnswer(cart: LiveCart, { menu, products }: Sale): Answer | null {
     const item = products.find(p => p.id === line.productId)
     const drop = () => { cart.lines = cart.lines.filter(l => l !== line) }
     if (!item) { drop(); return { body: words.changed(line.name), asked: "items" } }
+    const defaults = initialChoices(item, menu.items)
+    for (const group of item.groups) {
+      if (group.options.some(o => line.changes["#" + o.id])) continue
+      for (const option of group.options) {
+        const key = "#" + option.id
+        if (defaults[key]) line.changes[key] = defaults[key]
+      }
+    }
     let prepared
     try { prepared = prepare(item, withRemovals(line.changes, item.missing), true, menu.items) } catch (error) {
       const limit = error instanceof Error && error.message.includes("Limite")

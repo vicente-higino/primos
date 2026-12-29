@@ -17,7 +17,7 @@ const articles = set("o a os as"), glue = set("de do da dos das no na nos nas em
 /** Said around a correction, and meaning nothing by itself. */
 const around = set("nao e eh ah oi opa pera perai espera calma ops eita entao agora ai aliás alias mas so que na verdade pensando bem melhor desculpa foi mal olha tambem por favor pf pfv pfvr ta errado eu queria tinha pedido mudei ideia ok sim isso amigo amiga moco moca viu tudo")
 const corrects = /\b(na verdade|alias|pensando (bem|melhor)|errad[oa]|ops|corrigindo|mudei de ideia|(nao|pera|perai|espera|calma)\b.*\b(faz|quero|sao|manda))\b/
-const off = /^(sem|tir\w+|retir\w+|remov\w+|exclu\w+|menos)$/, dropping = /^(esquec\w+|cancel\w+|dispens\w+)$/, putting = /^(coloc\w+|bota\w*|poe|por|adicion\w+|acrescent\w+|inclu\w+|falt\w+)$/, keeping = /^(mant\w+|deix\w+|fic\w+)$/
+const off = /^(sem|tir\w+|retir\w+|remov\w+|exclu\w+|menos)$/, dropping = /^(esquec(?:e|er|a|am)|cancel\w+|dispens\w+)$/, putting = /^(coloc\w+|bota\w*|poe|por|adicion\w+|acrescent\w+|inclu\w+|falt\w+)$/, keeping = /^(mant\w+|deix\w+|fic\w+)$/
 const whole = /^(complet[oa]s?|normal|normais)$/
 const kinds: [RegExp, RegExp][] = [[/^(lanches?|sanduiches?|hamburguer(es)?)$/, /^(sanduiches?|lanches?|hamburguer(es)?)/], [/^(bebidas?|refris?|refrigerantes?)$/, /^(bebidas?|refrigerantes?)/], [/^pizzas?$/, /^pizzas?/], [/^(batatas?|fritas|porc(ao|oes))$/, /^(batatas?|porcoes)/], [/^doces?$/, /^(doces?|sobremesas?)/]]
 
@@ -39,7 +39,7 @@ const titleOf = (line: LiveLine) => {
  */
 export function change(cart: { lines: LiveLine[]; last?: string[] }, items: MenuItem[], text: string, only?: string[]): Change | null {
   if (!cart.lines.length || /[?？]/u.test(text)) return null
-  const said = spelled(text), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
+  const said = spelled(text).replace(/^esqueci(?: de)?[ ,]+(?=(?:inclu|adicion|acrescent|coloc|bota))/, "").replace(/\b((?:primeir|segund|terceir|ultim)[oa]) (?:lanche |item )?(?:vai sem|tira|sem)\b/g, "$1 sem"), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
   // "Não tira a cebola" is the opposite of "não, tira a cebola", and "tira tudo do x-tudo" is not the item.
   if (/\b(nao|nem) (?:precisa |e pra |e para |pode )?(tir|retir|remov|coloc|bot|poe|troc|mud|adicion|acrescent|volt|cancel|esquec|deix|faz|manda)/.test(said) || /\btudo\b/.test(said.replace(/\bx ?-?tudos?\b/g, "").replace(/\bcom tudo\b/g, ""))) return null
   try {
@@ -340,7 +340,7 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
 /** What is given up and what comes in its place. Without the first, it is the only item there is. */
 function swapped(words: string[]): [from: string[] | null, to: string[]] | null {
   const at = (test: RegExp, from = 0) => words.findIndex((w, i) => i >= from && test.test(w))
-  if (/^troc\w+$/.test(words[0])) { const cut = at(/^(por|pelo|pela|pelos|pelas|pra|para)$/, 1); return cut > 0 && cut < words.length - 1 ? [cut === 1 ? null : words.slice(1, cut), words.slice(cut + 1)] : null }
+  if (/^(?:troc\w+|muda|mudar|substitui|substituir)$/.test(words[0])) { const cut = at(/^(por|pelo|pela|pelos|pelas|pra|para)$/, 1); return cut > 0 && cut < words.length - 1 ? [cut === 1 ? null : words.slice(1, cut), words.slice(cut + 1)] : null }
   const said = words.join(" "), instead = /^(?:em vez|ao inves|no lugar) (?:de |d[oa]s? )?(.+?) (?:quero|coloca|bota|poe|manda|me ve) (.+)$/.exec(said) ?? null
   if (instead) return [instead[1].split(" "), instead[2].split(" ")]
   const after = /^(?:quero |coloca |bota |poe |manda )?(.+?) (?:em vez|ao inves|no lugar) (?:de |d[oa]s? )?(.+)$/.exec(said)

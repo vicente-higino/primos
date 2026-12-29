@@ -185,4 +185,14 @@ const sizes = { about: "product" as const, products: ["Pizza Gigante 45cm", "Piz
 talk("Dúvidas", [["um x-tudo e uma pizza de calabresa sem refri", { edits: [tudo], doubt: sizes }], ["retirada", {}, { reply: /Qual deles: Pizza Gigante/ }], ["pix", {}, { reply: /Qual deles: Pizza Gigante/ }], ["a última", { edits: [add("Pizza Média 30cm", 1, calabresa)] }], "@confirm"], { items: ["1 X-tudo", pizza], type: "Pickup", pay: "pix", total: 5950 })
 talk("Dúvidas", [["um x-tudo sem carne", { edits: [tudo], doubt: { about: "removal", products: ["X-tudo"], text: "sem carne" } }, { reply: /\?/ }], ["deixa com carne então", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
 
+// Independent regressions from the local-menu stress test, under the portable test menu.
+talk("Preparo", ["faz dois x-tudo, tira de um só ervilha", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Ervilha"], total: 4200 })
+talk("Preparo", ["um x-tudo completo e mais um x-tudo sem maionese", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Maionese"], total: 4200 })
+talk("Preparo", ["1 x-tudo e 1 x-egg", "o segundo lanche não leva milho", "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-egg -Milho"], total: 4150 })
+talk("Preparo", ["1 x-tudo pra retirar no pix", "esqueci, inclui 2 guaravitas", "@confirm"], { items: ["1 X-tudo", "2 Guaravita"], total: 2900 })
+talk("Preparo", ["1 x-tudo mais uma porção extra de cheddar", "retirada", "pix", "@confirm"], { items: ["1 X-tudo +Cheddar=1"], total: 2700 })
+talk("Preparo", ["1 x-egg e uma latinha de guaraná", "retirada", "pix", "@confirm"], { items: ["1 X-egg", "1 Lata Sabor=Guaraná"], total: 2850 })
+talk("Preparo", [["quanto fica se eu pedir 2 x-tudo e uma guaravita?", {}, { reply: /46,00/ }]], { items: [] })
+talk("Preparo", ["acabei de fazer um pix, já caiu?"], { hand: /pagamento/ })
+
 export const challenges = talks

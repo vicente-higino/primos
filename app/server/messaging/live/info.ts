@@ -26,6 +26,8 @@ function kind(text: string, asked?: string): Kind | null {
 
 /** A question about where the restaurant is or how to pay, told apart from an order in the same message. */
 export function infoAsk(text: string, asked?: string): Info | null {
+  // "Passa no débito" chooses a payment. "Passa no débito?" asks about acceptance.
+  if (!/[?？]/u.test(text) && /\bpassa (?:no |o )?(?:debito|credito)\b/.test(normalize(text))) return null
   const all = kind(text, asked)
   const told = (kinds: (Kind | null)[], rest: string): Info => ({ where: kinds.includes("where"), pay: kinds.includes("pay"), ...(kinds.includes("hours") ? { hours: true as const } : {}), ...(kinds.includes("fee") ? { fee: true as const } : {}), rest })
   if (all) return told([all], "")

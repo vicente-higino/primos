@@ -74,7 +74,7 @@ export function handoffReason(body: string): { reason: string; message?: string 
   if (found === reasons.allergy) return { reason: reasons.allergy, message: words.allergy }
   if (/\b(atendente|humano|gerente|pessoa de verdade)\b|\bfalar com (alguem|uma pessoa|a equipe|o dono|a dona|voces)\b/.test(text)) return { reason: reasons.human, message: words.handoff }
   if (/\b(estorno|reembolso|dinheiro de volta)\b/.test(text)) return { reason: reasons.cancel, message: words.handoff }
-  if (/\b(ja paguei|paguei|comprovante|transferi|(fiz|mandei|enviei) o pix)\b/.test(text)) return { reason: reasons.payment, message: words.payment }
+  if (/\b(ja paguei|paguei|comprovante|transferi|(?:fiz|mandei|enviei|acabei de (?:fazer|mandar|enviar)) (?:(?:o|um) )?pix|(?:me )?cobraram duas vezes)\b/.test(text)) return { reason: reasons.payment, message: words.payment }
   if (/\b(reclam\w*|(veio|chegou|esta|ta) (tudo )?(errad\w*|fri[oa]|gelad[oa]s?|faltando|estragad\w*)|faltou|passei mal|intoxica\w*)\b/.test(text)) return { reason: reasons.complaint, message: words.handoff }
   return null
 }

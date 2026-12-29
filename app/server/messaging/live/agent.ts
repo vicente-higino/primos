@@ -29,7 +29,7 @@ import { programsOn } from "../../crm/quote.ts"
 import { flat, onlyTakesOff, saucesOf, smallest } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
-import { plainOrder, priceAsk } from "./read.ts"
+import { confirmsRecipe, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { howItGoes, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -471,6 +471,9 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     // Only the whole message can tell, read with what they had asked for.
     cart.before = pick.text
   }
+  // A preparation reply must not reset exclusions or turn into another line.
+  if (!cart.before && cart.lines.length && !question(text) && confirmsRecipe(cart, text, (await shelf.sale()).products))
+    return go(cart, undefined, words.keptMeat)
   const quick = await local(cart, text, shelf)
   // "Retirada", while they are asked which pizza: it is kept, and the pizza is still to be chosen. Otherwise it would be missing from the order.
   if (cart.before && (quick ? quick.before : await goes(cart, text, shelf))) {
@@ -535,7 +538,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
       return go({ ...cart, pick }, pickQuestion(pick))
     }
   }
-  if (here && ![...placeAsks, "name", "choice", "sauces", "only", "target"].includes(cart.asked)) d = plainOrder(text, selling, cart.lines.length > 0)
+  if (here && ![...placeAsks, "name", "choice", "sauces", "only", "target"].includes(cart.asked)) {
+    const orderText = cart.lines.length ? text : preparedOrder(text, selling)
+    d = plainOrder(orderText, selling, cart.lines.length > 0)
+    if (d) text = orderText
+  }
   const history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())
   d ??= await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) {

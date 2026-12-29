@@ -7,6 +7,7 @@ const spelling: [RegExp, string][] = [
   [/\b(x?)(?:bacom|beicon|beycon|becon|baicon|baco)\b/g, "$1bacon"], [/\b(?:sebola|cebolla|ceboula)(s?)\b/g, "cebola$1"], [/\b(?:milo|milio|mio)\b/g, "milho"], [/\bervil(?:ia|a)(s?)\b/g, "ervilha$1"],
   [/\b(?:mu[sc]+arela|mozz?arela|mus+arella|mucarela)\b/g, "mussarela"], [/\bcalabr(?:eza|esaa|ezza)\b/g, "calabresa"], [/\bportugueza\b/g, "portuguesa"], [/\bcatupir[iy]\b/g, "catupiry"], [/\bchedd?ar?\b/g, "cheddar"],
   [/\b(?:piza|pitza|pissa|pitsa)(s?)\b/g, "pizza$1"], [/\b(?:hot ?dog|dog|dogao|cachorrao)(?:s|oes)?\b/g, "cachorro quente"], [/\bling[uü]?i[cs]+a\b/g, "linguica"], [/\bsalxixa\b/g, "salsicha"],
+  [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bnao (?:coloc[ae]|bota|ponha|poe|inclu[ai]|quero com|leva)\b/g, "sem"],
   [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],
 ]
 /** The same words without accents, spelled as on the menu. Apply it to both sides of a comparison. */
@@ -16,8 +17,8 @@ export const spelled = (text: string) => spelling.reduce((said, [how, word]) => 
 const set = (words: string) => new Set(words.split(" "))
 /** Courtesy and glue around a short answer. A word missing here sends the message to be read whole. */
 export const courtesy = set("e eh entao vai vou ser seria quero queria prefiro pode pra para p por pro a o ao no na em de do da ai la aqui mesmo eu ele sera to vamos so bom ta certo ok beleza blz isso favor pf pfv pfvr pfvor obrigado obrigada valeu vlw amigo amiga prima primo minha meu moco moca")
-const paying = set("pagar pago pagamento passa passar cartao pix dinheiro especie credito debito maquininha")
-const picking = set("retirar retirada retiro buscar busco pegar pego passo balcao viagem levar levo irei comer casa"), bringing = set("entrega entregar entregue delivery manda mandar traz trazer casa")
+const paying = set("pagar pago pagamento te via passa passar cartao pix dinheiro especie credito debito maquininha")
+const picking = set("retirar retirada retiro buscar busco pegar pego passo loja balcao viagem levar levo irei comer casa"), bringing = set("entrega entregar entregue delivery manda mandar traz trazer casa")
 /** Whether the words say only how it goes, or how it is paid. Everything else in them makes it null. */
 export function howItGoes(text: string): { type?: "Pickup" | "Delivery"; pays: boolean; exact: boolean } | null {
   if (/[?？]/u.test(text)) return null

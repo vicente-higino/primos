@@ -123,8 +123,10 @@ export const words = {
   fees: (from: number, to: number) => `A entrega vai de ${from ? reais(from) : "grátis"} a ${reais(to)}, conforme o endereço.`,
   feeRange: ({ from, to }: { from: number; to: number }): string => from === to ? words.fee(from) : words.fees(from, to),
   feeWhere: "Me diz a rua, o número e o bairro que eu vejo o valor certo.",
-  asked: (items: { name: string; cents: number; from: boolean; out: boolean; count?: number; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.count ? ` · Total para ${i.count}: ${i.from ? "a partir de " : ""}${reais(i.cents * i.count)}` : ""}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
+  asked: (items: { name: string; cents: number; from: boolean; out: boolean; count?: number; subtotal?: boolean; included?: string[] }[], url: string | null, closed = false) => items.map(i => i.out ? `${i.name} · em falta agora` : `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}${i.count ? ` · Total para ${i.count}: ${i.from ? "a partir de " : ""}${reais(i.cents * i.count)}` : ""}${i.included ? ` (já vem com ${both(i.included)})` : ""}`).join("\n")
+    + (items.length > 1 && items.every(i => i.subtotal && !i.out) ? "\nSubtotal dos itens: " + (items.some(i => i.from) ? "a partir de " : "") + reais(items.reduce((sum, i) => sum + i.cents * (i.count ?? 1), 0)) : "")
     + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
+  keptMeat: "Mantive a carne padrão e os demais detalhes dos lanches. Para incluir outro lanche, escreva “mais um” e o nome.",
   sauces: "Sem quais molhos: o molho cru, que é tomate, cebola e pimentão, ou os prontos, que são ketchup, mostarda e maionese?",
   smallest: (name: string) => `A nossa menor pizza é a ${name}, então anotei essa.`,
   already: (product: string, parts: string[]) => `Anotei ${product}, que já vem com ${each(parts)}.`,

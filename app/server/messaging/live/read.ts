@@ -1,13 +1,15 @@
 import type { MenuItem } from "../../../src/catalog.ts"
+import type { LiveCart } from "./cart.ts"
 import { leaves, numberOf } from "./change.ts"
 import { flat, wordsOf } from "./listing.ts"
 import type { Decision } from "./model.ts"
-import { quoted } from "./prices.ts"
+import { initialChoices } from "../../../src/recipes.ts"
+import { priceOf, quoted } from "./prices.ts"
 import { courtesy, howItGoes, spelled } from "./speech.ts"
 
 const set = (words: string) => new Set(words.split(" "))
 /** Before the first item, and between two of them. */
-const opening = set("oi ola opa oie eae eai bom boa dia tarde noite tudo bem gente prima primo amigo amiga moco moca me mim ve ver manda mandar mande faz fazer faca anota separa queria quero querer gostaria vou eu ai por favor pf pfv pfvr pra para pedir de um uma e o a os as mais | com voces vcs vc hoje so")
+const opening = set("oi oii fala pessoal bora hj p ola opa oie eae eai bom boa dia tarde noite tudo bem gente prima primo amigo amiga moco moca me mim ve ver manda mandar mande faz fazer faca anota separa queria quero querer gostaria vou eu ai por favor pf pfv pfvr pra para pedir de um uma e o a os as mais | com voces vcs vc hoje so")
 const adding = set("tambem coloca acrescenta adiciona bota poe inclui"), breaks = /^(\||e|mais|com|sem|extra)$/
 const sized = / \(?\d+ ?(cm|g|ml|l)\)?$/
 
@@ -23,6 +25,34 @@ function taken(words: string[], at: number, name: string) {
 const longest = <T>(words: string[], at: number, all: T[], names: (one: T) => string[]) => all.flatMap(one => names(one).map(name => ({ one, size: taken(words, at, name) }))).filter(m => m.size).sort((a, b) => b.size - a.size)
 /** The only one that fits best. Two as good as each other are for somebody else to tell apart. */
 const only = <T>(found: { one: T; size: number }[]) => found.length && !found.some(f => f.one !== found[0].one && f.size === found[0].size) ? found[0] : null
+
+/** A standard meat choice is already on the line. Only acknowledge its exact count per sandwich. */
+export function confirmsRecipe(cart: LiveCart, text: string, items: MenuItem[]) {
+  const said = flat(text)
+  const type = /^(?:o |pode ser (?:o )?)?(?:normal|tradicional)(?: mesmo)?$/.test(said)
+  const meat = /^(?:carne de |(?:os )?(\d+|dois|duas) (?:de )?)?hamburguer(?:es)?(?: normal| normais| os dois)?$/.exec(said)
+  const regular = /^(\d+|duas) carnes normais$/.exec(said)
+  if (!type && !meat && !regular) return false
+  const count = numberOf(meat?.[1] ?? regular?.[1])
+  return cart.lines.some(line => items.find(p => p.id === line.productId)?.groups.some(group => {
+    const option = group.options.find(o => o.label === group.defaultLabel)
+    return flat(group.label) === "carne" && option && (!meat || flat(option.label) === "hamburguer")
+      && (!count || count === (group.min ?? 1)) && line.changes["#" + option.id] === String(group.min ?? 1)
+  }))
+}
+
+/** Give each explicitly different preparation its own line before quantities and removals are checked. */
+export function preparedOrder(text: string, items: MenuItem[]) {
+  if (/[?？]/u.test(text)) return text
+  const said = flat(text).replace(/^(?:(?:oi+|ola|opa|fala|pessoal|boa|bom|dia|tarde|noite|faz|quero|queria|me|ve|manda|separa) )+/, "")
+  const pair = /^(?:2|dois|duas) (.+?) (?:um(?:a)? (?:normal|complet[oa]) e (?:o |a )?outr[oa] sem|(?:mas )?so (?:o meu|a minha|um|uma) sem|tira de (?:um|uma) so) (.+)$/.exec(said)
+  if (pair) {
+    const candidates = items.filter(p => flat(p.name) === pair[1])
+    if (candidates.length === 1 && leaves(candidates[0], pair[2].split(" "))) return "1 " + pair[1] + " e 1 " + pair[1] + " sem " + pair[2]
+  }
+  return text.replace(/\b(?:mais uma por[cç][aã]o extra de|(?:capricha )?com (?:um )?(?:extra|adicional) de|quero acrescentar) ([\p{L}]+(?: prato)?)(?: extra)?(?=\s*(?:$|[,!]))/giu, "com $1 extra")
+    .replace(/\b(complet[oa]|normal)\s+e\s+(?:mais\s+)?(?=(?:um|uma|1)\s)/gi, "e ")
+}
 
 /**
  * An order written plainly needs no model: a quantity, the name on the menu, what goes out or comes extra, and how it is
@@ -125,7 +155,25 @@ export function plainOrder(text: string, items: MenuItem[], more = false): Decis
 
 const pricing = set("quanto qto qnt qnto quantos custa custam cust sai fica ta esta tao sao preco precos valor valores qual quais cada saber so gostaria queria oi ola opa bom boa dia tarde noite tudo bem gente me diz fala eh e o a os as do da de dos das um uma no na por favor pf pfv ai voces vcs vc ne pra para em gostaria seu |")
 /** Only what something on the menu costs. Anything else in the words and it is read whole. */
+/** A price-only question can list several quantities. Require a complete parse before summing. */
+function quoteList(text: string, items: MenuItem[]) {
+  const said = spelled(text).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()
+  if (!/\b(?:quanto|qto|valor|total|preco|custa)\b/.test(said) || /\b(?:entrega|taxa|troco|pago|pix|ou|cada|manda|quero|nao|retirar)\b/.test(said)) return
+  const list = said.replace(/^(?:(?:oi+|ola|opa|boa|noite|dia|tarde|fala|pessoal|bom|gente|por favor) )*/, "")
+    .replace(/^(?:quanto (?:fica|sai|custa)|qto fica|qual (?:o )?(?:total|valor|preco)|(?:me )?da (?:o )?valor|(?:queria |gostaria )?(?:so )?(?:saber )?(?:o )?preco) /, "")
+    .replace(/^(?:(?:se eu (?:pedir|levar)|de|do|da|para|pra) )+/, "").replace(/ (?:fica|sai|custa) quanto$/, "")
+  if (!list.includes(" e ")) return
+  const order = plainOrder(list, items)
+  if (!order || order.edits.length < 2 || order.type || order.edits.some(e => e.without.length || e.extras.length || e.choices.length)) return
+  return order.edits.map(edit => {
+    const product = items[edit.product! - 1]
+    return { ...priceOf(product, items, initialChoices(product, items)), subtotal: true, ...(edit.quantity! > 1 ? { count: edit.quantity! } : {}) }
+  })
+}
+
 export function priceAsk(text: string, items: MenuItem[]) {
+  const list = quoteList(text, items)
+  if (list) return list
   const said = spelled(text), words = said.replace(/[^a-z0-9]+/g, " ").trim().split(" ")
   if (!/\b(quanto|qto|qnto|qnt|precos?|valor(es)?|custam?)\b/.test(said) || /\b(entrega\w*|frete|taxa|total|nao)\b/.test(said)) return null
   // "Quanto custa o x-tudo, quero um" also asks for one.
