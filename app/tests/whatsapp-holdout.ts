@@ -9,18 +9,20 @@ import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { cost, sellable, worstCost, type Decision } from "../server/messaging/live/model.ts"
+import { brief } from "../server/messaging/live/second.ts"
 import { audit, isolated } from "./operations.ts"
 import * as first from "./whatsapp-holdout-cases.ts"
 import * as second from "./whatsapp-holdout-cases-2.ts"
 import * as third from "./whatsapp-holdout-cases-3.ts"
 import * as fourth from "./whatsapp-holdout-cases-4.ts"
 import * as fifth from "./whatsapp-holdout-cases-5.ts"
+import * as sixth from "./whatsapp-holdout-cases-6.ts"
 import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 /** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "6" ? sixth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
 const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : /^\d$/.test(process.env.WA_HOLDOUT_SET ?? "") ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
@@ -59,11 +61,19 @@ export function expected(order: string, menu: MenuItem[]) {
 
 const types = ["retirada", "vou buscar", "eu passo aí pra pegar", "retiro no balcão"], pays: [string, string][] = [["no pix", "pix"], ["débito", "debit"], ["cartão de crédito", "credit"], ["pix", "pix"]]
 /** Somebody who knows what they want and answers what is asked. They confirm whatever summary they get, so a mistake shows. */
-function customer(i: number, order: string, delivery: boolean) {
+function customer(i: number, order: string, delivery: boolean, items: string[] = [], menu: MenuItem[] = []) {
+  const parts = (l: string) => l.split(" · ").map(x => x.trim().toLowerCase()), sum = (all: string[][]) => { const n = new Map<string, number>(); for (const [first, ...more] of all) { const [, count, name] = /^(\d+)× (.*)$/.exec(first)!, key = [name, ...more.sort()].join("|"); n.set(key, (n.get(key) ?? 0) + Number(count)) } return JSON.stringify([...n].sort()) }
+  const wanted = sum(items.map(line => { const [, count, rest] = /^(\d+) (.*)$/.exec(line)!, p = menu.filter(x => rest.startsWith(x.name)).sort((x, y) => y.name.length - x.name.length)[0], changes: Record<string, string> = {}, tail = rest.slice(p.name.length)
+    for (const m of tail.matchAll(/ -(.+?)(?= [-+#]| [12]ª metade=| [^ =]+=|$)/g)) changes["-" + m[1]] = "remove"
+    for (const m of tail.matchAll(/ (\+[^=]+|#[^ =]+)=(\w+)/g)) changes[m[1]] = m[2]
+    for (const g of p.groups) if (g.halves) { changes["1ª metade"] = /1ª metade=(.+?) 2ª metade=/.exec(tail)![1]; changes["2ª metade"] = /2ª metade=(.+?)(?= #|$)/.exec(tail)![1] } else { const o = g.options.find(x => tail.includes(" " + g.label + "=" + x.label)); if (o) changes[g.label] = o.label }
+    return parts(brief({ id: "", productId: p.id, name: p.name, quantity: Number(count), changes }, menu)) }))
   let nudges = 0
   const has = (word: string) => order.toLowerCase().includes(word.toLowerCase())
   return (reply: string, count: number): string | undefined => {
     if (!reply || count > 9) return
+    const pair = /\*Opção 1\*\n([\s\S]+?)\n\n\*Opção 2\*\n([\s\S]+?)(?:\n\[|$)/.exec(reply)
+    if (pair) { const at = [pair[1], pair[2]].findIndex(block => sum(block.split("\n").filter(l => l.startsWith("• ")).map(l => parts(l.slice(2)))) === wanted); return at < 0 ? "Nenhuma das duas" : "Opção " + (at + 1) }
     if (/entrega ou retirada\?/.test(reply)) return delivery ? "entrega" : types[i % 4]
     if (/endereço da entrega/.test(reply)) return `Rua Teste ${20 + i}, Centro`
     if (/Como vai pagar/.test(reply)) return pays[i % 4][0]
@@ -139,7 +149,7 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
   const talks: { talk: Conversation; follow: ReturnType<typeof customer> }[] = [
     ...cases.map(([group, said, order], i) => {
       const delivery = !!order && i % 6 === 5 && !/passo a[ií]/.test(said), { items, total } = expected(order, copy.items)
-      return { follow: customer(i, order, delivery), talk: { id: "nov-" + (i + 1), group, steps: [...said.split(" > ").filter(s => s.trim()).map(say => ({ say: say.trim() })), ...(order ? [{ say: "@confirm" }] : [])],
+      return { follow: customer(i, order, delivery, items, copy.items), talk: { id: "nov-" + (i + 1), group, steps: [...said.split(" > ").filter(s => s.trim()).map(say => ({ say: say.trim() })), ...(order ? [{ say: "@confirm" }] : [])],
         end: { made: !!order, hand: false as const, items, ...(order ? { total: total + (delivery ? 500 : 0), type: delivery ? "Delivery" as const : "Pickup" as const, pay: pays[i % 4][1] } : {}) } } }
     }),
     ...none.map(([group, say, hand], i) => ({ follow: () => undefined, talk: { id: "sem-" + (i + 1), group, steps: [{ say }], end: { made: false, items: [], hand: hand ? /./ : false as const } } })),
@@ -162,12 +172,14 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
       if (form) talks.push({ follow: customer(i, cases[i][2], false), talk: { ...talk, id: talk.id + " " + harm, group: harm, steps: talk.steps.map(s => s.say === "@confirm" ? s : { ...s, model: form }), end: { ...talk.end, total: undefined, type: "Pickup" } } })
     }
   }
+  // WA_HOLDOUT_SECOND=1 keeps the first forms as recorded and pays only for the second reading.
+  const only2 = !!process.env.WA_HOLDOUT_SECOND
   const file = dir + "paid.jsonl", rows = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as Result) : [], recorded = new Map(rows.map(r => [r.id, r]))
   const w = await world({ WA_LIVE_PHONES: "todos" })
   w.state.store = "https://loja.exemplo.invalid"
   await db.$transaction(async tx => { await tx.menuRevision.create({ data: { version: (await currentMenu(tx)).version + 1, items: await resolveIngredients(tx, copy.items) } }) })
   await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
-  let spent = rows.reduce((sum, r) => sum + r.microUsd, 0), stop = ""
+  let spent = only2 ? 0 : rows.reduce((sum, r) => sum + r.microUsd, 0), stop = ""
   const ask = async (body: string) => {
     const most = worstCost(body)
     if (stop || spent + most > limit) { stop ||= "limite"; throw new Error(stop) }
@@ -178,7 +190,7 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
     if ([401, 403].includes(answer.status)) stop = "chave recusada"
     return answer
   }
-  const results: Result[] = [], waiting = talks.filter(({ talk }) => (!only || only.includes(talk.id) || only.includes(talk.group)) && (process.env.WA_HOLDOUT_DRY || process.env.WA_HOLDOUT_SET === "treino" || !!key !== recorded.has(talk.id)))
+  const results: Result[] = [], waiting = talks.filter(({ talk }) => (!only || only.includes(talk.id) || only.includes(talk.group)) && (process.env.WA_HOLDOUT_DRY || process.env.WA_HOLDOUT_SET === "treino" || (only2 ? recorded.has(talk.id) : !!key !== recorded.has(talk.id))))
   queries.count = 0
   await Promise.all(Array.from({ length: process.env.WA_HOLDOUT_SET === "treino" ? 8 : 5 }, async () => {
     for (let next = waiting.shift(); next && !stop; next = waiting.shift()) {
@@ -187,9 +199,9 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
       const forms = new Map<string, Partial<Decision>[]>()
       for (const turn of old?.turns ?? []) if (turn.form.length) forms.set(turn.say, [...forms.get(turn.say) ?? [], turn.form.at(-1)!])
       const formFor = (say: string) => { const all = forms.get(say); return all && all.length > 1 ? all.shift() : all?.[0] }
-      const result = await converse(w, talk, key ? ask : undefined, follow, say => formFor(say) ?? place(say))
+      const result = await converse(w, talk, key && !only2 ? ask : undefined, follow, say => formFor(say) ?? place(say), key && process.env.WA_HOLDOUT_SECOND !== "0" ? ask : old?.second)
       if (stop) return
-      if (key) appendFileSync(file, JSON.stringify(result) + "\n")
+      if (key) appendFileSync(only2 ? dir + "second.jsonl" : file, JSON.stringify(result) + "\n")
       results.push(result)
     }
   }))

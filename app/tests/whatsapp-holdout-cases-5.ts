@@ -25,7 +25,7 @@ export const cases: Case[] = [
   ["Tira", "um x-tudo sem o bacon e sem o ovo", "1T-Bacon-Ovo"],
   ["Tira", "x-egg, eu tiro a ervilha", "1E-Ervilha"],
   ["Tira", "um x-tudo ao natural sem ketchup", "1T-Ketchup"],
-  ["Tira", "pizza média de portuguesa sem azeitona", ""],
+  ["Tira", "pizza média de portuguesa sem azeitona", "1M:Portuguesa-Azeitona"],
   ["Tira", "um hambúrguer sem batata palha e sem milho", "1H-Batata palha-Milho"],
   ["Tira", "um primo chicken tirando o pimentão", "1pc-Pimentão"],
   ["Tira", "um x-bacon sem nenhum molho pronto", "1B-Ketchup-Mostarda-Maionese"],

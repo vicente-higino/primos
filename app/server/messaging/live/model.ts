@@ -130,7 +130,7 @@ export class ModelError extends Error {
 const refusal = z.object({ error: z.object({ code: z.string().nullish(), type: z.string().nullish() }) })
 const spent = /credit_balance_exhausted|spend_limit_exceeded|usage_limit_exceeded|insufficient_quota/
 
-export async function askModel(key: string, body: string, signal: AbortSignal, send: typeof fetch = fetch) {
+export async function askModel<T = Decision>(key: string, body: string, signal: AbortSignal, send: typeof fetch = fetch, form: z.ZodType<T> = decision as unknown as z.ZodType<T>) {
   let result: Response
   try {
     result = await send("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
@@ -147,6 +147,6 @@ export async function askModel(key: string, body: string, signal: AbortSignal, s
   if (!parsed.success) throw new ModelError("A resposta da OpenAI veio incompleta")
   const { usage, output } = parsed.data, messages = output.filter(o => o.type === "message")
   let choice
-  try { choice = decision.safeParse(JSON.parse(messages.length === 1 ? messages[0].content[0].text : "")) } catch { /* Reported below. */ }
+  try { choice = form.safeParse(JSON.parse(messages.length === 1 ? messages[0].content[0].text : "")) } catch { /* Reported below. */ }
   return { usage, choice: choice?.success ? choice.data : null }
 }

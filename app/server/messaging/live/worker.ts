@@ -45,7 +45,7 @@ export function startWhatsapp() {
   const begun = beginRun()
   if (!begun) return
   const signal: AbortSignal = begun
-  const deps: Deps = { read: readConfig, fetch, signal, now: Date.now, menuLink }
+  const deps: Deps = { read: readConfig, fetch, signal, now: Date.now, menuLink, second: true }
   function loop(every: number, work: () => Promise<unknown>) {
     let failures = 0
     const step = async () => {

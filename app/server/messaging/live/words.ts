@@ -16,6 +16,8 @@ export const taps = {
   confirm: (quote: string, ahead = false): Choice[] => [{ id: "ok:" + quote, title: ahead ? "Confirmar e pagar" : "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
   pay: (methods: { id: string; name: string }[]): Choice[] => methods.map(m => ({ id: "pay:" + m.id, title: m.name })),
   /** Any of the ways to pay the courier or at the counter. Which one is asked next. */
+  /** Which of two readings of the whole order is theirs. The id says which two, so an old button chooses nothing. */
+  pair: (key: string): Choice[] => [{ id: "pair:" + key + ":1", title: "Opção 1" }, { id: "pair:" + key + ":2", title: "Opção 2" }, { id: "pair:" + key + ":0", title: "Nenhuma das duas" }],
   door: (title: string): Choice => ({ id: "pay:door", title }),
   /** Under a code or a link to pay. The id says which request, so an old button never cancels a newer one. */
   paying: (id: string): Choice[] => [{ id: "paid:" + id, title: "Já paguei" }, { id: "stop:" + id, title: "Mudar pedido" }, taps.human],
@@ -154,6 +156,7 @@ export const words = {
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
+  pair: (first: string[], second: string[]) => `Só para não errar, qual é o seu pedido?\n\n*Opção 1*\n${first.map(l => "• " + l).join("\n")}\n\n*Opção 2*\n${second.map(l => "• " + l).join("\n")}`,
   repeated: (day: string, gone: string[]) => `Trouxe o seu pedido de ${day}, com os preços de hoje.` + (gone.length ? `\nNão deu para repetir tudo: ${gone.join("; ")}.` : ""),
   samePlace: (address: string) => `Entrega em ${address}, como da última vez.`,
   noPlace: "Não tenho mais o endereço do seu último pedido por aqui. Qual é a rua, o número e o bairro?",

@@ -63,7 +63,7 @@ function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments
 }
 
 export type Told = { say: string; reply: string; calls: number; /** The model was asked and this turn has no answer prepared. */ missing: number; bytes: number; ms: number; form: Decision[]; cart: { lines: string[]; asked?: string; type?: string; method?: string } | null; state: string; reason: string }
-export type Result = { id: string; group: string; turns: Told[]; wrong: string[]; orders: { items: string[]; type: string; total: number; pay: string; address: string; notes: string }[]; state: string; reason: string; draft: string[]; clarified: number; /** Something failed or was read wrong on purpose, and the order came out right. */ recovered: boolean; /** Only of a paid run. */ microUsd: number }
+export type Result = { /** What the second readings answered, in order. */ second?: unknown[]; id: string; group: string; turns: Told[]; wrong: string[]; orders: { items: string[]; type: string; total: number; pay: string; address: string; notes: string }[]; state: string; reason: string; draft: string[]; clarified: number; /** Something failed or was read wrong on purpose, and the order came out right. */ recovered: boolean; /** Only of a paid run. */ microUsd: number }
 
 /** The queries made to work out and write answers, to compare one version with another. Those of the test itself do not count. */
 export const queries = { count: 0 }
@@ -78,16 +78,25 @@ const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(repl
 let phones = 0
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
-export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined): Promise<Result> {
+export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
-  const confirms: string[] = []
+  const confirms: string[] = [], read2: unknown[] = []
+  let seconds = 0
   const chat = () => db.waChat.findUnique({ where: { account_phone: { account: "account-1", phone } } })
-  const deps: Deps = { ...w.deps, askAlways: undefined, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
+  const deps: Deps = { ...w.deps, askAlways: undefined, second: second ? true : undefined, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
     fetch: async (url, init) => {
       if (new URL(String(url)).hostname !== "api.openai.com") return w.deps.fetch(url, init)
-      calls++
       const body = String(init?.body)
+      if (JSON.parse(body).text.format.name === "conferencia") {
+        const answered = typeof second === "function" ? await second(body) : seconds < (second?.length ?? 0) ? Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(second![seconds]) }] }] }) : new Response("{}", { status: 400 })
+        seconds++
+        const copy = await answered.clone().json().catch(() => null)
+        spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0)
+        try { read2.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { read2.push(null) }
+        return answered
+      }
+      calls++
       bytes += Buffer.byteLength(body)
       if (during) { const text = during; during = undefined; await w.webhook(w.message(text, phone)) }
       if (down > 0) { down--; return new Response("{}", { status: 503 }) }
@@ -159,7 +168,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   const handed = row?.state !== "agent"
   if (end.hand === false ? handed : end.hand && !(handed && end.hand.test(row?.reason ?? ""))) wrong.push(`equipe: ${handed ? row?.reason : "não"}, esperado ${end.hand || "não"}`)
   const clarified = turns.filter(t => asks(t.reply)).length
-  return { id: talk.id, group: talk.group, turns, wrong, orders, state: row?.state ?? "agent", reason: row?.reason ?? "", draft, clarified, recovered: !wrong.length && talk.steps.some(s => s.slip || s.down), microUsd: spent }
+  return { id: talk.id, group: talk.group, turns, wrong, orders, state: row?.state ?? "agent", reason: row?.reason ?? "", draft, clarified, recovered: !wrong.length && talk.steps.some(s => s.slip || s.down), microUsd: spent, ...(read2.length ? { second: read2 } : {}) }
 }
 /** "Sem refrigerante" is what a pizza has when nobody says anything. */
 const canon = (line: string) => line.replace(/ Refrigerante=Sem refrigerante| Cobertura=Com cheddar(?! e)/, "").split(/ (?=[-+#]|\d[ªa] metade|[^ ]+=)/).sort().join("¦")

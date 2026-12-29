@@ -106,6 +106,8 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
       if (!details(edits.at(-1)!, item)) return null
       continue
     }
+    // "Quero uma e um x-tudo": one of what they asked about before, which only the conversation tells.
+    if (/^(uma|dois|duas|tres|quatro)$/.test(words[at]) && /^(e|\|)$/.test(words[at + 1] ?? "")) return null
     if (opening.has(words[at]) || (more && adding.has(words[at])) || (added && words[at] === "tambem")) { added ||= adding.has(words[at]); at++; continue }
     tail = words.slice(start)
     break

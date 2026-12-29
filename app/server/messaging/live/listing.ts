@@ -8,7 +8,7 @@ import { spoken } from "./prices.ts"
  * How the customers of this restaurant write, from their own messages (owner, 2026-12-28): "catchup" and "katchup",
  * "parmesão" for the grated cheese and "molho cru" for the molho.
  */
-const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? (?:de )?(?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bum dos molhos\b/g, ""], [/\bmolhos prontos\b/g, "ketchup mostarda maionese"],
+const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? (?:de )?(?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bum dos molhos\b/g, ""], [/\bmolhos? prontos?\b/g, "ketchup mostarda maionese"],
   [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
 export const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), spelled(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim()
 export const wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
@@ -163,7 +163,7 @@ export function onlyChoice(items: MenuItem[], phrase: string): { product: MenuIt
 /** How many different things were asked for, as far as the quantities tell. */
 export const askedTimes = (text: string) => cuts(goods(text), true).length
 /** "Batata" in the list of a sandwich is the straw one, and not a portion of fries. */
-export const friesNamed = (text: string) => /\bbatatas? (fritas?|pequenas?|p|medias?|m|grandes?|g|inteiras?|com (cheddar|catupiry|bacon))\b|\b(porcao|porcoes|fritas)\b|\b(uma|duas|\d) batatas?\b/.test(flat(text))
+export const friesNamed = (text: string) => /\bbatatas? (fritas?|pequenas?|p|medias?|m|grandes?|g|inteiras?|com (cheddar|catupiry|bacon))\b|\b(porcao|porcoes)\b(?! de (bacon|cheddar|catupiry|ovo|queijo|presunto))|\bfritas\b|\b(uma|duas|\d) batatas?\b/.test(flat(text))
 /** Whether every word is something this sandwich has, so there is nothing left to ask about it. */
 export function accounted(product: MenuItem, text: string) {
   const own = [...product.removable, ...product.parts.map(p => p.name), ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), product.name].flatMap(wordsOf)
@@ -343,7 +343,7 @@ export function countedIn(product: MenuItem, group: Group, own: string): Record<
   const named = asks(group, words), wanted = named.filter(o => !tells(group, o.label).some(t => gone.some(w => like(w, t)))), others = group.options.filter(o => o !== normal)
   if (named.length && !wanted.length) return normal ? { [normal.id!]: min } : {}
   const n = "(\\d|um|uma|dois|duas|tres|quatro)", unit = "(?:" + [wordsOf(group.label)[0], ...(bare ? [] : [wordsOf(normal!.label)[0]])].map(w => w + "(?:s|es)?").join("|") + ")", count = (word: string | undefined) => word === undefined ? 1 : numbers[word] ?? Number(word)
-  const more = new RegExp(`\\b(?:mais|extra de|adicional de) (?:${n} )?${unit}\\b`).exec(said) ?? new RegExp(`\\b(?:${n} )?${unit}(?: de \\w+)? (?:a mais|extras?|adiciona(?:l|is))\\b`).exec(said), twice = min === 1 && new RegExp(`\\b${unit} (?:dupl[oa]|dobrad[oa]|em dobro)\\b`).test(said), all = twice ? ["", "2"] : new RegExp(`\\bcom ${n} ${unit}\\b`).exec(said)
+  const more = new RegExp(`\\b(?:mais|extra de|adicional de) (?:${n} )?${unit}\\b`).exec(said) ?? new RegExp(`\\b(?:${n} )?${unit}(?: de \\w+)? (?:a mais|extras?|adiciona(?:l|is))\\b`).exec(said), twice = min === 1 && new RegExp(`\\b${unit} (?:dupl[oa]|dobrad[oa]|em dobro)\\b`).test(said), all = new RegExp(`\\b${unit} tripl[oa]\\b`).test(said) ? ["", "3"] : twice ? ["", "2"] : new RegExp(`\\bcom ${n} ${unit}\\b`).exec(said)
   if (wanted.length > 1) return min === wanted.length ? Object.fromEntries(wanted.map(o => [o.id!, 1])) : "ask"
   const [one] = wanted
   if (bare) {

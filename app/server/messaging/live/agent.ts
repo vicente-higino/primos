@@ -30,6 +30,7 @@ import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainOrder, preparedOrder, priceAsk } from "./read.ts"
+import { another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -49,7 +50,8 @@ const patience = 3
 
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
-  /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true }
+  /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
+  /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true }
 
 /** The published hours of the store at this moment, and when they open or close next. */
 export async function serviceHours(tx: Tx | typeof db, now: number): Promise<{ hours: boolean; open: boolean; change: number | null }> {
@@ -187,6 +189,38 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   }
 }
 
+/**
+ * Before the summary, the whole conversation is read again without the order made so far. The same order twice goes on. Two
+ * different ones are shown, and the customer says which. Without an answer of the model it goes on too: the summary is
+ * still theirs to confirm.
+ */
+async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim, outcome: Outcome): Promise<Outcome> {
+  if (!deps.second || outcome.do !== "order" || outcome.answer || outcome.place) return outcome
+  const { cart } = outcome, { products } = await shelf.sale()
+  if (!cart.type || !cart.method || !cart.lines.length || cart.review || cart.pick) return outcome
+  // Something is still to be chosen, and will be asked.
+  if (cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
+  const now = signature(cart.lines, products)
+  if (cart.seen === now) return outcome
+  const conversation = await recentTurns(chat, null, deps.now(), 60, 180), body = secondBody(products, conversation)
+  if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return outcome
+  const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
+  if ("full" in room) return outcome
+  try {
+    const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.fetch, reading)
+    await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
+    const other = choice && another(cart.lines, choice, products, conversation)
+    if (choice && !other) cart.seen = now
+    if (!other) return outcome
+    const pair = { key: randomUUID().slice(0, 8), lines: other }
+    return { ...outcome, cart: { ...cart, pair }, answer: { body: words.pair(cart.lines.map(l => brief(l, products)), other.map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
+  } catch (error) {
+    if (!(error instanceof ModelError)) throw error
+    if (error.blocking) await db.waUsage.delete({ where: { id: room.id } })
+    return outcome
+  }
+}
+
 /** Where the restaurant is and how to pay, from what the online store published and Pagamentos. Null when neither is known. */
 async function infoText({ where, pay, hours, fee }: Info, open: Claim["open"], shelf: Shelf): Promise<string | null> {
   const parts: string[] = []
@@ -286,7 +320,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   }
   // "O segundo", under a question with buttons, is the second button. Beside a list of prices it is a product.
   if (written.length === 1 && !pin && !written[0].choice && whichShown(written[0].body, 10) !== null) {
-    const prompt = await lastPrompt(chat.id, last.at), shown = prompt && !/ · /.test(prompt.body) ? prompt.choices.filter(c => /^(say|pay|type):/.test(c.id)) : [], at = whichShown(written[0].body, shown.length)
+    const prompt = await lastPrompt(chat.id, last.at), shown = prompt && !/ · /.test(prompt.body) ? prompt.choices.filter(c => /^(say|pay|type|pair):/.test(c.id)) : [], at = whichShown(written[0].body, shown.length)
     if (at !== null) { written[0] = { ...written[0], body: shown[at].title, choice: shown[at].id }; text = shown[at].title }
   }
   // A repeated tap from an older clarification cannot change or confirm the new summary.
@@ -437,6 +471,13 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // "X-duplo + bacon". Not in the names of the menu, which have that sign too.
   text = text.replace(/(?<=\p{L}) ?\+ ?(?=\p{L})/gu, " mais ")
   if (cart.review) return { do: "order", cart, answer: checkQuestion(cart.review.checks[0]), place: null }
+  if (cart.pair) {
+    const { key, lines } = cart.pair, picked_ = tapped.find(c => c.startsWith("pair:" + key + ":"))?.slice(-1) ?? /^(?:e )?(?:a |o )?(?:opcao )?(1|2|primeira?|segunda?|nenhuma)(?: opcao| das duas| mesmo| por favor)*$/.exec(simple(text))?.[1]?.replace(/^primeira?$/, "1").replace(/^segunda?$/, "2").replace("nenhuma", "0")
+    delete cart.pair
+    delete cart.asked
+    if (picked_ === "0") return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
+    if (picked_) { if (picked_ === "2") cart.lines = lines; cart.seen = signature(cart.lines, (await shelf.sale()).products); return go(cart) }
+  }
   for (const choice of tapped) await tap(cart, choice, shelf)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.pin = "said"; delete cart.near; cart.type = "Delivery"; if (!text) return go(cart) }
   if (!text) return go(cart)
@@ -887,7 +928,7 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
   if (!claimed) return "none"
   let result
   try {
-    try { result = await finish(deps, claimed, await decide(deps, config, claimed)) } catch (error) {
+    try { result = await finish(deps, claimed, await readTwice(deps, config, claimed, await decide(deps, config, claimed))) } catch (error) {
       if (!explained(error) && !(error instanceof Changed)) throw error
       // The order was refused by its own rules after the summary was priced. Nothing was saved.
       result = await finish(deps, claimed, { do: "hand", reason: "Pedido recusado: " + (error instanceof Changed ? "o total mudou" : (error as Error).message).slice(0, 150), body: words.trouble })

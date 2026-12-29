@@ -37,7 +37,7 @@ export type Check = { id: string; name: string; productId: string } & (
   | ({ line: string } & Detail)
 )
 
-export type Asked = "check" | "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "only" | "sauces" | "payment" | "change" | "name" | "choice" | "line" | "target"
+export type Asked = "check" | "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "only" | "sauces" | "payment" | "change" | "name" | "choice" | "line" | "target" | "pair"
 /** Only what the customer chose. Prices, fees and totals are worked out again every time. */
 export type LiveCart = {
   lines: LiveLine[]; type?: "Delivery" | "Pickup"; address?: LiveAddress; point?: Point
@@ -63,6 +63,8 @@ export type LiveCart = {
   last?: string[]
   /** The address given before they chose to pick it up, should they change their mind again. Never leaves this order. */
   kept?: Pick<LiveCart, "address" | "point" | "pin" | "area">
+  /** The other reading of the whole order, while they are asked which one is right, and the order both readings agreed on. */
+  pair?: { key: string; lines: LiveLine[] }; seen?: string
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
 }
@@ -315,8 +317,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     : guess ? [{ op: "add", line: null, product: products.indexOf(guess.product) + 1, quantity: guess.quantity, without: [], choices: [{ group: guess.group, option: guess.option, quantity: 1, half: "both" }], extras: [], note: null }]
     : d.edits.map(e => swap && e.op === "add" && e.product === swap.from ? { ...e, product: swap.to, without: [], choices: [], extras: [] } : e)
   // "Um del valle", which the form left out or only had a doubt about.
-  const asked_ = d.intent === "order" && !cart.before ? askedOnes(text) : [], missed = given_.some(e => e.op !== "add") || given_.filter(e => e.op === "add").length >= asked_.length ? [] : asked_.flatMap(phrase => { const found = namedIn(phrase, products).some(p => given_.some(e => e.product === products.indexOf(p) + 1)) ? null : onlyChoice(products, phrase); return found && !given_.some(e => e.product === products.indexOf(found.product) + 1) ? [{ ...found, phrase }] : [] })
+  const asked_ = d.intent === "order" && !cart.before ? askedOnes(text) : [], missed = given_.some(e => e.op !== "add") || given_.filter(e => e.op === "add" && e.product !== null).length >= asked_.length ? [] : asked_.flatMap(phrase => { const found = namedIn(phrase, products).some(p => given_.some(e => e.product === products.indexOf(p) + 1)) ? null : onlyChoice(products, phrase); return found && !given_.some(e => e.product === products.indexOf(found.product) + 1) ? [{ ...found, phrase }] : [] })
   const given: Decision["edits"] = [...given_, ...missed.map(m => ({ op: "add" as const, line: null, product: products.indexOf(m.product) + 1, quantity: m.quantity, without: [], choices: [{ group: m.group, option: m.option, quantity: 1, half: "both" as const }], extras: [], note: null }))]
+  toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
   const edits = given.filter(e => {
@@ -563,6 +566,15 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   return { cart: next, answer: later[0], lead }
 }
 
+/** "Esqueci o cheddar, coloca" is about what is in the order, though the form has one more item, or an item without a name. */
+function toExisting(cart: LiveCart, edits: Decision["edits"], products: MenuItem[], text: string) {
+  if (cart.lines.length !== 1 || edits.length !== 1 || cart.before) return
+  const [edit] = edits, [line] = cart.lines, product = products.find(p => p.id === line.productId), at = products.indexOf(product!) + 1
+  if (!product || edit.op !== "add" || (edit.product !== null && edit.product !== at) || !(edit.extras.length || edit.without.length || edit.choices.length)) return
+  if (edit.product === at && asksFor(text, line.name)) return
+  if (edit.product === null && (asksFor(text, line.name) || namedIn(text, products).some(p => p !== product))) return
+  Object.assign(edit, { op: "set", line: 1, product: at, quantity: line.quantity })
+}
 /**
  * "Um vai com ovo", of the two there are. The form has both with egg, or two more beside the four. The count is of units of
  * the order when nothing in the words adds any.
