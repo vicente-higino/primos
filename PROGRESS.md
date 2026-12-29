@@ -515,7 +515,7 @@ Checked with fictional data: the suites `changed` picks, with mouse and emulated
 
 Built 2026-12-25 (owner request, from prototypes: Vitrine's layout with Montagem's drawings). No migration.
 
-- Photos lead. A product without one is drawn from its recipe, and the drawing follows what the customer leaves out, adds or chooses. See [Drawings](docs/storefront-branding.md#drawings).
+- Photos lead. A product without one is drawn from its recipe, and the drawing follows what the customer leaves out, adds or chooses. See [Drawings](docs/storefront-branding.md#drawings). The sausages of a hot dog stick out of both ends of the bread (owner request, 2026-12-29, unreleased).
 - **+** puts a product in the cart as it comes, with **Desfazer**. One that needs a choice opens.
 - **Loja online → Desenhos** edits how each ingredient looks. Drinks, portions and sweets are chosen in **Produtos**.
 - Mine, not the owner's: drawings start on, the suggested looks, and the opening product (the first **Destaque**, or the most ordered).

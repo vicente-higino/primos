@@ -20,6 +20,8 @@ const salad: readonly (readonly Spot[])[] = [
   [[-82, -14, 10], [-34, -15, -20], [34, -15, 15], [82, -14, -10]],
   [[-102, -11, 0], [-8, -16, 25], [66, -13, -15]],
 ]
+/** How long the sausages are together. The bread is 262, so both ends stick out of it (owner request, 2026-12-29). */
+const reach = 286
 const cheese: readonly Spot[] = [[-84, -43, 20], [-34, -47, -23], [18, -47, 15], [70, -45, -8]], rashers: readonly Spot[] = [[-98, -24, -23], [-48, -29, 17], [0, -26, -15], [50, -28, 15], [96, -25, -19]]
 const run = (from: number, y: number, to: number) => { const steps = Math.round((to - from) / 28), step = (to - from) / steps; return `M${from} ${y}` + Array.from({ length: steps }, () => `q${(step / 2).toFixed(1)}-9 ${step.toFixed(1)} 0`).join("") }
 const ripple = (from: number, y: number, to: number) => { const steps = 8, step = (to - from) / steps; return `M${from} ${y}` + Array.from({ length: steps }, (_, i) => `q${(step / 2).toFixed(1)} ${i % 2 ? 9 : -9} ${step.toFixed(1)} 0`).join("") }
@@ -67,7 +69,7 @@ export function HotDog({ pieces, home = pieces, color, room = 112, ordered }: { 
   const paints = palette(useId()), bread = pieces.find(p => isBread(p.as))?.color ?? color, rows = sausages(pieces), crust = paints.paint(baked(bread)), crumb = paints.paint([mix(bread, "#7a2408", .45), glow(bread, .7), bread])
   const lies = (p: Piece) => !isBread(p.as) && !isMeat(p.as) && p.as !== "none", over = pieces.filter(lies).filter((p, i, all) => all.findIndex(x => lyingKey(x) === lyingKey(p)) === i).slice(0, 14), places = placesOn(home.filter(lies), over)
   const extra = Math.max(0, rows.length - 1) * 17, box = Math.max(Math.min(room * 2, 170), 152 + extra), short = new Set(pieces.filter(p => p.as === "links").map(p => p.color))
-  const links = rows.toReversed().map((row, i) => <g key={i} transform={`translate(0 ${i * 17 - extra})`}>{row.map(s => sausage((s.x - 4) / 152 * 260 - 129, s.width / 152 * 260 - 2, s.color, !short.has(s.color), paints))}</g>)
+  const links = rows.toReversed().map((row, i) => <g key={i} transform={`translate(0 ${i * 17 - extra})`}>{row.map(s => sausage((s.x - 4) / 152 * reach - reach / 2 + 1, s.width / 152 * reach - 2, s.color, !short.has(s.color), paints))}</g>)
   // The sauces on the edge of the bread come after it, whatever the order.
   const onEdge = (p: Piece) => p.as === "drop" && places.get(lyingKey(p))! % sauces.length < 2, sorted = ordered ? over : over.toSorted((a, b) => along.indexOf(a.as) - along.indexOf(b.as))
   const draw = (p: Piece) => <Drops key={lyingKey(p)}><g transform={extra && !onEdge(p) ? `translate(0 ${-extra})` : undefined}>{lying(p, places.get(lyingKey(p)) ?? 0, paints)}</g></Drops>, inside = sorted.filter(p => !onEdge(p)).map(draw), edge = sorted.filter(onEdge).map(draw)
