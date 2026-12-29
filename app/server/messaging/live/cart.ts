@@ -329,6 +329,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   // "Um del valle", which the form left out or only had a doubt about.
   const asked_ = d.intent === "order" && !cart.before ? askedOnes(text) : [], missed = given_.some(e => e.op !== "add") || given_.filter(e => e.op === "add" && e.product !== null).length >= asked_.length ? [] : asked_.flatMap(phrase => { const found = namedIn(phrase, products).some(p => given_.some(e => e.product === products.indexOf(p) + 1)) ? null : onlyChoice(products, phrase); return found && !given_.some(e => e.product === products.indexOf(found.product) + 1) ? [{ ...found, phrase }] : [] })
   const given: Decision["edits"] = [...given_, ...missed.map(m => ({ op: "add" as const, line: null, product: products.indexOf(m.product) + 1, quantity: m.quantity, without: [], choices: [{ group: m.group, option: m.option, quantity: 1, half: "both" as const }], extras: [], note: null }))]
+  for (const [i, e] of given.entries()) given[i] = toppedNotHalved(e, products, text)
   toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
@@ -490,7 +491,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   // What was in doubt went in by the customer's own words.
   const found_ = missed.length > 0 && ["product", "missing"].includes(d.doubt?.about ?? "") && (!d.doubt!.text || missed.some(m => m.phrase.includes(flat(d.doubt!.text!)) || flat(d.doubt!.text!).includes(m.phrase))) && d.doubt!.products.every(p => given.some(e => e.product === p))
   // "Bastante bacon, pode cobrar a mais": one thing, and only whether it goes in is left to ask.
-  const plus = d.doubt?.about === "addon" && !later.length ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId), named = p && d.doubt!.products.includes(products.indexOf(p) + 1) && !accounted(p, d.doubt!.text ?? "") ? p.extras.filter(e => !e.stockOut && !l.changes["+" + e.label] && wordsOf(d.doubt!.text ?? "").some(w => like(w, wordsOf(e.label)[0]))) : []; return named.length === 1 ? [{ kind: "extra" as const, label: named[0].label, count: 1, whole: usesHalves(p!), line: l.id }] : [] }) : []
+  const plus = d.doubt?.about === "addon" && !later.length && !(given_.length && given_.every(e => e.product === null) && d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId); const all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) })) ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId), named = p && d.doubt!.products.includes(products.indexOf(p) + 1) && !accounted(p, d.doubt!.text ?? "") ? p.extras.filter(e => !e.stockOut && !l.changes["+" + e.label] && wordsOf(d.doubt!.text ?? "").some(w => like(w, wordsOf(e.label)[0]))) : []; return named.length === 1 ? [{ kind: "extra" as const, label: named[0].label, count: 1, whole: usesHalves(p!), line: l.id }] : [] }) : []
   if (plus.length === 1) doubted.push(plus[0])
   // "Carne dobrada" is more meat, and has been counted.
   const fed = ["addon", "missing"].includes(d.doubt?.about ?? "") && next.lines.some(l => { const p = products.find(x => x.id === l.productId); return !!p && d.doubt!.products.includes(products.indexOf(p) + 1) && p.groups.some(g => counted(g) && !!countedIn(p, g, d.doubt!.text ?? "")) })
@@ -499,7 +500,8 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const answered = !between && !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
   const collecting = pickup && d.doubt?.about === "removal" && plain(d.doubt.text ?? "") === "retirar"
   const extraNamed = d.doubt?.about === "addon" && d.doubt.text ? plain(d.doubt.text).replace(/ extra$/, "") : ""
-  const added = extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
+  const allAdded = d.doubt?.about === "addon" && !!d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId), all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) && wordsOf(d.doubt!.text!).every(w => w.length < 3 || all.some(e => wordsOf(e.label).some(n => like(w, n)))) })
+  const added = allAdded || extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
   if (d.doubt && !idle && !found_ && plus.length !== 1 && !fed && !chosenNow && !pie && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && new Set(some).size > 1) later.push(which([...new Set(some.map(p => p.name))]))
@@ -590,10 +592,23 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   return { cart: next, answer: later[0], lead }
 }
 
+/** "Mussarela com bacon" is a mussarela with bacon on it, and not half of each, unless they say halves. */
+function toppedNotHalved(edit: Decision["edits"][number], products: MenuItem[], text: string): Decision["edits"][number] {
+  const product = edit.product === null ? undefined : products[edit.product - 1], g = product?.groups.findIndex(x => x.halves) ?? -1, said = " " + flat(text) + " "
+  const [first, second] = ["first", "second"].map(half => edit.choices.find(c => c.group === g + 1 && c.half === half))
+  if (!product || g < 0 || !first || !second || first.option === second.option || /\b(mei[ao]|metade|dividid[ao]|sabores)\b/.test(said)) return edit
+  const label = (c: typeof first) => flat(product.groups[g].options[c!.option - 1]?.label ?? "?"), [whole, top] = said.includes(" " + label(first) + " com " + label(second) + " ") ? [first, second] : said.includes(" " + label(second) + " com " + label(first) + " ") ? [second, first] : []
+  const extra = top ? product.extras.findIndex(e => !e.stockOut && flat(e.label) === label(top)) : -1
+  if (!whole || extra < 0) return edit
+  return { ...edit, choices: [...edit.choices.filter(c => c.group !== g + 1), { ...whole, half: "both" }], extras: [...edit.extras.filter(x => x.extra !== extra + 1), { extra: extra + 1, quantity: 1, half: "both" }] }
+}
 /** "Esqueci o cheddar, coloca" is about what is in the order, though the form has one more item, or an item without a name. */
 function toExisting(cart: LiveCart, edits: Decision["edits"], products: MenuItem[], text: string) {
   if (cart.lines.length !== 1 || edits.length !== 1 || cart.before) return
   const [edit] = edits, [line] = cart.lines, product = products.find(p => p.id === line.productId), at = products.indexOf(product!) + 1
+  // "Adiciona cheddar e bacon", and the form has an empty row.
+  const plus = product && edit.op === "add" && edit.product === null && !edit.extras.length && !edit.without.length && !edit.choices.length && /\b(adicion\w*|acrescent\w*|coloc\w*|bot\w*|poe|inclu\w*|com)\b/.test(flat(text)) && !/\b(um|uma|dois|duas|mais|outr[oa]|x)\b/.test(flat(text)) ? addedIn(product, text) : []
+  if (plus.length) { Object.assign(edit, { op: "set", line: 1, product: at, quantity: line.quantity, extras: plus.map(e => ({ extra: product!.extras.indexOf(e) + 1, quantity: 1, half: "both" })) }); return }
   if (!product || edit.op !== "add" || (edit.product !== null && edit.product !== at) || !(edit.extras.length || edit.without.length || edit.choices.length)) return
   if (edit.product === at && asksFor(text, line.name)) return
   if (edit.product === null && (asksFor(text, line.name) || namedIn(text, products).some(p => p !== product))) return
