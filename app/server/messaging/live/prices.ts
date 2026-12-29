@@ -81,9 +81,26 @@ function picked(options: Option[], said: string[]) {
   return named.filter(o => !named.some(other => other.words.length > o.words.length && o.words.every(w => other.words.includes(w)))).map(o => o.option)
 }
 
+/** A count only belongs to the product immediately after it, never to the extras or a street number. */
+function priceCount(text: string, name: string) {
+  const said = flat(text).split(" "), product = wordsOf(name).join("")
+  for (let i = 0; i < said.length; i++) {
+    const count = numbers[said[i]] ?? (/^[2-9]$/.test(said[i]) ? Number(said[i]) : 0)
+    if (count > 1 && wordsOf(said.slice(i + 1).join(" ")).join("").startsWith(product)) return count
+  }
+  return 1
+}
+
 /** What each product named costs, with the flavour and the add-ons named beside it. In doubt about those, only the product. */
-export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof priceOf> & { included?: string[] })[] {
-  const { found, left } = match(text, items)
+export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof priceOf> & { included?: string[]; count?: number })[] {
+  const matched = match(text, items), left = matched.found.length ? matched.left : wordsOf(text)
+  let { found } = matched
+  // "A média metade calabresa metade portuguesa" only names a size. Both flavours must be on that pizza.
+  if (!found.length && left.some(w => /^(meia|meio|metade)$/.test(w))) {
+    const pizzas = items.filter(item => item.availability !== "archived" && wordsOf(item.name).some(w => sizes.has(w) && left.includes(w))
+      && item.groups.some(g => g.halves && picked(g.options, left).length === 2))
+    if (pizzas.length === 1) found = pizzas
+  }
   // "Sem bacon" asks for no bacon.
   const said: string[] = []
   let without = false
@@ -105,7 +122,8 @@ export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof pric
       rest = rest.filter(w => !options.some(o => wordsOf(o.label).includes(w)))
     }
     const named = picked(item.extras, rest).map(extra => ({ extra, paid: paidExtra(item, extra, changes, text, null).paid })), included = named.filter(e => !e.paid).map(e => e.extra.label), extras = named.filter(e => e.paid)
-    const plus = included.length ? { included } : {}
+    const count = found.length === 1 ? priceCount(text, item.name) : 1
+    const plus = { ...(included.length ? { included } : {}), ...(count > 1 ? { count } : {}) }
     for (const { extra, paid } of extras) changes["+" + extra.label] = usesHalves(item) ? "inteira" : String(paid)
     if (extras.length) name += " com " + extras.map(({ extra, paid }) => (paid > 1 && !usesHalves(item) ? paid + "× " : "") + extra.label).join(" e ")
     chosen.push(...extras.map(e => e.extra))

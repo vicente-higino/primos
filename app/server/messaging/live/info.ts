@@ -7,7 +7,7 @@ const place = set("onde endereco localizacao localizados localizado")
 const aroundPlace = set(courtesy + " onde endereco localizacao localizados localizado qual fica ficam esta estao sao ta tao manda mande mandar envia enviar passa passar tem seu exato certo mesmo pra para eu buscar retirar ir chegar como faco faz mapa maps google rua bairro que")
 const money = set("pix cartao cartoes credito debito dinheiro vr va vale refeicao alimentacao ticket alelo sodexo pluxee visa master mastercard elo amex pagamento pagamentos pagar")
 const accepts = /^(aceita[mn]?|recebe[mn]?|pega[mn]?|trabalha[mn]?|quais|formas?|meios?|opcoes)$/, may = /^(posso|passa[mn]?|tem|da|como|consigo|qual)$/
-const aroundMoney = set(courtesy + " " + [...money].join(" ") + " posso passa passam tem da como consigo quais qual sao forma formas meio meios opcoes aceita aceitam recebe recebem pega pegam trabalha trabalham com so tambem ou eu entrega retirada hora receber maquininha maquina ja agora online")
+const aroundMoney = set(courtesy + " " + [...money].join(" ") + " pra para posso passa passam tem da como consigo quais qual sao forma formas meio meios opcoes aceita aceitam recebe recebem pega pegam trabalha trabalham com so tambem ou eu entrega retirada hora receber maquininha maquina ja agora online")
 
 export type Info = { where: boolean; pay: boolean; /** What else they wrote. */ rest: string }
 function kind(text: string, asked?: string): "where" | "pay" | null {

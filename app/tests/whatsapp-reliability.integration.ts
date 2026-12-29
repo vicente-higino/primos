@@ -479,6 +479,112 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh()
   })
 
+  await t.test("questions never give consent or place an order, even after reading the summary", async () => {
+    const before = (await w.orders()).length
+    for (const question of ["sim?", "pode?", "confirmar?"]) {
+      await fresh()
+      await w.say(pickup)
+      state.clock += 5_000
+      codeOf(await w.say(question))
+      assert.equal((await w.orders()).length, before)
+    }
+    await fresh()
+    await w.say(pickup)
+    assert.match(await w.say("quanto tempo demora?"), /previsão para retirar/)
+    state.clock += 5_000
+    const summary = await w.say("sim")
+    assert.match(summary, /Pagamento na retirada/)
+    assert.equal((await w.orders()).length, before)
+    await w.say(codeOf(summary))
+    assert.match(await w.say("meu lanche já tá pronto pra buscar?"), /foi recebido/)
+    assert.match(await w.say("quanto tempo falta pro meu pedido?"), /foi recebido/)
+    assert.match(await w.say("quando meu pedido estiver pronto vc me chama?"), /aviso por aqui/)
+    await fresh()
+  })
+
+  await t.test("side questions before consent leave the order intact, polite opt-out and complaints need no model", async () => {
+    w.values.WA_LIVE_CONSENT = "ask"
+    const calls = state.calls
+    try {
+      assert.match(await w.say("tem entrega?"), /entrega/)
+      assert.match(await w.say("um x-tudo pra retirar"), /inteligência artificial/)
+      assert.match(await w.say("sim?"), /inteligência artificial/)
+      assert.equal((await w.chat()).consentAt, null)
+      assert.match(await w.say("dá pra pagar no pix?"), /Aceitamos/)
+      assert.equal(state.calls, calls)
+      state.script = (input, at) => {
+        assert.equal(input.text, "um x-tudo pra retirar")
+        return { edits: [item(at("X-tudo"))], type: "Pickup" }
+      }
+      assert.match(await w.say("[Sim, pode anotar](ai:yes)"), /Como vai pagar/)
+      assert.equal(await w.say("parar, por favor"), "")
+      assert.ok((await w.chat()).withdrawnAt)
+      assert.equal(state.calls, calls + 1)
+    } finally { w.values.WA_LIVE_CONSENT = "notice"; await fresh() }
+    for (const text of ["chegou gelado meu lanche", "veio faltando um refrigerante", "não posso comer amendoim nem traços"]) {
+      await w.say(text)
+      assert.match((await w.chat()).reason, text.includes("amendoim") ? /Alergia/ : /Reclamação/)
+      assert.equal(state.calls, calls + 1)
+      await fresh()
+    }
+  })
+
+  await t.test("names, extras and omissions belong to the correct unit even with an incomplete form", async () => {
+    const changes = async () => ((await w.chat()).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
+    for (const [text, name] of [["1 x tudo s/ ovo", "Ovo"], ["x tudo completo menos a batata palha", "Batata palha"]]) {
+      await w.say(text)
+      assert.deepEqual(await changes(), [{ ["-" + name]: "remove" }])
+      await fresh()
+    }
+    state.script = (_, at) => ({ doubt: { about: "removal", products: [at("X-tudo")], text: "sem parmesão" } })
+    await w.say("eu quero 1 x-tudo, sem parmesão")
+    assert.deepEqual(await changes(), [{ "-Queijo ralado": "remove" }])
+    await w.say("retirada")
+    await w.say("pix")
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { without: ["Queijo ralado"] })] })
+    await w.say("um x-tudo sem queijo ralado")
+    assert.equal((await changes()).length, 1)
+    await w.say("mais um x-tudo sem queijo ralado")
+    assert.equal((await changes()).length, 2)
+    await fresh()
+    state.script = (_, at) => ({ edits: [item(at("X-tudo")), item(at("X-tudo"))] })
+    await w.say("quero dois x-tudo, um sem ovo e o outro sem bacon")
+    assert.deepEqual(await changes(), [{ "-Ovo": "remove" }, { "-Bacon": "remove" }])
+    await fresh()
+    state.script = (_, at) => ({ edits: [item(at("X-tudo")), item(at("X-tudo"), { extras: [{ extra: 1, quantity: 1, half: "both" }] })] })
+    await w.say("dois xtudo um normal outro com cheddar extra")
+    assert.deepEqual(await changes(), [{}, { "+Cheddar": "1" }])
+    await fresh()
+    await w.say(pickup)
+    await w.say("tira a cebola")
+    assert.deepEqual(await changes(), [{ "-Cebola crua": "remove" }])
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { op: "set", line: 1, without: ["Milho"] })] })
+    await w.say("pode deixar a cebola, tira só o milho")
+    assert.deepEqual(await changes(), [{ "-Milho": "remove" }])
+    await fresh()
+  })
+
+  await t.test("pickup, product prices and a recipe the kitchen has to check", async () => {
+    state.script = (_, at) => ({ edits: [item(at("X-bacon"))], doubt: { about: "removal", products: [at("X-bacon")], text: "retirar" } })
+    codeOf(await w.say("um x bacon, retirar, pix"))
+    await fresh()
+    state.script = () => ({ intent: "menu" })
+    assert.match(await w.say("se eu pedir dois x tudo, qual valor total?"), /42,00/)
+    assert.match(await w.say("qual valor da média metade calabresa metade portuguesa?"), /45,50/)
+    state.store = "https://loja.exemplo.invalid"
+    try { assert.match(await w.say("passa o link pra pedir pfv"), /loja.exemplo.invalid/) } finally { state.store = null }
+    await fresh()
+    state.script = (_, at) => ({ doubt: { about: "product", products: [at("Pizza Média 30cm")], text: "pizza média portuguesa" } })
+    await w.say("pizza média portuguesa")
+    assert.match(JSON.stringify((await w.chat()).cart), /Portuguesa/)
+    await fresh()
+    state.script = (_, at) => ({ edits: [item(at("Pizza Média 30cm"), { choices: [{ group: 1, option: 2, quantity: 1, half: "both" }] })] })
+    assert.match(await w.say("pizza média de calabresa sem cebola"), /conferir com a equipe/)
+    assert.equal((await w.chat()).state, "waiting")
+    assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0)
+    await fresh()
+  })
+
   await t.test("a yes after a side question gets the full summary again", async () => {
     const before = (await w.orders()).length
     await w.say(pickup)

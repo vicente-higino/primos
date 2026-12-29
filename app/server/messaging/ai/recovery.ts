@@ -9,10 +9,10 @@ export const outage = "Conversa interrompida. Confira as mensagens recuperadas"
 export function risk(body: string) {
   const text = normalize(body)
   if (/^cancelar avisos[.!]?$/.test(text)) return
-  if (/^(parar|sair|stop)[.!]?$/.test(text) ||
+  if (/^((por favor|pfv?r?)[, ]+)?(parar|sair|stop)([, ]+(por favor|pfv?r?))?[.!]*$/.test(text) ||
       /\b(sem ia|nao (?:quero|autorizo|use|aceito) (?:mais |a |o |usar |uso de |ser atendid[oa] por |um |uma )*(?:ia|robo|bot|inteligencia artificial)|revogo (?:a )?(?:autorizacao|permissao))\b/.test(text))
     return aiWithdrawal
-  if (/\b(alerg\w*|anafil\w*|intoleran\w*|celiac\w*|contaminacao cruzada)\b/.test(text)) return "Alergia ou restrição alimentar"
+  if (/\b(alerg\w*|anafil\w*|intoleran\w*|celiac\w*|contaminacao cruzada|nao (posso|pode) (comer|consumir|ingerir)|nem tracos|tracos de)\b/.test(text)) return "Alergia ou restrição alimentar"
   if (/\b(cancel\w*|estorno|reembolso|desisti)\b/.test(text)) return "Cancelamento ou reembolso"
   if (/\b(atendente|humano|pessoa)\b/.test(text)) return "Cliente pediu atendimento humano"
   if (/\b(nao sei|em duvida|mudei de ideia|quero mudar|quero trocar|corrigindo|na verdade|talvez|nao era|nao quero)\b/.test(text))

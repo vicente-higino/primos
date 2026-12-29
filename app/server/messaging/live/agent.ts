@@ -67,6 +67,7 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 }
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
+const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
 /** Said to close a conversation, in the many ways these customers do it. */
 const isThanks = (text: string) => { const said = simple(text).replace(/[🙏👍]+/gu, " obrigado ").split(/[^a-z0-9]+/).filter(Boolean); return said.some(w => closing.test(w)) && said.every(w => closing.test(w) || polite.has(w)) }
@@ -81,15 +82,16 @@ const isYes = (text: string) => isConfirm(text) || /^(sim|s|isso|pode|esta certo
 const readingMs = 3_000
 const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|boa noite|tudo bem|td bem)[ ,!]*)+$/.test(simple(text))
 /** Only the menu, whatever the courtesy around it. Anything about a product goes on to be read. */
-const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w)) }
+const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return (said.includes("link") && said.every(w => menuWords.has(w) || ["pra", "para", "pedir", "fazer", "pedido"].includes(w))) || (said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w))) }
 const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos manda mande mandar envia envie enviar passa passar mostra mostrar ver veja pode poderia consegue quero queria gostaria tem teria de do da dos o a um uma seu voces vcs ai aqui por favor pf pfv pfvr qual e cardapio cardapios menu completo online link hoje".split(" "))
 const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais( nada)?)$/.test(simple(text))
 /** "Me avisa quando sair", with nothing else to do about it. */
-const asksNotice = (text: string) => { const said = normalize(text); return /\bavis(a|ar|e|em|o)\b|\binform(a|ar|e)\b/.test(said) && /\b(quando|assim que|qnd|qdo)\b.{0,30}\b(sair|saindo|sai|saiu|estiver|tiver|ficar|pront[oa]|chegar|vindo|entregador)\b/.test(said) && !/\b(nao|sem|troc\w*|mais um\w*|adicion\w*|acrescent\w*|coloca|tira|cancel\w*|x|cachorro|pizza|coca)\b/.test(said) }
+const asksNotice = (text: string) => { const said = normalize(text); return /\bavis(a|ar|e|em|o)\b|\b(inform|cham)(a|ar|e)\b/.test(said) && /\b(quando|assim que|qnd|qdo)\b.{0,30}\b(sair|saindo|sai|saiu|estiver|tiver|ficar|pront[oa]|chegar|vindo|entregador)\b/.test(said) && !/\b(nao|sem|troc\w*|mais um\w*|adicion\w*|acrescent\w*|coloca|tira|cancel\w*|x|cachorro|pizza|coca)\b/.test(said) }
 /** "Tá funcionando?", "vocês estão abertos?", "tão entregando ainda?", with no more than a greeting around. */
 const asksOpen = (text: string) => /^((oi+|ola|opa|bom dia|boa (tarde|noite)|tudo bem)[ ,!.?]*)*((vcs?|voces?|ainda|hoje|ja|a loja|o restaurante|ai)\s+)*((ta|tao|esta|estao|to)\s+)?((vcs?|voces?|ainda|ja)\s+)*(funcionando|abert[oa]s?|atendendo|entregando|fazendo entregas?)(\s+(ainda|hoje|ja|agora|ai|por favor|pfv?|pra entrega|para entrega))*[ ?!.]*$/.test(simple(text))
 // A status question must stand on its own. "Meu pedido" is just as common in a cancellation or a change.
-const statusWords = new Set("oi ola bom boa dia tarde noite e o a os as do da de meu minha pedido entrega entregador motoboy lanche pizza ja ainda ai aqui por favor pf pfv vcs voces podem me dizer saber queria quero qual como que onde quando esta ta ficou fica vai pra para chegar sair saiu entregar pronto pronta em preparo caminho falta muito mais tempo quanto demora demorando estou to aguardando esperando cade status andamento".split(" "))
+const asksDelivery = (text: string) => /^((oi|ola|vcs|voces)[, ]+)*(tem|temos|faz|fazem) (entregas?|delivery)( hoje| agora)?$/.test(simple(text))
+const statusWords = new Set("oi ola bom boa dia tarde noite e o a os as do da de meu minha pedido entrega entregador motoboy lanche pizza ja ainda ai aqui por favor pf pfv vcs voces podem me dizer saber queria quero qual como que onde quando esta ta ficou fica vai pra para pro buscar retirar chegar sair saiu entregar pronto pronta em preparo caminho falta muito mais tempo quanto demora demorando estou to aguardando esperando cade status andamento".split(" "))
 function aboutOrder(text: string) {
   const phrase = simple(text)
   return /\b(aguardando|esperando|cade|onde|status|andamento|demora\w*|falta muito|saiu|pront[oa]|quanto tempo|meu pedido)\b/.test(phrase)
@@ -99,7 +101,7 @@ function aboutOrder(text: string) {
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
-  return tx.order.findFirst({ where: { waQuote: { chatId }, canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, delivery: { select: { state: true } } } })
+  return tx.order.findFirst({ where: { waQuote: { chatId }, canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, promisedAt: true, delivery: { select: { arrival: true, state: true } } } })
 }
 
 type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>> }
@@ -200,15 +202,17 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // Nothing here needs the model, so it does not wait for the question about AI either.
   if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
     return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), keepQuote: true }
+  // These answers do not end the pending consent conversation.
+  const side = () => "info:" + randomUUID()
   const agreedAlready = !config.askConsent || !!chat.consentAt, info = messages.every(m => m.kind === "text" && !m.choice) ? infoAsk(text, cartOf(chat).asked) : null
   if (info && !info.rest && !(info.pay && await payingOf(chat.id))) {
     const told = await infoText(info)
     // In the middle of an order, its question comes again right after.
     if (told && open.open && agreedAlready && cartOf(chat).asked && !order && !await payingOf(chat.id)) return after(told, await takeOrder(deps, config, claimed, ""))
-    if (told) return { do: "answer", body: open.open ? told : told + "\n\n" + words.closed(open.when), keepQuote: true }
+    if (told) return { do: "answer", body: open.open ? told : told + "\n\n" + words.closed(open.when), keepQuote: true, key: side() }
   }
   // The first thing many ask. Closed, it is answered with when it opens.
-  if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && asksOpen(text) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: words.open(open.until), choices: [taps.menu], keepQuote: true }
+  if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && (asksOpen(text) || asksDelivery(text)) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: asksDelivery(text) ? words.feeRange(feeSpan(await deliveryPlan())) : words.open(open.until), choices: [taps.menu], keepQuote: true, key: side() }
   if (config.askConsent && !chat.consentAt) {
     const prompt = await db.waOutbound.findFirst({
       where: { chatId: chat.id, kind: "agent", state: left, body: { in: [words.consent, words.consentAgain] },
@@ -219,14 +223,14 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     // Closed, there is no order to write down, so nothing is asked. What needs no model is still answered.
     if (!prompt) return open.open ? { do: "answer", body: words.consent, choices: ask } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
     // A tap identifies the consent question even after a menu link. Free text must answer it directly.
-    const direct = !last.choice && messages.length === 1 && /^(sim(,? pode( anotar)?)?|autorizo( o uso de ia)?|aceito)$/.test(simple(last.body))
+    const direct = !question(last.body) && !last.choice && messages.length === 1 && /^(sim(,? pode( anotar)?)?|autorizo( o uso de ia)?|aceito)$/.test(simple(last.body))
       && (await lastPrompt(chat.id, last.at))?.id === prompt.id
     if (last.choice === taps.agree.id || direct) {
       // The order they had already written is not asked for again.
-      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, NOT: { key: { startsWith: "primos:info:" } }, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
-      text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !(link && isMenuAsk(body))).join("\n")
+      text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !asksOpen(body) && !asksDelivery(body) && infoAsk(body)?.rest !== "" && !(link && isMenuAsk(body))).join("\n")
       const also = infoAsk(text), known = also?.rest ? await infoText(also) : null
       if (known) text = also!.rest
       if (!open.open) { const next = after(known, await whileClosed(deps, config, claimed, text, link, sent, true)); return next.do === "answer" ? { ...next, consent: true } : next }
@@ -250,7 +254,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const yes = tapped.findLast(m => m.choice!.startsWith("ok:")), other = tapped.filter(m => !m.choice!.startsWith("ok:"))
   const confirmed = (quoteId: string): Outcome => open.open ? { do: "confirm", quoteId } : { do: "answer", body: words.closed(open.when) }
   // The button alone, or tapped twice. Followed by "tira a cebola" it is a change, and nothing is confirmed.
-  if (yes && !said.length && !other.length && !pin) return confirmed(yes.choice!.slice(3))
+  if (yes && !spoken.some(question) && !said.length && !other.length && !pin) return confirmed(yes.choice!.slice(3))
   text = spoken.join("\n")
   // Asked next to an order: told first, and the order is read without it.
   const besides = info?.rest ? await infoText(info) : null
@@ -261,7 +265,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     if (quote) {
       const prompt = await lastPrompt(chat.id, last.at)
       const shown = prompt !== null && prompt.key.startsWith("primos:quote:" + quote.id)
-      if (shown && spoken.length === 1 && isYes(spoken[0]) && +last.at > +prompt.sent + readingMs) return confirmed(quote.id)
+      if (shown && !question(text) && spoken.length === 1 && isYes(spoken[0]) && +last.at > +prompt.sent + readingMs) return confirmed(quote.id)
       return { do: "answer", body: shown ? words.confirm : words.review(quote.summary), choices: taps.confirm(quote.id, aheadOf(quote)),
         miss: shown, keepQuote: true, key: "quote:" + quote.id + ":" + randomUUID() }
     }
@@ -278,9 +282,16 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (order) {
     // Among what customers ask the most, and it is what already happens.
     if (asksNotice(text)) return { do: "answer", body: order.delivery?.state === "dispatched" ? words.status(order.number, "saiu para entrega") : words.willTell(order.number, !!order.delivery), choices: [taps.human], keepQuote: true }
-    if (aboutOrder(text) || isGreeting(text)) return { do: "answer", body: words.status(order.number, order.delivery?.state === "dispatched" ? "saiu para entrega" : states[order.status]), choices: [taps.human] }
+    if (aboutOrder(text) || isGreeting(text)) {
+      const when = +(order.delivery?.arrival ?? order.promisedAt)
+      return { do: "answer", body: words.status(order.number, order.delivery?.state === "dispatched" ? "saiu para entrega" : states[order.status], when > now && (order.delivery || order.status !== "ready") ? when : undefined), choices: [taps.human] }
+    }
     // It may be a change, one more thing or a new order. Making a second order by mistake is worse than asking.
     return { do: "hand", reason: "Sobre o pedido #" + order.number + ", em andamento", body: words.handoff }
+  }
+  if (quote && open.open && !pin && !tapped.length && aboutOrder(text) && /\b(tempo|demora\w*|falta muito)\b/.test(simple(text))) {
+    const step = await db.$transaction(tx => nextStep(tx, chat, structuredClone(cartOf(chat)), now))
+    if (!("body" in step)) return { do: "answer", body: words.estimate(step.when, !!step.order.delivery), choices: taps.confirm(quote.id, aheadOf(quote)), keepQuote: true }
   }
   if (isDiscard(text)) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (!open.open) return after(besides, await whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined))
@@ -446,6 +457,12 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (named.length) { const link = await deps.menuLink(); return { do: "answer", body: words.asked(named, link), ...link ? {} : { choices: [taps.menu] }, ...pin ? { cart } : { keepQuote: true } } }
   }
   if (nothing && pin) return go(cart)
+  if (nothing && d.intent === "order" && !cart.asked && cart.lines.length === 1) {
+    const line = cart.lines[0], flat = (s: string) => simple(s).replace(/[^a-z0-9]+/g, " ").trim()
+    const repeated = flat(text).replace(/^(quero )?(um |uma |1 )?/, "").replace(/ como eu falei$/, "").replace(/ (pra |para )?retirar$/, "")
+    const names = Object.keys(line.changes).filter(k => k.startsWith("-")).map(k => flat(k.slice(1)))
+    if (line.quantity === 1 && repeated === flat(line.name) + (names.length ? " sem " + names.join(" e ") : "")) return go(cart)
+  }
   if (nothing) {
     if (d.intent === "hours") return { do: "answer", body: words.open(claimed.open.open ? claimed.open.until : null), keepQuote: true }
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
@@ -521,7 +538,7 @@ async function local(cart: LiveCart, text: string): Promise<LiveCart | null> {
     return tender === null ? null : { ...cart, tender, asked: undefined }
   }
   const about = (said: string) => { const next = structuredClone(cart); aboutPin(next, said); delete next.asked; return next }
-  if (cart.asked === "near") {
+  if (cart.asked === "near" && !question(text)) {
     const number = /^(?:(?:sim|isso|e|s)(?: mesmo)?[ ,]+)?(?:(?:numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/n|sem numero)$/.exec(phrase)?.[1]
     if (number) return { ...cart, address: nearAddress(cart, /\d/.test(number) ? number.toUpperCase() : "S/N"), asked: undefined }
     if (((isAck(text) || isYes(text)) && !isThanks(text)) || /^((sim|isso)[ ,]+)?(e )?(ness[ae]|ess[ae])( rua)?( mesm[ao])?$/.test(phrase) || phrase === "e") return about("near")

@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp conversation review in Brazilian Portuguese
+
+The agent now distinguishes questions from approval, honours polite stop requests, flags dietary restrictions and complaints locally, and keeps draft items through pre-consent questions. Price, timing and status questions use the restaurant's own data. Corrections, item-specific omissions, extras, pizza sizes and flavours are checked against what the customer wrote and the available choices. A request to remove a fixed ingredient goes to the team.
+
+All 32 parts selected by `npm test -- changed` passed across the initial run and the targeted `whatsapp-live` retry. A product in a mixed order was mistaken for an ingredient to remove. The fix scopes the check to the item. Regression checks include the provider's different structured answers to the same text. The final targeted run passed 28 tests. The authorized gpt-6-luna evaluation used the original 200 fictional scripts from 55c1f5e, isolated PostgreSQL databases, simulated WhatsApp and no charges to customers. In the final run, 169 scenarios kept their expected outcome and 30 issues cleared. The remaining pizza request needed a staff check because the recipe did not support removing onion. Of 120 scripted purchases, 119 matched and one stopped for that review. No unexpected orders or missed opt-outs were observed. Across the baseline, five intermediate runs and one final run the estimated model spend was US$0.617435. The intermediate runs exposed variability in option numbers and missing edits. The selected examples cannot predict live accuracy. Next, check the handoff and the confirmation flow on an approved pilot phone before widening use.
+
 ## WhatsApp confirmations, handoff and concurrent conversations
 
 A change or cancellation of a confirmed order goes to the team with its number. An edit, an unclear correction or a voice message ends the old summary, including a tap received with audio. A typed yes needs the current confirmation question as the latest reply. After a side question the customer sees the full summary again. When AI permission is requested, a tap or a direct, explicit reply is required within 30 minutes. The worker answers up to four different chats at once, with the existing lease and version check for each one.

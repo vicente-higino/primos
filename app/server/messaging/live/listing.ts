@@ -8,7 +8,7 @@ import { spoken } from "./prices.ts"
  */
 const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? de (?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bmolhos prontos\b/g, "ketchup mostarda maionese"],
   [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
-const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), normalize(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim(), wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
+const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), normalize(text).replace(/\bs\/(?=\s*[a-z])/g, "sem ").replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim(), wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
 function distance(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
@@ -66,7 +66,7 @@ function cuts(own: string[], others = false) {
 /** "Dois de linguiça, um sem pimentão e o outro sem cebola": the first words are about both. "Um com molho e outro sem" leaves the last word out. */
 function shared(own: string[], count: number) {
   const [head, ...each] = cuts(own, true)
-  if (each.length !== count || !each.some(c => /^outr[oa]s?$/.test(c[0])) || !/^(dois|duas|tres|quatro|[2-9]x?|0[2-9])$/.test(head[0])) return null
+  if (each.length !== count || !each.some(c => /^outr[oa]s?$/.test(c[0])) || !/^(dois|duas|tres|quatro|[2-9]x?|0[2-9])$/.test(head.find(w => !opening.has(w)) ?? "")) return null
   const trimmed = each.map(c => { const last = c.findLastIndex(w => !/^(e|o|a|os|as)$/.test(w)); return c.slice(0, last + 1) })
   const bare = trimmed.findIndex(c => c.at(-1) === "sem"), told = bare < 0 ? -1 : trimmed.findIndex((c, i) => i !== bare && c.includes("com"))
   if (told >= 0) { const at = trimmed[told].indexOf("com"); trimmed[bare].push(...trimmed[told].slice(at + 1)); trimmed[told].splice(at) }
@@ -82,6 +82,15 @@ export function byChoice(items: MenuItem[], text: string): { product: MenuItem; 
   const own = goods(text), cut = cuts(own, true)
   if (cut.length !== 1) return null
   const said = cut[0], first = said.find(w => numbers[w] || /^\d{1,2}x?$/.test(w))
+  // A unique size and a whole flavour, with no other unaccounted words.
+  const phrase = said.filter(w => !opening.has(w) && w !== "doce" && w !== "a" && w !== first).join(" ")
+  const pizzas = items.flatMap(product => product.groups.flatMap((group, g) => !group.halves ? [] : group.options.flatMap((option, o) => {
+    const [kind, ...size] = wordsOf(product.name).filter(w => !/^\d+cm$/.test(w))
+    const flavour = flat(option.label)
+    if (!size.length || ![ [kind, ...size, flavour].join(" "), [kind, flavour, ...size].join(" ") ].includes(phrase)) return []
+    return [{ product, group: g + 1, option: o + 1, quantity: first ? numbers[first] ?? parseInt(first, 10) : 1 }]
+  })))
+  if (pizzas.length === 1) return pizzas[0]
   const found = items.flatMap(product => product.groups.flatMap((group, g) => group.halves || (group.max ?? 1) > 1 ? [] : group.options.flatMap((option, o) => { const name = wordsOf(option.label); return name.length === 1 && name[0].length > 5 && said.some(w => like(w, name[0])) ? [{ product, group: g + 1, option: o + 1 }] : [] })))
   return found.length === 1 && found[0].product.removable.length ? { ...found[0], quantity: first ? numbers[first] ?? parseInt(first, 10) : 1 } : null
 }
@@ -110,7 +119,7 @@ export function smallest(items: MenuItem[], text: string, about = ""): { text: s
   const flavours = new Set(pizzas.flatMap(i => i.groups.filter(g => g.halves).flatMap(g => g.options.flatMap(o => wordsOf(o.label)))).filter(w => w.length > 3)), named = /\b(media|grande|familia|gigante)\b/.exec(flat(least.name))?.[1]
   if (!named) return null
   let done = false
-  const next = text.replace(/\bpequen(?:a|inha)(s?)\b/gi, (word, many: string, at: number) => {
+  const next = text.replace(/\b(?:pequen(?:a|inha)|menor)(s?)\b/gi, (word, many: string, at: number) => {
     const ahead = wordsOf(text.slice(at + word.length)).slice(0, 4), behind = wordsOf(text.slice(0, at)).slice(-3)
     if (behind.some(w => /^(batatas?|porcao|coca|refri\w*|fritas?)$/.test(w))) return word
     if (!behind.some(w => /^pizzas?$/.test(w)) && !ahead.some(w => flavours.has(w)) && !/\bpizzas?\b/.test(flat(about))) return word
@@ -201,6 +210,7 @@ function readList(product: MenuItem, part: string) {
     if (/^(sem|tir\w*|retir\w*|menos|nao)$/.test(w)) off = true
     else if (/^(com|c)$/.test(w)) { off = false; opened = true }
     else if (/^(so|somente|apenas)$/.test(w)) {
+      if (off && takes.test(said[i - 1])) return
       off = false
       // "Só um cachorro de linguiça" counts sandwiches. "Só com linguiça" and "batata palha somente" are about what goes in.
       const next = said.slice(i + 1).find(x => !/^(com|c|o|a|os|as)$/.test(x)), last = said.slice(i + 1).every(x => /^(por|favor|pfv?|mesmo|ta|ok)$/.test(x))
@@ -220,13 +230,14 @@ export function plainlyOff(product: MenuItem, part: string): string[] {
   })
 }
 
-const takes = /^(sem|tir\w*|retir\w*|remov\w*|exclu\w*)$/, gives = /^(com|mais|so|tro(?:ca|car|que)|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
+const takes = /^(sem|menos|tir\w*|retir\w*|remov\w*|exclu\w*)$/, gives = /^(com|mais|so|tro(?:ca|car|que)|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
 /** What they want gone, in their words. "Não quero" counts, and "troca o refri por" does not. */
 export function takenOff(text: string): string[] {
   const said = wordsOf(text), gone: string[] = []
   let on = false
   said.forEach((w, i) => {
     if (takes.test(w) || (/^(quero|precisa|precisava)$/.test(w) && said[i - 1] === "nao")) on = true
+    else if (on && w === "so" && takes.test(said[i - 1])) return
     else if (gives.test(w) || elsewhere.test(w)) on = false
     else if (on) gone.push(w)
   })
@@ -252,6 +263,14 @@ export function choicesOff(product: MenuItem, changes: Record<string, string>, t
     return words.length && inside.every(l => gone.some(w => like(w, l))) ? [{ group: group.label, option: found.option.label, words }] : []
   })
 }
+/** Never proceed past a request the selected recipe cannot honour. */
+export function fixedIngredient(product: MenuItem, changes: Record<string, string>, text: string) {
+  const gone = takenOff(text)
+  if (!gone.length) return false
+  const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id]))
+  return [...product.parts, ...chosen.flatMap(o => o.parts)].some(p => !p.removable && flat(p.name) !== flat(product.name) && !product.removable.includes(p.name) && wordsOf(p.name).every(w => gone.includes(w)))
+}
+
 /** Everything that may be left out of a product as chosen, for whoever asked to take off something else. */
 export function removals(product: MenuItem, changes: Record<string, string> = {}): string[] {
   const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])), drinks = product.groups.flatMap(g => { const found = none(g); return found && changes[g.label] && changes[g.label] !== found.option.label ? [found.option.label.slice(4)] : [] })
@@ -259,6 +278,7 @@ export function removals(product: MenuItem, changes: Record<string, string> = {}
 }
 /** The words are all about taking off one thing of one line. Null when there is any doubt, and then the message is read whole. */
 export function onlyTakesOff(lines: { id: string; productId: string; quantity: number; changes: Record<string, string> }[], items: MenuItem[], text: string): { line: string; set?: Record<string, string> } | null {
+  text = text.replace(/^\s*(?:n[aã]o[,\s]+)?(?:pera|espera|calma)(?: a[ií])?[,\s]+/i, "")
   const gone = takenOff(text).filter(w => !filler.has(w)), said = wordsOf(text).filter(w => !takes.test(w) && !filler.has(w))
   if (!gone.length || gone.length !== said.length) return null
   // The pizza has a sauce, and the burger next to it has the other molho.
@@ -269,6 +289,9 @@ export function onlyTakesOff(lines: { id: string; productId: string; quantity: n
     if (gone.every(w => saysRelish([w]))) { const names = relishOf(product).filter(name => !line.changes["-" + name]); return names.length ? [{ line: line.id, set: Object.fromEntries(names.map(name => ["-" + name, "remove"])) }] : [] }
     const off = choicesOff(product, line.changes, text).filter(c => line.changes[c.group] !== c.option), names = wordsOf(product.name)
     if (off.length && gone.every(w => off.some(c => c.words.includes(w)))) return [{ line: line.id, set: Object.fromEntries(off.map(c => [c.group, c.option])) }]
+    const remove = plainlyOff(product, text)
+    if (line.quantity === 1 && remove.length && gone.every(w => remove.some(name => wordsOf(name).some(n => like(w, n)))))
+      return [{ line: line.id, set: Object.fromEntries(remove.map(name => ["-" + name, "remove"])) }]
     return line.quantity === 1 && gone.every(w => w.length > 3 && names.some(n => like(w, n))) ? [{ line: line.id }] : []
   })
   return found.length === 1 ? found[0] : null
