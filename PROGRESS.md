@@ -3,6 +3,17 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: the customer, the profile column and the messages beside the order
+
+Done on 2026-12-29 (owner request). Unreleased.
+
+- **Customer:** the name at the top of a conversation opens the form of Clientes, to see, register or edit. **Usar no rascunho** and **Repetir** there go to the draft of that conversation. A saved name now replaces the WhatsApp one in the list and the heading.
+- **Profile column:** **Ocultar perfil** hides it on wide screens, and each screen remembers it.
+- **Messages:** a column beside the order on screens from 1180 px, and **Conversa** on the others, with the number of new messages.
+- **Fixed:** a message arriving while staff put an order together made saving fail. The order is still refused when the draft itself changed or somebody else took the conversation.
+
+Verified on 2026-12-29: unit tests and every suite `npm test -- changed` picked, with emulated touch and mouse. Not tried with a real conversation.
+
 ## WhatsApp: earlier addresses and repeating in the draft
 
 Done on 2026-12-29 (owner request). Unreleased.

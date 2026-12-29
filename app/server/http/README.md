@@ -17,7 +17,7 @@
 
 | Endpoint under /api/whatsapp | Permission, all with orders.view and messaging.view on a general screen |
 | --- | --- |
-| GET / | Chats, health and, with messaging.assign, who may answer |
+| GET / | Chats, with the name in Clientes for orders.create, health and, with messaging.assign, who may answer |
 | GET chat?id=&before= | One conversation, 60 entries a page |
 | GET profile?id=&offset= | Chat orders, newest first, 10 per page. With orders.create also includes a uniquely matched customer, linked orders and saved addresses. `places` lists each address once, up to 30. Combined value only with customers.insights outside a blind count |
 | POST / discardDraft | messaging.reply and orders.create, own human chat, matching version, no payment pending. Invalidates the summary and clears only the draft |

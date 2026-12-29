@@ -9,7 +9,9 @@ import WhatsappProfile from "./WhatsappProfile"
 import { Dialog, Submit } from "../financial/parts"
 import { HelpButton } from "../help/Help"
 import { useLive } from "../live"
-import type { Access } from "../permissions"
+import CustomerBook from "../CustomerBook"
+import { phoneKey, type Customer } from "../customers"
+import { accessFrom, type Access } from "../permissions"
 import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
 import { money } from "../ticketLabels"
@@ -18,13 +20,14 @@ import { useReport } from "../useReport"
 import AgentClosed from "./AgentClosed"
 import WhatsappOrder from "./WhatsappOrder"
 import WhatsappPerformance from "./WhatsappPerformance"
-import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
+import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView, type ChatPlace } from "./model"
+import { chatPlace } from "./places"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
 /** Shows an order opened from a conversation. `repeat` puts it in the draft of that conversation instead of a separate order. */
 type ShowOrder = (opened: { id: string; number: string }, close: () => void, repeat?: (order: RestaurantOrder) => void) => ReactNode
 const phoneText = (phone: string) => phone.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")
-const nameOf = (chat: Pick<ChatRow, "name" | "phone">) => chat.name || phoneText(chat.phone)
+const nameOf = (chat: Pick<ChatRow, "name" | "customer" | "phone">) => chat.customer || chat.name || phoneText(chat.phone)
 /** Before a quote, only the current menu subtotal is known. Never price old choices that no longer fit. */
 function draftPrice(chat: ChatView, menu: Menu | null) {
   if (chat.quote) return money(chat.quote.totalCents / 100)
@@ -38,6 +41,11 @@ function draftPrice(chat: ChatView, menu: Menu | null) {
 /** What the row asks of whoever reads it, before anything else. */
 const needs = (chat: ChatRow) => !chat.muted && (chat.approvals > 0 || chat.problems > 0 || chat.state === "waiting")
 const tones: Partial<Record<OutboundState, string>> = { failed: "text-danger", uncertain: "text-danger", approval: "text-warning" }
+
+/** Whether the profile stays beside the conversation, on this screen. */
+const profileKey = "primos-whatsapp-profile"
+const readOnly = accessFrom([])
+function storedProfile() { try { return localStorage.getItem(profileKey) !== "hidden" } catch { return true } }
 
 function useCommand(done: () => void) {
   const { online } = useLive(), [busy, setBusy] = useState(false), [error, setError] = useState("")
@@ -105,9 +113,10 @@ function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access:
   </div>
 }
 
-function Thread({ id, health, agents, access, call, refresh, back, order }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder }) {
+function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void }) {
   const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setBody] = useState(""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | (Entry & { from: "agent" | "staff" })>()
-  const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder }>()
+  const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder; chosen?: ChatPlace }>()
+  const [person, setPerson] = useState<{ customer?: Customer; shared: boolean; start?: "edit" }>()
   const [opened, setOpened] = useState<{ id: string; number: string }>()
   const [undo, setUndo] = useState<Sent>(), [opening, setOpening] = useState(false)
   const { data: chat, failed } = useReport<ChatView>(`/api/whatsapp/chat?id=${id}${before ? "&before=" + encodeURIComponent(before) : ""}`, true, refresh, orders)
@@ -128,9 +137,9 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
   const canEdit = may && !chat.muted && !health.demo && !!menu && access["orders.create"]
   const blocked = call.blocked || opening || !!chat.paying
   // Keep the version seen at opening. A live refresh must never authorise replacing a newer cart.
-  async function edit(previous?: RestaurantOrder) {
+  async function edit(previous?: RestaurantOrder, chosen?: ChatPlace) {
     if (!chat || blocked) { if (chat?.paying) call.setError("Há um pagamento em andamento nesta conversa. Espere terminar para montar outro pedido."); return }
-    setOpening(true); setSaid(""); call.setError("")
+    setOpening(true); setSaid(""); setBefore(""); call.setError("")
     try {
       let snapshot = chat
       if (!mine || chat.state !== "human") {
@@ -138,9 +147,22 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
         snapshot = await request<ChatView>("/api/whatsapp/chat?id=" + id, { signal: AbortSignal.timeout(20_000) })
         if (snapshot.assignee !== staff?.login || snapshot.paying) { call.setError("A conversa mudou. Confira o atendimento."); return }
       }
-      setEditing({ chat: snapshot, previous })
+      setEditing({ chat: snapshot, previous, chosen })
       setAsk("order")
     } catch { call.setError("Não foi possível abrir o pedido. Confira a conversa.") }
+    finally { setOpening(false) }
+  }
+  // A new message is on the screen beside the order, so it does not undo what was keyed in. A draft changed elsewhere does.
+  const version = !editing ? chat.version : mine && chat.state === "human" && !chat.paying && JSON.stringify(chat.draft) === JSON.stringify(editing.chat.draft) ? Math.max(chat.version, editing.chat.version) : editing.chat.version
+  const heard = editing?.chat.entries.at(-1)?.at ?? ""
+  const mayMatch = access["orders.create"] && !chat.muted
+  async function openPerson(start?: "edit") {
+    if (!chat || opening) return
+    setOpening(true); call.setError("")
+    try {
+      const { customer, others = [] } = await request<{ customer: Customer | null; others?: Customer[] }>("/api/customers", { method: "POST", body: JSON.stringify({ action: "phone", phone: phoneKey(chat.phone) }), signal: AbortSignal.timeout(20_000) })
+      setPerson({ customer: customer && !others.length ? customer : undefined, shared: others.length > 0, start: customer ? others.length ? undefined : start : "edit" })
+    } catch { call.setError("Não foi possível abrir o cadastro. Tente novamente.") }
     finally { setOpening(false) }
   }
   const showProfile = !chat.muted && profile
@@ -150,7 +172,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
     event.preventDefault()
     if (!event.repeat) event.currentTarget.closest("form")?.requestSubmit()
   }
-  return <div className={chat.muted ? "min-w-0" : "grid min-w-0 content-start min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(19rem,35%)]"}>
+  return <div className={chat.muted ? "min-w-0" : `grid min-w-0 content-start ${beside ? "min-[1180px]:grid-cols-[minmax(0,1fr)_minmax(19rem,35%)]" : ""}`}>
     {!chat.muted && <div className="flex flex-wrap gap-2 border-0 border-b border-solid border-rule p-2 min-[1180px]:hidden">
       <Button className="min-[800px]:hidden" onClick={back}>Voltar</Button>
       <Button className="flex-1" aria-pressed={!profile} variant={!profile ? "contained" : "text"} onClick={() => setProfile(false)}>Conversa</Button>
@@ -159,10 +181,14 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
     <div className={`grid min-w-0 content-start ${showProfile ? "max-[1179px]:hidden" : ""}`}>
       <header className="flex flex-wrap items-center gap-x-3 border-0 border-b border-solid border-rule px-3 py-2">
         {chat.muted && <Button className="min-[800px]:hidden" onClick={back}>Voltar</Button>}
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-[#e5f4e9] text-lg font-bold text-ok">{chat.name.trim().charAt(0).toUpperCase() || "#"}</span>
-        <a className="grid min-h-12 min-w-0 flex-[1_1_9rem] content-center text-ink no-underline [overflow-wrap:anywhere]" href={"tel:" + chat.phone}>
-          <strong>{nameOf(chat)}</strong>{chat.name && <small className="text-muted">{phoneText(chat.phone)}</small>}
-        </a>
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-[#e5f4e9] text-lg font-bold text-ok">{(chat.customer || chat.name).trim().charAt(0).toUpperCase() || "#"}</span>
+        {mayMatch ? <button type="button" aria-haspopup="dialog" disabled={opening} onClick={() => void openPerson()}
+          className="grid min-h-12 min-w-0 flex-[1_1_9rem] cursor-pointer content-center rounded-md border-0 bg-transparent p-0 text-left text-ink hover:underline focus-visible:outline-2 [overflow-wrap:anywhere]">
+          <strong>{nameOf(chat)}</strong>{(chat.customer || chat.name) && <small className="text-muted">{phoneText(chat.phone)}</small>}
+        </button> : <a className="grid min-h-12 min-w-0 flex-[1_1_9rem] content-center text-ink no-underline [overflow-wrap:anywhere]" href={"tel:" + chat.phone}>
+          <strong>{nameOf(chat)}</strong>{(chat.customer || chat.name) && <small className="text-muted">{phoneText(chat.phone)}</small>}
+        </a>}
+        {!chat.muted && <Button className="max-[1179px]:hidden" aria-expanded={beside} onClick={() => setBeside(!beside)}>{beside ? "Ocultar perfil" : "Mostrar perfil"}</Button>}
         {chat.order && <Button variant="outlined" onClick={() => setOpened(chat.order!)}>Abrir pedido #{chat.order.number}</Button>}
         {may && !chat.muted && !mine && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
         <details className="min-w-0 open:basis-full">
@@ -223,11 +249,14 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
         </details>
       </div>
     </div>
-    {!chat.muted && <aside aria-label="Perfil e pedidos" className={`min-w-0 border-0 border-solid border-rule min-[1180px]:max-h-[max(36rem,80dvh)] min-[1180px]:overflow-y-auto min-[1180px]:border-l ${profile ? "" : "max-[1179px]:hidden"}`}>
-      <WhatsappProfile id={id} refresh={refresh} open={o => setOpened({ id: o.id, number: o.number })} repeat={canEdit ? edit : undefined} blocked={blocked} />
+    {!chat.muted && <aside aria-label="Perfil e pedidos" className={`min-w-0 border-0 border-solid border-rule min-[1180px]:max-h-[max(36rem,80dvh)] min-[1180px]:overflow-y-auto min-[1180px]:border-l ${beside ? "" : "min-[1180px]:hidden"} ${profile ? "" : "max-[1179px]:hidden"}`}>
+      <WhatsappProfile id={id} phone={chat.phone} phoneText={phoneText(chat.phone)} saved={!!chat.customer} person={mayMatch ? () => void openPerson("edit") : undefined} refresh={refresh} open={o => setOpened({ id: o.id, number: o.number })} repeat={canEdit ? edit : undefined} blocked={blocked} />
       {showProfile && call.error && <Notice severity="error">{call.error}</Notice>}
     </aside>}
     {opened && order(opened, () => setOpened(undefined), canEdit ? previous => void edit(previous) : undefined)}
+    {person && <CustomerBook orders={orders} close={() => { setPerson(undefined); call.refresh() }} initial={person.customer} only={!person.shared} start={person.start} useLabel="Usar no rascunho"
+      seed={{ name: person.shared ? "" : chat.name, phone: phoneKey(chat.phone), addresses: [] }}
+      select={canEdit && !chat.paying ? (_, address, previous, picked) => { setPerson(undefined); void edit(previous, address && (!previous || picked) ? chatPlace({ ...address, area: address.areaId }, address.label) : undefined) } : undefined} />}
     {ask === "erase" && <Dialog title="Apagar esta conversa?" busy={call.busy} close={() => setAsk(undefined)}>
       <form onSubmit={event => { event.preventDefault(); void call.command({ action: "erase", ...base }).then(ok => { if (ok) { setAsk(undefined); back() } }) }}>
         <p>As mensagens saem do Primos e não voltam. Os pedidos ficam. No celular e na Action Connect, a conversa continua.</p>
@@ -240,8 +269,10 @@ function Thread({ id, health, agents, access, call, refresh, back, order }: { id
         <Submit busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsk(undefined)}>Nunca atender</Submit>
       </form>
     </Dialog>}
-    {ask === "order" && editing && menu && <WhatsappOrder chat={editing.chat} previous={editing.previous} menu={menu} canSend={on && open && !chat.withdrawn && access["messaging.automate"]} close={() => { setEditing(undefined); setAsk(undefined) }} done={(message, discarded) => {
-      setUndo(discarded ? { ...editing.chat.draft, send: "draft", chatId: id, version: editing.chat.version + 1 } : undefined)
+    {ask === "order" && editing && menu && <WhatsappOrder chat={editing.chat} version={version} previous={editing.previous} chosen={editing.chosen}
+      conversation={{ count: chat.entries.filter(e => e.from === "customer" && e.at > heard).length, content: <div className="flex flex-col gap-3">{chat.entries.map(entry => <Bubble key={entry.id} entry={entry} access={readOnly} call={call} chatId={chat.id} resend={setAsk} />)}</div> }}
+      menu={menu} canSend={on && open && !chat.withdrawn && access["messaging.automate"]} close={() => { setEditing(undefined); setAsk(undefined) }} done={(message, discarded) => {
+      setUndo(discarded !== undefined ? { ...editing.chat.draft, send: "draft", chatId: id, version: discarded + 1 } : undefined)
       setEditing(undefined); setAsk(undefined); setProfile(false); setSaid(message); call.refresh()
     }} />}
     {ask && ask !== "erase" && ask !== "mute" && ask !== "order" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
@@ -258,6 +289,7 @@ type Filter = "needs" | "all"
 /** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
 export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: ShowOrder }) {
   const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs")
+  const [beside, setBeside] = useState(storedProfile)
   const { data, failed } = useReport<WhatsappView>("/api/whatsapp", true, refresh, orders), call = useCommand(() => setRefresh(n => n + 1))
   const chats = data?.chats ?? [], asking = chats.filter(needs), shown = (filter === "needs" ? asking : chats).toSorted((a, b) => Number(needs(b)) - Number(needs(a)))
   // The open conversation stays in the list, or answering it would make it vanish.
@@ -281,7 +313,7 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
           {list.map(chat => <Row key={chat.id} chat={chat} selected={chat.id === selected} open={() => { call.setError(""); select(chat.id) }} />)}
           {!list.length && <Empty>{filter === "needs" ? "Ninguém espera a equipe agora." : "Nenhuma conversa ainda."}</Empty>}
         </div>
-        {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} order={order} />
+        {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} order={order} beside={beside} setBeside={shown => { setBeside(shown); try { localStorage.setItem(profileKey, shown ? "shown" : "hidden") } catch { /* Only for this visit. */ } }} />
           : list.length > 0 && <p className="m-auto p-6 max-[799px]:hidden">Escolha uma conversa.</p>}
       </div>
       </>}
