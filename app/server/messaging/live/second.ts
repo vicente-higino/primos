@@ -4,20 +4,21 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
-import { counted, like, wordsOf } from "./listing.ts"
+import { counted, flat, like, wordsOf } from "./listing.ts"
 import { promptMenu } from "./model.ts"
 import { spoken } from "./prices.ts"
 
 /**
  * The order read a second time, from the whole conversation at once and without the order the server has put together
  * message by message. Two readings rarely make the same mistake, so where they part the customer says which one is right.
- * It is only a form, as the first one is: what it says never enters the order without the customer choosing it.
+ * The first form points at positions of the menu, and is off by one now and then. This one writes the names, so both never
+ * slip in the same way. It is only a form, as the first one is: what it says never enters the order without the customer choosing it.
  */
-const index = z.int().min(1).max(500)
+const name = z.string().max(120)
 export const reading = z.strictObject({
-  items: z.array(z.strictObject({ product: index, quantity: z.int().min(1).max(60), without: z.array(z.string().max(80)).max(20),
-    choices: z.array(z.strictObject({ group: index, option: index, quantity: z.int().min(1).max(10), half: z.enum(["both", "first", "second"]) })).max(20),
-    extras: z.array(z.strictObject({ extra: index, half: z.enum(["both", "first", "second"]) })).max(20) })).max(30),
+  items: z.array(z.strictObject({ product: name, quantity: z.int().min(1).max(60), without: z.array(z.string().max(80)).max(20),
+    choices: z.array(z.strictObject({ group: name, option: name, quantity: z.int().min(1).max(10), half: z.enum(["both", "first", "second"]) })).max(20),
+    extras: z.array(z.strictObject({ extra: name, half: z.enum(["both", "first", "second"]) })).max(20) })).max(30),
 })
 export type Reading2 = z.infer<typeof reading>
 
@@ -29,7 +30,7 @@ const instructions = [
   "Cada detalhe vale só para o item de que o cliente fala. Leia com cuidado a quem se refere: \"um com ovo e outro com bacon\", \"o x-egg sem milho\", \"os dois sem cebola\", \"nenhum com maionese\".",
   "Perguntar o preço, ou se tem, não é pedir. Se depois ele diz \"quero um\" ou \"me vê dois\", é o que ele perguntou, com os mesmos detalhes.",
   "As respostas do cliente às perguntas de restaurant valem: se ele escolheu uma opção, use a escolhida.",
-  "Números de products, groups, options e extras são as posições enviadas, começando em 1. lists guarda listas repetidas: options \"L1\" significa lists.L1.",
+  "product, group, option e extra são os nomes, copiados do menu exatamente como estão lá. lists guarda listas repetidas: options \"L1\" significa lists.L1.",
   "without usa somente nomes exatos de remove, só o que o cliente mandou tirar. extras é só o que ele pediu a mais: o que está em remove já vem no lanche, e só entra em extras se ele pedir extra, a mais ou em dobro. \"X-tudo com bacon\" não tem extra.",
   "choices usa somente opções enviadas. A quantidade de cada carne é por lanche, e não pelo total de lanches. Pizza de um sabor só: half both. Dois sabores: um first e outro second. Fora de pizza use sempre both.",
   "O que ele não disse, como a carne ou o refrigerante, vem como de costume: deixe choices sem aquele grupo. Só escreva em choices o que ele escolheu.",
@@ -65,16 +66,17 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
   const said = conversation.filter(t => t.from === "customer").map(t => t.text).join("\n"), words = wordsOf(said), named = (label: string) => words.some(w => like(w, wordsOf(label)[0]))
   const mine = lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [{ ...l, changes: whole(p, l.changes) }] : [] })
   if (mine.length !== lines.length) return null
-  const theirs: LiveLine[] = []
+  const theirs: LiveLine[] = [], called = <T extends { label?: string; name?: string }>(all: T[], n: string) => { const label = (x: T) => flat(x.label ?? x.name ?? ""); return all.find(x => label(x) === flat(n)) }
   for (const item of read.items) {
-    const p = products[item.product - 1]
+    const p = called(products, item.product)
     if (!p) return null
+    if (item.choices.some(c => { const g = called(p.groups, c.group); return !g || !called(g.options, c.option) })) return null
     let changes: Record<string, string> = {}
     const known = mine.filter(l => l.productId === p.id)
-    for (const [i, g] of p.groups.entries()) {
-      const picks = item.choices.filter(c => c.group === i + 1).flatMap(c => g.options[c.option - 1] ? [{ ...c, o: g.options[c.option - 1] }] : [])
+    for (const g of p.groups) {
+      const picks = item.choices.filter(c => called(p.groups, c.group) === g).map(c => ({ ...c, o: called(g.options, c.option)! }))
       if (g.halves) { for (const c of picks) for (const key of c.half === "both" ? halfKeys : [halfKeys[c.half === "first" ? 0 : 1]]) changes[key] = c.o.label; if (!halfKeys.every(k => changes[k])) return null
-        // A position off by one names a flavour nobody spoke of. The one in the order was spoken of.
+        // It may still name a flavour nobody spoke of, where the one in the order was spoken of.
         const flat_ = (label: string) => wordsOf(label).filter(w => w.length > 2), spoke = (label: string) => flat_(label).every(w => words.some(s => like(s, w)))
         if (halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
       else if (counted(g)) {
@@ -87,7 +89,7 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
     const mayGo = new Set([...p.removable, ...chosenOf(p, changes).flatMap(o => o.parts.filter(x => x.removable).map(x => x.name))])
     for (const name of item.without) if (mayGo.has(name)) changes["-" + name] = "remove"
     for (const x of item.extras) {
-      const extra = p.extras[x.extra - 1]
+      const extra = called(p.extras, x.extra)
       if (!extra) return null
       // What comes in the recipe is no extra unless they asked for more of it.
       if (extra.stockOut || (p.removable.some(n => wordsOf(n)[0] === wordsOf(extra.label)[0]) && !spoken(p.name, extra.label, said).more)) continue

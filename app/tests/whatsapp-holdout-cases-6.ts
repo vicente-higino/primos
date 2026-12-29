@@ -13,7 +13,7 @@ export const cases: Case[] = [
   ["Turno", "um x-tudo de frango, dois x-tudo de carne", "1T@Fr 2T"],
   ["Turno", "um primo chicken, um x-egg e uma lata de guaraná", "1pc 1E 1lc:Guaraná"],
   ["Turno", "dois cachorros de linguiça, tira o milho dos dois", "2dog:Linguiça-Milho"],
-  ["Turno", "um x-duplo sem pimentão e com cheddar e um x-duplo sem nada disso", ""],
+  ["Turno", "um x-duplo sem pimentão e com cheddar e um x-duplo sem nada disso", "1D-Pimentão+Cheddar 1D"],
 
   ["Menos", "um x-tudo sem cebola, por favor, cebola me dá azia", "1T-Cebola"],
   ["Menos", "x-bacon com tudo menos tomate e milho", "1B-Tomate-Milho"],

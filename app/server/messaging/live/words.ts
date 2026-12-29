@@ -16,6 +16,8 @@ export const taps = {
   confirm: (quote: string, ahead = false): Choice[] => [{ id: "ok:" + quote, title: ahead ? "Confirmar e pagar" : "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
   pay: (methods: { id: string; name: string }[]): Choice[] => methods.map(m => ({ id: "pay:" + m.id, title: m.name })),
   /** Any of the ways to pay the courier or at the counter. Which one is asked next. */
+  /** The one reading there is, when the message by itself was not understood. */
+  guess: (key: string): Choice[] => [{ id: "pair:" + key + ":2", title: "Isso mesmo" }, { id: "pair:" + key + ":0", title: "Não é isso" }, taps.human],
   /** Which of two readings of the whole order is theirs. The id says which two, so an old button chooses nothing. */
   pair: (key: string): Choice[] => [{ id: "pair:" + key + ":1", title: "Opção 1" }, { id: "pair:" + key + ":2", title: "Opção 2" }, { id: "pair:" + key + ":0", title: "Nenhuma das duas" }],
   door: (title: string): Choice => ({ id: "pay:door", title }),
@@ -156,6 +158,7 @@ export const words = {
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
+  guess: (lines: string[]) => `Entendi assim:\n${lines.map(l => "• " + l).join("\n")}\n\nEstá certo?`,
   pair: (first: string[], second: string[]) => `Só para não errar, qual é o seu pedido?\n\n*Opção 1*\n${first.map(l => "• " + l).join("\n")}\n\n*Opção 2*\n${second.map(l => "• " + l).join("\n")}`,
   repeated: (day: string, gone: string[]) => `Trouxe o seu pedido de ${day}, com os preços de hoje.` + (gone.length ? `\nNão deu para repetir tudo: ${gone.join("; ")}.` : ""),
   samePlace: (address: string) => `Entrega em ${address}, como da última vez.`,
@@ -184,3 +187,6 @@ export const words = {
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>
     `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\nPara mudar ou cancelar, fale com a equipe.`,
 }
+
+/** An answer that only asks for it to be said again. */
+export const vague = (body: string) => body.endsWith(words.items) || body.endsWith(words.line) || /(^|\n)(Não encontrei ".+" no cardápio|(Em|De) .+ (não )?dá para (acrescentar|tirar))/.test(body)

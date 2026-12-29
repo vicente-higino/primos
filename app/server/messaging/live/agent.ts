@@ -36,7 +36,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
-import { taps, words, type Choice } from "./words.ts"
+import { taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
@@ -140,7 +140,7 @@ function claim(chatId: number, config: LiveConfig, now: number, settle: number) 
 
 const aheadOf = (quote: { cart: Prisma.JsonValue }) => !!(quote.cart as LiveCart | null)?.method?.startsWith("now:")
 type Outcome =
-  | { do: "answer"; body: string; choices?: Choice[]; cart?: LiveCart | null; miss?: boolean; consent?: true; keepQuote?: true; key?: string; unpay?: string }
+  | { do: "answer"; body: string; choices?: Choice[]; cart?: LiveCart | null; miss?: boolean; /** Not sure enough to act on, so the whole conversation is read first. */ reread?: true; consent?: true; keepQuote?: true; key?: string; unpay?: string }
   | { do: "hand"; reason: string; body: string; cart?: LiveCart }
   | { do: "silent" }
   | { do: "order"; cart: LiveCart; place: Answer | null; answer?: Answer; /** Said before the next question. */ lead?: string; consent?: true; /** The payment given up for this. */ unpay?: string }
@@ -195,13 +195,17 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
  * still theirs to confirm.
  */
 async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim, outcome: Outcome): Promise<Outcome> {
-  if (!deps.second || outcome.do !== "order" || outcome.answer || outcome.place) return outcome
-  const { cart } = outcome, { products } = await shelf.sale()
-  if (!cart.type || !cart.method || !cart.lines.length || cart.review || cart.pick) return outcome
+  if (!deps.second) return outcome
+  // "Não entendi" is never the last word on it: the whole conversation may still tell, and then they only have to agree.
+  const lost = (outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && vague(outcome.answer.body)) || (outcome.do === "answer" && (outcome.reread || (!!outcome.miss && vague(outcome.body))))
+  if (!lost && (outcome.do !== "order" || outcome.answer || outcome.place)) return outcome
+  const cart = structuredClone(outcome.do === "order" ? outcome.cart : cartOf(chat)), { products } = await shelf.sale()
+  if (cart.review || cart.pick || (lost && placeAsks.has(cart.asked))) return outcome
+  if (!lost && (!cart.type || !cart.method || !cart.lines.length)) return outcome
   // Something is still to be chosen, and will be asked.
-  if (cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
+  if (!lost && cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
   const now = signature(cart.lines, products)
-  if (cart.seen === now) return outcome
+  if (!lost && cart.seen === now) return outcome
   const conversation = await recentTurns(chat, null, deps.now(), 60, 180), body = secondBody(products, conversation)
   if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return outcome
   const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
@@ -210,9 +214,14 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation)
-    if (choice && !other) cart.seen = now
-    if (!other) return outcome
-    const pair = { key: randomUUID().slice(0, 8), lines: other }
+    // The same order twice. A doubt about nothing they can name goes away with it.
+    if (!other) return choice?.items.length && outcome.do === "order" && cart.lines.length && (!lost || outcome.answer!.asked === "items") ? { ...outcome, answer: undefined, cart: { ...cart, before: undefined, asked: undefined, seen: now } } : outcome
+    const pair = { key: randomUUID().slice(0, 8), lines: other, ...(lost ? { guess: true as const } : {}) }
+    if (lost) {
+      delete cart.before
+      return { ...(outcome.do === "order" ? outcome : { do: "order" as const, ...(outcome.consent ? { consent: true as const } : {}) }), cart: { ...cart, pair }, place: null, answer: { body: words.guess(other.map(l => brief(l, products))), asked: "pair", choices: taps.guess(pair.key) } }
+    }
+    if (outcome.do !== "order") return outcome
     return { ...outcome, cart: { ...cart, pair }, answer: { body: words.pair(cart.lines.map(l => brief(l, products)), other.map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
   } catch (error) {
     if (!(error instanceof ModelError)) throw error
@@ -336,6 +345,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (besides) text = info!.rest
 
   const quote = await db.waQuote.findFirst({ where: { chatId: chat.id, state: "open", expiresAt: { gt: new Date(now) } } })
+  // "Isso", to the order just read back to them.
+  if (cartOf(chat).pair && !pin && !said.length && !yes) return takeOrder(deps, config, claimed, text, undefined, other.map(m => m.choice!))
   if (!pin && !other.length && !said.length) {
     if (quote) {
       const prompt = await lastPrompt(chat.id, last.at)
@@ -472,7 +483,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   text = text.replace(/(?<=\p{L}) ?\+ ?(?=\p{L})/gu, " mais ")
   if (cart.review) return { do: "order", cart, answer: checkQuestion(cart.review.checks[0]), place: null }
   if (cart.pair) {
-    const { key, lines } = cart.pair, picked_ = tapped.find(c => c.startsWith("pair:" + key + ":"))?.slice(-1) ?? /^(?:e )?(?:a |o )?(?:opcao )?(1|2|primeira?|segunda?|nenhuma)(?: opcao| das duas| mesmo| por favor)*$/.exec(simple(text))?.[1]?.replace(/^primeira?$/, "1").replace(/^segunda?$/, "2").replace("nenhuma", "0")
+    const { key, lines, guess } = cart.pair, picked_ = guess && !tapped.length && (isYes(text) || isAck(text)) ? "2" : guess && /^(nao|n|nao e isso|errado|ta errado)$/.test(simple(text)) ? "0" : tapped.find(c => c.startsWith("pair:" + key + ":"))?.slice(-1) ?? /^(?:e )?(?:a |o )?(?:opcao )?(1|2|primeira?|segunda?|nenhuma)(?: opcao| das duas| mesmo| por favor)*$/.exec(simple(text))?.[1]?.replace(/^primeira?$/, "1").replace(/^segunda?$/, "2").replace("nenhuma", "0")
     delete cart.pair
     delete cart.asked
     if (picked_ === "0") return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
@@ -628,6 +639,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const lost = (body: string, choices?: Choice[]): Outcome => ({ do: "answer", body, choices, miss: true })
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
+  if (d.intent === "discard" && cart.lines.length && d.edits.length && deps.second) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" }, miss: true, reread: true }
   if (d.intent === "discard") return cart.lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (fee && nothing) return (await tellFee(cart, ""))!
   // "Quanto custa a pizza?" may come back with a doubt about the size, but nobody ordered anything yet.

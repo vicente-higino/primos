@@ -64,7 +64,7 @@ export type LiveCart = {
   /** The address given before they chose to pick it up, should they change their mind again. Never leaves this order. */
   kept?: Pick<LiveCart, "address" | "point" | "pin" | "area">
   /** The other reading of the whole order, while they are asked which one is right, and the order both readings agreed on. */
-  pair?: { key: string; lines: LiveLine[] }; seen?: string
+  pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true }; seen?: string
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
 }
@@ -121,8 +121,9 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
   return shorter.length === 1 ? shorter[0] : option
 }
 
+const recent_ = (heard: string, text: string) => heard.replace(text, "").slice(-160)
 /** "Dois x-burguer com ovo" is one egg in each, whatever the form multiplied. */
-const each = (product: MenuItem, label: string, quantity: number, text: string) => quantity > 1 && !spoken(product.name, label, text).count && !/\b(dobr\w+|dupl[oa]|duas vezes)\b/.test(flat(text)) ? 1 : quantity
+const each = (product: MenuItem, label: string, quantity: number, text: string) => quantity > 1 && product.removable.some(n => wordsOf(n)[0] === wordsOf(label)[0]) && /\b(dobr\w+|duas vezes)\b/.test(flat(text)) ? 1 : quantity > 1 && !spoken(product.name, label, text).count && !/\b(dobr\w+|dupl[oa]|duas vezes)\b/.test(flat(text)) ? 1 : quantity
 
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
 function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string, products: MenuItem[], /** Their answer to the question just asked, which settles what the first words left open. */ latest = "", /** What the form had and the words do not bear out. It is asked, never dropped. */ unsure: Detail[] = []): LiveLine | Answer {
@@ -157,7 +158,9 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     const written = group && !group.halves && (group.max ?? 1) === 1
       ? group.options.filter(o => phrase.includes(" " + flat(o.label) + " ")).filter((o, _, all) =>
         !all.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " "))) : []
-    const option = written.length === 1 ? written[0] : named && named.group === pick.group ? group.options[named.option - 1] : picked && asWritten(picked, group.options, text)
+    const told_ = " " + flat(text + " " + recent_(heard, text)) + " ", asked__ = group?.halves && pick.half === "both" && picked && !told_.includes(" " + flat(picked.label) + " ") ? group.options.filter(o => told_.includes(" " + flat(o.label) + " ")).filter((o, _, all) => !all.some(x => x !== o && flat(x.label).includes(flat(o.label)))) : []
+    // "Quero uma dessa", of the calabresa they asked the price of, and the form points at the one beside it.
+    const option = written.length === 1 ? written[0] : asked__.length === 1 ? asked__[0] : named && named.group === pick.group ? group.options[named.option - 1] : picked && asWritten(picked, group.options, text)
     // Sometimes the model invents a group for a plain item. Ignore it only when the item is all that was named.
     if (!group && !product.groups.length && plain(own).replace(/^(um|uma|1) /, "").replace(/ (para |pra )?retirar( no)?$/, "") === plain(product.name)) continue
     if (!option) return { body: words.items, asked: "items" }
