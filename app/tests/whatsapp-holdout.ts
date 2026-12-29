@@ -19,12 +19,13 @@ import * as fifth from "./whatsapp-holdout-cases-5.ts"
 import * as sixth from "./whatsapp-holdout-cases-6.ts"
 import * as seventh from "./whatsapp-holdout-cases-7.ts"
 import * as eighth from "./whatsapp-holdout-cases-8.ts"
+import * as ninth from "./whatsapp-holdout-cases-9.ts"
 import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 /** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "6" ? sixth : process.env.WA_HOLDOUT_SET === "7" ? seventh : process.env.WA_HOLDOUT_SET === "8" ? eighth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "6" ? sixth : process.env.WA_HOLDOUT_SET === "7" ? seventh : process.env.WA_HOLDOUT_SET === "8" ? eighth : process.env.WA_HOLDOUT_SET === "9" ? ninth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
 const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : /^\d$/.test(process.env.WA_HOLDOUT_SET ?? "") ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }

@@ -410,7 +410,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   if (off.length === 1) next.lines = next.lines.map(l => l === off[0].line ? { ...l, changes: off[0].found.reduce(without, l.changes) } : l)
   // "De picanha" that no line got, when the words cannot be told apart. Never the usual one in silence.
   if (adds.length > 1 && !spoke) for (const { product, group } of adds.flatMap(e => { const product = products[e.product! - 1]; return product ? product.groups.filter(counted).map(group => ({ product, group })) : [] })) {
-    const missed = asksOption(group, text).filter(o => !next.lines.some(l => l.changes["#" + o.id]) && !takenOff(text).some(w => wordsOf(o.label).some(n => n.length > 3 && like(w, n))))
+    // The guaraná is an item of its own, and not the drink a pizza may have.
+    const apart = (o: { label: string }) => next.lines.some(l => l.productId !== product.id && [l.name, ...Object.values(l.changes)].some(v => wordsOf(o.label).some(w => w.length > 3 && wordsOf(v).includes(w))))
+    const missed = asksOption(group, text).filter(o => !apart(o) && !next.lines.some(l => l.changes["#" + o.id]) && !takenOff(text).some(w => wordsOf(o.label).some(n => n.length > 3 && like(w, n))))
     if (missed.length && !later.length && !/^sem /i.test(group.defaultLabel!)) later.push({ body: words.choose(product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)), asked: "choice" })
   }
   // The words may belong to any of the items. With only one they can mean, it is that one.
@@ -481,6 +483,8 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   // A doubt about nothing in particular, beside items it understood, is no doubt.
   const idle = d.edits.length > 0 && ((d.doubt?.about === "missing" && (d.doubt.text ? !flat(d.doubt.text) : !d.doubt.products.length))
     || (d.doubt?.about === "product" && !d.doubt.text && !d.doubt.products.length && adds.length >= askedTimes(text))
+    // The pizza it doubted is in the order, with its flavour.
+    || (d.doubt?.about === "product" && d.doubt.products.length === 1 && next.lines.some(l => { const p = products[d.doubt!.products[0] - 1]; return p?.id === l.productId && p.groups.some(g => g.halves) && halfKeys.every(k => l.changes[k]) }))
     || (d.doubt?.about === "quantity" && d.edits.every(e => e.op === "remove" || e.quantity !== null) && wordsOf(text).some(w => /^(\d{1,2}x?|um|uma|dois|duas|tres|quatro|cinco|seis)$/.test(w))))
   // What was in doubt went in by the customer's own words.
   const found_ = missed.length > 0 && ["product", "missing"].includes(d.doubt?.about ?? "") && (!d.doubt!.text || missed.some(m => m.phrase.includes(flat(d.doubt!.text!)) || flat(d.doubt!.text!).includes(m.phrase))) && d.doubt!.products.every(p => given.some(e => e.product === p))
