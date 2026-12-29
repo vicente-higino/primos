@@ -42,9 +42,12 @@ export type OrderLine = { id: string; productId: string; name: string; quantity:
 export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string; city: string }
 export type OrderDraft = { lines: OrderLine[]; type: "Delivery" | "Pickup" | null; address: OrderPlace | null; /** Where it is on the map, from the customer, the map or the team. */ point: Point | null; /** Chosen by hand. "default" is the fee of the store, outside every area. */ area: string | null; method: string | null; /** Cash the customer will pay with, as typed. Empty needs no change. */ tender: string; name: string }
 export type WhatsappOrder = OrderDraft & { chatId: number; version: number; send: "customer" | "kitchen" | "draft" }
+/** An address this customer already used or has saved. `address` is the whole text, as staff read it. */
+export type ChatPlace = { label: string; address: string; place: OrderPlace; point: Point | null; area: string | null }
 export type ChatProfile = {
   name: string; since: string | null; shared: boolean
   lastDelivery: { address: string; at: string } | null
+  /** The latest used first. A shared number only has those of this chat. */ places: ChatPlace[]
   completed: number; total: number | null
   orders: RestaurantOrder[]; more: boolean
 }

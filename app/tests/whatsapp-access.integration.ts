@@ -164,9 +164,13 @@ test("who may see, answer, stop and set up the WhatsApp agent", { skip: !isolate
     const signedIn = await login(manager.login, w.secret)
     const profile = async () => (await send("whatsapp/profile?id=" + chat.id, signedIn)).json()
     assert.equal((await profile()).name, customer.name)
+    // The team chooses among the saved addresses and those of earlier deliveries, each once.
+    await db.customer.update({ where: { id: customer.id }, data: { addresses: [{ label: "Casa", address: "Rua Fictícia, 10, Centro · Nova Iguaçu", reference: "Portão" }, { label: "Antigo", address: "Rua Velha, 1", reference: "", archived: true }] } })
+    assert.deepEqual((await profile()).places.filter((p: { label: string }) => !p.label.startsWith("Entrega")).map((p: { label: string; place: object }) => [p.label, p.place]), [["Casa", { street: "Rua Fictícia", number: "10", complement: "", district: "Centro", city: "Nova Iguaçu", reference: "Portão" }]])
     await db.customer.create({ data: { name: "Outra pessoa", searchName: "outra", shared: true, phone: customer.phone, addresses: [], actor: "gerente" } })
     assert.equal((await profile()).shared, true)
     assert.equal((await profile()).since, null)
+    assert.ok(!JSON.stringify((await profile()).places).includes("Casa"), "a shared number never shows somebody else's address")
     const copy = await db.$transaction(tx => customerCopy(tx, { ...audit } as never, customer.id))
     assert.ok(copy.whatsapp[0].mensagens.some(m => m.de === "cliente") && copy.whatsapp[0].mensagens.some(m => m.de === "restaurante"))
     await db.$transaction(tx => anonymize(tx, { ...audit } as never, { customerId: customer.id, version: customer.version, reason: "Pedido do titular" }))

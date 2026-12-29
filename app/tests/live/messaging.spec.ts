@@ -7,7 +7,9 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const at = new Date().toISOString()
   const chat = { id: 4, name: "Vicente", phone: "+5521900000164", state: "human", assignee: session.login, version: 1, problems: 0, approvals: 0 }
-  const order = { ...session.draft, number: "1128", status: "completed" }
+  const place = { street: "Rua de Teste", number: "12", complement: "", district: "Centro", city: "Cidade Teste", reference: "Portão" }
+  const order = { ...session.draft, number: "1128", status: "completed", stationTasks: [], orderType: "Delivery", delivery: { phone: "21900000164", address: "Rua de Teste, 12, Centro · Cidade Teste", reference: "Portão", collection: "prepaid", fee: 5, arrival: at, state: "delivered", version: 1, courierId: null, tendered: null, events: [] } }
+  let type: string | null = "Pickup", saved: { type?: string; address?: object } = {}
   const { id, productId, name } = order.lines[0]
   let lines = [{ id, productId, name, changes: {}, quantity: 1 }]
   const actions: string[] = []
@@ -20,15 +22,17 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
       expect(body.version).toBe(chat.version)
       actions.push(body.action ?? body.send)
       lines = body.lines ?? []
+      if (body.send) saved = body
       chat.version++
       return route.fulfill({ json: { ok: true, number: null, told: false } })
     }
-    if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Vicente Fictício", since: at, completed: 1, total: order.total, orders: [order], lastDelivery: { address: "Rua de Teste, 12", at } } })
+    if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Vicente Fictício", since: at, completed: 1, total: order.total, orders: [order], places: [], lastDelivery: { address: "Rua de Teste, 12", at } } })
     if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
       entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
-      draft: { lines, type: "Pickup", method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
+      draft: { lines, type, method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
     return route.fulfill({ json: { chats: [chat], health: { mode: "off" }, agents: [] } })
   })
+  await page.route("**/api/orders/search", route => route.fulfill({ json: { orders: [order], more: false } }))
   await signIn(page)
   await openView(page, "WhatsApp", tap)
   await tap(page.getByRole("button", { name: /^Todas/ }))
@@ -52,7 +56,26 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
   await tap(button("Desfazer"))
   await expect(button("Corrigir pedido")).toBeVisible()
   await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("último pedido")
-  expect(actions).toEqual(["draft", "discardDraft", "draft"])
+  // Opened, the order still repeats into this conversation, with the address it went to.
+  expect(saved).toMatchObject({ type: "Pickup", address: null })
+  type = null
+  await page.reload()
+  await openView(page, "WhatsApp", tap)
+  if (!await button("Corrigir pedido").isVisible()) { await tap(page.getByRole("button", { name: /^Todas/ })); await tap(page.getByRole("button", { name: /Vicente/ })) }
+  await expect(button("Corrigir pedido")).toBeVisible()
+  if (await button("Perfil e pedidos").isVisible()) await tap(button("Perfil e pedidos"))
+  await tap(page.getByText(/#1128 ·/))
+  await tap(button("Abrir pedido #1128"))
+  await expect(page.getByRole("dialog", { name: "Pedido 1128" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("whatsapp-opened.png") })
+  await tap(page.getByRole("dialog").getByRole("button", { name: "Repetir no rascunho" }))
+  await expect(page.getByRole("dialog").getByText("Repetir pedido #1128").first()).toBeVisible()
+  await tap(button("Conferir pedido"))
+  await expect(page.getByRole("dialog")).toContainText("Rua de Teste, 12, Centro")
+  await tap(button("Salvar rascunho"))
+  await expect(page.getByText("Rascunho salvo. Nada foi enviado.")).toBeVisible()
+  expect(saved).toMatchObject({ type: "Delivery", address: place })
+  expect(actions).toEqual(["draft", "discardDraft", "draft", "draft"])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 

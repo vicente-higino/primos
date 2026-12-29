@@ -655,7 +655,7 @@ function Workspace() {
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
         <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
-        : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} openCash={cashier ? () => setActiveView("cash") : undefined} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
+        : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} openCash={cashier ? () => setActiveView("cash") : undefined} order={(opened, close, repeat) => <OrderDialog {...opened} {...orderActions} {...(repeat ? { reorder: repeat, reorderLabel: "Repetir no rascunho" } : {})} key={opened.id} close={close} />} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
           ? <Messaging reply={access["messaging.reply"]} newId={createLocalId} draftId={sale.chat?.id}

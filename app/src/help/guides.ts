@@ -99,7 +99,7 @@ const list = [
   ], wrong: "Fechado, ele só recusa pedidos. Cardápio, preços, taxa de entrega, horário, endereço e formas de pagamento continuam sendo respondidos." },
   { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
-    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento. Para marcar o local, toque em **Marcar no mapa** ou **Corrigir no mapa**.",
+    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento. Os endereços já usados ficam em **Endereços anteriores**.",
     "Toque em **Conferir pedido**. Para continuar depois sem enviar nada, toque em **Salvar rascunho**.",
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
@@ -108,7 +108,7 @@ const list = [
     "Abra a conversa em **WhatsApp**. Em telas menores, toque em **Perfil e pedidos**.",
     "Confira o nome e a última entrega. Se o número for compartilhado, só aparecem pedidos desta conversa.",
     "Em **Histórico de pedidos**, toque no número para ver os itens. Abra o pedido para conferir a ficha completa.",
-    "Se puder registrar pedidos e responder, toque em **Repetir no rascunho** num pedido concluído. Confira os itens, os preços de hoje, a entrega e o pagamento antes de salvar ou enviar.",
+    "Toque em **Repetir no rascunho** num pedido concluído, na lista ou na ficha. O endereço vem junto, se a conversa não tiver outro. Escolha o pagamento e confira os preços de hoje.",
   ], wrong: "Repetir substitui os itens do rascunho só ao salvar ou enviar. Feche a edição para sair sem substituí-los." },
   { id: "whatsapp-discard", title: "Descartar um rascunho do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "limpar excluir apagar remover pedido inteiro desistiu cancelar desfazer", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**.",
