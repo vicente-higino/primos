@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.35
+
+Prepared on 2026-12-29 (owner request) with everything merged since 0.9.34: prices by channel for options and add-ons, shown in the list and set for several products, up to twelve options as buttons, the WhatsApp agent's second reading, cached menu and **Desempenho**, the mode of Point machines in the Caixa, and the restaurant's menu as the seed. Migration `202612290010_whatsapp_performance` only adds two tables.
+
+Next, once the restaurant's computer has it: publish the printed prices that waited for prices by channel (below).
+
 ## Prices by channel in sight, and set for several products
 
 Done on 2026-12-29 (owner request).
