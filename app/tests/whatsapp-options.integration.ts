@@ -36,6 +36,10 @@ talk(["dois x-tudo, um de frango"], [`1 X-tudo {${H}}`, `1 X-tudo {${F}}`], 4200
 talk([["um big primo com carne de frango e carne normal", one("Big primo", 1, meat(F))]], [`1 Big primo {${H}} {${F}}`], 3200)
 talk([["um x-bacon de picanha", one("X-bacon", 1, meat(P))], ["pensando bem deixa com a carne normal mesmo", { edits: [set(1, "X-bacon", 1, meat(H))] }]], [`1 X-bacon {${H}}`], 2050)
 talk(["quanto tá o x-tudo de picanha? +++ quero um"], [`1 X-tudo {${P}}`], 2600)
+// What the form had right and the words said in a way nobody listed: in the order, or asked, and never dropped.
+talk(["um x-tudo de frango e outro de carne normal"], [`1 X-tudo {${F}}`, `1 X-tudo {${H}}`], 4200)
+talk([["um x-tudo de frango", one("X-tudo", 1, meat(F))], ["não, pode ser de carne mesmo", { edits: [set(1, "X-tudo", 1, meat(H))] }]], [`1 X-tudo {${H}}`], 2100)
+talk([["x-tudo sem a parte do bacon", one("X-tudo", 1, { without: ["Bacon"] })]], [`1 X-tudo {${H}} -Bacon`], 2100)
 // Fries nobody asked for, where a guaraná was.
 talk([["me vê uma média de calabresa e um guaraná de 1,5 litro", { edits: [add("Pizza Média 30cm", 1, { choices: calabresa }), add("Batata pequena 145g")] }]], [`${pie} {${none}}`, "1 Refrigerante 2l ou 1,5l Sabor=Guaraná Antarctica 1,5 L"], 5300)
 // Each its own.

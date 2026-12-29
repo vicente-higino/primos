@@ -204,4 +204,14 @@ talk("Equipe", ["achei um cabelo na pizza"], { made: false, hand: /Reclamação/
 talk("Equipe", [["um x-tudo", { edits: [tudo] }], "tinha um bicho no lanche que vocês mandaram"], { made: false, hand: /Reclamação/, items: ["1 X-tudo"] })
 talk("Cardápio", [["um x-tudo sem molho cru", {}], "retirada", "pix", "@confirm"], { items: ["1 X-tudo " + raw], total: 2100 })
 
+// From the second sample: the words of one item landed on another, or were dropped without a question.
+talk("Preparo", [["dois x-duplo e duas batatas pequenas, um dos lanches sem maionese", { edits: [add("X-duplo", 1), add("X-duplo", 1, { without: ["Maionese"] }), add("Batata pequena 145g", 2)] }], "retirada", "pix", "@confirm"], { items: ["1 X-duplo", "1 X-duplo -Maionese", "2 Batata pequena 145g"] })
+talk("Preparo", [["um x-bacon, um x-tudo; no x-bacon não vai milho", { edits: [add("X-bacon", 1, { without: ["Milho"] }), tudo] }], "[Tirar ingrediente]", "retirada", "pix", "@confirm"], { items: ["1 X-bacon -Milho", "1 X-tudo"] })
+talk("Preparo", [["um x-tudo, a cebola pode tirar", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })
+talk("Preparo", [["um x-tudo, quero cheddar nele", { edits: [tudo] }], "[Incluir adicional]", "retirada", "pix", "@confirm"], { items: ["1 X-tudo +Cheddar=1"] })
+talk("Correções", [["um x-tudo sem cebola", { edits: [add("X-tudo", 1, noOnion)] }], ["mais um igual a esse", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["2 X-tudo -Cebola crua"], total: 4200 })
+talk("Correções", [["um x-tudo", { edits: [tudo] }], "retirada", "pix", "quanto ficou?", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Equipe", ["comi o lanche de vocês e fiquei com dor de barriga"], { made: false, hand: /Reclamação/ })
+talk("Equipe", ["passei mal depois do x-tudo de ontem, vomitei a noite toda"], { made: false, hand: /Reclamação/ })
+
 export const challenges = talks

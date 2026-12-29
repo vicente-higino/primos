@@ -16,7 +16,7 @@ export const numberOf = (word: string | undefined) => word === undefined ? undef
 const articles = set("o a os as"), glue = set("de do da dos das no na nos nas em ao aos por pelo pela para pra")
 /** Said around a correction, and meaning nothing by itself. */
 const around = set("nao e eh ah oi opa pera perai espera calma ops eita entao agora ai aliás alias mas so que na verdade pensando bem melhor desculpa foi mal olha tambem por favor pf pfv pfvr ta errado eu queria tinha pedido mudei ideia ok sim isso amigo amiga moco moca viu tudo")
-const corrects = /\b(na verdade|alias|pensando (bem|melhor)|errad[oa]|ops|corrigindo|mudei de ideia|(nao|pera|perai|espera|calma)\b.*\b(faz|quero|sao|manda))\b/
+const corrects = /\b(na verdade|alias|pensando (bem|melhor)|errad[oa]|ops|corrigindo|mudei de ideia|(nao|pera|perai|espera|calma)\b.*\b(faz|quero|sao|manda)|(nao|pera|perai|espera|calma|opa|ops) (sao |so )?(\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez))\b/
 const off = /^(sem|tir\w+|retir\w+|remov\w+|exclu\w+|menos)$/, dropping = /^(esquec(?:e|er|a|am)|cancel\w+|dispens\w+)$/, putting = /^(coloc\w+|bota\w*|poe|por|adicion\w+|acrescent\w+|inclu\w+|falt\w+)$/, keeping = /^(mant\w+|deix\w+|fic\w+)$/
 const whole = /^(complet[oa]s?|normal|normais)$/
 const kinds: [RegExp, RegExp][] = [[/^(lanches?|sanduiches?|hamburguer(es)?)$/, /^(sanduiches?|lanches?|hamburguer(es)?)/], [/^(bebidas?|refris?|refrigerantes?)$/, /^(bebidas?|refrigerantes?)/], [/^pizzas?$/, /^pizzas?/], [/^(batatas?|fritas|porc(ao|oes))$/, /^(batatas?|porcoes)/], [/^doces?$/, /^(doces?|sobremesas?)/]]
@@ -39,7 +39,7 @@ const titleOf = (line: LiveLine) => {
  */
 export function change(cart: { lines: LiveLine[]; last?: string[] }, items: MenuItem[], text: string, only?: string[]): Change | null {
   if (!cart.lines.length || /[?？]/u.test(text)) return null
-  const said = spelled(text).replace(/^esqueci(?: de)?[ ,]+(?=(?:inclu|adicion|acrescent|coloc|bota))/, "").replace(/\b((?:primeir|segund|terceir|ultim)[oa]) (?:lanche |item )?(?:vai sem|tira|sem)\b/g, "$1 sem"), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
+  const said = spelled(text).replace(/^esqueci(?: de)?[ ,]+(?=(?:inclu|adicion|acrescent|coloc|bota))/, "").replace(/\b((?:primeir|segund|terceir|ultim)[oa]) (?:lanche |item )?(?:vai sem|tira|sem)\b/g, "$1 sem").replace(/\b(?:igual|iguais) (?:a |ao |aos |as )?(?:ess[ea]s?|est[ea]s?|dess[ea]s?)\b/g, "desse"), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
   // "Não tira a cebola" is the opposite of "não, tira a cebola", and "tira tudo do x-tudo" is not the item.
   if (/\b(nao|nem) (?:precisa |e pra |e para |pode )?(tir|retir|remov|coloc|bot|poe|troc|mud|adicion|acrescent|volt|cancel|esquec|deix|faz|manda)/.test(said) || /\btudo\b/.test(said.replace(/\bx ?-?tudos?\b/g, "").replace(/\bcom tudo\b/g, ""))) return null
   try {
@@ -194,7 +194,7 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
   type Act = { can: (line: LiveLine) => boolean; run: (line: LiveLine) => void }
   const leave = (list: string[]): Act => ({ can: l => !!without(l, list) || !!added(l, list), run: l => { const plus = added(l, list); if (plus) delete l.changes["+" + plus]; else for (const n of without(l, list)!) l.changes["-" + n] = "remove" } })
   /** "Tira o cheddar" of an add-on they had asked for takes the add-on off, before anything of the recipe. */
-  const added = (line: LiveLine, list: string[]) => Object.keys(line.changes).filter(k => k.startsWith("+")).map(k => k.slice(1)).find(label => flat(label) === list.filter(w => !articles.has(w) && !/^(extras?|adicional)$/.test(w)).join(" "))
+  const added = (line: LiveLine, list: string[]) => Object.keys(line.changes).filter(k => k.startsWith("+")).map(k => k.slice(1)).find(label => flat(label) === list.filter(w => !articles.has(w) && !/^(extras?|adicional|ess[ea]|aquel[ea])$/.test(w)).join(" "))
   const give = (list: string[], pay: boolean): Act => ({ can: l => !!back(l, list) || (pay && !!extra(l, list)), run: l => { const names = back(l, list); if (names) for (const n of names) delete l.changes["-" + n]; else { const e = extra(l, list)!; l.changes["+" + e.label] = usesHalves(product(l)) ? "inteira" : String(e.count) } } })
   const complete: Act = { can: l => product(l).removable.length > 0, run: l => { for (const k of Object.keys(l.changes)) if (k.startsWith("-")) delete l.changes[k] } }
   /** Reads "a cebola do x-egg" and "cheddar em um": the act first, and then whom it is for. */
@@ -288,7 +288,8 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
   const more = words.indexOf("mais")
   if (more >= 0 && more <= 1 && (more === 0 || putting.test(words[0]) || /^(quero|manda|faz|me)$/.test(words[0]))) {
     const count = numberOf(words[more + 1])
-    if (!count) return giveUp()
+    // "Mais um igual, mas sem ovo": only the new one is without it.
+    if (!count || c.whole.some(w => w !== given && /^(sem|com|so)$/.test(w[0]))) return giveUp()
     const list = words.slice(more + 2), named_ = onMenu(list), found = list.length && !named_ ? refer(list, live()) : null
     if (list.length && list.every(w => !/^(de|do|da|ess[ea]s?|dess[ea]s?|dest[ea]s?|igual|iguais|mesm[oa]|segund[oa]|primeir[oa]|ultim[oa]|terceir[oa])$/.test(w))) {
       // By its name it is one as it comes on the menu, whatever was asked of the first.

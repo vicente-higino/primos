@@ -19,18 +19,18 @@ import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
 import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
-import { change } from "./change.ts"
+import { change, numberOf } from "./change.ts"
 import type { LiveConfig } from "./config.ts"
 import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type PayOption, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { programsOn } from "../../crm/quote.ts"
-import { flat, onlyTakesOff, saucesOf, smallest } from "./listing.ts"
+import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
 import { infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainOrder, preparedOrder, priceAsk } from "./read.ts"
-import { howItGoes, whichShown } from "./speech.ts"
+import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
@@ -434,6 +434,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (told) delete next.fee
     return { do: "order", cart: next, place, lead: [note, told].filter(Boolean).join("\n") || undefined }
   }
+  // "X-duplo + bacon". Not in the names of the menu, which have that sign too.
+  text = text.replace(/(?<=\p{L}) ?\+ ?(?=\p{L})/gu, " mais ")
   if (cart.review) return { do: "order", cart, answer: checkQuestion(cart.review.checks[0]), place: null }
   for (const choice of tapped) await tap(cart, choice, shelf)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.pin = "said"; delete cart.near; cart.type = "Delivery"; if (!text) return go(cart) }
@@ -512,6 +514,19 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (!rest || !/[a-z]{4}/i.test(rest)) return { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
     return after(words.noPromo, await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, rest))
   }
+  // "Quanto ficou?", of what is already in the order.
+  if (cart.lines.length && !cart.before && /^(e |entao |ai )*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando)( o)?( (tudo|total|ao todo|o pedido|pedido|no total|junto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart)
+  // "Duas latas", with one in the order: the two in all, or two more.
+  const again = cart.lines.length && !cart.before && !cart.asked && !deps.askAlways ? /^(\d{1,2}|dois|duas|tres|quatro|cinco|seis) (.+)$/.exec(flat(text)) : null
+  if (again) {
+    const count = numberOf(again[1])!, one = (name: string) => flat(name).replace(/ \d+ ?(cm|g|ml|l)$/, "").split(" ").map(w => w.replace(/s$/, "")).join(" "), same = cart.lines.filter(l => one(l.name) === one(again[2]))
+    if (same.length === 1 && count > same[0].quantity) {
+      const { menu } = await shelf.sale(), line = same[0], actual = line.quantity + count
+      line.quantity = actual
+      const review = { version: menu.version, checks: [{ kind: "quantity" as const, id: randomUUID(), productId: line.productId, name: line.name, expected: count, actual, split: false }] }
+      return go({ ...cart, review, asked: "check" }, checkQuestion(review.checks[0]))
+    }
+  }
   const small = smallest(selling, text, cart.before)
   if (small) return after(words.smallest(small.name), await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, small.text))
   /** The answer to a side question. An order being put together goes on right after it. */
@@ -551,6 +566,16 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     }
     if (d) { text = d.said ?? orderText; delete d.said }
   }
+  // "Isso", to the only thing they were asked about.
+  if (!d && cart.before && (isYes(text) || isAck(text)) && !isThanks(text)) {
+    const offered = (await lastPrompt(chat.id, claimed.messages.at(-1)!.at))?.choices.filter(c => c.id.startsWith("say:")) ?? [], one = offered.length === 1 ? selling.find(p => p.name === offered[0].id.slice(4)) : undefined
+    if (one && cart.lines.some(l => l.productId === one.id)) { delete cart.before; delete cart.asked; return go(cart) }
+    if (one) {
+      const off = plainlyOff(one, cart.before)
+      text = one.name
+      d = { intent: "order", edits: [{ op: "add", line: null, product: selling.indexOf(one) + 1, quantity: quantitySaid(cart.before), without: off, choices: one.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && (" " + flat(cart.before!) + " ").includes(" " + flat(o.label) + " ")); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }), extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
+    }
+  }
   const history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())
   d ??= await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) {
@@ -575,6 +600,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const names = Object.keys(line.changes).filter(k => k.startsWith("-")).map(k => flat(k.slice(1)))
     if (line.quantity === 1 && repeated === flat(line.name) + (names.length ? " sem " + names.join(" e ") : "")) return go(cart)
   }
+  // "A média", of the fries already in it, changes nothing.
+  if (nothing && !cart.asked && cart.lines.length && spelled(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").every(w => courtesy.has(w) || /^(o|a|os|as|um|uma)$/.test(w) || cart.lines.some(l => [l.name, ...Object.entries(l.changes).filter(([k]) => !/^[-+#]/.test(k)).map(([, v]) => v)].some(n => flat(n).split(" ").includes(w))))) return go(cart)
   if (nothing) {
     const until = claimed.open.open ? claimed.open.until : null
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }
@@ -587,7 +614,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const only = d.intent === "unrelated" ? words.onlyThis + " " : ""
     // "Deixa assim": what was in doubt is given up, and the rest of the order goes on.
     if (cart.before && cart.lines.length && d.intent === "order") { delete cart.before; delete cart.asked; return go(cart) }
-    return "body" in step ? lost(only + step.body, step.choices) : lost(only + words.line)
+    // "Ele é grande?", under the summary: it is shown again, with nothing to change.
+    return "body" in step ? lost(only + step.body, step.choices) : only ? go(cart, undefined, only.trim()) : lost(words.line)
   }
   const products = await shelf.sale(), methods = await shelf.ways(cart.type)
   const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods, history.filter(t => t.from === "customer").map(t => t.text).join("\n"))

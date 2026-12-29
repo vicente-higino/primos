@@ -52,7 +52,7 @@ const flat = (value: string) => spelled(value).replace(/[^a-z0-9]+/g, " ").trim(
 /** How the customer spoke of an add-on: how many, and whether as more than what comes. The rest of the message says nothing about it. */
 export function spoken(product: string, label: string, text: string) {
   const [first, ...others] = flat(label).split(" "), name = first + "s?" + (others.length ? "(?: " + others.join(" ") + ")?" : "")
-  const near = new RegExp("\\b(?:(extra|mais|adicional|adiciona|adicionar|acrescenta|acrescentar|coloca|bota|poe|dobro|dobra|duplo|reforca) (?:(?:de|o|a|porcao|pouco) )*)?(?:([2-9]|um|uma|dois|duas|tres|quatro) )?(?:(?:de|porcao|porcoes|fatias?) )*"
+  const near = new RegExp("\\b(?:(extra|mais|adicional|adicion(?:a|e|ar|ando)|acrescent(?:a|e|ar|ando)|coloc(?:a|ar|ando)|bot(?:a|ar|ando)|poe|pondo|dobro|dobra|duplo|reforca) (?:(?:de|o|a|porcao|pouco) )*)?(?:([2-9]|um|uma|dois|duas|tres|quatro) )?(?:(?:de|porcao|porcoes|fatias?) )*"
     + name + "\\b( extras?\\b| a mais\\b| adiciona(?:l|is)\\b| em dobro\\b| dobrado\\b| reforcado\\b)?", "g")
   // "Duplo cheddar" is a name there, not a second portion.
   const all = [...` ${flat(text)} `.replaceAll(` ${flat(product)} `, " / ").matchAll(near)], more = all.find(m => m[1] || m[3]), best = more ?? all.find(m => m[2])

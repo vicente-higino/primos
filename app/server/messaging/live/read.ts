@@ -9,7 +9,7 @@ import { courtesy, howItGoes, spelled } from "./speech.ts"
 
 const set = (words: string) => new Set(words.split(" "))
 /** Before the first item, and between two of them. */
-const opening = set("oi oii fala pessoal bora hj p ola opa oie eae eai bom boa dia tarde noite tudo bem gente prima primo amigo amiga moco moca me mim ve ver manda mandar mande faz fazer faca anota separa queria quero querer gostaria vou eu ai por favor pf pfv pfvr pra para pedir de um uma e o a os as mais | com voces vcs vc hoje so")
+const opening = set("comer oi oii fala pessoal bora hj p ola opa oie eae eai bom boa dia tarde noite tudo bem gente prima primo amigo amiga moco moca me mim ve ver manda mandar mande faz fazer faca anota separa queria quero querer gostaria vou eu ai por favor pf pfv pfvr pra para pedir de um uma e o a os as mais | com voces vcs vc hoje so")
 const adding = set("tambem coloca acrescenta adiciona bota poe inclui"), breaks = /^(\||e|mais|com|sem|extra)$/
 const sized = / \(?\d+ ?(cm|g|ml|l)\)?$/
 
@@ -131,7 +131,7 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
       // "Dois x-tudo e um sem cebola" may well be three.
       if (!made.length && words[at] === "e" && !words.slice(at, at + 4).some(w => /^d(eles|elas)$/.test(w))) { unclear ||= numberOf(words[at + 1]) !== undefined && /^(sem|com|complet[oa]s?|normal|normais)$/.test(words[at + 2] ?? ""); break }
       skip(/^(\||e|sendo|mas|so|em|de|o|a)$/)
-      const n = /^outr[oa]$/.test(words[at] ?? "") ? 1 : numberOf(words[at])
+      const n = /^outr[oa]$/.test(words[at] ?? "") ? 1 : words[at] === "metade" && !made.length && left % 2 === 0 && !p.groups.some(g => g.halves) ? left / 2 : numberOf(words[at])
       if (n === undefined || n > left || (n === left && !made.length)) { at = here; break }
       at++
       if (/^(deles|delas)$/.test(words[at] ?? "")) at++
@@ -152,6 +152,17 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
   function another(p: MenuItem): boolean {
     const last = edits.at(-1)!, back = at
     skip(/^(\||e|mais)$/)
+    // "Um x-tudo de frango e outro de carne normal". Beside a burger that was counted, "outro" may be the meat.
+    const one_ = /^outr[oa]$/.test(words[at] ?? ""), others = one_ ? 1 : (last.choices.length || last.without.length || last.extras.length) && /^(normal|normais|complet[oa]s?|tradiciona(l|is))$/.test(words[at + 1] ?? "") ? numberOf(words[at]) : undefined
+    if (others && !product(at + 1) && !p.groups.some(g => g.halves)) {
+      const one: Edit = { op: "add", line: null, product: items.indexOf(p) + 1, quantity: others, without: [], choices: [], extras: [], note: null }
+      if (words.slice(0, back).some(w => /^hamburguer/.test(w)) && !wordsOf(p.name).some(w => /^hamburguer/.test(w))) { unclear = true; at = back; return false }
+      const from = ++at, plain = /^(?:(?:de|com) (?:(?:a|o) )?)?(?:(?:carne|hamburguer) )?(?:normal|normais|comum|tradicional|tradicionais|complet[oa]s?)\b/.exec(words.slice(at).join(" "))
+      if (plain) at += plain[0].split(" ").length
+      if ((plain || details(one, p)) && at > from && (at === words.length || breaks.test(words[at]))) { split = true; edits.push(one); return true }
+      at = back
+      return false
+    }
     const n = numberOf(words[at]), g = p.groups.findIndex(x => !x.halves && (x.max ?? 1) === 1 && last.choices.some(c => p.groups[c.group - 1] === x))
     const chosen = n !== undefined && g >= 0 && words[at + 1] === "de" ? only(longest(words, at + 2, p.groups[g].options.filter(o => !o.stockOut), o => [flat(o.label)])) : null
     if (!chosen) { at = back; return false }
@@ -221,13 +232,14 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
   function meats(edit: Edit, p: MenuItem): boolean {
     for (const [i, g] of p.groups.entries()) {
       if (!counted(g) || edit.choices.some(c => c.group === i + 1)) continue
-      const own = new Set([...wordsOf(g.label), ...g.options.flatMap(o => wordsOf(o.label))].filter(w => w.length > 3)), fits = (w: string) => /^(com|de|a|as|o|os|um|uma|dois|duas|tres|quatro|\d|e|outr[oa]|mais|extras?|adiciona(l|is)|normal|normais|junto|todas?)$/.test(w) || own.has(w) || own.has(w.replace(/(es|s)$/, ""))
+      const own = new Set([...wordsOf(g.label), ...g.options.flatMap(o => wordsOf(o.label))].filter(w => w.length > 3)), fits = (w: string) => /^(com|de|a|as|o|os|um|uma|dois|duas|tres|quatro|\d|e|outra|mais|extras?|adiciona(l|is)|normal|normais|junto|todas?)$/.test(w) || own.has(w) || own.has(w.replace(/(es|s)$/, ""))
       let end = at
       while (end < words.length && end - at < 9 && fits(words[end])) end++
       for (; end > at; end--) {
         const run = words.slice(at, end)
         if (/^(e|com|de|a|as|o|os|um|uma|mais)$/.test(run.at(-1)!) && run.slice(-2).join(" ") !== "a mais" || !run.some(w => own.has(w) || own.has(w.replace(/(es|s)$/, "")))) continue
         // "Dois x-tudo, um de frango" is one of the two. "Uma carne de frango" is in each.
+        if ((g.min ?? 1) === 1 && run.some((w, k) => k > 0 && w !== "de" && numberOf(w) !== undefined && run[k - 1] === "e")) continue
         const lead = run.findIndex(w => numberOf(w) !== undefined || /^outr[oa]$/.test(w))
         if (lead >= 0 && lead <= 1 && edit.quantity! > 1 && !new RegExp("^" + wordsOf(g.label)[0] + "s?$|^hamburguer(es)?$").test(run[lead + 1] ?? "")) return false
         // "E outra normal" and "a normal" add nothing: the rest is as it comes.

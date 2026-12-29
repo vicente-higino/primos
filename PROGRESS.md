@@ -29,6 +29,18 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: asks instead of dropping
+
+Done on 2026-12-29, after the second sample. The two paid samples replay offline at 145 of 145 and 127 of 128, and the last one (nov-60) is a wrong expectation. **They are sentences already read, so the figure that counts is still to come: a third sample is written in `tests/whatsapp-holdout-cases-3.ts`, not run yet.**
+
+- **The words are the reference.** What the customer named has to be in the line or it is asked about: a removal or a meat only the form had, an add-on it left out or got wrong, and what no item took.
+- **Words go to their item by name**, not only by place: "um dos lanches sem maionese", "no x-bacon não vai tomate", "os dois sem cebola".
+- **"Um del valle" and "uma água com gás"** come in when the form left them out. "Isso", to the one thing offered, keeps the rest.
+- **Illness, and glass or plastic in the food**, go to the team at once.
+- **Practice without a model:** `WA_HOLDOUT_SET=treino` makes the form from the order in `tests/whatsapp-practice-cases.ts`, right or damaged, so any mistake is the server's. On first sight, the rounds after the first ended well in 95 of 100, 55 of 60, 56 of 60 and 63 of 64. Now all 397 do; of 448 damaged forms, 10 still end in a wrong order, mostly "sem salada" with one of the three missing.
+
+Next: run the third sample with the real model (about US$ 0.06, needs the owner's yes). No pilot before that.
+
 ## WhatsApp agent: second sample, 128 unseen conversations
 
 Paid run on 2026-12-29 (US$ 0.055), with the code of 5792c09 and menu 139. The sentences are in `tests/whatsapp-holdout-cases-2.ts`, written before the model saw them; the recorded answers stay out of Git in `data/wa-holdout-2`. Replay with `WA_HOLDOUT_SET=2`.

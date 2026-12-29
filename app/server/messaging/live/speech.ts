@@ -2,12 +2,15 @@ import { normalize } from "../../../src/search.ts"
 
 /** Written wrong often enough to be sure of, in Portuguese and in this trade. What two foods could mean is not here. */
 const spelling: [RegExp, string][] = [
-  [/\b(?:xis|chis|xiz|cheese|x)[ -]+(?=tud[ou]|bac|beic|beyc|eg|burg|dupl|frang|salad)/g, "x "], [/\bx ?tudu\b/g, "x tudo"], [/\bx ?tudao\b/g, "x tudo"], [/\bx ?eg\b/g, "x egg"],
+  [/\b(?:xis|chis|xiz|cheese|x)[ -]+(?=tud[ou]|bac|beic|beyc|eg|burg|dupl|frang|salad)/g, "x "], [/\bx ?tudu\b/g, "x tudo"], [/\bx ?tud(?:ao|inho)\b/g, "x tudo"], [/\bco(?:c|qu)inha\b/g, "coca"], [/\b(?:daquele jeito|no capricho|no grau|bem rechead[oa]s?)\b/g, ""], [/\bx ?eg\b/g, "x egg"],
   [/\bx ?burg(?:er|uer|ue|ers|uers)\b/g, "x burguer"], [/\bh?amburg(?:er|ue)(s?)\b|\bamburguer(s?)\b/g, "hamburguer$1$2"],
   [/\b(x?)(?:bacom|beicon|beycon|becon|baicon|baco)\b/g, "$1bacon"], [/\b(?:sebola|cebolla|ceboula)(s?)\b/g, "cebola$1"], [/\b(?:milo|milio|mio)\b/g, "milho"], [/\bervil(?:ia|a)(s?)\b/g, "ervilha$1"],
   [/\b(?:mu[sc]+arela|mozz?arela|mus+arella|mucarela)\b/g, "mussarela"], [/\bcalabr(?:eza|esaa|ezza)\b/g, "calabresa"], [/\bportugueza\b/g, "portuguesa"], [/\bcatupir[iy]\b/g, "catupiry"], [/\bchedd?ar?\b/g, "cheddar"],
   [/\b(?:piza|pitza|pissa|pitsa)(s?)\b/g, "pizza$1"], [/\b(?:hot ?dog|dog|dogao|cachorrao)(?:s|oes)?\b/g, "cachorro quente"], [/\bling[uü]?i[cs]+a\b/g, "linguica"], [/\bsalxixa\b/g, "salsicha"],
-  [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bnao (?:coloc[ae]|bota|ponha|poe|inclu[ai]|quero com|leva|(?:gosto|curto|suporto) (?:muito )?d[eoa]s?|gosto muito d[eoa]s?|(?:como|curto|suporto)|pode (?:ter|vir com)|precisa (?:de|por|vir com))\b|\b(?:odeio|detesto|dispenso)\b/g, "sem"],
+  [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bsem (?:por|colocar|botar|adicionar|incluir) /g, "sem "], [/\b(?:livre de|exceto|(?<!(?:coca|cola|guarana|pepsi|sprite|refri|lata|refrigerante) )zero|nada de|sem nada de|evit[ae]r?)(?= [a-z])/g, "sem"], [/\bnao (?:coloc[ae]|coloqu?em?|bot[ae]m?|ponham?|poe|inclu[ai]m?|quero com|leva|venham? com|vem com|vir com|(?:gosto|curto|suporto) (?:muito )?d[eoa]s?|gosto muito d[eoa]s?|(?:como|come|comem|curto|curte|suporto|suporta|gosta d[eoa]s?)|pode (?:ter|vir com)|precisa (?:de|por|vir com))\b|\b(?:odeio|detesto|dispenso)\b/g, "sem"],
+  [/\b([a-z]{3,}) (?:pode|pode vir|pode ficar|fica|continua)(?=\s*(?:$|[,.;!]))/g, "com $1"],
+  // "Só a cebola que tira, milho pode": the verb after what it takes off.
+  [/\b(?:so )?[oa]s? ([a-z]{3,}) (?:que |pode |podem |e pra |e para )(?:tira|tirar|tirem|retirar)\b[ ,;.]*(?=(e |tambem\b|por favor|pf\b|$)?)(?![oa]s? )/g, "sem $1 "],
   // "X egg s cebola" and "um c cheddar". Alone at the end, "s" is a yes.
   [/\bs (?=[a-z]{3,})/g, "sem "], [/\bc (?=[a-z]{3,})/g, "com "], [/\bbatatinhas?\b/g, "batata"],
   [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],

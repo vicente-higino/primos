@@ -8,16 +8,18 @@ import type { MenuItem, Option } from "../src/catalog.ts"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
-import { cost, worstCost } from "../server/messaging/live/model.ts"
+import { cost, sellable, worstCost, type Decision } from "../server/messaging/live/model.ts"
 import { audit, isolated } from "./operations.ts"
 import * as first from "./whatsapp-holdout-cases.ts"
 import * as second from "./whatsapp-holdout-cases-2.ts"
+import * as third from "./whatsapp-holdout-cases-3.ts"
+import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
-/** WA_HOLDOUT_SET=2 is the second sample, in data/wa-holdout-2. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : first
-const dir = again ? "data/wa-holdout-2/" : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
+/** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : again || process.env.WA_HOLDOUT_SET === "3" ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
 const price = (o: Option) => Math.round((o.prices?.WhatsApp ?? o.price) * 100), counted = (g: MenuItem["groups"][number]) => !g.halves && (g.max ?? 1) > 1 && !!g.defaultLabel
@@ -73,8 +75,12 @@ function customer(i: number, order: string, delivery: boolean) {
     if (units) { const code = Object.entries(codes).find(([, name]) => name === units[1])?.[0]; return String([...order.matchAll(/(\d+)(GG|dog|[a-z]{2}|[A-Z])/g)].filter(m => m[2] === code).reduce((sum, m) => sum + Number(m[1]), 0)) }
     const with_ = /com ou sem (.+?)\?/.exec(reply)
     if (with_) return (has("-" + with_[1]) ? "sem " : "com ") + with_[1]
-    if (/só com .* ou completo\?/.test(reply)) return "completo"
+    if (/só com .* ou completo\?/.test(reply)) return order.split("-").length > 5 ? "só com isso" : "completo"
     if (/^É .+ que você quer\?/m.test(reply)) return "isso"
+    if (/^Faltou incluir/.test(reply)) return "Não incluir"
+    const extra_ = /prefere incluir \d+× (.+?) extra/.exec(reply)
+    if (extra_) return has("+" + extra_[1]) ? "Incluir adicional" : "Sem adicional"
+    if (/^Não encontrei .*Quer (escolher outra opção|algum)\?/ms.test(reply)) return "só isso mesmo"
     const kept = /\[(Manter \d+)\]/.exec(reply)
     if (kept) return kept[1]
     const which = /Qual deles: (.+)\?/.exec(reply)?.[1].split(/, | ou /).find(name => [...order.matchAll(/\d+(GG|dog|[a-z]{2}|[A-Z])/g)].some(m => codes[m[1]] === name))
@@ -85,6 +91,40 @@ function customer(i: number, order: string, delivery: boolean) {
     if (!reply.includes("?") && nudges++ < 1) return "pode confirmar"
   }
 }
+
+/** What a model would answer that understood everything, or that lost or misplaced one thing. The server must get it right, or ask. */
+const harms = ["certo", "sem retirada", "sem adicional", "adicional trocado", "sem carne", "retirada a mais"] as const
+type Harm = typeof harms[number]
+function formOf(items: string[], menu: MenuItem[], harm: Harm): Partial<Decision> | null {
+  let harmed = harm === "certo"
+  const edits = items.map(line => {
+    const p = menu.filter(i => line.replace(/^\d+ /, "").startsWith(i.name)).sort((x, y) => y.name.length - x.name.length)[0], rest = line.slice(line.indexOf(p.name) + p.name.length)
+    let without = [...rest.matchAll(/ -(.+?)(?= [-+#]| [^ ]+ metade=| [^ =]+=|$)/g)].map(m => m[1]), extras = [...rest.matchAll(/ \+(.+?)=(\w+)/g)].map(m => ({ extra: p.extras.findIndex(e => e.label === m[1]) + 1, quantity: 1, half: "both" as const }))
+    let choices = p.groups.flatMap((g, i) => {
+      const one = (label: string, half: "both" | "first" | "second" = "both", quantity = 1) => ({ group: i + 1, option: g.options.findIndex(o => o.label === label) + 1, quantity, half })
+      if (g.halves) { const [x, y] = [/1ª metade=(.+?) 2ª metade=/.exec(rest)![1], /2ª metade=(.+?)(?= #|$)/.exec(rest)![1]]; return x === y ? [one(x)] : [one(x, "first"), one(y, "second")] }
+      if ((g.max ?? 1) > 1) return g.options.flatMap(o => { const n = new RegExp("#" + o.id + "=(\\d+)").exec(rest); return n ? [one(o.label, "both", Number(n[1]))] : [] })
+      const chosen = g.options.find(o => rest.includes(" " + g.label + "=" + o.label)); return chosen ? [one(chosen.label)] : []
+    })
+    if (harm === "sem retirada" && without.length) { without = without.slice(1); harmed = true }
+    if (harm === "sem adicional" && extras.length) { extras = extras.slice(1); harmed = true }
+    if (harm === "adicional trocado" && extras.length) { extras = extras.map(e => ({ ...e, extra: e.extra % p.extras.length + 1 })); harmed = true }
+    if (harm === "sem carne") { const left = choices.filter(c => !counted(p.groups[c.group - 1]) || p.groups[c.group - 1].options[c.option - 1].label === p.groups[c.group - 1].defaultLabel); if (left.length < choices.length) harmed = true; choices = left }
+    if (harm === "retirada a mais" && p.removable.length && !without.includes("Milho") && p.removable.includes("Milho")) { without = [...without, "Milho"]; harmed = true }
+    return { op: "add" as const, line: null, product: sellable(menu).findIndex(i => i.id === p.id) + 1, quantity: Number(/^\d+/.exec(line)![0]), without, choices, extras, note: null }
+  })
+  return harmed ? { edits } : null
+}
+
+/** The plainest way to order a line, so the correction after it is what is measured. */
+function saidOf(line: string, menu: MenuItem[]) {
+  const p = menu.filter(i => line.replace(/^\d+ /, "").startsWith(i.name)).sort((x, y) => y.name.length - x.name.length)[0], { quantity, choices, without, extras } = formOf([line], menu, "certo")!.edits![0]
+  const chosen = choices.filter(c => p.groups[c.group - 1].options[c.option - 1].label !== p.groups[c.group - 1].defaultLabel).map(c => { const g = p.groups[c.group - 1], label = g.options[c.option - 1].label.replace("Hambúrguer de ", ""); return (c.half === "both" ? "de " : c.half === "first" ? "metade " : "metade ") + label })
+  return [quantity, p.name.replace(/ \(?\d+ ?(cm|g|ml)\)?$/, ""), ...chosen, ...without.map(n => "sem " + n), ...extras.map(x => "com " + p.extras[x.extra - 1].label + " extra")].join(" ")
+}
+
+/** An address the recorded run never got to. The model reads these well, and nothing here is about them. */
+const place = (say: string) => { const found = /^(Rua Teste) (\d+), (Centro)$/.exec(say); return found ? { address: { street: found[1], number: found[2], district: found[3], complement: null, reference: null } } : undefined }
 
 test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, async t => {
   assert.ok(isolated)
@@ -99,6 +139,24 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
     }),
     ...none.map(([group, say, hand], i) => ({ follow: () => undefined, talk: { id: "sem-" + (i + 1), group, steps: [{ say }], end: { made: false, items: [], hand: hand ? /./ : false as const } } })),
   ]
+  if (process.env.WA_HOLDOUT_SET === "treino") {
+    const all = talks.splice(0)
+    for (const [i, [was, said, now]] of [...practice.changes, ...practice.thirdChanges, ...practice.fourthChanges, ...practice.fifthChanges].entries()) {
+      const from = expected(was, copy.items).items, to = expected(now, copy.items).items, read = (items: string[]) => items.length ? formOf(items, copy.items, "certo")!.edits! : [], left = [...to]
+      const kept = from.map(line => { const at = left.indexOf(line); return at >= 0 && left.splice(at, 1).length > 0 }), edits: NonNullable<Partial<Decision>["edits"]> = [], same = (line: string) => read([line])[0].product
+      from.forEach((line, n) => {
+        if (kept[n]) return
+        const twin = left.findIndex(x => same(x) === same(line)), at = twin < 0 && kept.filter(k => !k).length <= left.length ? 0 : twin
+        edits.push(at < 0 ? { op: "remove", line: n + 1, product: null, quantity: null, without: [], choices: [], extras: [], note: null } : { ...read(left.splice(at, 1))[0], op: "set", line: n + 1 })
+      })
+      edits.push(...read(left))
+      talks.push({ follow: customer(i, now, false), talk: { id: "muda-" + (i + 1), group: "mudança", steps: [{ say: from.map(l => saidOf(l, copy.items)).join(" e "), model: { edits: read(from) } }, { say: said, model: { edits } }, { say: "@confirm" }], end: { made: true, hand: false, items: to, type: "Pickup" } } })
+    }
+    for (const harm of harms) for (const { talk } of all) {
+      const i = Number(talk.id.slice(4)) - 1, form = formOf(talk.end.items ?? [], copy.items, harm)
+      if (form) talks.push({ follow: customer(i, cases[i][2], false), talk: { ...talk, id: talk.id + " " + harm, group: harm, steps: talk.steps.map(s => s.say === "@confirm" ? s : { ...s, model: form }), end: { ...talk.end, total: undefined, type: "Pickup" } } })
+    }
+  }
   const file = dir + "paid.jsonl", rows = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as Result) : [], recorded = new Map(rows.map(r => [r.id, r]))
   const w = await world({ WA_LIVE_PHONES: "todos" })
   w.state.store = "https://loja.exemplo.invalid"
@@ -115,14 +173,14 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
     if ([401, 403].includes(answer.status)) stop = "chave recusada"
     return answer
   }
-  const results: Result[] = [], waiting = talks.filter(({ talk }) => (!only || only.includes(talk.id) || only.includes(talk.group)) && (process.env.WA_HOLDOUT_DRY || !!key !== recorded.has(talk.id)))
+  const results: Result[] = [], waiting = talks.filter(({ talk }) => (!only || only.includes(talk.id) || only.includes(talk.group)) && (process.env.WA_HOLDOUT_DRY || process.env.WA_HOLDOUT_SET === "treino" || !!key !== recorded.has(talk.id)))
   queries.count = 0
-  await Promise.all(Array.from({ length: 5 }, async () => {
+  await Promise.all(Array.from({ length: process.env.WA_HOLDOUT_SET === "treino" ? 8 : 5 }, async () => {
     for (let next = waiting.shift(); next && !stop; next = waiting.shift()) {
       const { talk, follow } = next, old = recorded.get(talk.id)
       // A replay answers each message with the form the model gave to the same words then.
       const forms = new Map(old?.turns.flatMap(turn => turn.form.length ? [[turn.say, turn.form.at(-1)!] as const] : []))
-      const result = await converse(w, talk, key ? ask : undefined, follow, say => forms.get(say))
+      const result = await converse(w, talk, key ? ask : undefined, follow, say => forms.get(say) ?? place(say))
       if (stop) return
       if (key) appendFileSync(file, JSON.stringify(result) + "\n")
       results.push(result)
