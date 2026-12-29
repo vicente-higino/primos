@@ -192,6 +192,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // Without knowing which words are about this item, the form tells which, and the words that it was asked for at all.
     const picks = edit.choices.flatMap(c => product.groups[c.group - 1] === group ? group.options[c.option - 1] ?? [] : []), known = own ? null : picks.filter(o => asksOption(group, text).includes(o))
     const answer = latest && asksOption(group, latest).length ? latest : own, counts = answer ? countedIn(product, group, answer) : known!.length === 1 ? { [known![0].id!]: group.min ?? 1 } : null
+    // A drink nobody has to choose is never a question.
+    if (counts === "ask" && group.min === 0) continue
     if (counts === "ask") return { body: words.choose(product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)), asked: "choice" }
     // "Pode ser de carne mesmo": the words speak of the meat, and only the form says of which.
     const before = group.options.filter(o => kept["#" + o.id]), now = counts || !before.length || !wordsOf(latest || text).some(w => [wordsOf(group.label)[0], wordsOf(group.defaultLabel ?? "")[0]].some(n => n && like(w, n))) ? null
@@ -318,7 +320,11 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
       choices: chosenNow.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && [flat(o.label), flat(o.label) + "s"].some(label => (" " + flat(text) + " ").includes(" " + label + " "))); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }) }]
     : pie ? [pie]
     : guess ? [{ op: "add", line: null, product: products.indexOf(guess.product) + 1, quantity: guess.quantity, without: [], choices: [{ group: guess.group, option: guess.option, quantity: 1, half: "both" }], extras: [], note: null }]
-    : d.edits.map(e => swap && e.op === "add" && e.product === swap.from ? { ...e, product: swap.to, without: [], choices: [], extras: [] } : e)
+    : d.edits.map(e => {
+      // "Uma pizza gigante de mussarela", and the form left the flavour out.
+      const bare = e.op === "add" && e.product !== null && products[e.product - 1]?.groups.some((g, i) => g.halves && !e.choices.some(c => c.group === i + 1)) ? pizzaOf(products, e.product, text) : null
+      return bare && d.edits.filter(x => x.op === "add" && x.product !== null && products[x.product - 1]?.groups.some(g => g.halves)).length === 1 ? { ...e, choices: [...e.choices, ...bare.choices] } : e
+    }).map(e => swap && e.op === "add" && e.product === swap.from ? { ...e, product: swap.to, without: [], choices: [], extras: [] } : e)
   // "Um del valle", which the form left out or only had a doubt about.
   const asked_ = d.intent === "order" && !cart.before ? askedOnes(text) : [], missed = given_.some(e => e.op !== "add") || given_.filter(e => e.op === "add" && e.product !== null).length >= asked_.length ? [] : asked_.flatMap(phrase => { const found = namedIn(phrase, products).some(p => given_.some(e => e.product === products.indexOf(p) + 1)) ? null : onlyChoice(products, phrase); return found && !given_.some(e => e.product === products.indexOf(found.product) + 1) ? [{ ...found, phrase }] : [] })
   const given: Decision["edits"] = [...given_, ...missed.map(m => ({ op: "add" as const, line: null, product: products.indexOf(m.product) + 1, quantity: m.quantity, without: [], choices: [{ group: m.group, option: m.option, quantity: 1, half: "both" as const }], extras: [], note: null }))]

@@ -206,7 +206,10 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   if (!lost && cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
   const now = signature(cart.lines, products)
   if (!lost && cart.seen === now) return outcome
-  const conversation = await recentTurns(chat, null, deps.now(), 60, 180), body = secondBody(products, conversation)
+  // Where they live and what they are called say nothing about the order, so neither is sent again.
+  const own = [cart.address?.street, cart.address?.complement, cart.address?.reference, cart.address?.district, cart.name].flatMap(part => part && part.trim().length > 2 ? [part.trim()] : [])
+  const hidden = (text: string) => own.reduce((said, part) => said.replaceAll(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[…]"), text)
+  const conversation = (await recentTurns(chat, null, deps.now(), 60, 180)).map(t => ({ ...t, text: hidden(t.text) })), body = secondBody(products, conversation)
   if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return outcome
   const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
   if ("full" in room) return outcome
