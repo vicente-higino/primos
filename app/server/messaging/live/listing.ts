@@ -60,11 +60,13 @@ export function parts(text: string, count: number): string[] | null {
   return shared(own, count) ?? (cut.length === count ? cut.map(c => c.join(" ")) : null)
 }
 const goods = (text: string) => { const said = wordsOf(text), end = said.findIndex((w, i) => i > 0 && elsewhere.test(w)); return end < 0 ? said : said.slice(0, end) }
-const opening = new Set("certo blz beleza comer oi oii ola opa bom boa dia tarde noite tudo bem quero queria querer gostaria gostaria vou eu me ve ver manda mandar mande pode poderia fazer faz pedir pedido um favor por pf pfv hoje entao e ok sim de pra mim mais so amigo amiga prima primo anota ai seria serao sao vai ser".split(" ").filter(w => w !== "um"))
+const opening = new Set("pessoal desce separa prepara solta bota traz arruma arranja chefe fala salve alo ei eai gente moco moca certo blz beleza comer oi oii ola opa bom boa dia tarde noite tudo bem quero queria querer gostaria gostaria vou eu me ve ver manda mandar mande pode poderia fazer faz pedir pedido um favor por pf pfv hoje entao e ok sim de pra mim mais so amigo amiga prima primo anota ai seria serao sao vai ser".split(" ").filter(w => w !== "um"))
+/** What "mais um" is followed by when it is one more item, and not more of something in the one before. */
+const dish = /^(x|x[a-z]+|xis|pizzas?|big|duplo|hamburguer(es)?|cachorros?|batatas?|guarav\w+|guarana|cocas?|pepsis?|sprites?|fantas?|aguas?|latas?|ice|refri\w*)$/
 /** Cut at each quantity, and at "o outro" when asked to. */
 function cuts(own: string[], others = false) {
   const cut: string[][] = []
-  own.forEach((w, i) => { if (!cut.length || (others && /^outr[oa]s?$/.test(w)) || ((quantities.has(w) || /^\d{1,2}x?$/.test(w)) && !(i > 0 && beside.has(own[i - 1]) && own[i - 1] !== "e")
+  own.forEach((w, i) => { if (!cut.length || (others && /^outr[oa]s?$/.test(w)) || ((quantities.has(w) || /^\d{1,2}x?$/.test(w)) && !(i > 0 && beside.has(own[i - 1]) && own[i - 1] !== "e" && !(own[i - 1] === "mais" && dish.test(own[i + 1] ?? "")))
     // "Coca 2 litros" and "guaraná de 1,5" are one drink.
     && !(i > 0 && /^(litros?|l|ml|gramas?|cm)$/.test(own[i + 1] ?? ""))
     && !(i > 0 && /^\d+$/.test(own[i - 1]) && /^\d+$/.test(w)))) cut.push([w]); else cut.at(-1)!.push(w) })
@@ -450,6 +452,8 @@ export function addedIn(product: MenuItem, text: string) {
   const said = wordsOf(text), gone = takenOff(text), found = new Set<MenuItem["extras"][number]>()
   let on = false
   for (let i = 0; i < said.length; i++) {
+    // "Mais um x-tudo" is one more item.
+    if (said[i] === "mais" && /^(um|uma|dois|duas|tres|\d+)$/.test(said[i + 1] ?? "") && !product.extras.some(e => like(said[i + 2] ?? "", wordsOf(e.label)[0]))) { on = false; continue }
     if (/^(com|mais|adicion\w*|acresc\w*|inclu\w*|bot\w+|coloc\w+|poe|pondo)$/.test(said[i])) { on = true; continue }
     if (!on || /^(e|o|a|um|uma|de|extra|adicional)$/.test(said[i])) continue
     const match = product.extras.filter(e => !e.stockOut && wordsOf(e.label).every((w, k) => said[i + k] !== undefined && like(said[i + k], w))).sort((x, y) => wordsOf(y.label).length - wordsOf(x.label).length)[0]

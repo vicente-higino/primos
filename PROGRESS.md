@@ -3,6 +3,22 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp agent: 600 without the options lookup
+
+Paid run on 2026-12-30 with `consultar_opcoes` switched off for the test only (`WA_NO_LOOKUP=1`), on 60 new sentence patterns (`tests/whatsapp-holdout-cases-16.ts`), US$ 0.101 of the US$ 0.20 proposed. **The lookup stays in the code, and on, by the owner's choice.**
+
+| 600 conversations each | As expected | Second tries | Slowest twentieth of the readings |
+|---|---|---|---|
+| Sample 14, with it, before its bug was fixed | 94.7% | 56 of 325 | 24.1 s |
+| Sample 15, with it | 96.1% | 108 of 518 | 23.5 s |
+| **Sample 16, without it** | **98.7%** | **0 of 489** | **17.7 s** |
+
+The sentences and the code differ between the runs, so not all of the difference is the lookup. Eight at a time, the times are longer than one customer would see.
+
+- **592 of 600 (98.7%). The target of 99% is missed by two conversations.** 3 complaints did not reach the team, 1 question about discounts went there on purpose, and 4 orders failed.
+- **Wrong orders, 3 of 559:** "dá pra pôr ovo?" was dropped without a word, "desce um x-bacon" was taken for a delivery, and a needless question about cheddar on the other burger got the wrong answer from the simulated customer.
+- **Fixed, not measured with the real model:** those, and the three complaints. "Traz" and "desce" no longer choose the delivery by themselves.
+
 ## WhatsApp agent: 600 more, with the lookup fixed
 
 Paid run on 2026-12-30 on the code of 0f338f3, 60 new sentence patterns (`tests/whatsapp-holdout-cases-15.ts`), US$ 0.117 of the US$ 0.20 approved. The answers that were not one plain form are kept in `data/wa-holdout-15/raw.jsonl`.
