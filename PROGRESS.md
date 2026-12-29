@@ -5,7 +5,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## WhatsApp agent: memory, corrections, fewer calls and an evaluation without cost
 
-Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid evaluation, replayed with the answers the model gave then, and 134 new ones with a stand-in for the model. No paid call was made. Nothing real was contacted or turned on.
+Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid evaluation, replayed with the answers the model gave then, and 134 new ones with a stand-in for the model. Five more were added after the paid run below. Nothing real was contacted or turned on.
 
 - **Memory.** The address comes back after changing to pickup and then to delivery again. Payment or pickup told during a clarification is kept. "O segundo" picks the second button shown, and "mais um desse" and "o outro" the right item. After a price or another side question, the open question comes back. "Não quero mais nada" ends the choosing instead of discarding the draft.
 - **Corrections.** `change.ts` reads them without the model when every word is understood, and asks which item when several fit. When the model describes a line again, what it forgot stays.
@@ -24,7 +24,11 @@ Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid 
 | Model calls there | 239 | 69 |
 | Database queries for each answer | 66 to 70 | 55 to 57 |
 
-Limits: the new conversations and the code have the same author, and their model answers are guesses, about 25 of them wrong on purpose, so the real accuracy is still unknown. The shorter instructions have not been tried with the real model. Next: a paid run of `npm run eval:quality -- --pay`, about US$ 0.07, when the owner approves it, and then the pilot.
+Limits: the new conversations and the code have the same author, and their model answers are guesses, about 25 of them wrong on purpose, so they measure the server.
+
+**With the real model,** one run approved by the owner on 2026-12-29, US$ 0.057: 200 of the 200, 130 of the 134, no wrong order and no needless handoff. Of the four, one was a strict expectation, one was the model's wrong flavour caught by the server's question, and two got stuck. Those two are fixed and replayed with the answers it gave: "só com queijo", where the model also took off an ingredient the burger does not have, and "pode ser lata", which it still called a doubt. The same review found that "retirada", said while the agent asked which pizza, let the pizza drop out of the order. The question is now asked again. The fixes have not been run with the real model.
+
+Next: the pilot with the owner's number alone, the team approving each reply, on the restaurant's own menu.
 
 ## WhatsApp clarification before handoff
 

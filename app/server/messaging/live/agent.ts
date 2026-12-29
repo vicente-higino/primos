@@ -472,6 +472,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     cart.before = pick.text
   }
   const quick = await local(cart, text, shelf)
+  // "Retirada", while they are asked which pizza: it is kept, and the pizza is still to be chosen. Otherwise it would be missing from the order.
+  if (cart.before && (quick ? quick.before : await goes(cart, text, shelf))) {
+    const open = await lastPrompt(chat.id, claimed.messages.at(-1)!.at)
+    if (open?.key.startsWith("primos:doubt:")) return go(quick ?? cart, { body: open.body, choices: open.choices, asked: cartOf(chat).asked })
+  }
   if (quick) return go(quick)
   if (cart.asked === "payment" && /^((vou |quero |prefiro )?(pagar|pago) |e )?(agora|ja|adiantado|online|pelo (link|site))( mesmo)?$/.test(simple(text))) {
     const now = (await shelf.ways(cart.type)).filter(m => m.ahead)
@@ -565,6 +570,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const copy = structuredClone(cart), place = await resolvePlace(copy)
     const step = place && settling ? place : await db.$transaction(tx => nextStep(tx, chat, copy, deps.now(), place))
     const only = d.intent === "unrelated" ? words.onlyThis + " " : ""
+    // "Deixa assim": what was in doubt is given up, and the rest of the order goes on.
+    if (cart.before && cart.lines.length && d.intent === "order") { delete cart.before; delete cart.asked; return go(cart) }
     return "body" in step ? lost(only + step.body, step.choices) : lost(only + words.line)
   }
   const products = await shelf.sale(), methods = await shelf.ways(cart.type)
@@ -819,7 +826,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         cart.asked = step.asked
         await set({ cart: json(cart), misses })
         if (step.hand || misses >= patience) { await pauseChat(tx, config, chat, step.hand ?? "O atendente não entendeu o cliente", step.hand ? step.body : words.lost, now); await leaveOpen(tx, chat.id, cart, messages); return "handed" }
-        const key = cart.review ? "check:" + cart.review.checks[0].id + ":" + randomUUID() : undefined
+        const key = cart.review ? "check:" + cart.review.checks[0].id + ":" + randomUUID() : cart.before && answer && (answer.asked === "choice" || answer.body === words.quantity) ? "doubt:" + randomUUID() : undefined
         await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }
