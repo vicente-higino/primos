@@ -44,14 +44,14 @@ const empty: Decision = { intent: "order", edits: [], type: null, address: null,
 function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments: string[]): Decision {
   const at = (name: string) => { const found = products.findIndex(p => p.name === name); if (found < 0) throw new Error("not on sale: " + name); return found }
   const { edits = [], pay, doubt, address, ...rest } = form as Form & Partial<Decision>
-  return { ...empty, ...rest, address: address ? { street: null, number: null, complement: null, district: null, reference: null, ...address } : null,
+  return { ...empty, ...rest, address: address ? { street: null, number: null, complement: null, district: null, reference: null, ...address as Form["address"] } : null,
     ...(pay ? { payment: payments.findIndex(p => p.toLowerCase().startsWith(pay.toLowerCase())) + 1 || null } : {}),
     doubt: doubt ? { about: doubt.about, text: doubt.text ?? null, products: ((doubt.products ?? []) as (string | number)[]).map(p => typeof p === "number" ? p : at(p) + 1) } : null,
     edits: (edits as (Edit | Partial<Decision["edits"][number]>)[]).map(edit => {
       if (!("name" in edit)) return full(edit as Partial<Decision["edits"][number]>)
       const p = at(edit.name), product = products[p]
       return full({ op: edit.op, line: edit.line ?? null, product: p + 1, quantity: edit.quantity, without: edit.without ?? [], note: edit.note ?? null,
-        choices: Object.entries(edit.choices ?? {}).flatMap(([label, value]) => {
+        choices: Object.entries(edit.choices ?? {}).flatMap<Decision["edits"][number]["choices"][number]>(([label, value]) => {
           const g = product.groups.findIndex(group => group.label === label), option = (name: string) => { const o = product.groups[g].options.findIndex(each => each.label === name); if (o < 0) throw new Error("no option " + name); return o + 1 }
           return typeof value === "string" ? [{ group: g + 1, option: option(value), quantity: 1, half: "both" as const }] : value.map((name, i) => ({ group: g + 1, option: option(name), quantity: 1, half: i ? "second" as const : "first" as const }))
         }),
@@ -75,7 +75,7 @@ const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(repl
 let phones = 0
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
-export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>): Promise<Result> {
+export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number) => string | undefined): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
   const confirms: string[] = []
@@ -95,7 +95,16 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
       form.push(answer)
       return Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(answer) }] }] })
     } }
-  for (step of talk.steps) {
+  const pending = [...talk.steps]
+  let followups = 0
+  while (pending.length) {
+    step = pending.shift()!
+    const followup = follow?.(turns.at(-1)?.reply ?? "", followups)
+    if (followup && turns.at(-1)?.state === "agent") {
+      followups++
+      pending.unshift(step)
+      step = { say: followup }
+    }
     const from = w.state.phone.length, last = turns.at(-1)?.reply ?? "", all = turns.map(t => t.reply).join("\n")
     calls = missing = bytes = 0; form = []; down = step.down ?? 0; during = step.during
     // The customer has had time to read, and to answer.
@@ -106,7 +115,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     for (const say of step.say.split("+++").map(s => s.trim())) {
       const title = /^\[(.+)\]$/.exec(say)?.[1]
       if (say === "@confirm" || say === "@late") { const id = seen.at(-1); if (id) confirms.push(id) }
-      const event = title ? tap(title) : say === "@confirm" || say === "@late" ? tap(/^Confirmar/, all) : say === "@edit" ? tap("Mudar pedido", all) : say === "@human" ? tap("Falar com atendente", all) : say === "@consent" ? tap("Sim, pode anotar", all)
+      const event = title ? tap(title) : say === "@confirm" || say === "@late" ? tap(/^Confirmar/, follow ? last : all) : say === "@edit" ? tap("Mudar pedido", all) : say === "@human" ? tap("Falar com atendente", all) : say === "@consent" ? tap("Sim, pode anotar", all)
         : say === "@old" ? w.tap(seen.length > 1 ? seen.at(-2)! : seen[0] ?? "ok:none", phone, "Confirmar pedido") : say === "@again" ? w.tap(confirms.at(-1) ?? "ok:none", phone, "Confirmar pedido")
         : say === "@audio" || say === "@photo" || say === "@sticker" ? { ...w.message("", phone), data: { account_id: "account-1", from: phone, message_id: "m" + Math.random().toString(36).slice(2), type: media[say], contact: { name: "Rui", phone }, message: { from: phone.slice(1), type: media[say] } } }
         : w.message(say, phone)

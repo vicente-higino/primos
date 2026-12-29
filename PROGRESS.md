@@ -3,6 +3,18 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp stress test with menu revision 108
+
+On 2026-12-29 the owner requested 500 new fictional Brazilian Portuguese conversations with the real model. Tested c6e55bc in a disposable database with a menu-only snapshot, simulated WhatsApp, stocked items and a fixed R$ 5 delivery fee. The 20 groups each have 25 scripted variations. No full script repeats the previous 339. The agent called gpt-6-luna in 480 conversations, with 944 successful calls, no provider errors and an estimated US$ 0.392297 spent. The other 20 used local rules.
+
+- Of 435 intended purchases, 337 matched, 38 produced a different order and 60 ended without an order. The simulated customer taps the latest confirmation when offered even if the summary is wrong. The scripts allow up to two extra meat or soda replies. An unfinished script can reflect a reasonable question. This is a stress sample, not a live completion rate.
+- Of the 38 different orders, 13 had a higher total, 8 a lower total and 17 the right total but different items or preparation. No unintended order was created in the 65 scripts that expected none. All 25 multi-item quote checks missed the combined price. One of the 25 expected handoffs, br-339 about a Pix, got a staff button but no automatic handoff.
+- The raw checker passed 361. In 15 unconfirmed drafts it counted the implicit patties as a difference. Accepting only the exact default and count for those drafts gives 376 of 500. The original records remain unchanged.
+
+The original 339-case offline suite passed. After the channel pricing update at 167e403 the full offline replay matched the recorded orders, drafts, chat states and issues in all 500 cases, with all model forms available. Strict type checking and lint for the stress test passed. The local report was checked with Playwright at 390 and 1180 pixels wide.
+
+Next, keep the team reviewing summaries. Bind the meat question to the line and keep patty counts per unit (br-101, br-224). Preserve exclusions when someone replies “hambúrguer normal” (br-003), distinguish “esqueci, inclui” from removing an item (br-140) and compare named drinks with the selected flavour (br-150). Check the price and the ingredients before showing confirmation. Review `app/data/wa-stress-500/relatorio.html` on the evaluation computer. See `docs/whatsapp-production.md` for offline replay. No customer messages or payments.
+
 ## Option prices by sales channel
 
 A pizza flavour, a size, a topping or an add-on can cost something else in one channel, as products already could. An option without a channel price keeps charging its normal price, and menus published before this read the same.

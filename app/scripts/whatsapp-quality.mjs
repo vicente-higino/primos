@@ -2,9 +2,12 @@
 // that is erased at the end, and writes node_modules/.tmp/whatsapp-quality.json. No provider is contacted.
 //   npm run eval:quality                 the 200 of the baseline and the new ones
 //   npm run eval:quality -- cor-9        some of them, by name or group
-// With --pay the real model answers instead of the stand-in, with WA_EVAL_OPENAI_KEY of app/.env. It costs about US$ 0.07
+//   npm run eval:quality -- --stress     offline replay using data/wa-stress-500/{menu.json,cases.json,paid.jsonl}
+// The independent holdout uses the local revision 108 snapshot. Only --stress --pay records or resumes it.
+// With --pay the real model answers instead of the stand-in, with WA_EVAL_OPENAI_KEY of app/.env. The original run costs about US$ 0.07
 // and stops before US$ 0.50. Only for the owner to run.
 import "dotenv/config"
+import { fileURLToPath } from "node:url"
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -20,7 +23,7 @@ const env = { ...process.env, DATABASE_URL: url.href, PRIMOS_TEST: "1", WA_QUALI
 execFileSync("createdb", [...connection, "-O", "primos", database], { env: admin })
 try {
   execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { env, stdio: ["ignore", "ignore", "inherit"] })
-  execFileSync(process.execPath, ["--test", "tests/whatsapp-quality.integration.ts"], { env, stdio: "inherit" })
+  execFileSync(process.execPath, ["--test", process.argv.includes("--stress") ? fileURLToPath(new URL("../tests/whatsapp-stress.ts", import.meta.url)) : "tests/whatsapp-quality.integration.ts"], { env, stdio: "inherit" })
 } catch { process.exitCode = 1 } finally {
   execFileSync("dropdb", [...connection, database], { env: admin })
 }

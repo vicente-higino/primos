@@ -94,6 +94,10 @@ Only the owner can do these. **Any one missing is a no-go.**
 
 `npm run eval:quality`, from `app`, replays the fictional conversations on a database of its own and writes `node_modules/.tmp/whatsapp-quality.json`, with every message, answer, form and draft. Add a name or a group to run only some: `npm run eval:quality -- cor-9`. It contacts nobody. The first 200 use the answers the real model gave on 2026-12-28. The others use a stand-in, so they measure the server and not the model.
 
+The separate 500-script stress test uses the local menu revision 108. From `app`, run `npm run eval:quality -- --stress` to replay the recorded customer turns and model forms offline. It requires the ignored `data/wa-stress-500/menu.json`, `cases.json` and `paid.jsonl` on the evaluation computer. The menu file contains only the published revision's version and items. Never substitute a different menu or put these local files in Git. The result is `replay.json` in the same folder. Compare each case's orders, draft and issues. A completed run can contain failures.
+
+Only with separate owner approval, `--stress --pay` records missing cases in this set using the evaluation key. The ledger reserves estimated cost before each call and stops before US$ 0.50 for the set, including previous attempts. WhatsApp, orders and payments stay in a disposable test environment. The scripts tap the latest available confirmation even when the summary is wrong to expose what the kitchen would receive. Unfinished purchases can include reasonable questions outside the scripted replies. The raw count includes differences caused by implicit patties in unconfirmed drafts. The reviewed count accepts only exact menu-default matches in these drafts.
+
 `npm run eval:quality -- --pay` asks the real model instead, with `WA_EVAL_OPENAI_KEY` in `app/.env`. It costs about US$ 0.07 and stops before US$ 0.50. **Only with the owner's approval, each time.**
 
 ## Words of the customers
