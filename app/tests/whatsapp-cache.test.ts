@@ -61,7 +61,11 @@ test("only one bounded lookup can run, without exposing prices or renumbering un
   assert.equal(JSON.parse(output)[0].extras[0].index, 2)
   assert.equal(withOptions(next, [call], changed), null)
   assert.equal(withOptions(secondBody(products, []), [call], products), null)
-  assert.equal(withOptions(first, [call, call], products), null)
+  // One call is answered however it comes: twice, after thinking, or beside its arguments in words.
+  for (const output of [[call, call], [{ type: "reasoning" as const }, call], [call, { type: "message" as const, role: "assistant" as const, content: [{ type: "output_text" as const, text: '{"products":[1]}' }] }]]) {
+    const sent = JSON.parse(withOptions(first, output, products)!).input
+    assert.deepEqual(sent.slice(3).map((i: { type: string }) => i.type), ["function_call", "function_call_output"])
+  }
   assert.equal(withOptions(first, [{ ...call, name: "confirm" }], products), null)
   for (const args of ["{", '{"products":[]}', '{"products":[0]}', '{"products":[2]}', '{"products":[1,1,1,1,1]}', '{"products":[1],"extra":1}'])
     assert.equal(withOptions(first, [{ ...call, arguments: args }], products), null)

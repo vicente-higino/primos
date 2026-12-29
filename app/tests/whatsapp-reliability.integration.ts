@@ -808,6 +808,22 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
       const rows = await db.waUsage.findMany({ orderBy: { id: "desc" }, take: 2 })
       assert.deepEqual(rows.map(r => r.microUsd), [500, 160])
       codeOf(asked)
+      // A lookup that cannot be answered goes on without it, and the customer never has to repeat the message.
+      const good = deps.fetch
+      for (const args of ['{"products":[99]}', '{"products":[1,2,3,4,5]}', "{"]) {
+        await fresh()
+        let calls = 0
+        deps.fetch = async (url, init) => String(url) !== "https://api.openai.com/v1/responses" || calls++ ? original(url, init) : Response.json({ status: "completed", usage: { input_tokens: 3000, output_tokens: 40 },
+          output: [{ type: "function_call", name: "consultar_opcoes", call_id: "call_2", arguments: args }] })
+        codeOf(await w.say("quero um x-tudo pra retirar no pix")); assert.equal(calls, 2, args)
+        assert.equal(JSON.parse(state.bodies.at(-1)!).tool_choice, "none")
+      }
+      // An answer cut short is asked for once more.
+      await fresh()
+      let cut = 0
+      deps.fetch = async (url, init) => String(url) !== "https://api.openai.com/v1/responses" || cut++ ? original(url, init) : Response.json({ status: "incomplete", output: [] })
+      codeOf(await w.say("quero um x-tudo pra retirar no pix")); assert.equal(cut, 2)
+      deps.fetch = good
       await fresh()
       sent.length = 0
       const chatId = (await w.chat()).id

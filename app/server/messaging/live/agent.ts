@@ -81,6 +81,8 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 }
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
+/** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
+const concerns = (text: string) => { const said = simple(text); return /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
 const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
 /** Said to close a conversation, in the many ways these customers do it. */
@@ -167,7 +169,7 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
   const current = await shelf.sale(), methods = await shelf.ways(cart.type), began = Date.now()
   let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
-  let budget = config.budgetMicroUsd
+  let budget = config.budgetMicroUsd, looked = false
   for (let attempt = 1; ; attempt++) {
     if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }
     if (attempt > 1) {
@@ -188,12 +190,13 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
       if (choice) return choice
       if (calls) {
         // A continuation uses the same retry allowance, budget and hourly limit as any other request.
-        const next = attempt < 3 && !deps.signal.aborted && withOptions(body, calls, current.products)
-        if (!next) return { failed: "A consulta de opções não serviu", passing: true }
-        body = next
+        if (attempt >= 3 || deps.signal.aborted) return { failed: "A consulta de opções não serviu", passing: true }
+        // A lookup that cannot be answered never costs the customer the message: the form is asked for without it.
+        body = withOptions(body, calls, current.products) ?? formOnly(body)
+        looked = true
         continue
       }
-      if (attempt < 2 && !deps.signal.aborted) { body = formOnly(body); continue }
+      if (attempt < (looked ? 3 : 2) && !deps.signal.aborted) { body = formOnly(body); continue }
       return { failed: "A resposta da OpenAI não serviu", passing: true }
     } catch (error) {
       if (!(error instanceof ModelError)) throw error
@@ -677,6 +680,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   // "A média", of the fries already in it, changes nothing.
   if (nothing && !cart.asked && cart.lines.length && spelled(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").every(w => courtesy.has(w) || /^(o|a|os|as|um|uma)$/.test(w) || cart.lines.some(l => [l.name, ...Object.entries(l.changes).filter(([k]) => !/^[-+#]/.test(k)).map(([, v]) => v)].some(n => flat(n).split(" ").includes(w))))) return go(cart)
+  // About something they already got, and the model found no order in it. A person reads it, whatever way it was said.
+  if (nothing && !cart.lines.length && !question(text) && ["unrelated", "unclear", "status", "order"].includes(d.intent) && concerns(text)) return { do: "hand", reason: reasons.complaint, body: words.handoff }
   if (nothing) {
     const until = claimed.open.open ? claimed.open.until : null
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }

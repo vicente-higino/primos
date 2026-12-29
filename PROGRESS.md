@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp agent: 600 conversations, numbered choices and the lookup that gave up
+
+Paid run on 2026-12-30 with the cached menu and numbered choices, on the restaurant's menu: 600 conversations nobody had seen (`tests/whatsapp-holdout-cases-14.ts`, 54 sentence patterns filled at random, and 40 messages written one by one), US$ 0.095 of the US$ 0.30 approved.
+
+- **568 of 600 (94.7%) as expected, and 1 wrong order in 535. The target of 99% is not met by this run.**
+- **22 failed for one bug:** the model asked for `consultar_opcoes` in about one reading in six. When the request came twice, beside text or with a position that does not exist, the agent gave up with "tive um problema para ler". Now one call is answered however it comes, and otherwise the form is asked for without the lookup. Two more were answers cut short, now asked for once again. The shapes were reproduced with a stand-in; the raw answers of the run were not kept, so which came is inferred.
+- **5 were complaints** said in new ways. Besides more words, a message about food, an order or the courier in the past, in which the model finds no order, now goes to the team.
+- **1 wrong order** lost "uma pepsi lata" in both readings. A can is told from a bottle now.
+- 2 went to the team for lack of an answer in the test's settings, such as the address.
+- **Numbered choices:** in the menu of the first reading each choice and add-on has its number beside it, so the model no longer counts. The customer was asked to choose between two readings, or to confirm one, in 2 of 600 conversations, against 38 of 671 in samples 10 to 13. The caching came in at the same time and the sentences are simpler, so not all of it is the numbers.
+
+None of the fixes has met the real model. Next: the same size again on frozen code, when the owner approves it.
+
 ## WhatsApp menu caching and options lookup
 
 Both readings use explicit 30-minute caching through the current menu. The cart and conversation follow the cache boundary. Interpretation can ask once for the numbered choices, available extras and removable ingredients of up to four products. The server meters each request, rechecks the chat before continuing and rejects tool arguments sent as ordinary text. After malformed text it retries for a form only. Prices, order creation and customer confirmation remain local. See [the evaluation command and limits](docs/whatsapp-production.md#measuring-the-conversations).

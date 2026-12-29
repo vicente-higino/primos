@@ -165,8 +165,9 @@ const reply = z.object({
 
 /** One read of the exact same menu snapshot. Never send recipes, prices, stock levels or database IDs. */
 export function withOptions(body: string, output: z.infer<typeof reply>["output"], products: MenuItem[]) {
-  const call = output.at(-1)
-  if (call?.type !== "function_call" || call.name !== tool.name || output.slice(0, -1).some(o => o.type !== "reasoning" || !o.encrypted_content)) return null
+  // It may think first, say the arguments aloud beside the call, or call twice. Only one call of ours is answered.
+  const call = output.find(o => o.type === "function_call")
+  if (!call || call.name !== tool.name) return null
   let args
   try { args = lookup.safeParse(JSON.parse(call.arguments)) } catch { return null }
   if (!args.success || args.data.products.some(n => !products[n - 1])) return null
@@ -180,7 +181,7 @@ export function withOptions(body: string, output: z.infer<typeof reply>["output"
     return { product, name: p.name, remove: p.removable, extras: options(p.extras),
       groups: p.groups.map((g, i) => ({ group: i + 1, name: g.label, options: options(g.options) })) }
   })
-  request.input.push(...output, { type: "function_call_output", call_id: call.call_id, output: JSON.stringify(rows) })
+  request.input.push(call, { type: "function_call_output", call_id: call.call_id, output: JSON.stringify(rows) })
   return JSON.stringify({ ...request, tool_choice: "none" })
 }
 /** `blocking`: every other call would fail the same way until somebody acts. */
@@ -205,7 +206,7 @@ export async function askModel<T = Decision>(key: string, body: string, signal: 
     throw new ModelError(result.status >= 500 ? "A OpenAI está fora do ar" : "A OpenAI recusou a consulta", { retry: result.status >= 500 })
   }
   const parsed = reply.safeParse(await readBounded(result.body, 128_000).then(decodeJson).catch(() => null))
-  if (!parsed.success) throw new ModelError("A resposta da OpenAI veio incompleta")
+  if (!parsed.success) throw new ModelError("A resposta da OpenAI veio incompleta", { retry: true })
   const { usage, output } = parsed.data, messages = output.filter(o => o.type === "message")
   if (output.some(o => o.type === "function_call")) return { usage, choice: null, calls: output }
   let choice

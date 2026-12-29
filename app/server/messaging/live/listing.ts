@@ -158,7 +158,9 @@ export function onlyChoice(items: MenuItem[], phrase: string): { product: MenuIt
     const own = wordsOf(o.label), names = wordsOf(product.name)
     return !o.stockOut && left.every(w => own.some(n => n === w || (w.length > 3 && like(w, n))) || names.some(n => like(w, n))) && left.some(w => w.length > 2 && own.includes(w)) ? [{ product, group: 1, option: i + 1, quantity: count || 1 }] : []
   }))
-  return found.length === 1 ? found[0] : null
+  // "Uma pepsi lata" is not the bottle.
+  const kind = found.filter(f => wordsOf(f.product.name).some(w => w.length > 3 && wordsOf(phrase).some(s => like(s, w))))
+  return found.length === 1 ? found[0] : kind.length === 1 ? kind[0] : null
 }
 /** How many different things were asked for, as far as the quantities tell. */
 export const askedTimes = (text: string) => cuts(goods(text), true).length
