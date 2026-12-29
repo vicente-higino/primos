@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { db } from "../server/db.ts"
-import { turn } from "../server/messaging/live/agent.ts"
+import { pauseMs, turn, waitingChats } from "../server/messaging/live/agent.ts"
 import { command, forgetConversations, setStopped } from "../server/messaging/live/inbox.ts"
 import { keepRefusals, refusals } from "../server/messaging/live/privacy.ts"
 import { inbox, whatsappSummary } from "../server/messaging/live/view.ts"
@@ -91,6 +91,31 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     assert.equal((await w.chat()).reason, "Mensagem recebida com atraso")
     state.clock = 0
     await db.waOutbound.updateMany({ data: { createdAt: new Date(0), firstTryAt: new Date(0) } })
+    await fresh()
+  })
+
+  await t.test("only the latest bubble sets the wait, including between polling and claiming", async () => {
+    const delay = (body: string, choice: string | null = null) => pauseMs({ kind: "text", body, choice })
+    assert.equal(delay("Pix", "pay:pix"), 0)
+    assert.equal(delay("no pix"), 300)
+    assert.equal(delay("pix..."), 3_500)
+    assert.equal(delay("Retirada"), 500)
+    assert.equal(delay("quanto custa?"), 1_200)
+    assert.equal(delay("um x-tudo"), 2_500)
+    assert.equal(delay("quero um x-tudo e"), 3_500)
+    const seen: string[] = []
+    state.script = (input, at) => { seen.push(input.text); return simple(input, at) }
+    await w.webhook(w.message("quero um x-tudo e"))
+    const { id } = await w.chat()
+    const last = async () => +(await db.waMessage.findFirstOrThrow({ where: { chatId: id }, orderBy: { id: "desc" } })).createdAt
+    const first = await last()
+    assert.deepEqual(await waitingChats(w.config.account, first + 3_499), [])
+    assert.deepEqual(await waitingChats(w.config.account, first + 3_500), [id])
+    await w.webhook(w.message("uma lata de coca, por favor"))
+    const end = await last()
+    assert.equal(await turn(id, { ...deps, now: () => end + 1_199 }), "none")
+    await answer({ ...deps, now: () => end + 1_200 })
+    assert.deepEqual(seen, ["quero um x-tudo e\numa lata de coca, por favor"])
     await fresh()
   })
 

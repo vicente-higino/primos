@@ -29,7 +29,7 @@ import { programsOn } from "../../crm/quote.ts"
 import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
-import { asksThenOrders, confirmsRecipe, firstThenChange, plainOrder, preparedOrder, priceAsk } from "./read.ts"
+import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
@@ -40,8 +40,18 @@ import { taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
-/** People write one thought in several messages. This long after the last one, they are read together. */
-export const pauseMs = 2_500
+/** Only a timing hint. The whole batch still goes through the same checks and interpretation. */
+export function pauseMs(last: Pick<WaMessage, "body" | "kind" | "choice">) {
+  if (last.choice) return 0
+  if (last.kind !== "text") return 2_500
+  const text = normalize(last.body).replace(/\s+/g, " ")
+  if (/^(?:(?:no |por |via )?pix|(?:cartao de )?(?:debito|credito))[.!]?$/.test(text)) return 300
+  if (/^(?:retirada|retirar|vou buscar|vou retirar|retiro no balcao|eu passo ai pra pegar)[.!]?$/.test(text)) return 500
+  // A dangling conjunction, quantity or greeting often precedes another bubble.
+  if (/[,+:…]$|\.{2,}$|\b(?:e|mais|sem|com|de|do|da|pra|para|meia|metade|quero|queria|manda|tira|coloca|troca|um|uma|dois|duas|tres)$|^\d{1,2}$|^(?:oi+|ola|bom dia|boa tarde|boa noite)[!.]*$/.test(text)) return 3_500
+  if (/[?？]$|\b(?:pix|debito|credito|retirada|retirar|buscar|por favor|pfv?|obrigad[oa])[.!]*$/.test(text)) return 1_200
+  return 2_500
+}
 const leaseMs = 60_000
 /** For one chat in an hour. Beyond it, somebody has to look. */
 export const hourly = { calls: 40, answers: 40 }
@@ -125,12 +135,12 @@ export function activeOrder(tx: Tx | typeof db, chatId: number) {
 
 type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>>; shelf: Shelf }
 /** Takes the chat for this process, or null when there is nothing to do or another one has it. */
-function claim(chatId: number, config: LiveConfig, now: number, settle: number) {
+function claim(chatId: number, config: LiveConfig, now: number, settle?: number) {
   return db.$transaction(async (tx): Promise<Claim | null> => {
     const [free] = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM "WaChat" WHERE id = ${chatId} AND account = ${config.account} AND state = 'agent' AND "withdrawnAt" IS NULL AND ("leaseUntil" IS NULL OR "leaseUntil" < ${new Date(now)}) FOR UPDATE SKIP LOCKED`
     if (!free) return null
     const messages = await tx.waMessage.findMany({ where: { chatId, handledAt: null, origin: "customer" }, orderBy: { id: "asc" } }), last = messages.at(-1)
-    if (!last || +last.createdAt > now - settle) return null
+    if (!last || +last.createdAt + (settle ?? pauseMs(last)) > now) return null
     const row = await tx.waChat.findUniqueOrThrow({ where: { id: chatId } })
     // Before anything is paid for. Left alone, it would come back every second.
     if (config.phones && !config.phones.has(row.phone)) { await pauseChat(tx, config, row, "Número fora dos atendidos", undefined, now); return null }
@@ -615,6 +625,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     return { do: "answer", body: words.asked(named, link), ...link ? {} : { choices: [taps.menu] }, ...pin ? { cart } : { keepQuote: true } }
   }
   const here = !pin && !cart.before && !deps.askAlways
+  if (here && cart.lines.length && /^ate que horas (?:posso|da pra) (?:buscar|retirar)$/.test(simple(text))) return beside(words.openUntil(claimed.open.open ? claimed.open.until : null))
   if (here) {
     const asked = priceAsk(text, listed)
     if (asked) return prices(asked)
@@ -623,7 +634,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (here && !cart.lines.length) text = asksThenOrders(text, selling) ?? text
   // Read here when every word is understood. The model gets the rest.
   let d: (Decision & { said?: string }) | { failed: string; passing?: true } | null = null
-  if (here && cart.lines.length) {
+  if (here && cart.type === "Delivery" && cart.asked === "address" && !cart.address && !cart.point) d = await plainAddress(text)
+  if (!d && here && cart.lines.length) {
     const changed = change(cart, selling, text)
     // After a price, "mais um" may be of what they have just asked about.
     if (changed && !("lines" in changed && changed.loose && / · (a partir de )?R\$/.test((await lastPrompt(chat.id, claimed.messages.at(-1)!.at))?.body ?? "") )) {
@@ -960,7 +972,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
 }
 
 /** One answer for one chat. Safe to run in several processes at once, and to be cut at any point. */
-export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
+export async function turn(chatId: number, deps: Deps, settle?: number) {
   const config = await deps.read()
   if (!config || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) return "off"
   await readyLoad()
@@ -985,8 +997,12 @@ export async function turn(chatId: number, deps: Deps, settle = pauseMs) {
 }
 
 /** Only of the account in use: after a change of number, the old chats have nobody to be answered from. */
-export const waitingChats = async (account: string, before: number) => (await db.waMessage.findMany({
-  where: { handledAt: null, origin: "customer", chat: { state: "agent", account,
-    messages: { none: { handledAt: null, origin: "customer", createdAt: { gt: new Date(before) } } } } },
-  distinct: ["chatId"], orderBy: { id: "asc" }, select: { chatId: true }, take: 20,
-})).map(m => m.chatId)
+export async function waitingChats(account: string, now: number, settle?: number) {
+  const pending = { handledAt: null, origin: "customer" }
+  const chats = await db.waChat.findMany({
+    where: { account, state: "agent", withdrawnAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date(now) } }], messages: { some: pending } },
+    orderBy: [{ inboundAt: "asc" }, { id: "asc" }], take: 20,
+    select: { id: true, messages: { where: pending, orderBy: { id: "desc" }, take: 1, select: { createdAt: true, body: true, kind: true, choice: true } } },
+  })
+  return chats.flatMap(({ id, messages: [last] }) => last && +last.createdAt + (settle ?? pauseMs(last)) <= now ? [id] : [])
+}

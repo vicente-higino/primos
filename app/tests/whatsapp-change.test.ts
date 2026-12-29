@@ -19,6 +19,25 @@ const show = (lines: { quantity: number; name: string; changes: Record<string, s
 const read = (before: string, text: string, only?: string[], last?: string[]) => { const got = change({ ...cart(before), ...(last ? { last } : {}) }, items, text, only); return !got ? null : "doubt" in got ? "? " + got.doubt.titles.join(" / ") : show(got.lines) }
 const raw = "-Tomate cru -Cebola crua -Pimentão cru"
 
+test("short corrections preserve choices and refuse ambiguous targets", () => {
+  const pizza = "1 Pizza Média 30cm 1ª metade=Calabresa 2ª metade=Portuguesa"
+  assert.equal(read(pizza, "melhor gigante"), pizza.replace("Média 30cm", "Gigante 45cm"))
+  assert.equal(read(pizza, "muda pra duas"), pizza.replace(/^1 /, "2 "))
+  assert.equal(read(pizza.replace("Portuguesa", "Calabresa"), "muda o sabor pra muçarela"), pizza.replace(/Calabresa|Portuguesa/g, "Mussarela"))
+  assert.equal(read("1 X-tudo -Milho", "aumenta pra três"), "3 X-tudo -Milho")
+  assert.equal(read("3 X-tudo", "reduz para uma unidade"), "1 X-tudo")
+  assert.equal(read("1 X-bacon +Ovo=1", "não precisa mais do ovo"), "1 X-bacon")
+  assert.equal(read("1 X-tudo -Milho", "pode pôr milho sim, mudei de ideia"), "1 X-tudo")
+  assert.equal(read("1 X-tudo", "esqueci de falar, sem milho"), "1 X-tudo -Milho")
+  for (const [before, text] of [
+    [pizza, "muda o sabor pra mussarela"], [pizza, "melhor gigante sem cebola"], [pizza + " +Cheddar=inteira", "melhor gigante"],
+    [pizza + " | 1 X-tudo", "melhor gigante"], [pizza, "melhor gigante?"], [pizza, "melhor pequena"],
+    ["1 X-tudo | 1 X-bacon", "aumenta pra três"], ["3 X-tudo", "aumenta pra dois"], ["1 X-tudo", "aumenta pra três sem milho"],
+    ["1 X-tudo", "pode pôr milho sim, mudei de ideia"], ["1 X-bacon +Ovo=1", "não precisa mais do ovo só no segundo"],
+    ["1 X-tudo", "esqueci de falar, sem milho e entrega depois das oito"],
+  ]) assert.equal(read(before, text), null, text)
+})
+
 test("a correction changes only what it names", () => {
   for (const [before, text, after] of [
     ["1 X-tudo", "Na verdade faz três", "3 X-tudo"],

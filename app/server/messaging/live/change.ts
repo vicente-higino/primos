@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { MenuItem } from "../../../src/catalog.ts"
+import { normalize } from "../../../src/search.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import { choicesOff, flat, like, plainlyOff, relishOff, wordsOf } from "./listing.ts"
@@ -39,6 +40,27 @@ const titleOf = (line: LiveLine) => {
  */
 export function change(cart: { lines: LiveLine[]; last?: string[] }, items: MenuItem[], text: string, only?: string[]): Change | null {
   if (!cart.lines.length || /[?？]/u.test(text)) return null
+  const direct = normalize(text).replace(/[.!]+$/, "").trim()
+  const quantity = /^(aumenta|diminui|reduz) (?:pra|para) (\d{1,2}|[a-z]+)(?: unidades?)?$/.exec(direct)
+  if (quantity) {
+    const count = numberOf(quantity[2]), line = cart.lines[0]
+    if (cart.lines.length !== 1 || !count || count > 30 || (quantity[1] === "aumenta" ? count <= line.quantity : count >= line.quantity)) return null
+    return { lines: [{ ...line, quantity: count }], last: [line.id], loose: true }
+  }
+  const size = /^(?:melhor|muda (?:o tamanho )?(?:pra|para)) (?:a )?([a-z]+)$/.exec(direct)
+  const flavour = /^(?:muda|troca) (?:o )?sabor (?:pra|para|por) ([a-z]+(?: [a-z]+)*)$/.exec(direct)
+  if (flavour || (size && !numberOf(size[1]) && cart.lines.some(l => l.changes[halfKeys[0]]))) return changePizza(cart.lines, items, size?.[1], flavour?.[1])
+  const undo = /^(?:nao precisa mais d[oa] ([a-z ]+)|pode por ([a-z ]+) sim,? mudei de ideia)$/.exec(direct)
+  if (undo) {
+    const line = cart.lines[0], sign = undo[1] ? "+" : "-"
+    if (cart.lines.length !== 1 || line.quantity !== 1) return null
+    const keys = Object.keys(line.changes).filter(k => k.startsWith(sign) && flat(k.slice(1)) === flat(undo[1] ?? undo[2]))
+    if (keys.length !== 1) return null
+    const changes = { ...line.changes }
+    delete changes[keys[0]]
+    return { lines: [{ ...line, changes }], last: [line.id], loose: true }
+  }
+  text = text.replace(/^esqueci de (?:falar|avisar|dizer)[,: ]+(?=sem )/i, "")
   // "Tira um de cada".
   if (/^(?:tira|tirar|diminui|remove|menos) (?:1|um|uma) (?:de|em) cada(?: um| uma)?(?: por favor)?[.! ]*$/.test(spelled(text).trim()) && cart.lines.length > 1) return { lines: cart.lines.map(l => ({ ...l, quantity: l.quantity - 1 })).filter(l => l.quantity > 0), last: [], loose: false }
   const said = spelled(text).replace(/^esqueci(?: de)?[ ,]+(?=(?:inclu|adicion|acrescent|coloc|bota))/, "").replace(/\b((?:primeir|segund|terceir|ultim)[oa]) (?:lanche |item )?(?:vai sem|tira|sem)\b/g, "$1 sem").replace(/\b(?:igual|iguais) (?:a |ao |aos |as )?(?:ess[ea]s?|est[ea]s?|dess[ea]s?)\b/g, "desse"), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
@@ -80,6 +102,30 @@ export function leaves(p: MenuItem, list: string[]): string[] | null {
   if (!said.length || said.includes("molhos")) return null
   const names = [...new Set([...plainlyOff(p, phrase), ...relishOff(p, phrase)])], spoken = names.flatMap(wordsOf)
   return names.length && wordsOf(said.join(" ")).every(w => /^(molho|vinagrete|cr[ua]a?)$/.test(w) || spoken.some(o => like(w, o))) ? names : null
+}
+
+/** Never carry option IDs or removals across sizes, or overwrite two different flavours with one. */
+function changePizza(lines: LiveLine[], items: MenuItem[], size?: string, flavour?: string): Change | null {
+  const line = lines[0], pizza = items.find(p => p.id === line.productId)
+  if (lines.length !== 1 || line.quantity !== 1 || !pizza || line.notes || !usesHalves(pizza)) return null
+  const changes = { ...line.changes }
+  if (Object.keys(changes).length !== 2 || !halfKeys.every(k => changes[k])) return null
+  let next = pizza
+  if (size) {
+    const name = flat(pizza.name).replace(/ [a-z]+ \d+ ?cm$/, " " + size)
+    const found = items.filter(p => p.category === pizza.category && flat(p.name).replace(/ \d+ ?cm$/, "") === name && usesHalves(p))
+    if (found.length !== 1 || found[0] === pizza) return null
+    next = found[0]
+  }
+  const choices = next.groups.filter(g => g.halves)
+  if (choices.length !== 1) return null
+  if (flavour) {
+    const options = choices[0].options.filter(o => flat(o.label) === flat(flavour))
+    if (options.length !== 1 || changes[halfKeys[0]] !== changes[halfKeys[1]] || changes[halfKeys[0]] === options[0].label) return null
+    for (const key of halfKeys) changes[key] = options[0].label
+  }
+  if (!halfKeys.every(k => choices[0].options.filter(o => !o.stockOut && o.label === changes[k]).length === 1)) return null
+  return { lines: [{ ...line, changes, productId: next.id, name: next.name }], last: [line.id], loose: true }
 }
 
 /** Cut at the punctuation, and at an "e" before what starts another change. */

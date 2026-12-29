@@ -7,7 +7,8 @@
 1. Action Connect posts a signed event to an address of the owner's domain. A **Cloudflare tunnel of its own**, made by the same engine as the couriers', the managers' and the store's, brings it to a separate listener on this computer with a single route (owner decision, 2026-12-27). No other machine, no Docker, no open router port, and nothing of the staff's API behind it.
 2. The listener checks the HMAC of the raw body, the profile, the account, the sender and the age. Groups, other numbers and events older than 72 hours are dropped. The message, its receipt and whatever it changes are saved in one transaction, and only then does it answer 204. Otherwise the provider keeps the event and delivers it again.
 3. PARAR, allergy, requests for a person, refunds, payments and complaints are recognized by fixed rules in that same transaction, before any model. So is a reply typed on the phone, which ends the agent's turn.
-4. The agent waits 2.5 seconds, reads everything new together and takes a lease on the chat. Up to four different chats can be answered at once. The next poll can pick up a new chat even while another waits for the model. Taps, greetings and short answers need no model. Otherwise the model turns the text into a validated form. It returns no price, total, recipient, button, permission or sentence.
+4. The latest message sets how long the agent waits before reading all pending messages together. Taps are eligible immediately. A simple payment answer waits 0.3 seconds, pickup 0.5, a question or clear ending 1.2, ordinary text 2.5 and an unfinished thought or greeting 3.5. The worker polls once a second, checks the wait again under the chat lock and takes a lease. Up to four different chats can be answered at once. The next poll can pick up a new chat even while another waits for the model.
+   Clear orders and corrections go through the local reader. For example, “aumenta pra três” needs a single line with fewer than three units. Changing pizza size must preserve both flavours on the new size. Changing flavour needs a single whole flavour. A direct answer to an address request can supply the street, number and a district listed on the local map. It still goes through the usual address and delivery checks. Unresolved messages go whole to the model, which returns a validated form without prices, totals, recipients, buttons, permissions or sentences.
    Someone who asks for the menu gets the link of the online store (owner request, 2026-12-27), without the model and before the question about AI. A question about up to six products gets their WhatsApp prices, worked out by the server from the customer's own words (`live/prices.ts`), with the link below. A flavour or an add-on named beside one product counts in its price. In prices and in orders, an add-on the recipe or the flavour already has is charged only when more of it was asked for ("bacon extra", "mais bacon", "2 bacons"), and the customer is told that it comes with it (`paidExtra` in `live/prices.ts`). The model only says that it is a question.
    What the delivery costs is recognized without the model (`live/fees.ts`): the one fee, the fee of an area named, or the lowest and the highest with a request for the address. That fee is the one before any offer. While the store is not published or its tunnel is down, the menu goes as text, by category. The store shows its own prices: a product with a different WhatsApp price is charged that one, as the summary says.
    Two things are read before the model, and only when every word is understood (`live/read.ts`, `live/change.ts`): a plain order, such as "2 x-tudo sem cebola e uma guaravita, retirada no pix", and a correction, such as "só o primeiro sem cebola" or "troca a coca por guaraná". One unknown word sends the whole message to the model. A correction that fits several items asks which one, with their names as buttons. A plain order goes through the same checks as the model's form.
@@ -102,6 +103,26 @@ The separate 500-script stress test uses the local menu revision 108. From `app`
 Only with separate owner approval, `--stress --pay` records missing cases in this set using the evaluation key. The ledger reserves estimated cost before each call and stops before US$ 0.50 for the set, including previous attempts. WhatsApp, orders and payments stay in a disposable test environment. The scripts tap the latest available confirmation even when the summary is wrong to expose what the kitchen would receive. Unfinished purchases can include reasonable questions outside the scripted replies. The raw count includes differences caused by implicit patties in unconfirmed drafts. The reviewed count accepts only exact menu-default matches in these drafts.
 
 `npm run eval:quality -- --pay` asks the real model instead, with `WA_EVAL_OPENAI_KEY` in `app/.env`. It costs about US$ 0.07 and stops before US$ 0.50. **Only with the owner's approval, each time.**
+
+### Paired check of grouping and local interpretation
+
+Against `b5d4f44`, both versions passed 997 of 1,000 fictional conversations. They created the same 919 orders with no incorrect orders. Both handed 52 conversations to the team. Two handoffs were unexpected, and one order for two different pizzas never reached confirmation.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| First readings by the model | 814 | 561 |
+| Independent readings before a summary | 1,134 | 1,134 |
+| Total model requests | 1,948 | 1,695 |
+| Conversations without a first reading by the model | 321 | 448 |
+| Mean grouping delay on the same turns | 2.50 s | 1.11 s |
+| Median grouping delay | 2.50 s | 0.50 s |
+| 95th percentile grouping delay | 2.50 s | 2.50 s |
+
+The sample uses holdouts 16 and 17 with the same menu. From each, take the 460 order scripts whose zero-based index satisfies `(i % 28) % 6 !== 0` and all 40 non-order scripts. Keep the original indexes for the scripted customer, including payment and delivery choices. Of the 253 fewer model requests, 186 were answers in the same simple address format. Other address formats and a missing map can reduce this gain.
+
+The comparison used separate disposable databases, simulated WhatsApp and the existing holdout customer. The baseline replayed recorded answers, with fresh readings for missing answers and 27 conversations whose turns, carts or independent reading counts had changed. The candidate reused 1,694 identical request bodies within the corresponding conversations and needed one fresh answer. The evaluation used 65 paid requests in all, estimated at US$0.008513. The counts above describe the requests the agent would make, including replays.
+
+The conversation runner bypasses waiting. Timing applies each policy separately to the same 4,205 baseline turns handled by the agent, excluding handoffs and a missing confirmation. All 76 internal gaps in 48 multi-message turns retained the 2.5-second window. No real inter-message timestamps were available. These delays exclude polling, backlogs, model time and delivery.
 
 ## Following the agent
 

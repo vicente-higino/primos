@@ -127,12 +127,16 @@ export function addressIndex(rows: Street[]) {
   }
 }
 
-let index: Promise<{ rows: Street[]; search: ReturnType<typeof addressIndex> } | null> | undefined
+let index: Promise<{ rows: Street[]; search: ReturnType<typeof addressIndex>; districts: Set<string> } | null> | undefined
 const loaded = () => index ??= mapFile("streets.json").then(bytes => {
   if (!bytes) return null
   const rows: Street[] = JSON.parse(bytes.toString())
-  return { rows, search: addressIndex(rows) }
+  return { rows, search: addressIndex(rows), districts: new Set(rows.map(row => normalize(row.district))) }
 })
+/** Recognising the district does not verify a street or locate a house. */
+export async function knownDistrict(name: string) {
+  return (await loaded())?.districts.has(normalize(name)) ?? false
+}
 export async function lookup(input: AddressRequest) {
   const map = await loaded()
   return map ? map.search(input) : null

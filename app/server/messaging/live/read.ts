@@ -1,5 +1,6 @@
 import type { MenuItem } from "../../../src/catalog.ts"
 import type { LiveCart } from "./cart.ts"
+import { knownDistrict } from "../../maps.ts"
 import { leaves, numberOf } from "./change.ts"
 import { counted, countedIn, countMismatches, flat, wordsOf } from "./listing.ts"
 import type { Decision } from "./model.ts"
@@ -49,6 +50,18 @@ export function confirmsRecipe(cart: LiveCart, text: string, items: MenuItem[]) 
   }))
 }
 
+/** Only a direct answer to the address prompt. Leave directions, complements and mixed orders intact for the model. */
+export async function plainAddress(text: string): Promise<Decision | null> {
+  const match = /^((?:rua|avenida|travessa|alameda|estrada) [\p{L}'-]+(?: [\p{L}'-]+){0,7}),? +(\d{1,6}), +([\p{L}'-]+(?: [\p{L}'-]+){0,6})\.?$/iu.exec(text.trim())
+  if (!match) return null
+  const [, street, number, district] = match
+  if (street.length > 90 || district.length > 60 || !Number(number)) return null
+  // In "Rua das Flores apto 42", 42 is not the house number.
+  if (/\b(ap|apt|apto|apartamento|bloco|casa|quadra|lote|andar|porta[o]?|fundos|loja|esquina|perto|sem|com|mais|quero|tira|coloca|pix|troco|nao|muda|cancela|entrega)\b/.test(flat(street))) return null
+  if (!await knownDistrict(district)) return null
+  return { intent: "order", edits: [], type: "Delivery", address: { street, number, district, complement: null, reference: null }, payment: null, change: null, name: null, doubt: null, category: null }
+}
+
 /** Give each explicitly different preparation its own line before quantities and removals are checked. */
 export function preparedOrder(text: string, items: MenuItem[]) {
   if (/[?？]/u.test(text)) return text
@@ -68,6 +81,9 @@ export function preparedOrder(text: string, items: MenuItem[]) {
  * the model's form. `more`: there is an order already, so it has to say that it adds.
  */
 export function plainOrder(text: string, items: MenuItem[], more = false): (Decision & { /** The same order with each preparation on its own, for the checks that follow. */ said?: string }) | null {
+  text = text.replace(/^(?:oi+|olá),? tudo bem\?[ ,]+/i, "").replace(/^e a[ií] beleza[,! ]+/i, "")
+    .replace(/^(?:al[oô]|ah),\s+/i, "").replace(/\bprepara (?=(?:um|uma|dois|duas|tr[eê]s|\d+) )/i, "faz ")
+    .replace(/\bs[oó] que sem /i, "sem ").replace(/[ ,]+obrigad[oa][.!]*$/i, "")
   if (/[?？]/u.test(text)) return null
   let split = false, unclear = false
   // "Eu gostaria de fazer um pedido: um x-tudo", "queria um lanche, o x-tudo".

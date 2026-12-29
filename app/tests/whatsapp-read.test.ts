@@ -5,7 +5,7 @@ import type { MenuItem } from "../src/catalog.ts"
 import { menuItems } from "./whatsapp-menu.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
-const { plainOrder, priceAsk } = await import("../server/messaging/live/read.ts")
+const { plainAddress, plainOrder, priceAsk } = await import("../server/messaging/live/read.ts")
 const withIds = (options: MenuItem["extras"], of: string) => options.map((o, i) => ({ ...o, id: of + "-" + i }))
 const items = menuItems.map((p, i): MenuItem => ({ ...p, id: "p" + i, availability: "active", minutes: null, prices: {}, extras: withIds(p.extras, "e" + i), groups: p.groups.map((g, n) => ({ ...g, options: withIds(g.options, "g" + i + n) })) }))
 const show = (text: string, more = false) => {
@@ -15,6 +15,8 @@ const show = (text: string, more = false) => {
 
 test("a plain order is read without the model", () => {
   for (const [text, order] of [
+    ["oi tudo bem? prepara um x-tudo, só que sem milho", "1 X-tudo -Milho"],
+    ["e aí beleza, um x-bacon obrigada", "1 X-bacon"],
     ["boa noite, queria um x tudo pra pegar aí", "1 X-tudo · Pickup"], ["2 xtudo pra retirar, pix", "2 X-tudo · Pickup"], ["dois x burguer por favor", "2 X-burguer"], ["2x X-tudo", "2 X-tudo"],
     ["1 xtudo e 1 guaravita", "1 X-tudo | 1 Guaravita"],
     ["dois x-tudo, um sem cebola", "1 X-tudo | 1 X-tudo -Cebola crua"], ["três x-egg, dois sem ovo e um normal", "2 X-egg -Ovo | 1 X-egg"], ["2 x-egg. num deles não põe maionese", "1 X-egg | 1 X-egg -Maionese"], ["quatro x-burguer, dois sem milho e dois com cheddar", "2 X-burguer -Milho | 2 X-burguer +Cheddar"],
@@ -29,7 +31,17 @@ test("a plain order is read without the model", () => {
   assert.equal(show("uma guaravita", true), null)
 })
 
+test("a complete address is copied literally only with a district from the local map", async () => {
+  const { knownDistrict } = await import("../server/maps.ts")
+  const got = await plainAddress("Rua das Flores, 42, Centro")
+  if (await knownDistrict("Centro")) assert.deepEqual(got?.address, { street: "Rua das Flores", number: "42", district: "Centro", reference: null, complement: null })
+  else assert.equal(got, null)
+  for (const text of ["Rua das Flores 42, Bairro Inventado", "Rua das Flores 42, Centro sem milho", "Rua das Flores 42, Centro, apto 2",
+    "Rua das Flores apto 42, Centro", "Rua das Flores 42, Centro\npix", "Rua das Flores sem ovo 42, Centro", "Rua das Flores 42, Pix", "Rua das Flores, Centro"]) assert.equal(await plainAddress(text), null, text)
+})
+
 test("one word it does not know leaves the message to the model", () => {
+  assert.equal(show("oi tudo bem? prepara um x-tudo e um negócio"), null)
   for (const text of ["um x-tudo ou um x-bacon", "dois x-tudo e um sem cebola", "um x-tudo, minha mãe gosta de cebola", "um x-tudo, não sei se gosto de cebola", "um x-tudo sem abacaxi", "um x-tudo sem molhos", "quero uma pizza de calabresa", "um x-tudo pra entregar na Rua Teste 12", "não quero x-tudo", "um x-tudo?", "um x-tudo só com queijo",
     "x-tudo com ovo e bacon", "um x-tudo bem passado", "tem x-tudo", "um x-tudo com maionese à parte", "um x-tudo e um negócio", "cancela o x-tudo", "um x-tudo no cartão", "um x-tudo e meio", "100 x-tudo", "um x-tudo pra minha mãe"]) assert.equal(show(text), null, text)
 })

@@ -2,7 +2,7 @@ import { ordersChanged } from "../../live.ts"
 import { settingValues } from "../../settings.ts"
 import { readState } from "../../store/state.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
-import { pauseMs, turn, waitingChats, type Deps } from "./agent.ts"
+import { turn, waitingChats, type Deps } from "./agent.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { keepWebhook } from "./connect.ts"
 import { forgetConversations } from "./inbox.ts"
@@ -15,12 +15,12 @@ import { beginRun, endRun } from "./state.ts"
 // Keep room in the eight-connection pool for the inbox, outbox, kitchen and cashier.
 // The live loop polls again while earlier model calls are pending. A single pass can also be awaited.
 const concurrentChats = 4
-export async function answer(deps: Deps, settle = pauseMs, active?: Set<number>) {
+export async function answer(deps: Deps, settle?: number, active?: Set<number>) {
   if (deps.signal.aborted || active?.size === concurrentChats) return
   const config = await deps.read()
   if (!config) return
   const pending: Promise<unknown>[] = []
-  for (const id of await waitingChats(config.account, deps.now() - settle)) {
+  for (const id of await waitingChats(config.account, deps.now(), settle)) {
     if (deps.signal.aborted || (active?.size ?? pending.length) >= concurrentChats) break
     if (active?.has(id)) continue
     active?.add(id)
@@ -59,7 +59,7 @@ export function startWhatsapp() {
     setTimeout(step, every).unref()
   }
   const active = new Set<number>()
-  loop(1_000, () => answer(deps, pauseMs, active))
+  loop(1_000, () => answer(deps, undefined, active))
   loop(1_000, () => sendDue(deps))
   loop(3_000, () => tellOrders(deps))
   loop(1_500, () => tellPayments(deps))

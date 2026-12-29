@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp grouping and local reading
+
+The last incoming message now sets the wait. A button is eligible on the next poll and an unfinished phrase gets up to 3.5 seconds. The agent checks again under the chat lock. The local reader handles more common orders, quantity corrections, pizza size and flavour changes, reversals of a single customization and simple addresses with a district on the local map. The independent reading before a summary stays on.
+
+In the [paired benchmark](docs/whatsapp-production.md#paired-check-of-grouping-and-local-interpretation) both versions passed 997 of 1,000 fictional conversations with 919 identical orders and no incorrect orders. Total model requests fell from 1,948 to 1,695. Simple addresses accounted for 186 of the 253 saved. The mean grouping delay fell from 2.50 to 1.11 seconds on the scripted turns. WhatsApp was simulated. The next check needs realistic typing gaps and a wider range of addresses. Two unnecessary handoffs and one unfinished two-pizza order remain in both runs.
+
+The 53 suites selected by `npm test -- changed` passed, including the ten WhatsApp suites. The evaluation reused model answers and made 65 paid requests for the comparison. No real WhatsApp messages were sent.
+
 ## Release 0.9.36
 
 Prepared on 2026-12-29 (owner request) with the two WhatsApp changes below. No migration.
