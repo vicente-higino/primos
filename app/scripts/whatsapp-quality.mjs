@@ -3,6 +3,7 @@
 //   npm run eval:quality                 the 200 of the baseline and the new ones
 //   npm run eval:quality -- cor-9        some of them, by name or group
 //   npm run eval:quality -- --stress     offline replay using data/wa-stress-500/{menu.json,cases.json,paid.jsonl}
+//   npm run eval:quality -- --pay --measure base     paid baseline including independent readings and cache accounting
 // The independent holdout uses the local revision 108 snapshot. Only --stress --pay records or resumes it.
 // With --pay the real model answers instead of the stand-in, with WA_EVAL_OPENAI_KEY of app/.env. The original run costs about US$ 0.07
 // and stops before US$ 0.50. Only for the owner to run.
@@ -20,6 +21,7 @@ const database = "verify_wa_quality_" + randomUUID().replaceAll("-", ""), connec
 const admin = { ...process.env, PGPASSWORD: readFileSync("data/pg-admin.local", "utf8").trim() }
 url.pathname = "/" + database
 const env = { ...process.env, DATABASE_URL: url.href, PRIMOS_TEST: "1", WA_QUALITY_KEY: pay ? process.env.WA_EVAL_OPENAI_KEY : "", ...(words.length ? { WA_QUALITY: words.join(",") } : {}) }
+env.WA_QUALITY_MEASURE = pay && process.argv.includes("--measure") ? "1" : ""
 execFileSync("createdb", [...connection, "-O", "primos", database], { env: admin })
 try {
   execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { env, stdio: ["ignore", "ignore", "inherit"] })

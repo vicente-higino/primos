@@ -35,7 +35,7 @@ import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
-import { askModel, cost, ModelError, requestBody, worstCost, type Decision } from "./model.ts"
+import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
 import { taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
@@ -161,22 +161,39 @@ async function reserveCall(chatId: number, body: string, budget: number, now: nu
 const aiProblem = (text: string, now: number) => db.waState.update({ where: { id: 1 }, data: { aiProblem: text, aiProblemAt: text ? new Date(now) : null } })
 
 /** `passing`: the next message may well be read, so the customer is asked to send it again before anybody is called. */
-async function interpret(deps: Deps, config: LiveConfig, { chat, shelf }: Claim, text: string, cart: LiveCart, history: Turn[]): Promise<Decision | { failed: string; passing?: true }> {
+async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }: Claim, text: string, cart: LiveCart, history: Turn[]): Promise<Decision | { failed: string; passing?: true }> {
   const state = await db.waState.findUniqueOrThrow({ where: { id: 1 } })
   // Out of credit or with a refused key, the next call fails the same way. One in five minutes finds out when it is back.
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
   const current = await shelf.sale(), methods = await shelf.ways(cart.type), began = Date.now()
-  const body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
-  if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }
+  let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
+  let budget = config.budgetMicroUsd
   for (let attempt = 1; ; attempt++) {
-    const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
+    if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }
+    if (attempt > 1) {
+      // A stop, withdrawal, handoff or a new message can arrive while the model is choosing a tool.
+      const live = await deps.read()
+      if (!live || live.modelKey !== config.modelKey || live.account !== chat.account || live.askConsent !== config.askConsent ||
+        (live.phones && !live.phones.has(chat.phone)) || (await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped ||
+        !await db.waChat.count({ where: { id: chat.id, version: chat.version, leaseId: lease, state: "agent", withdrawnAt: null } }))
+        return { failed: "Conversa alterada durante a consulta", passing: true }
+      budget = live.budgetMicroUsd
+    }
+    const room = await reserveCall(chat.id, body, budget, deps.now())
     if ("full" in room) return { failed: room.full === "budget" ? "Limite mensal da OpenAI atingido" : "Conversa longa demais para o atendente" }
     try {
-      const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.fetch)
-      await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
+      const { usage, choice, calls } = await askModel(config.modelKey, body, deps.signal, deps.fetch)
+      await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
       if (state.aiProblem) await aiProblem("", deps.now())
       if (choice) return choice
-      if (attempt < 2 && !deps.signal.aborted) continue
+      if (calls) {
+        // A continuation uses the same retry allowance, budget and hourly limit as any other request.
+        const next = attempt < 3 && !deps.signal.aborted && withOptions(body, calls, current.products)
+        if (!next) return { failed: "A consulta de opções não serviu", passing: true }
+        body = next
+        continue
+      }
+      if (attempt < 2 && !deps.signal.aborted) { body = formOnly(body); continue }
       return { failed: "A resposta da OpenAI não serviu", passing: true }
     } catch (error) {
       if (!(error instanceof ModelError)) throw error
@@ -215,7 +232,7 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   if ("full" in room) return outcome
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.fetch, reading)
-    await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
+    await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation)
     // The same order twice. A doubt about nothing they can name goes away with it.
     if (!other) return choice?.items.length && outcome.do === "order" && cart.lines.length && (!lost || outcome.answer!.asked === "items") ? { ...outcome, answer: undefined, cart: { ...cart, before: undefined, asked: undefined, seen: now } } : outcome

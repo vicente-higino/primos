@@ -195,7 +195,7 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
     spent += most
     const answer = await fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
     const usage = (await answer.clone().json().catch(() => null))?.usage
-    if (usage) spent += cost(usage.input_tokens, usage.output_tokens) - most
+    if (usage) spent += cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details) - most
     if ([401, 403].includes(answer.status)) stop = "chave recusada"
     return answer
   }

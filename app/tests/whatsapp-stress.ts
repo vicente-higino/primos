@@ -76,7 +76,7 @@ function meter(key: string) {
         body, signal: AbortSignal.timeout(20_000),
       })
       const data = await res.clone().json().catch(() => null)
-      if (data?.usage) reserve(cost(data.usage.input_tokens, data.usage.output_tokens) - bound, String(res.status))
+      if (data?.usage) reserve(cost(data.usage.input_tokens, data.usage.output_tokens, data.usage.input_tokens_details) - bound, String(res.status))
       if (!res.ok) {
         stats.errors++
         console.warn("provider", res.status, data?.error?.code)

@@ -1,0 +1,60 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { menuItems, type MenuItem } from "../src/catalog.ts"
+import { askModel, cost, formOnly, requestBody, withOptions, worstCost } from "../server/messaging/live/model.ts"
+import { secondBody } from "../server/messaging/live/second.ts"
+
+const product: MenuItem = { ...menuItems.find(p => p.extras.length >= 2)!, id: "internal", prices: {}, availability: "active", minutes: null }
+const products = [product], cart = { lines: [] }
+const first = requestBody({ products, categories: [], payments: [], cart, text: "texto privado" })
+const prefix = (body: string) => JSON.parse(body).input.slice(0, 2)
+
+test("both explicit boundaries exclude all customer data and follow the menu", () => {
+  const next = requestBody({ products, categories: [], payments: ["Débito"], cart: { lines: [], asked: "choice" },
+    text: "outra mensagem", before: "me vê dois", history: [{ from: "customer", text: "Rua Teste" }] })
+  const second = secondBody(products, [{ from: "customer", text: "texto privado" }])
+  assert.deepEqual(prefix(first), prefix(next))
+  assert.deepEqual(prefix(second), prefix(secondBody(products, [])))
+  for (const body of [first, second]) {
+    assert.doesNotMatch(JSON.stringify(prefix(body)), /texto privado|internal/)
+    assert.deepEqual(JSON.parse(body).prompt_cache_options, { mode: "explicit", ttl: "30m" })
+    assert.equal(prefix(body)[1].content[0].prompt_cache_breakpoint.mode, "explicit")
+    assert.equal(body.match(/prompt_cache_breakpoint/g)?.length, 1)
+    assert.ok(worstCost(body) >= cost(Buffer.byteLength(body), JSON.parse(body).max_output_tokens))
+  }
+  const changed = structuredClone(products)
+  changed[0].extras[0].stockOut = true
+  assert.notDeepEqual(prefix(second), prefix(secondBody(changed, [])))
+  assert.notDeepEqual(prefix(first), prefix(requestBody({ products: changed, categories: [], payments: [], cart, text: "texto privado" })))
+  assert.ok(worstCost(second) >= 1500 + 0.125 * Buffer.byteLength(second))
+  assert.equal(cost(1000, 100), 150)
+  assert.equal(cost(1000, 100, { cached_tokens: 1000 }), 60)
+  assert.equal(cost(1000, 100, { cache_write_tokens: 1000 }), 175)
+})
+
+test("arguments in ordinary model text cannot trigger a lookup", async () => {
+  const result = await askModel("test", first, new AbortController().signal, async () => Response.json({
+    status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },
+    output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: '{"products":[2]}' }] }],
+  }))
+  assert.equal(result.choice, null)
+  assert.equal(result.calls, undefined)
+  assert.equal(JSON.parse(formOnly(first)).tool_choice, "none")
+})
+
+test("only one bounded lookup can run, without exposing prices or renumbering unavailable extras", () => {
+  const call = { type: "function_call" as const, name: "consultar_opcoes", call_id: "abc", arguments: '{"products":[1]}' }
+  const changed = structuredClone(products)
+  changed[0].extras[0].stockOut = true
+  const body = requestBody({ products: changed, categories: [], payments: [], cart, text: "quero um" })
+  const next = withOptions(body, [call], changed)!
+  const output = JSON.parse(next).input.at(-1).output
+  assert.doesNotMatch(output, /internal|"price"|"parts"|"base"|"id"/)
+  assert.equal(JSON.parse(output)[0].extras[0].index, 2)
+  assert.equal(withOptions(next, [call], changed), null)
+  assert.equal(withOptions(secondBody(products, []), [call], products), null)
+  assert.equal(withOptions(first, [call, call], products), null)
+  assert.equal(withOptions(first, [{ ...call, name: "confirm" }], products), null)
+  for (const args of ["{", '{"products":[]}', '{"products":[0]}', '{"products":[2]}', '{"products":[1,1,1,1,1]}', '{"products":[1],"extra":1}'])
+    assert.equal(withOptions(first, [{ ...call, arguments: args }], products), null)
+})

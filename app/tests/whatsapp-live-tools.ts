@@ -84,15 +84,20 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     const text = String(init?.body), body = JSON.parse(text)
     state.calls++
     state.bodies.push(text)
-    assert.equal(body.store, false); assert.equal(body.text.format.strict, true); assert.equal(body.tools, undefined)
-    for (const hidden of [ana, rui, ana.slice(3), "account-1", "ok:"]) assert.ok(!body.input.includes(hidden), "sent to the model: " + hidden)
+    assert.equal(body.store, false); assert.equal(body.text.format.strict, true)
+    assert.equal(body.prompt_cache_options.mode, "explicit")
+    assert.equal(body.input[1].content[0].prompt_cache_breakpoint.mode, "explicit")
+    for (const hidden of [ana, rui, ana.slice(3), "account-1", "ok:"]) assert.ok(!text.includes(hidden), "sent to the model: " + hidden)
+    const turn = JSON.parse(body.input[2].content)
     if (body.text.format.name === "conferencia") {
+      assert.equal(body.tools, undefined)
       state.calls--
       state.seconds++
-      const read = state.second?.(JSON.parse(body.input).conversation)
+      const read = state.second?.(turn.conversation)
       return read ? json({ status: "completed", usage: { input_tokens: 4000, output_tokens: 200 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(read) }] }] }) : json({}, 400)
     }
-    const input: Input = JSON.parse(body.input)
+    assert.deepEqual(body.tools.map((t: { name: string }) => t.name), ["consultar_opcoes"])
+    const input: Input = { ...JSON.parse(body.input[1].content[0].text), ...turn }
     const answered = await state.script(input, name => { const found = input.menu.products.find(p => p.name === name); assert.ok(found, "not on the menu: " + name); return found.product })
     if (answered === "timeout") throw new DOMException("timeout", "TimeoutError")
     if (answered === "credits") return json({ error: { code: "credit_balance_exhausted", type: "insufficient_quota", message: "" } }, 429)

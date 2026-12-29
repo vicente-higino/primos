@@ -5,7 +5,7 @@ import type { MenuItem } from "../src/catalog.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { menuItems } = await import("../src/catalog.ts")
-const { askModel, cost, requestBody, sellable, worstCost } = await import("../server/messaging/live/model.ts")
+const { askModel, cost, requestBody, sellable, withOptions, worstCost } = await import("../server/messaging/live/model.ts")
 const { namedIn } = await import("../server/messaging/live/prices.ts")
 const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")
 
@@ -64,15 +64,27 @@ const offered = (e: Expected) => e.ahead ? [...ahead] : methods
 const said = (e: Expected) => (e.history ?? []).map(t => ({ from: t.startsWith("C: ") ? "customer" as const : "restaurant" as const, text: t.slice(3) }))
 const cartFor = (e: Expected) => ({ ...emptyCart(), lines: (e.has ?? []).map(([name, quantity], i) => ({ id: "l" + i, productId: products.find(p => p.name === name)!.id, name, quantity, changes: {} })) })
 const bodies = cases.map(([text, e]) => requestBody({ products, categories, payments: offered(e).map(m => m.name), cart: cartFor(e), text, history: said(e) }))
-console.log(`${cases.length} conversas · ${Math.round(Buffer.byteLength(bodies[0]) / 1024)} KB cada · no máximo US$ ${(bodies.reduce((sum, b) => sum + worstCost(b), 0) / 1e6).toFixed(4)}`)
+// Leave room for an options lookup even if the first reply arrives while all other calls are reserved.
+const limit = bodies.reduce((sum, b) => sum + worstCost(b), 0) + 5_000
+console.log(`${cases.length} conversas · ${Math.round(Buffer.byteLength(bodies[0]) / 1024)} KB cada · no máximo US$ ${(limit / 1e6).toFixed(4)}`)
 if (!process.argv.includes("--pay")) console.log("Nada foi enviado. Para consultar a OpenAI, informe WA_EVAL_OPENAI_KEY e use --pay.")
 else {
   const key = process.env.WA_EVAL_OPENAI_KEY
   if (!key) throw new Error("Informe WA_EVAL_OPENAI_KEY.")
   let spent = 0
+  const ask = async (body: string) => {
+    const reserved = worstCost(body)
+    if (spent + reserved > limit) throw new Error("Limite da avaliação atingido.")
+    spent += reserved
+    const result = await askModel(key, body, AbortSignal.timeout(40_000))
+    const { usage } = result
+    spent += cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details) - reserved
+    return result
+  }
   const results = await Promise.all(cases.map(async ([text, e], i) => {
-    const { choice, usage } = await askModel(key, bodies[i], AbortSignal.timeout(40_000))
-    spent += cost(usage.input_tokens, usage.output_tokens)
+    const first = await ask(bodies[i])
+    const next = first.calls && withOptions(bodies[i], first.calls, products)
+    const { choice } = next ? await ask(next) : first
     if (!choice) return `✖ ${text}\n    resposta fora do formato`
     const { cart, answer } = applyDecision(cartFor(e), choice, text, { products, categories, menu: { items, version: 1, stockVersion: 0 } }, offered(e) as Parameters<typeof applyDecision>[4], said(e).filter(t => t.from === "customer").map(t => t.text).join("\n")), wrong: string[] = []
     const lines = cart.lines.map(show).map(words).sort().join("|"), expect = (name: string, ok: boolean, got: unknown) => { if (!ok) wrong.push(`${name}: ${JSON.stringify(got)}`) }

@@ -5,7 +5,7 @@ import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
 import { counted, flat, like, wordsOf } from "./listing.ts"
-import { promptMenu } from "./model.ts"
+import { cachedInput, promptMenu } from "./model.ts"
 import { spoken } from "./prices.ts"
 
 /**
@@ -40,7 +40,7 @@ const instructions = [
 export function secondBody(products: MenuItem[], conversation: Turn[], effort = "low") {
   return JSON.stringify({
     model: "gpt-6-luna", reasoning: { effort }, store: false, max_output_tokens: 3000,
-    instructions, input: JSON.stringify({ menu: promptMenu(products), conversation }),
+    ...cachedInput(instructions, { menu: promptMenu(products) }, { conversation }),
     text: { format: { type: "json_schema", name: "conferencia", strict: true, schema: z.toJSONSchema(reading, { target: "draft-7" }) } },
   })
 }

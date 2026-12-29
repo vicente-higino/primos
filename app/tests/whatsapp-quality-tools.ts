@@ -92,7 +92,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
         const answered = typeof second === "function" ? await second(body) : seconds < (second?.length ?? 0) ? Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(second![seconds]) }] }] }) : new Response("{}", { status: 400 })
         seconds++
         const copy = await answered.clone().json().catch(() => null)
-        spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0)
+        spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0, copy?.usage?.input_tokens_details)
         try { read2.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { read2.push(null) }
         return answered
       }
@@ -100,8 +100,8 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
       bytes += Buffer.byteLength(body)
       if (during) { const text = during; during = undefined; await w.webhook(w.message(text, phone)) }
       if (down > 0) { down--; return new Response("{}", { status: 503 }) }
-      if (ask) { const answered = await ask(body), copy = await answered.clone().json().catch(() => null); spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0); try { form.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { /* Shown as a failure of the turn. */ } return answered }
-      const input = JSON.parse(JSON.parse(body).input) as { payments: string[] }
+      if (ask) { const answered = await ask(body), copy = await answered.clone().json().catch(() => null); spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0, copy?.usage?.input_tokens_details); try { form.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { /* A tool call has no form until the following response. */ } return answered }
+      const input = JSON.parse(JSON.parse(body).input[2].content) as { payments: string[] }
       const prepared = step.model ?? answer?.(step.say)
       if (!prepared) missing++
       const answered = answerOf(prepared ?? { intent: "unclear" }, sellable(items), input.payments)

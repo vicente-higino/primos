@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp menu caching and options lookup
+
+Both readings use explicit 30-minute caching through the current menu. The cart and conversation follow the cache boundary. Interpretation can ask once for the numbered choices, available extras and removable ingredients of up to four products. The server meters each request, rechecks the chat before continuing and rejects tool arguments sent as ordinary text. After malformed text it retries for a form only. Prices, order creation and customer confirmation remain local. See [the evaluation command and limits](docs/whatsapp-production.md#measuring-the-conversations).
+
+Compared with c8a0f96 using the same 200 fictional scripts, demonstration menu, GPT-6 Luna and simulated WhatsApp. Both readings were enabled. The first implementation matched 194 scripts. After correcting the retry and clarifying the instructions, 198 matched versus 197 before. The final run created 142 orders with no order mismatches and handed off 27 chats. Scripts 37 and 52 stopped at questions about removals. The final model requested four lookups. In a separate four-message check, requiring the lookup corrected one extra that the model misidentified without it. The sample is too small to attribute an accuracy gain to the tool.
+
+OpenAI reported 96.2% cached input versus 26.7%. Estimated cost from reported usage fell from US$ 0.07855 to US$ 0.01866. One independent check lost its response, so the final run resumed after script 82. Keeping its full US$ 0.002993 reservation still gives about 72% savings. The menu still travels on every request. The 95th percentile across 717 turns was 5.29 seconds versus 5.26. Stable menus during consecutive runs favor cache reuse. All runs and probes together reserved or settled US$ 0.124266 against the approved US$ 0.50. No real WhatsApp message or payment. Local evidence in the ignored app/data/wa-cache-01a2c2b2 folder.
+
 ## WhatsApp stress test with menu revision 108
 
 On 2026-12-29 the owner requested 500 new fictional Brazilian Portuguese conversations with the real model. Tested c6e55bc in a disposable database with a menu-only snapshot, simulated WhatsApp, stocked items and a fixed R$ 5 delivery fee. The 20 groups each have 25 scripted variations. No full script repeats the previous 339. The agent called gpt-6-luna in 480 conversations, with 944 successful calls, no provider errors and an estimated US$ 0.392297 spent. The other 20 used local rules.

@@ -333,6 +333,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     calls = state.calls
     assert.match(await w.say("quero um x-tudo"), /mandar de novo/)
     assert.equal(state.calls, calls + 2)
+    assert.equal(JSON.parse(state.bodies.at(-1)!).tool_choice, "none", "after malformed text only a form can be returned")
     state.script = simple
     codeOf(await w.say("quero um x-tudo pra retirar no pix"))
     assert.match(await trouble(() => "credits"), /créditos ou o limite da OpenAI/)
@@ -777,6 +778,50 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh(); await w.say("parar"); await w.webhook(w.echo("Oi, aqui é a Bia")); await hours(48); assert.equal(await w.say("oi"), "")
     assert.notEqual((await w.chat()).state, "agent"); assert.ok((await w.chat()).withdrawnAt)
     await fresh()
+  })
+
+  await t.test("one menu lookup, two metered calls and still no order without confirmation", async () => {
+    await fresh()
+    const original = deps.fetch, before = await db.waUsage.count()
+    const sent: string[] = []
+    let withdraw = false
+    deps.fetch = async (url, init) => {
+      if (String(url) !== "https://api.openai.com/v1/responses") return original(url, init)
+      sent.push(String(init?.body))
+      if (sent.length > 1) return original(url, init)
+      const { menu } = JSON.parse(JSON.parse(sent[0]).input[1].content[0].text)
+      const product = menu.products.find((p: { name: string }) => p.name === "X-tudo").product
+      if (withdraw) await w.webhook(w.message("parar"))
+      return Response.json({ status: "completed", usage: { input_tokens: 3000, output_tokens: 40, input_tokens_details: { cached_tokens: 2000, cache_write_tokens: 800 } },
+        output: [{ type: "function_call", name: "consultar_opcoes", call_id: "call_1", arguments: JSON.stringify({ products: [product] }) }] })
+    }
+    try {
+      const asked = await w.say("quero um x-tudo pra retirar no pix")
+      assert.equal(sent.length, 2)
+      const next = JSON.parse(sent[1]), result = next.input.at(-1)
+      assert.equal(next.tool_choice, "none")
+      assert.deepEqual(next.input.slice(0, 3), JSON.parse(sent[0]).input)
+      assert.equal(result.type, "function_call_output")
+      assert.equal(result.call_id, "call_1")
+      assert.deepEqual(JSON.parse(result.output).map((p: { name: string }) => p.name), ["X-tudo"])
+      assert.equal(await db.waUsage.count(), before + 2)
+      const rows = await db.waUsage.findMany({ orderBy: { id: "desc" }, take: 2 })
+      assert.deepEqual(rows.map(r => r.microUsd), [500, 160])
+      codeOf(asked)
+      await fresh()
+      sent.length = 0
+      const chatId = (await w.chat()).id
+      await db.waUsage.createMany({ data: Array.from({ length: 39 }, () => ({ chatId, month: rows[0].month, state: "settled", microUsd: 1 })) })
+      await w.say("quero um x-tudo pra retirar no pix")
+      assert.equal(sent.length, 1, "no follow-up past the hourly limit")
+      assert.equal((await w.chat()).state, "waiting")
+      await fresh()
+      sent.length = 0
+      withdraw = true
+      await w.say("quero um x-tudo pra retirar no pix")
+      assert.ok((await w.chat()).withdrawnAt)
+      assert.equal(sent.length, 1, "no second transmission after withdrawal")
+    } finally { deps.fetch = original; await fresh() }
   })
 
   await t.test("a contact the team marked is never answered, and nothing they say is kept", async () => {
