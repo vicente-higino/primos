@@ -363,7 +363,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     if (edit.op === "add" && cart.lines.some(l => l.productId === named.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, named.name)) continue
     const better = edit.op === "add" && spoke ? alreadyWith(product, products, spoke[adds.indexOf(one)]) : null
     if (better) { substitutions.add(product); leads.push(words.already(better.product.name, better.with)); edit = { ...edit, product: products.indexOf(better.product) + 1, extras: [] }; product = better.product }
-    const own = edit.op === "add" ? spoke?.[adds.indexOf(one)] ?? "" : d.edits.length === 1 ? text : "", unborne: Detail[] = []
+    const own = edit.op === "add" ? spoke?.[adds.indexOf(one)] ?? "" : d.edits.length === 1 && edits.length === 1 ? text : "", unborne: Detail[] = []
     const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), own, products, latest, unborne)
     if ("body" in line) { later.push(line); continue }
     doubted.push(...unborne.map(u => ({ ...u, line: old?.id ?? line.id })))
@@ -599,6 +599,10 @@ function toExisting(cart: LiveCart, edits: Decision["edits"], products: MenuItem
   if (edit.product === null && (asksFor(text, line.name) || namedIn(text, products).some(p => p !== product))) return
   Object.assign(edit, { op: "set", line: 1, product: at, quantity: line.quantity })
 }
+/** The units of a line that stay as they are, in the terms of the form. */
+const asIs = (product: MenuItem, line: LiveLine, i: number, count: number, like: Decision["edits"][number]): Decision["edits"][number] => ({ ...like, op: "set", line: i + 1, quantity: line.quantity - count, note: null, without: Object.keys(line.changes).filter(k => k.startsWith("-")).map(k => k.slice(1)),
+  extras: product.extras.flatMap((e, x) => line.changes["+" + e.label] ? [{ extra: x + 1, quantity: Number(line.changes["+" + e.label]) || 1, half: "both" as const }] : []),
+  choices: product.groups.flatMap((g, k) => g.options.flatMap((o, n) => line.changes["#" + o.id] ? [{ group: k + 1, option: n + 1, quantity: Number(line.changes["#" + o.id]), half: "both" as const }] : line.changes[g.label] === o.label ? [{ group: k + 1, option: n + 1, quantity: 1, half: "both" as const }] : [])) })
 /**
  * "Um vai com ovo", of the two there are. The form has both with egg, or two more beside the four. The count is of units of
  * the order when nothing in the words adds any.
@@ -608,14 +612,13 @@ function splitUnits(cart: LiveCart, edits: Decision["edits"], products: MenuItem
   if (!count || /\b(mais|outr[oa]s?|tambem|quero|manda|adiciona|acrescenta|inclui|todos|todas|ambos|cada|[oa]s (dois|duas|tres))\b/.test(said)) return
   for (const [i, line] of cart.lines.entries()) {
     const product = products.find(p => p.id === line.productId), name = flat(line.name).replace(/ \d+ ?(cm|g|ml|l)$/, "")
-    if (!product || line.quantity <= count || said.includes(name)) continue
+    if (!product || usesHalves(product) || line.quantity <= count || said.includes(name)) continue
     const at = products.indexOf(product) + 1, adds = edits.filter(e => e.op === "add" && e.product === at), sets = edits.filter(e => e.op === "set" && e.line === i + 1)
-    if (adds.length !== 1 || edits.length !== 1 + sets.length || adds[0].quantity !== count) continue
-    const bare = { ...adds[0], op: "set" as const, line: i + 1, quantity: line.quantity - count, note: null, without: Object.keys(line.changes).filter(k => k.startsWith("-")).map(k => k.slice(1)),
-      extras: product.extras.flatMap((e, x) => line.changes["+" + e.label] ? [{ extra: x + 1, quantity: Number(line.changes["+" + e.label]) || 1, half: "both" as const }] : []),
-      choices: product.groups.flatMap((g, k) => g.options.flatMap((o, n) => line.changes["#" + o.id] ? [{ group: k + 1, option: n + 1, quantity: Number(line.changes["#" + o.id]), half: "both" as const }] : line.changes[g.label] === o.label ? [{ group: k + 1, option: n + 1, quantity: 1, half: "both" as const }] : [])) }
-    if (usesHalves(product)) continue
     const alike = (e: Decision["edits"][number]) => JSON.stringify([[...e.without].sort(), e.extras.map(x => x.extra).sort(), e.choices.filter(c => { const g = product.groups[c.group - 1]; return g && g.options[c.option - 1]?.label !== g.defaultLabel }).map(c => c.group + "." + c.option).sort()])
+    // "Dois de picanha", of the four, and the form changed all of them, or forgot the other two.
+    if (!adds.length && sets.length === 1 && edits.length === 1 && sets[0].product === at && [line.quantity, count].includes(sets[0].quantity!) && !/\b(diminui|tira|menos|so|total)\b/.test(said) && alike(sets[0]) !== alike(asIs(product, line, i, count, sets[0]))) { adds.push({ ...sets[0], op: "add", line: null, quantity: count }); edits.push(adds[0]) }
+    if (adds.length !== 1 || edits.length !== 1 + sets.length || adds[0].quantity !== count) continue
+    const bare = asIs(product, line, i, count, adds[0])
     if (!sets.length) edits.unshift(bare)
     else if ((alike(sets[0]) === alike(adds[0]) && alike(sets[0]) !== alike(bare)) || sets[0].quantity! + count !== line.quantity) edits[edits.indexOf(sets[0])] = bare
   }

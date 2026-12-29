@@ -216,6 +216,9 @@ talk("Preparo", [["dois x-tudo +++ um sem ervilha +++ e uma guaravita", { edits:
 talk("Equipe", ["a pizza chegou crua no meio"], { made: false, hand: /Reclamação/ })
 for (const [ask, reply] of [["vocês têm maquininha?", /crédito/i], ["o entregador traz troco?", /para quanto você precisa de troco/], ["a sacola é de papel?", /só consigo ajudar com o pedido[\s\S]+X-tudo/]] as const)
   talk("Cardápio", ["um x-tudo", "retirada", "pix", [ask, { intent: "unclear" }, { reply }], "@confirm"], { items: ["1 X-tudo"], total: 2100 })
+talk("Equipe", ["o x-tudo de ontem me fez mal"], { made: false, hand: /Reclamação/ })
+talk("Equipe", ["minha mãe ficou enjoada com a maionese de vocês"], { made: false, hand: /Reclamação/ })
+talk("Cardápio", [["um x-tudo sem cebola que me faz mal", { edits: [add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })
 talk("Equipe", ["passei mal depois do x-tudo de ontem, vomitei a noite toda"], { made: false, hand: /Reclamação/ })
 
 export const challenges = talks
