@@ -103,6 +103,10 @@ export const words = {
         }
         return ask(`Para ${name}, qual opção você prefere?\n1. ${requested}\n2. ${current}`, "Primeira opção", "Segunda opção")
       }
+      case "option": {
+        const [first, second] = check.options
+        return ask(`Em ${name}, qual ${check.label.toLowerCase()} você quer?\n1. ${first.title}\n2. ${second.title}`, "Primeira opção", "Segunda opção")
+      }
       case "extra":
         return ask(`Para ${name}, prefere incluir ${check.count}× ${check.label} extra${check.whole ? " na pizza inteira" : ""} ou deixar sem esse adicional?`, "Incluir adicional", "Sem adicional")
       case "ingredient":

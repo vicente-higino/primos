@@ -91,6 +91,37 @@ export function quantityReply(text: string) {
   return Object.hasOwn(numbers, count) ? numbers[count] : (/^\d{1,2}$/.test(count) ? Number(count) : undefined)
 }
 
+/**
+ * Whether these words take this off in so many words: "sem maionese e ketchup", and not the ketchup of "sem maionese, pode
+ * caprichar no ketchup".
+ */
+export function takenPlainly(product: MenuItem, name: string, text: string) {
+  const said = wordsOf(text), known = [...product.removable, ...product.groups.flatMap(g => g.options.flatMap(o => o.parts.map(p => p.name)))].flatMap(wordsOf)
+  return said.some((w, i) => {
+    if (!like(w, wordsOf(name)[0]) && !(saysRelish([w]) && relishOf(product).includes(name))) return false
+    let at = i - 1
+    while (at >= 0 && !takes.test(said[at]) && said[at] !== "nao" && (filler.has(said[at]) || known.some(k => like(said[at], k)) || /^(nem|o|a|os|as|e|de|cru|crua)$/.test(said[at]))) at--
+    return at >= 0 && (takes.test(said[at]) || said[at] === "nao")
+  })
+}
+/** The words about each item by where its name is, when the quantities do not tell them apart: "aqui são 4 pessoas: dois x-tudo e um x-egg". */
+export function partsByName(text: string, products: (MenuItem | undefined)[]): string[] | null {
+  const said = goods(text), names = products.map(p => flat(p?.name ?? "").replace(/ \d+ ?(cm|g|ml|l)$/, "").replace(/ \(?20cm\)?$/, "").replaceAll(" ", "")), taken = new Set<number>(), found: number[] = []
+  for (const name of names) {
+    if (!name) return null
+    let at = -1
+    for (let i = 0; i < said.length && at < 0; i++) {
+      if (taken.has(i)) continue
+      let joined = ""
+      for (let j = i; j < said.length && joined.length < name.length; j++) { joined += said[j]; if (joined === name || joined === name + "s") { at = i; break } }
+    }
+    if (at < 0) return null
+    taken.add(at)
+    found.push(at)
+  }
+  const start = (at: number) => { let i = at; while (i > 0 && (quantities.has(said[i - 1]) || /^\d{1,2}x?$/.test(said[i - 1]) || /^outr[oa]$/.test(said[i - 1]))) i--; return i }, order = [...found].sort((x, y) => x - y)
+  return found.map(at => { const next = order[order.indexOf(at) + 1]; return said.slice(start(at), next === undefined ? undefined : start(next)).join(" ").replace(/ e$/, "") })
+}
 /** How many of the one thing asked for. "Coca 2 litros" is a size, and not two of them. */
 export function quantitySaid(text: string) {
   const said = flat(text).split(" "), at = said.findIndex((w, i) => (Object.hasOwn(numbers, w) || /^\d{1,2}$/.test(w)) && !/^(litros?|l|ml|g|gramas?|cm)$/.test(said[i + 1] ?? ""))
@@ -181,7 +212,7 @@ const silentSauce = (part: string, name: string) => { const gone = takenOff(part
 export function namedOut(product: MenuItem, name: string, part: string) {
   const gone = takenOff(part)
   if (gone.includes("molhos") && !heard(gone, name).length && [...bottled, ...relish].includes(wordsOf(name)[0]) && !saysRelish(gone)) return false
-  return heard(gone, name).length > 0 || (saysRelish(gone) && relishOf(product).includes(name)) || /\b(salada\w*|verdura\w*|legume\w*|nada|pur[oa]|sec[oa]|simples|alerg\w*)\b/.test(flat(part))
+  return heard(gone, name).length > 0 || (saysRelish(gone) && relishOf(product).includes(name)) || (/\b(salada\w*|verdura\w*|legume\w*|alerg\w*)\b/.test(flat(part)) && (relish.includes(wordsOf(name)[0]) || /^(milho|ervilha|alface)/.test(flat(name)))) || /\bsem nada$/.test(goods(part).join(" "))
 }
 
 /**
@@ -373,6 +404,9 @@ export type Detail =
   | { kind: "fixed" | "ingredient"; label: string }
   | { kind: "flavour"; flavours: string[]; current: string[]; without: string[] }
   | { kind: "extra"; label: string; count: number; whole: boolean }
+  /** Two readings of the same choice. `drop` is what leaves for either to come in. */
+  | { kind: "option"; label: string; options: [Reading, Reading]; drop: string[] }
+export type Reading = { title: string; set: Record<string, string> }
 
 /** Check the assembled lines independently of the model's indices. Only count a quantity
  * immediately before a full menu name. Two differently prepared units still count as two. */

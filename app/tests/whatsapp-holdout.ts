@@ -13,13 +13,14 @@ import { audit, isolated } from "./operations.ts"
 import * as first from "./whatsapp-holdout-cases.ts"
 import * as second from "./whatsapp-holdout-cases-2.ts"
 import * as third from "./whatsapp-holdout-cases-3.ts"
+import * as fourth from "./whatsapp-holdout-cases-4.ts"
 import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 /** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
-const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : again || process.env.WA_HOLDOUT_SET === "3" ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : /^\d$/.test(process.env.WA_HOLDOUT_SET ?? "") ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
 const price = (o: Option) => Math.round((o.prices?.WhatsApp ?? o.price) * 100), counted = (g: MenuItem["groups"][number]) => !g.halves && (g.max ?? 1) > 1 && !!g.defaultLabel
@@ -77,6 +78,8 @@ function customer(i: number, order: string, delivery: boolean) {
     if (with_) return (has("-" + with_[1]) ? "sem " : "com ") + with_[1]
     if (/só com .* ou completo\?/.test(reply)) return order.split("-").length > 5 ? "só com isso" : "completo"
     if (/^É .+ que você quer\?/m.test(reply)) return "isso"
+    const readings = /você quer\?\n1\. (.+)\n2\. (.+)/.exec(reply)
+    if (readings) { const wants = (title: string) => /frango/.test(title) ? /@\w*Fr/.test(order) : /picanha/.test(title) ? /@\w*Pi/.test(order) : /^\d× Hamb/.test(title) ? order.includes("@H" + title[0]) : /^Hamb/.test(title) ? !order.includes("@") : has(title); return wants(readings[1]) ? "Primeira opção" : wants(readings[2]) ? "Segunda opção" : undefined }
     if (/^Faltou incluir/.test(reply)) return "Não incluir"
     const extra_ = /prefere incluir \d+× (.+?) extra/.exec(reply)
     if (extra_) return has("+" + extra_[1]) ? "Incluir adicional" : "Sem adicional"
@@ -179,8 +182,10 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
     for (let next = waiting.shift(); next && !stop; next = waiting.shift()) {
       const { talk, follow } = next, old = recorded.get(talk.id)
       // A replay answers each message with the form the model gave to the same words then.
-      const forms = new Map(old?.turns.flatMap(turn => turn.form.length ? [[turn.say, turn.form.at(-1)!] as const] : []))
-      const result = await converse(w, talk, key ? ask : undefined, follow, say => forms.get(say) ?? place(say))
+      const forms = new Map<string, Partial<Decision>[]>()
+      for (const turn of old?.turns ?? []) if (turn.form.length) forms.set(turn.say, [...forms.get(turn.say) ?? [], turn.form.at(-1)!])
+      const formFor = (say: string) => { const all = forms.get(say); return all && all.length > 1 ? all.shift() : all?.[0] }
+      const result = await converse(w, talk, key ? ask : undefined, follow, say => formFor(say) ?? place(say))
       if (stop) return
       if (key) appendFileSync(file, JSON.stringify(result) + "\n")
       results.push(result)

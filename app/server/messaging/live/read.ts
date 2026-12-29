@@ -130,8 +130,8 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
       const here = at
       // "Dois x-tudo e um sem cebola" may well be three.
       if (!made.length && words[at] === "e" && !words.slice(at, at + 4).some(w => /^d(eles|elas)$/.test(w))) { unclear ||= numberOf(words[at + 1]) !== undefined && /^(sem|com|complet[oa]s?|normal|normais)$/.test(words[at + 2] ?? ""); break }
-      skip(/^(\||e|sendo|mas|so|em|de|o|a)$/)
-      const n = /^outr[oa]$/.test(words[at] ?? "") ? 1 : words[at] === "metade" && !made.length && left % 2 === 0 && !p.groups.some(g => g.halves) ? left / 2 : numberOf(words[at])
+      skip(/^(\||e|sendo|mas|so|em|de|o|a|no|na)$/)
+      const n = /^(outr|primeir|segund|terceir|ultim)[oa]$/.test(words[at] ?? "") ? 1 : words[at] === "metade" && !made.length && left % 2 === 0 && !p.groups.some(g => g.halves) ? left / 2 : numberOf(words[at])
       if (n === undefined || n > left || (n === left && !made.length)) { at = here; break }
       at++
       if (/^(deles|delas)$/.test(words[at] ?? "")) at++
@@ -272,11 +272,12 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
         continue
       }
       if (meats(edit, p)) continue
-      const told = words[at] === "com" ? 1 : 0, extra = only(longest(words, at + told, p.extras.filter(e => !e.stockOut), e => [flat(e.label)]))
+      const told = /^(com|coloca|bota|poe|joga|adiciona|acrescenta)$/.test(words[at] ?? "") ? 1 : 0, extra = only(longest(words, at + told, p.extras.filter(e => !e.stockOut), e => [flat(e.label)]))
       if (extra && !p.removable.some(name => wordsOf(name)[0] === wordsOf(extra.one.label)[0]) || extra && words[at + told + extra.size] === "extra") {
         const end = at + told + extra!.size, paid = words[end] === "extra"
         if (told || paid) { edit.extras.push({ extra: p.extras.indexOf(extra!.one) + 1, quantity: 1, half: "both" }); at = end + (paid ? 1 : 0); continue }
       }
+      if (told && words[at] !== "com") { at = back; return true }
       if (told) return false
       if (words[at] !== undefined && !breaks.test(words[at])) at = back
       return true

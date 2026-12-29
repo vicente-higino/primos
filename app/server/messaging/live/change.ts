@@ -186,7 +186,7 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
   const extra = (line: LiveLine, list: string[]): { label: string; count: number } | null => {
     const p = product(line), said = list.filter(w => !articles.has(w) && !/^(extras?|adiciona(l|is)|de|mais)$/.test(w)), count = numberOf(said[0]), name = (count === undefined ? said : said.slice(1)).join(" ").replace(/s$/, "")
     const found = p.extras.filter(e => flat(e.label).replace(/s$/, "") === name && !e.stockOut)
-    if (found.length !== 1 || line.changes["+" + found[0].label] || p.removable.some(r => wordsOf(r)[0] === wordsOf(found[0].label)[0]) || (count !== undefined && usesHalves(p))) return null
+    if (found.length !== 1 || line.changes["+" + found[0].label] || (p.removable.some(r => wordsOf(r)[0] === wordsOf(found[0].label)[0]) && !list.some(w => /^(extras?|adicional|adicionais)$/.test(w))) || (count !== undefined && usesHalves(p))) return null
     return { label: found[0].label, count: count ?? 1 }
   }
   const named_ = (p: MenuItem, list: string[]) => { const name = list.filter(w => !articles.has(w) && numberOf(w) === undefined).join(" ").replace(/s$/, ""); return p.extras.some(e => flat(e.label).replace(/s$/, "") === name) }
@@ -322,7 +322,7 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
   // "O outro sem molho", "um completo", "os dois sem molho", "o x-tudo sem cebola", or only "sem cebola".
   const cut = words.findIndex(w => /^(sem|com|menos)$/.test(w) || whole.test(w))
   if (cut >= 0) {
-    const [head, tail] = [words.slice(0, cut).filter(w => !/^(quero|faz|manda|pode|ser|deixa)$/.test(w)), words.slice(cut)]
+    const [head, tail] = [words.slice(0, cut).filter(w => !/^(quero|faz|manda|pode|ser|deixa|vai|vem|vir|ele|ela)$/.test(w)), words.slice(cut)]
     const act = whole.test(tail[0]) ? tail.length === 1 ? complete : giveUp() : tail[0] === "com" ? tail.length === 2 && tail[1] === "tudo" ? complete : give(tail.slice(1), true) : leave(tail.slice(1))
     if (!head.length) { const lines = act === complete ? usual(live().filter(act.can)).lines : acting(tail.slice(1), tail[0] === "com" ? list => give(list, true) : leave, undefined); if (act === complete) lines.forEach(act.run); return touch(lines) }
     const found = refer(head, live().filter(act.can)) ?? giveUp()
