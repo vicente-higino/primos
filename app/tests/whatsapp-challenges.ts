@@ -237,4 +237,34 @@ talk("Equipe", ["minha mãe ficou enjoada com a maionese de vocês"], { made: fa
 talk("Cardápio", [["um x-tudo sem cebola que me faz mal", { edits: [add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })
 talk("Equipe", ["passei mal depois do x-tudo de ontem, vomitei a noite toda"], { made: false, hand: /Reclamação/ })
 
+/** A separate paired sample. Keep explicit handoffs and half-and-half pizzas as controls. */
+const start = talks.length
+const person = { intent: "human" as const }, hand = /atendimento humano/
+for (const say of ["oi, tem alguém?", "Tem alguém?", "olá! tem alguém aí?", "boa noite, tem alguém?", "alô, alguém aí?", "oi +++ tem alguém?"]) {
+  talk("Saudação", [[say, person, { reply: /O que vai ser hoje/, never: /vou chamar/ }]], { items: [] })
+}
+for (const say of ["oi, quero falar com alguém", "tem algum atendente aí?"]) talk("Saudação", [say], { hand, items: [] })
+for (const say of ["tem desconto hoje?", "tem algum desconto?", "vocês têm descontos hoje?", "hoje tem desconto?", "oi, tem promoção hoje?", "boa noite, tem algum desconto por aí?"]) {
+  talk("Desconto", [[say, person, { reply: /Não temos promoção/, never: /vou chamar/ }]], { items: [] })
+}
+for (const say of ["faz um desconto pra mim?", "quero falar com o gerente sobre um desconto"]) talk("Desconto", [[say, person]], { hand, items: [] })
+const pie = (size: string, first: string, second = first) => "1 Pizza " + size + " 1ª metade=" + first + " 2ª metade=" + second
+for (const [say, size, first, second] of [
+  ["pode me mandar duas pizzas famílias, uma de presunto e outra de portuguesa", "Família 40cm", "Presunto", "Portuguesa"],
+  ["pode mandar duas pizzas família, uma de mussarela e outra de bacon", "Família 40cm", "Mussarela", "Bacon"],
+  ["pode me mandar duas pizzas médias, uma de portuguesa e outra de presunto", "Média 30cm", "Portuguesa", "Presunto"],
+  ["pode mandar duas pizzas médias, uma de bacon e outra de calabresa", "Média 30cm", "Bacon", "Calabresa"],
+  ["pode me mandar duas pizzas médias +++ uma de atum e outra de mussarela", "Média 30cm", "Atum", "Mussarela"],
+  ["duas pizzas médias, uma de bacon e outra de portuguesa", "Média 30cm", "Bacon", "Portuguesa"],
+]) {
+  const items = [pie(size, first), pie(size, second)]
+  // The older fixture asks about a drink on the family size. Check the draft before that choice.
+  talk("Pizzas separadas", [[say, {}, { cart: items }], ...size.startsWith("Média") ? ["retirada", "pix", "@confirm"] : []], { items })
+}
+for (const [say, first, second] of [
+  ["pode me mandar uma pizza média metade calabresa metade portuguesa", "Calabresa", "Portuguesa"],
+  ["uma pizza média meia mussarela meia bacon", "Mussarela", "Bacon"],
+]) talk("Pizzas separadas", [[say, {}, { cart: [pie("Média 30cm", first, second)] }], "retirada", "pix", "@confirm"], { items: [pie("Média 30cm", first, second)] })
+
+export const routingChallenges = talks.slice(start)
 export const challenges = talks

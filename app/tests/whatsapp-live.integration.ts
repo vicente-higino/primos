@@ -21,6 +21,8 @@ import { sendDue } from "../server/messaging/live/send.ts"
 import { changeOrder } from "../server/orders.ts"
 import { setIngredientAvailability } from "../server/stock.ts"
 import { audit, isolated, manager } from "./operations.ts"
+import { promotion, when } from "./crm-tools.ts"
+import { everyItem } from "../src/crm/offers.ts"
 import { ana, button, codeOf, item, rui, world, type Script } from "./whatsapp-live-tools.ts"
 
 const lunch = (at: (name: string) => number) => [item(at("X-tudo")), item(at("X-tudo"), { without: ["Cebola crua"] }), item(at("Guaravita"))]
@@ -766,6 +768,33 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await reset(); assert.match(await w.say("tem promoção de cachorro quente?", rui), /^Não temos promoção no momento/)
     state.script = add("X-tudo"); const both = await w.say("tem promoção? quero um x-tudo, vou buscar", rui); assert.match(both, /^Não temos promoção/); assert.match(both, /X-tudo/)
     await reset()
+  })
+
+  await t.test("discount questions show only public WhatsApp offers and do not change the draft", async () => {
+    const benefit = { kind: "percent" as const, percent: 1_000, of: everyItem }
+    const definitions = [
+      promotion(benefit, { text: "10% no WhatsApp", internal: "segredo", rules: when({ kind: "source", in: ["WhatsApp"] }) }),
+      promotion(benefit, { text: "só no site", rules: when({ kind: "source", in: ["Online"] }) }),
+      promotion(benefit, { text: "só para clientes", rules: when({ kind: "identified" }) }),
+      promotion(benefit, { text: "só por código", trigger: "code" }),
+      promotion(benefit, { text: "já acabou", endsOn: "2000-01-01" }),
+    ]
+    const ids: number[] = []
+    try {
+      for (const definition of definitions) {
+        const offer = await db.offer.create({ data: { kind: "promotion", name: "interno " + ids.length, status: "active", version: 1, actor: "gerente",
+          versions: { create: { version: 1, definition: definition as never, actor: "gerente" } } } })
+        ids.push(offer.id)
+      }
+      const calls = state.calls, cart = (await w.chat(rui)).cart
+      const answer = await w.say("tem desconto hoje?", rui)
+      assert.match(answer, /10% no WhatsApp/)
+      assert.doesNotMatch(answer, /interno|segredo|só no site|só para clientes|só por código|já acabou/)
+      assert.equal(state.calls, calls)
+      assert.deepEqual((await w.chat(rui)).cart, cart)
+    } finally {
+      await db.offer.updateMany({ where: { id: { in: ids } }, data: { status: "paused" } })
+    }
   })
 
   await t.test("what customers ask the most around an order needs nobody of the team", async () => {

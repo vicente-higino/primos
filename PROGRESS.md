@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp greetings, discount questions and separate pizzas
+
+“Tem alguém?” now gets the greeting and a button for staff. General discount questions use public WhatsApp offers. Asking for a special price still goes to staff. “Pode me mandar” works before a quantity, and both model readings distinguish separate whole pizzas from two halves without changing the cached prefix.
+
+The [paired rerun](docs/whatsapp-production.md#rerun-after-the-three-missed-conversations) passed 1,000/1,000, up from 997. All 919 earlier orders were unchanged and the missing pizza order was confirmed. The 24 targeted challenges went from 13 to 24 passes with no incorrect orders. With WhatsApp simulated, 38 paid requests across the evaluations cost an estimated US$0.003604. The rest reused matching inputs. The next check still needs fresh conversations with realistic typing gaps and less uniform addresses.
+
+All 63 suites selected by `npm test -- changed` passed, including the ten WhatsApp suites and the public promotion visibility check.
+
 ## WhatsApp grouping and local reading
 
 The last incoming message now sets the wait. A button is eligible on the next poll and an unfinished phrase gets up to 3.5 seconds. The agent checks again under the chat lock. The local reader handles more common orders, quantity corrections, pizza size and flavour changes, reversals of a single customization and simple addresses with a district on the local map. The independent reading before a summary stays on.

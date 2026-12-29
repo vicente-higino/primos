@@ -82,6 +82,7 @@ export function preparedOrder(text: string, items: MenuItem[]) {
  */
 export function plainOrder(text: string, items: MenuItem[], more = false): (Decision & { /** The same order with each preparation on its own, for the checks that follow. */ said?: string }) | null {
   text = text.replace(/^(?:oi+|olá),? tudo bem\?[ ,]+/i, "").replace(/^e a[ií] beleza[,! ]+/i, "")
+    .replace(/^pode (?:me )?mandar (?=(?:um|uma|dois|duas|tr[eê]s|\d{1,2})\s)/i, "manda ")
     .replace(/^(?:al[oô]|ah),\s+/i, "").replace(/\bprepara (?=(?:um|uma|dois|duas|tr[eê]s|\d+) )/i, "faz ")
     .replace(/\bs[oó] que sem /i, "sem ").replace(/[ ,]+obrigad[oa][.!]*$/i, "")
   if (/[?？]/u.test(text)) return null

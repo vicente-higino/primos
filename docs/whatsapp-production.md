@@ -124,6 +124,32 @@ The comparison used separate disposable databases, simulated WhatsApp and the ex
 
 The conversation runner bypasses waiting. Timing applies each policy separately to the same 4,205 baseline turns handled by the agent, excluding handoffs and a missing confirmation. All 76 internal gaps in 48 multi-message turns retained the 2.5-second window. No real inter-message timestamps were available. These delays exclude polling, backlogs, model time and delivery.
 
+### Rerun after the three missed conversations
+
+The agent now treats “oi, tem alguém?” as a greeting with menu and staff buttons. An explicit request for a person still goes to staff. “Tem desconto hoje?” gets the public descriptions of up to five automatic promotions for WhatsApp in the current date range. Codes, private terms and targeted offers stay out of the reply. Checkout still checks every condition and calculates the actual discount. A request to negotiate a discount goes to staff.
+
+The local reader recognizes “pode me mandar” before a quantity. The two model readings also get a fixed reminder for lists of pizzas, after the shared menu cache boundary. “Uma de presunto e outra de portuguesa” means two whole pizzas. Half-and-half orders still use the two halves of one pizza. The customer still settles any disagreement.
+
+The rerun used the exact 1,000 script IDs from the previous comparison and the same menu, with `10f0359` as the baseline. The challenge set deliberately repeats the original wording alongside variants and controls. It has a separate score.
+
+| Measure | Previous | Updated |
+| --- | ---: | ---: |
+| Main conversations passed | 997/1,000 | 1,000/1,000 |
+| Orders created | 919 | 920 |
+| Incorrect orders | 0 | 0 |
+| Handoffs | 52 | 50 |
+| Interpretation requests | 561 | 549 |
+| Independent readings | 1,134 | 1,134 |
+| Greeting challenges passed | 4/8 | 8/8 |
+| Discount challenges passed | 3/8 | 8/8 |
+| Pizza challenges passed | 6/8 | 8/8 |
+
+All 919 earlier orders matched exactly. The extra order was one whole Presunto and one whole Portuguesa, both Família, for R$130. The separate set needed 16 interpretation requests before and zero after. Both versions made six independent readings. Two family-size challenges check the draft because the older test menu also asks about a drink. The main benchmark checked the original case through confirmation.
+
+The main rerun reused 1,671 model responses matched by request body within each conversation. The remaining 12 responses and 26 across the challenge runs came from OpenAI, estimated at US$0.003604 in total. WhatsApp and payments were simulated. The results measure these scripts with replay and one sample per changed request. They cannot predict live accuracy.
+
+The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To check just these cases offline against the older test menu, run `npm run eval:quality -- Saudação Desconto "Pizzas separadas"` from `app` with the local test database available. This uses stand-ins for model responses. The paired results above use the holdout menu and real or recorded answers.
+
 ## Following the agent
 
 **WhatsApp → Desempenho**, for whoever has **Controlar o atendente virtual** (owner request, 2026-12-29): orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the cost of OpenAI, for 7, 30 or 90 days.

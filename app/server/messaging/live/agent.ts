@@ -26,6 +26,8 @@ import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, 
 import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type PayOption, type Paying } from "./payments.ts"
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { programsOn } from "../../crm/quote.ts"
+import { clock } from "../../crm/common.ts"
+import { announced } from "../../store/catalog.ts"
 import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
@@ -107,7 +109,8 @@ const isConfirm = (text: string) => /^confirm(o|ado|ar|a|ei)?( (o )?pedido)?$/.t
 const isYes = (text: string) => isConfirm(text) || /^(blz|beleza|ok|certo|perfeito|otimo|show|ta certo|ta bom)[ ,]+pode (confirmar|mandar|fazer)([ ,]+(sim|por favor|pfv?|obrigad[oa]))*$/.test(simple(text)) || /^(sim|s|isso|pode|esta certo|tudo certo|fechado)([ ,]+(sim|pode|ser|confirma(r|do)?|mandar|fazer|mesmo|isso|por favor|pfv?|obrigad[oa]))*$/.test(simple(text))
 /** A "sim" written before the summary reached the phone answers something else. */
 const readingMs = 3_000
-const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|boa noite|tudo bem|td bem|(tem )?alguem ai)[ ,!?]*)+$/.test(simple(text))
+const isGreeting = (text: string) => /^((oi+|ola|opa|e ai|alo|bom dia|boa tarde|boa noite|tudo bem|td bem|tem alguem( ai)?|alguem ai)[ ,!?]*)+$/.test(simple(text))
+const asksOffers = (text: string) => /^(?:(?:oi+|ola|bom dia|boa tarde|boa noite)[ ,!]+)?(?:hoje )?(?:(?:voces|vcs) )?tem (?:algum[a]? )?(?:descontos?|promocao|promocoes|promo)(?: hoje| por ai)?$/.test(simple(text))
 /** Only the menu, whatever the courtesy around it. Anything about a product goes on to be read. */
 const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return (said.includes("link") && said.every(w => menuWords.has(w) || ["pra", "para", "pedir", "fazer", "pedido"].includes(w))) || (said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w))) }
 const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos manda mande mandar envia envie enviar passa passar mostra mostrar ver veja pode poderia consegue quero queria gostaria tem teria de do da dos o a um uma seu voces vcs ai aqui por favor pf pfv pfvr qual e cardapio cardapios menu completo online link hoje".split(" "))
@@ -594,6 +597,14 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // "Só isso" ends the choosing. Read next to the conversation, it could order everything again.
   if (cart.lines.length && isDone(text)) return go(cart)
   const { products: selling, menu: { items: listed } } = await shelf.sale()
+  // Asking what is available never applies an offer. Pricing still checks eligibility at checkout.
+  if (!pin && asksOffers(text)) {
+    const publicOffers = await announced(clock(deps.now()).day, "WhatsApp")
+    const body = publicOffers.length || (await programsOn()).offers || selling.some(p => /promo/i.test(p.name))
+      ? words.promotions(publicOffers.slice(0, 5).map(o => o.text)) : words.noPromo
+    return { do: "answer", body, choices: [taps.menu, taps.human], keepQuote: true }
+  }
+  if (/^(?:me )?(?:faz|da|consegue|aplica) (?:um )?desconto(?: pra mim| para mim)?$/.test(simple(text))) return { do: "hand", reason: reasons.human, body: words.handoff }
   // There are none (owner, 2026-12-28), unless one is running in Promoções or has a name on the menu.
   if (/\bpromo\w*\b/i.test(normalize(text)) && !selling.some(p => /promo/i.test(p.name)) && !(await programsOn()).offers) {
     const rest = text.split(/\s*(?:[,.;\n?!]|\be\b)\s*/i).filter(part => part && !/promo/i.test(normalize(part)) && !isGreeting(part) && !isThanks(part)).join(", ")

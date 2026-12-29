@@ -10,6 +10,21 @@ const products = [product], cart = { lines: [] }
 const first = requestBody({ products, categories: [], payments: [], cart, text: "texto privado" })
 const prefix = (body: string) => JSON.parse(body).input.slice(0, 2)
 
+test("the pizza reminder is fixed, customer-only and outside the cached menu on both readings", () => {
+  const text = "duas pizzas, uma de presunto e outra de portuguesa"
+  const one = requestBody({ products, categories: [], payments: [], cart, text })
+  const two = secondBody(products, [{ from: "customer", text }])
+  assert.deepEqual(prefix(one), prefix(first))
+  assert.deepEqual(prefix(two), prefix(secondBody(products, [])))
+  for (const body of [one, two]) {
+    const last = JSON.parse(body).input.at(-1)
+    assert.equal(last.role, "developer")
+    assert.match(last.content, /duas linhas/)
+    assert.doesNotMatch(last.content, /presunto|portuguesa/)
+  }
+  assert.equal(JSON.parse(secondBody(products, [{ from: "restaurant", text }])).input.length, 3)
+})
+
 test("both explicit boundaries exclude all customer data and follow the menu", () => {
   const next = requestBody({ products, categories: [], payments: ["Débito"], cart: { lines: [], asked: "choice" },
     text: "outra mensagem", before: "me vê dois", history: [{ from: "customer", text: "Rua Teste" }] })

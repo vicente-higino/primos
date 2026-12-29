@@ -31,6 +31,11 @@ test("a plain order is read without the model", () => {
   assert.equal(show("uma guaravita", true), null)
 })
 
+test("a polite opening leaves questions and unresolved pizza instructions intact for the model", () => {
+  assert.equal(show("pode me mandar duas pizzas famílias, uma de presunto e outra de portuguesa"), "1 Pizza Família 40cm Presunto | 1 Pizza Família 40cm Portuguesa")
+  for (const text of ["pode me mandar duas pizzas famílias?", "pode me mandar duas pizzas médias, uma de bacon e outra de abacaxi", "pode me mandar uma pizza média ou duas?"]) assert.equal(show(text), null, text)
+})
+
 test("a complete address is copied literally only with a district from the local map", async () => {
   const { knownDistrict } = await import("../server/maps.ts")
   const got = await plainAddress("Rua das Flores, 42, Centro")

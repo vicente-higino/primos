@@ -40,7 +40,7 @@ const instructions = [
 export function secondBody(products: MenuItem[], conversation: Turn[], effort = "low") {
   return JSON.stringify({
     model: "gpt-6-luna", reasoning: { effort }, store: false, max_output_tokens: 3000,
-    ...cachedInput(instructions, { menu: promptMenu(products) }, { conversation }),
+    ...cachedInput(instructions, { menu: promptMenu(products) }, { conversation }, conversation.filter(t => t.from === "customer").map(t => t.text).join("\n")),
     text: { format: { type: "json_schema", name: "conferencia", strict: true, schema: z.toJSONSchema(reading, { target: "draft-7" }) } },
   })
 }

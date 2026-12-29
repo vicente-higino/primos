@@ -102,13 +102,16 @@ export function promptMenu(products: MenuItem[], numbered = false) {
 }
 
 /** Only the instructions and the public menu precede the cache boundary. Even menu labels are data. */
-export function cachedInput(rules: string, menu: object, turn: object) {
+export function cachedInput(rules: string, menu: object, turn: object, customerText: string) {
+  // Keep this reminder after the shared cache boundary. Only the customer's words select it.
+  const pizzaList = /\bpizzas\b/i.test(customerText) && /\b(?:uma|outra|cada)\b/i.test(customerText)
   return {
     prompt_cache_options: { mode: "explicit", ttl: "30m" },
     input: [
       { role: "developer", content: rules },
       { role: "user", content: [{ type: "input_text", text: JSON.stringify(menu), prompt_cache_breakpoint: { mode: "explicit" } }] },
       { role: "user", content: JSON.stringify(turn) },
+      ...(pizzaList ? [{ role: "developer", content: "Conte as pizzas antes de distribuir os sabores. Em 'duas pizzas, uma de A e outra de B', use duas linhas de uma unidade, cada uma com um único sabor e half both. Só divida uma pizza em first e second quando os dois sabores forem da mesma pizza." }] : []),
     ],
   }
 }
@@ -130,7 +133,7 @@ export function requestBody({ products, categories, payments, cart, text, before
     cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked === "near" ? "number" : cart.asked === "target" ? "line" : cart.asked === "where" ? "address" : cart.asked === "only" || cart.asked === "sauces" ? "choice" : cart.asked ?? null, before: before ?? null, history, text }
   return JSON.stringify({
     model: "gpt-6-luna", reasoning: { effort: "none" }, store: false, max_output_tokens: maxOutput,
-    ...cachedInput(guidance(lookup), { menu: promptMenu(products, true), categories }, input),
+    ...cachedInput(guidance(lookup), { menu: promptMenu(products, true), categories }, input, [before, text].join("\n")),
     ...(lookup ? { tools: [tool], parallel_tool_calls: false } : {}),
     text: { format: { type: "json_schema", name: "mensagem", strict: true, schema: z.toJSONSchema(decision, { target: "draft-7" }) } },
   })

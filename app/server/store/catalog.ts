@@ -80,7 +80,7 @@ export async function rankings(): Promise<Ranking> {
 export const forgetRankings = () => { ranking = undefined }
 
 /** Promotions anyone can see. Those for certain customers, or by code, are never announced. */
-export async function announced(day: string, source: "Online" | "Kiosk" = "Online") {
+export async function announced(day: string, source: "Online" | "Kiosk" | "WhatsApp" = "Online") {
   // The Totem applies nothing that depends on how the customer pays, and delivers nothing.
   const here = source === "Kiosk", never = (def: Promotion) => here && (def.benefits.every(b => b.kind === "delivery") || conditionsOf(def.rules).some(c => c.kind === "type" && !c.not && !c.in.some(t => t !== "Delivery")))
   const personal = new Set([...here ? ["method"] : [], "identified", "tag", "segment", "tier", "first", "purchases", "spent", "away", "birthday", "anniversary"])

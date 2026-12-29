@@ -142,6 +142,9 @@ export const words = {
   never: (product: string, name: string) => `${product} já vem sem ${name.toLowerCase()}.`,
   already: (product: string, parts: string[]) => `Anotei ${product}, que já vem com ${each(parts)}.`,
   noPromo: "Não temos promoção no momento.",
+  promotions: (descriptions: string[]) => descriptions.length
+    ? "Promoções no WhatsApp:\n" + descriptions.map(text => "• " + text).join("\n") + "\nSe o pedido atender às condições, o desconto aparece no resumo."
+    : "Não tenho promoção para anunciar aqui. Se houver desconto automático para o seu pedido, ele aparece no resumo.",
   only: (product: string, kept: string[]) => `${product} ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"}. Se quiser completo, escreva "completo".`,
   onlyOrAll: (product: string, kept: string[]) => `${product}: ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"} ou completo?`,
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
