@@ -2,6 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
+import { currentMenu } from "../server/menu.ts"
+import { another } from "../server/messaging/live/second.ts"
+import { halfKeys } from "../src/recipes.ts"
 import { audit, isolated } from "./operations.ts"
 import { ana, button, codeOf, item, world } from "./whatsapp-live-tools.ts"
 
@@ -37,6 +40,12 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     const again = await w.say(button(asked, "Opção 1")); assert.deepEqual(await lines(), ["1 X-tudo", "1 X-tudo -Ovo"])
     await w.say(codeOf(again))
     assert.equal((await w.orders()).length, 1)
+  })
+  await t.test("two pizzas with a flavour each, read as one item, are the order there is", async () => {
+    const products = (await currentMenu()).items, pizza = products.find(p => p.name === "Pizza Média 30cm")!, g = pizza.groups.find(x => x.halves)!, line = (flavour: string) => ({ id: flavour, productId: pizza.id, name: pizza.name, quantity: 1, changes: { ...Object.fromEntries(halfKeys.map(k => [k, flavour])) } })
+    const both = { product: pizza.name, quantity: 2, without: [], extras: [], choices: ["Presunto", "Portuguesa"].map(option => ({ group: g.label, option, quantity: 1, half: "both" as const })) }, said = [{ from: "customer" as const, text: "duas pizzas médias, uma de presunto e outra de portuguesa" }]
+    assert.equal(another([line("Presunto"), line("Portuguesa")], { items: [both] }, products, said), null)
+    assert.equal(another([{ ...line("Presunto"), quantity: 2 }], { items: [both] }, products, said)?.length, 2)
   })
   await t.test("the choice may be written, and neither may be right", async () => {
     await fresh(); await db.order.updateMany({ data: { status: "completed" } })

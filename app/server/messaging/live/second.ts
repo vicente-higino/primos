@@ -67,7 +67,14 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
   const mine = lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [{ ...l, changes: whole(p, l.changes) }] : [] })
   if (mine.length !== lines.length) return null
   const theirs: LiveLine[] = [], called = <T extends { label?: string; name?: string }>(all: T[], n: string) => { const label = (x: T) => flat(x.label ?? x.name ?? ""); return all.find(x => label(x) === flat(n)) }
-  for (const item of read.items) {
+  // Two pizzas, with a whole flavour for each, came as one item.
+  const items = read.items.flatMap(item => {
+    const g = called(products, item.product)?.groups.find(x => x.halves), flavours = item.choices.filter(c => g && called([g], c.group))
+    if (flavours.length < 2 || item.quantity < 2 || item.without.length || item.extras.length || flavours.some(c => c.half !== "both")) return [item]
+    const sum = flavours.reduce((n, c) => n + c.quantity, 0)
+    return sum === item.quantity ? flavours.map(c => ({ ...item, quantity: c.quantity, choices: [...item.choices.filter(x => !flavours.includes(x)), { ...c, quantity: 1 }] })) : [item]
+  })
+  for (const item of items) {
     const p = called(products, item.product)
     if (!p) return null
     if (item.choices.some(c => { const g = called(p.groups, c.group); return !g || !called(g.options, c.option) })) return null
