@@ -80,15 +80,13 @@ test("a pinned combination takes fewer taps and sends the same order", async ({ 
       await tap(button(dialog, "Adicionar Batata pequena 145g"))
       if (phone) await tap(button(dialog, "+ Mais itens"))
       await tap(button(dialog, "Adicionar Lata"))
-      // Eight flavours are a list, not buttons.
-      await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Coca")
+      await tap(dialog.getByRole("button", { name: /^Coca/ }).first())
     } },
     { name: "Combo sem cebola", choose: async tap => {
       await tap(button(dialog, "Adicionar Combo fictício"))
       await tap(dialog.getByRole("group", { name: "1× X-duplo" }).getByText("Retirar ingredientes"))
       await tap(button(dialog, "Cebola"))
-      // Eight flavours are a list, not buttons.
-      await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Coca")
+      await tap(dialog.getByRole("button", { name: /^Coca/ }).first())
     } },
     { name: "Pizza de calabresa", choose: async tap => {
       await tap(button(dialog, "Adicionar Pizza Média 30cm"))
@@ -177,7 +175,9 @@ test("missing items, sold-out choices and new prices show before and after addin
   await expect(dialog.getByText("Confira · Esgotado: Coca")).toBeVisible()
   await page.screenshot({ path: info.outputPath("warned.png") })
   await tap(dialog.getByRole("button", { name: /^Lata/ }))
-  await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Pepsi")
+  await expect(dialog.getByRole("group", { name: "Sabor" }).getByRole("button"), "eight flavours, no list").toHaveCount(8)
+  await page.screenshot({ path: info.outputPath("flavours.png") })
+  await tap(dialog.getByRole("group", { name: "Sabor" }).getByRole("button", { disabled: false }).first())
   await expect(dialog.getByText(/^Confira ·/)).toHaveCount(0)
 })
 

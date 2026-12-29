@@ -15,7 +15,7 @@ Done on 2026-12-29 (owner request). `src/catalog.ts` and the four demo orders no
 
 Verified on 2026-12-29: 300 unit tests, every suite `npm test -- changed` picked, and the ones it left out except `package`, `update-recovery`, `script:maps` and `script:area-points`. Parts that failed were fixed in the tests and passed when run again.
 
-What the real menu showed, still open: Lata has eight flavours, so Novo pedido shows a list instead of buttons (the limit is six), and an iFood burger without its meat waits for staff although the meat has a default.
+What the real menu showed, still open: an iFood burger without its meat waits for staff although the meat has a default.
 
 ## WhatsApp agent: 600 without the options lookup
 

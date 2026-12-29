@@ -159,8 +159,8 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         return child && amount === included ? "incluso"
           : amount ? (adds ? "+" : "") + money(amount - included) : ""
       }
-      // Buttons for short groups; long ones such as pizza flavours stay a select.
-      return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={6}
+      // Buttons for up to twelve options, such as the flavours of a can. Longer groups stay a select.
+      return <ChoiceGroup key={group.label} className={optionRow} label={group.label} disabled={fixed} value={value} maxButtons={12}
         placeholder="Escolha uma opção" change={choice => choose(group.label, choice)} error={unanswered(group.label) ? "Escolha uma opção" : undefined}
         hint={pizza && selected && !selected.parts.every(part => selected.label.endsWith(part.name)) && selected.parts.map(part => part.name.split(" · ")[0]).join(", ")}
         options={[...(min === 0 ? [["", "Nenhuma"] as const] : []), ...group.options.map(option => [option.label, option.label,
