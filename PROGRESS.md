@@ -3,9 +3,13 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.36
+
+Prepared on 2026-12-29 (owner request) with the two WhatsApp changes below. No migration.
+
 ## WhatsApp: the customer, the profile column and the messages beside the order
 
-Done on 2026-12-29 (owner request). Unreleased.
+Done on 2026-12-29 (owner request). In 0.9.36.
 
 - **Customer:** the name at the top of a conversation opens the form of Clientes, to see, register or edit. **Usar no rascunho** and **Repetir** there go to the draft of that conversation. A saved name now replaces the WhatsApp one in the list and the heading.
 - **Profile column:** **Ocultar perfil** hides it on wide screens, and each screen remembers it.
@@ -16,7 +20,7 @@ Verified on 2026-12-29: unit tests and every suite `npm test -- changed` picked,
 
 ## WhatsApp: earlier addresses and repeating in the draft
 
-Done on 2026-12-29 (owner request). Unreleased.
+Done on 2026-12-29 (owner request). In 0.9.36.
 
 - **Endereços anteriores** in the draft of a conversation: the latest deliveries first, then the addresses saved in Clientes, one tap each. A shared number only offers those of this chat.
 - **Repetir no rascunho** brings back the address and entrega ou retirada with the items. What the conversation already has is kept, and the screen says so.
