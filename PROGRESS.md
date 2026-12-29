@@ -29,6 +29,15 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: repairs after the stress test
+
+Started by Codex and finished by Claude Code on 2026-12-29. The 500 recorded conversations, replayed offline on menu revision 108 with the forms the model gave then: 38 wrong orders before and none now, 60 purchases without an order before and none now. The other 347 fictional conversations still pass.
+
+- **By Codex:** the usual meat no longer has to be chosen, and a reply such as "hambúrguer normal" keeps the exclusions. "Dois x-tudo, um normal e outro sem cebola" are two lines. "Esqueci, inclui" adds. Several items are quoted with their subtotal, and a drink follows its written flavour.
+- **After it:** the replay reaches the same 500 conversations the fixes were written against, so the restaurant's menu was probed again with other words. Six orders came out wrong in silence: "de picanha" made with the usual meat, "carne extra" left out, and "tira o refri" ignored on a pizza. Options counted by unit are now read from the customer's words, for any option of the menu, and asked about when two do not fit.
+
+No paid call was made. **These fixes have not met the real model with sentences it has not seen**, so the share of wrong orders is not known yet. Next: a new paid sample on the current menu, when the owner approves it, before the pilot.
+
 ## WhatsApp agent: performance and what the team corrects
 
 **WhatsApp → Desempenho** shows orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the OpenAI cost, for 7, 30 or 90 days. Each day is saved when it ends, as counts only, and stays after the conversations are erased.

@@ -707,7 +707,7 @@ async function local(cart: LiveCart, text: string, shelf: Shelf): Promise<LiveCa
   // "Tira o refri", with only one thing it can be.
   if (cart.lines.length) {
     const gone = onlyTakesOff(cart.lines, (await shelf.sale()).products, text)
-    if (gone) return { ...cart, asked: undefined, lines: gone.set ? cart.lines.map(l => l.id === gone.line ? { ...l, changes: { ...l.changes, ...gone.set } } : l) : cart.lines.filter(l => l.id !== gone.line) }
+    if (gone) return { ...cart, asked: undefined, lines: gone.set ? cart.lines.map(l => l.id === gone.line ? { ...l, changes: { ...Object.fromEntries(Object.entries(l.changes).filter(([key]) => !gone.drop?.includes(key))), ...gone.set } } : l) : cart.lines.filter(l => l.id !== gone.line) }
   }
   if (cart.asked === "number" && cart.address && /^((numero|n|nº|no) ?)?(\d{1,6}[a-z]?|s\/?n|sem numero)$/.test(phrase)) {
     const number = /\d+[a-z]?/.exec(phrase)?.[0].toUpperCase() ?? "S/N"

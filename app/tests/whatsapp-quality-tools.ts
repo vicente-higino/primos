@@ -126,8 +126,11 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     }
     const row = await chat(), start = performance.now()
     // A message that came while the model was thinking is read in the next round.
+    let tries = 0
     for (let round = 0; row && round < 4; round++) {
       const result = await inside.run(true, () => turn(row.id, deps, 0))
+      // Another conversation's sending holds the chat for a moment. The agent's own loop comes back a second later.
+      if (result === "none" && tries++ < 100 && await db.waMessage.count({ where: { chatId: row.id, handledAt: null } })) { round--; await new Promise(done => setTimeout(done, 10)); continue }
       if (result === "none" || (result !== "dropped" && !await db.waMessage.count({ where: { chatId: row.id, handledAt: null } }))) break
     }
     const ms = performance.now() - start

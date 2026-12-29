@@ -289,11 +289,10 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
   if (more >= 0 && more <= 1 && (more === 0 || putting.test(words[0]) || /^(quero|manda|faz|me)$/.test(words[0]))) {
     const count = numberOf(words[more + 1])
     if (!count) return giveUp()
-    const list = words.slice(more + 2), found = list.length ? refer(list, live()) : null
+    const list = words.slice(more + 2), named_ = onMenu(list), found = list.length && !named_ ? refer(list, live()) : null
     if (list.length && list.every(w => !/^(de|do|da|ess[ea]s?|dess[ea]s?|dest[ea]s?|igual|iguais|mesm[oa]|segund[oa]|primeir[oa]|ultim[oa]|terceir[oa])$/.test(w))) {
       // By its name it is one as it comes on the menu, whatever was asked of the first.
-      const p = onMenu(list)
-      if (p) return touch(plus(p, count))
+      if (named_) return touch(plus(named_, count))
       if (found?.lines.length === 1 && !Object.keys(found.lines[0].changes).some(k => /^[-+]/.test(k))) { found.lines[0].quantity += count; return touch(found.lines) }
       return giveUp()
     }
@@ -340,7 +339,7 @@ function clause(work: Work, items: MenuItem[], given: string[], c: Context): str
 /** What is given up and what comes in its place. Without the first, it is the only item there is. */
 function swapped(words: string[]): [from: string[] | null, to: string[]] | null {
   const at = (test: RegExp, from = 0) => words.findIndex((w, i) => i >= from && test.test(w))
-  if (/^(?:troc\w+|muda|mudar|substitui|substituir)$/.test(words[0])) { const cut = at(/^(por|pelo|pela|pelos|pelas|pra|para)$/, 1); return cut > 0 && cut < words.length - 1 ? [cut === 1 ? null : words.slice(1, cut), words.slice(cut + 1)] : null }
+  if (/^(?:troc\w+|muda|mudar|substitui|substituir)$/.test(words[0])) { const cut = at(/^(por|pelo|pela|pelos|pelas|pra|para)$/, 1); return cut > (/^mud/.test(words[0]) ? 1 : 0) && cut < words.length - 1 ? [cut === 1 ? null : words.slice(1, cut), words.slice(cut + 1)] : null }
   const said = words.join(" "), instead = /^(?:em vez|ao inves|no lugar) (?:de |d[oa]s? )?(.+?) (?:quero|coloca|bota|poe|manda|me ve) (.+)$/.exec(said) ?? null
   if (instead) return [instead[1].split(" "), instead[2].split(" ")]
   const after = /^(?:quero |coloca |bota |poe |manda )?(.+?) (?:em vez|ao inves|no lugar) (?:de |d[oa]s? )?(.+)$/.exec(said)

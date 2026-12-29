@@ -26,7 +26,7 @@ import type { Doubt } from "./change.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
+import { accounted, alreadyWith, askedTimes, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -120,7 +120,7 @@ function asWritten<T extends { label: string }>(option: T, options: T[], text: s
 }
 
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
-function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string, products: MenuItem[]): LiveLine | Answer {
+function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string, products: MenuItem[], /** Their answer to the question just asked, which settles what the first words left open. */ latest = ""): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
   const removable = new Set([...product.removable, ...[...product.groups.flatMap(g => g.options), ...product.extras].flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])
   for (const name of plainlyOff(product, own)) changes["-" + name] = "remove"
@@ -154,12 +154,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
       changes[key] = option.label
     }
     else if ((group.max ?? 1) > 1) {
-      // For a group priced per unit, the number of sandwiches is not the number of patties per sandwich.
-      if (group.extraPrice !== undefined && group.defaultLabel && flat(group.label) === "carne") {
-        const said = flat(own || text)
-        const explicit = /\b(?:carnes?|hamburguer(?:es)?) (?:a mais|extra[s]?|adiciona(?:l|is))\b|\b(?:extra|adicional) de (?:carne|hamburguer)\b|\bcom (?:\d+|uma|duas|tres|quatro) (?:carnes?|hamburguer(?:es)?)\b/.test(said)
-        if (!explicit && !/\b(?:frango|picanha)\b/.test(said)) continue
-      }
+      // Read from the words below, whatever the form says.
+      if (counted(group)) continue
       units.set("#" + option.id, (units.get("#" + option.id) ?? 0) + pick.quantity)
       changes["#" + option.id] = String(units.get("#" + option.id))
     } else {
@@ -168,8 +164,19 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     }
   }
   if (impossible && !fixedIngredients(product, changes, own).length) return { body: words.without(product.name, [...removable]), asked: "choice" }
+  for (const group of product.groups.filter(counted)) {
+    // Without knowing which words are about this item, the form tells which, and the words that it was asked for at all.
+    const picks = edit.choices.flatMap(c => product.groups[c.group - 1] === group ? group.options[c.option - 1] ?? [] : []), known = own ? null : picks.filter(o => asksOption(group, text).includes(o))
+    const answer = latest && asksOption(group, latest).length ? latest : own, counts = answer ? countedIn(product, group, answer) : known!.length === 1 ? { [known![0].id!]: group.min ?? 1 } : null
+    if (counts === "ask") return { body: words.choose(product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)), asked: "choice" }
+    for (const [id, n] of Object.entries(counts ?? {})) {
+      const option = group.options.find(o => o.id === id)!
+      if (option.stockOut) return { body: words.refusedItem(`${option.label} está em falta hoje.`), asked: "choice" }
+      changes["#" + id] = String(n)
+    }
+  }
   const dropped = choicesOff(product, changes, own)
-  for (const { group, option } of dropped) changes[group] = option
+  for (const off of dropped) { const next = without(changes, off); for (const key of Object.keys(changes)) delete changes[key]; Object.assign(changes, next) }
   // Whoever takes something off is never offered things to add.
   const addons = (about = "") => ({ body: takesOff(about) ? words.without(product.name, removals(product, changes)) : words.addon(product.name, product.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" as const })
   // A single explicit "cheddar extra" on this line outranks a mismatched model index.
@@ -299,7 +306,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     const better = edit.op === "add" && spoke ? alreadyWith(product, products, spoke[adds.indexOf(given_)]) : null
     if (better) { substitutions.add(product); leads.push(words.already(better.product.name, better.with)); edit = { ...edit, product: products.indexOf(better.product) + 1, extras: [] }; product = better.product }
     const own = edit.op === "add" ? spoke?.[adds.indexOf(given_)] ?? "" : d.edits.length === 1 ? text : ""
-    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), own, products)
+    const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), own, products, latest)
     if ("body" in line) { later.push(line); continue }
     if (old && edit.op === "set") keepChanges(old, line, product, text)
     const apart = beside.said.filter(s => inRecipe(product, s) && (edit.op !== "add" || !spokeWhole || adds.length === 1 || spokeWhole[adds.indexOf(given_)]?.includes(flat(s))))
@@ -330,8 +337,13 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   if (spokenOf.length) next.last = spokenOf
   if (!cart.lines.length && next.lines.length === 2 && adds.length === 2) singleDrink(next.lines, products, text)
   // "Tira o refri" that came back as a doubt, or beside something else.
-  const off = d.edits.some(e => e.op !== "remove") ? [] : next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), found = product ? choicesOff(product, l.changes, text).filter(c => l.changes[c.group] !== c.option) : []; return found.length ? [{ line: l, found }] : [] })
-  if (off.length === 1) next.lines = next.lines.map(l => l === off[0].line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(off[0].found.map(c => [c.group, c.option])) } } : l)
+  const off = d.edits.some(e => e.op !== "remove") ? [] : next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), found = product ? choicesOff(product, l.changes, text).filter(stillThere(l.changes)) : []; return found.length ? [{ line: l, found }] : [] })
+  if (off.length === 1) next.lines = next.lines.map(l => l === off[0].line ? { ...l, changes: off[0].found.reduce(without, l.changes) } : l)
+  // "De picanha" that no line got, when the words cannot be told apart. Never the usual one in silence.
+  if (adds.length > 1 && !spoke) for (const { product, group } of adds.flatMap(e => { const product = products[e.product! - 1]; return product ? product.groups.filter(counted).map(group => ({ product, group })) : [] })) {
+    const missed = asksOption(group, text).filter(o => !next.lines.some(l => l.changes["#" + o.id]) && !takenOff(text).some(w => wordsOf(o.label).some(n => n.length > 3 && like(w, n))))
+    if (missed.length && !later.length && !/^sem /i.test(group.defaultLabel!)) later.push({ body: words.choose(product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)), asked: "choice" })
+  }
   // The words may belong to any of the items. With only one they can mean, it is that one.
   const saucy = next.lines.flatMap(l => { const product = products.find(p => p.id === l.productId), names = product ? relishOff(product, text) : []; return names.length ? [{ line: l, product: product!, names }] : [] })
   if (saucy.length === 1 && !next.lines.some(l => products.some(p => p.id === l.productId && hasSauce(p)))) next.lines = next.lines.map(l => l === saucy[0].line ? { ...l, changes: { ...l.changes, ...Object.fromEntries(saucy[0].names.map(name => ["-" + name, "remove"])) } } : l)

@@ -199,6 +199,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `drafts` | unfinished orders: privacy between employees and screens, tab takeover, expiry and repeated submissions |
 | `additions` | additions to paid orders and collecting the difference |
 | `whatsapp-live` | real customers' WhatsApp, with stand-ins for Action Connect and OpenAI: conversations from first message to order |
+| `whatsapp-options` | the menu shapes only the restaurant has: a meat counted by burger, with dearer ones, and pizzas with several drinks, when the model forgets or invents one |
 | `whatsapp-performance` | the agent's daily figures and the corrections of the team: what counts, privacy, permissions, and days kept after the conversations are erased |
 | `whatsapp-quality` | fictional conversations from the first message to the order: the 200 of the paid evaluation of 2026-12-28 with the answers the model gave then, and new ones with a stand-in. Compares items, removals, add-ons, payment, delivery, total and handoffs. About 35 seconds |
 | `whatsapp-reliability` | the same under races, crashes, repeats, takeovers, refusals, limits and lost answers |
