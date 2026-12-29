@@ -1,6 +1,6 @@
 import type { MenuItem, Option } from "../../../src/catalog.ts"
 import { available, halfKeys, prepare, usesHalves } from "../../../src/recipes.ts"
-import { normalize } from "../../../src/search.ts"
+import { spelled } from "./speech.ts"
 
 /** What it costs in the WhatsApp. With something to choose, the least it can cost. */
 export function priceOf(item: MenuItem, items: MenuItem[], changes: Record<string, string> = {}) {
@@ -9,7 +9,7 @@ export function priceOf(item: MenuItem, items: MenuItem[], changes: Record<strin
 }
 
 /** "X-tudos", "x tudo" and "xtudo" are the same words. */
-const wordsOf = (text: string) => normalize(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map(w => w.length > 3 ? w.replace(/s$/, "") : w)
+const wordsOf = (text: string) => spelled(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map(w => w.length > 3 ? w.replace(/s$/, "") : w)
 /** In names such as "Suco de laranja", these say nothing about which product it is. */
 const empty = new Set("de do da dos das com sem e o a os as um uma no na ao para pra por quanto custa cada preco valor".split(" "))
 /** Alone they name nothing, but they tell one pizza from another. */
@@ -42,7 +42,7 @@ function match(text: string, items: MenuItem[]): { found: MenuItem[]; left: stri
 export const namedIn = (text: string, items: MenuItem[]) => match(text, items).found
 
 const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4 }
-const flat = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, " ").trim()
+const flat = (value: string) => spelled(value).replace(/[^a-z0-9]+/g, " ").trim()
 /** How the customer spoke of an add-on: how many, and whether as more than what comes. The rest of the message says nothing about it. */
 export function spoken(product: string, label: string, text: string) {
   const [first, ...others] = flat(label).split(" "), name = first + "s?" + (others.length ? "(?: " + others.join(" ") + ")?" : "")

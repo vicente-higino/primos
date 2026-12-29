@@ -1,5 +1,5 @@
 import type { MenuItem } from "../../../src/catalog.ts"
-import { normalize } from "../../../src/search.ts"
+import { spelled } from "./speech.ts"
 import { halfKeys } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import { spoken } from "./prices.ts"
@@ -10,7 +10,8 @@ import { spoken } from "./prices.ts"
  */
 const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? de (?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bmolhos prontos\b/g, "ketchup mostarda maionese"],
   [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
-const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), normalize(text).replace(/\bs\/(?=\s*[a-z])/g, "sem ").replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim(), wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
+export const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), spelled(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim()
+export const wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
 function distance(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
