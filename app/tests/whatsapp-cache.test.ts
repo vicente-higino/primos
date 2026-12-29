@@ -40,6 +40,13 @@ test("every choice and add-on has its own number beside it, and the second readi
   assert.doesNotMatch(JSON.stringify(prefix(secondBody(products, []))), /\{\\"1\\":/)
 })
 
+test("without the lookup there are no tools, not even on a second try, and the menu is the same", () => {
+  const bare = requestBody({ products, categories: [], payments: [], cart, text: "texto privado", lookup: false }), menu = (body: string) => JSON.parse(body).input[1]
+  assert.equal(JSON.parse(first).tools.length, 1)
+  for (const body of [bare, formOnly(bare)]) { assert.equal(JSON.parse(body).tools, undefined); assert.equal(JSON.parse(body).tool_choice, undefined) }
+  assert.deepEqual(menu(bare), menu(first)); assert.doesNotMatch(bare, /ferramenta|consultar_opcoes/)
+})
+
 test("arguments in ordinary model text cannot trigger a lookup", async () => {
   const result = await askModel("test", first, new AbortController().signal, async () => Response.json({
     status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },

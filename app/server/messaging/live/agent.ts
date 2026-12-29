@@ -51,7 +51,8 @@ const patience = 3
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
   /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
-  /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true }
+  /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true
+  /** Only for tests: the model cannot look options up, to compare it with and without. */ noLookup?: true }
 
 /** The published hours of the store at this moment, and when they open or close next. */
 export async function serviceHours(tx: Tx | typeof db, now: number): Promise<{ hours: boolean; open: boolean; change: number | null }> {
@@ -168,7 +169,7 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
   // Out of credit or with a refused key, the next call fails the same way. One in five minutes finds out when it is back.
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
   const current = await shelf.sale(), methods = await shelf.ways(cart.type), began = Date.now()
-  let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history })
+  let body = requestBody({ products: current.products, categories: current.categories, payments: methods.map(m => m.name), cart, text, before: cart.before, history, lookup: !deps.noLookup })
   let budget = config.budgetMicroUsd, looked = false
   for (let attempt = 1; ; attempt++) {
     if (Buffer.byteLength(body) > 400_000) return { failed: "O cardápio é grande demais para o atendente" }

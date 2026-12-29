@@ -84,7 +84,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   const confirms: string[] = [], read2: unknown[] = []
   let seconds = 0
   const chat = () => db.waChat.findUnique({ where: { account_phone: { account: "account-1", phone } } })
-  const deps: Deps = { ...w.deps, askAlways: undefined, second: second ? true : undefined, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
+  const deps: Deps = { ...w.deps, askAlways: undefined, second: second ? true : undefined, noLookup: process.env.WA_NO_LOOKUP === "1" ? true : undefined, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
     fetch: async (url, init) => {
       if (new URL(String(url)).hostname !== "api.openai.com") return w.deps.fetch(url, init)
       const body = String(init?.body)
