@@ -64,7 +64,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
       state.requests++
       const body = JSON.parse(String(init.body)), key = new Headers(init.headers).get("Idempotency-Key")!
       assert.equal(body.account_id, "account-1"); assert.equal(body.reference, key); assert.ok(key.length >= 8 && key.length <= 255)
-      assert.ok([ana, rui].includes(body.to), "sent to someone outside the list")
+      assert.ok(!config.phones || config.phones.has(body.to), "sent to someone outside the list")
       if (state.provider === "down") throw new TypeError("fetch failed")
       if (state.provider === "limited") return json({ error: { code: "rate_limited", message: "" } }, 429, { "Retry-After": "7" })
       if (state.provider === "closed") return json({ error: { code: "outside_service_window", message: "" } }, 422)
@@ -91,7 +91,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     const full = answered === "garbage" ? { intent: "order", price: 0, confirm: true } : { intent: "order", edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...answered }
     return json({ status: "completed", usage: { input_tokens: 4000, output_tokens: 200 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(full) }] }] })
   }
-  const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now, menuLink: async () => state.store }
+  const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now, askAlways: true, menuLink: async () => state.store }
   const event = (name: string, data: object, id: string = randomUUID(), at = state.now()) => ({ id, event: name, timestamp: new Date(at).toISOString(), profiles: [{ id: "profile-1" }], data: { account_id: "account-1", ...data } })
   /** A signed delivery of the provider, as it arrives through the tunnel. */
   const webhook = async (body: unknown, tamper = "") => {

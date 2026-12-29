@@ -65,6 +65,8 @@ export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: 
   if (message && chat.state === "agent") await say(tx, config, chat, { kind: "handoff", body: message + (paying ? " " + words.payEnded : "") }, now)
 }
 
+/** Of something they already received. A draft cannot be cold, or have come without the fries. */
+const hadMeal = /\b(veio|vieram|chegou|chegaram|recebi\w*|entreg(aram|ue)|reclam\w*|fri[oa]|gelad[oa]s?|estragad\w*|faltando|passei mal|intoxica\w*|ontem|comi|comemos)\b/
 /** What a person must answer, whatever the model would make of it. */
 export function handoffReason(body: string): { reason: string; message?: string } | null {
   const text = normalize(body), found = risk(body)
@@ -138,6 +140,9 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
     let found = handoffReason(body)
     // While the provider is confirming, "já paguei" needs no person: it is asked at once.
     if (found?.reason === reasons.payment && (message.choice || await tx.waQuote.count({ where: { chatId: chat.id, state: "paying" } }))) found = null
+    // "Tá errado, eu queria dois" of an order still being put together is a correction, and not a complaint about a meal.
+    if (found?.reason === reasons.complaint && !hadMeal.test(normalize(body)) && (chat.cart as { lines?: unknown[] } | null)?.lines?.length
+      && !await tx.order.count({ where: { waQuote: { chatId: chat.id }, canceledAt: null, createdAt: { gt: new Date(now - 24 * 60 * minute) } } })) found = null
     if (found?.reason === reasons.withdrawn) return withdraw(tx, config, chat, now)
     if (chat.withdrawnAt) {
       if (/^autorizo o uso de ia[.!]?$/.test(normalize(body))) {

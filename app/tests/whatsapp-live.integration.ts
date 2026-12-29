@@ -236,6 +236,9 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     await w.say("cancelar pedido")
     const script: Script = () => "garbage"
     state.script = script
+    // It may pass, so they are asked to send it again before anybody is called.
+    assert.match(await w.say("um x-tudo"), /mandar de novo/)
+    assert.equal((await w.chat()).state, "agent")
     assert.match(await w.say("um x-tudo"), /chamar alguém da equipe/)
     assert.equal((await w.chat()).state, "waiting")
     await db.waChat.update({ where: { id: (await w.chat()).id }, data: { state: "agent", cart: undefined } })
@@ -397,14 +400,14 @@ test("orders from real conversations", { skip: !isolated }, async t => {
 
     // The summary is not repeated, and what was given up is gone.
     await reset(); state.script = script((_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 })); await w.say("um x-tudo pra retirar no pix", rui)
-    state.script = script(() => ({ intent: "hours" })); await w.say("até que horas vocês ficam?", rui)
+    state.script = script(() => ({ intent: "hours" })); await w.say("até que horas vocês ficam hein?", rui)
     assert.ok(seen.at(-1)!.some(t => t.text === "[resumo do pedido, para confirmar]")); assert.doesNotMatch(JSON.stringify(seen.at(-1)), /Total/)
-    await w.say("cancelar pedido", rui); await w.say("até que horas vocês ficam?", rui); assert.deepEqual(seen.at(-1), [])
+    await w.say("cancelar pedido", rui); await w.say("até que horas vocês ficam hein?", rui); assert.deepEqual(seen.at(-1), [])
 
     // What was said to the team, or before it came in, never reaches the model.
     await w.say("tenho alergia a leite", rui)
     await db.waChat.update({ where: { id }, data: { state: "agent" } })
-    await w.say("até que horas vocês ficam?", rui); assert.deepEqual(seen.at(-1), [])
+    await w.say("até que horas vocês ficam hein?", rui); assert.deepEqual(seen.at(-1), [])
     // Eight at most, and the newest last.
     for (let i = 0; i < 6; i++) await w.say("até que horas vocês ficam? " + i, rui)
     assert.equal(seen.at(-1)!.length, 8); assert.equal(seen.at(-1)!.at(-2)!.text, "até que horas vocês ficam? 4")
@@ -791,7 +794,9 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     // Asked for, it is charged, and a later change does not lose it.
     state.script = bacon({ op: "set", line: 1 }); await w.say("bacon extra", rui); assert.deepEqual(await lines(), [{ "+Bacon": "1" }])
     state.script = bacon({ op: "set", line: 1, without: ["Ovo"] }); assert.doesNotMatch(await w.say("tira o ovo", rui), /já vem/); assert.deepEqual(await lines(), [{ "-Ovo": "remove", "+Bacon": "1" }])
-    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { op: "set", line: 1, without: ["Bacon"] })] }); await w.say("na verdade sem bacon", rui); assert.deepEqual(await lines(), [{ "-Bacon": "remove" }])
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"), { op: "set", line: 1, without: ["Bacon"] })] }); await w.say("na verdade sem bacon", rui)
+    // The form forgot the egg, and nobody asked for it back.
+    assert.deepEqual(await lines(), [{ "-Bacon": "remove", "-Ovo": "remove" }])
     await w.say("cancelar pedido", rui)
   })
 
@@ -839,11 +844,11 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     state.script = () => ({ intent: "menu", category: 1 }); assert.match(await w.say("quanto custam os lanches?"), link)
     // One product, or a few: the price itself, from the server, and what was already chosen stays.
     state.script = () => ({ intent: "menu" })
-    const price = await w.say("quanto custa o x tudo?"); assert.match(price, /^X-tudo · R\$ 21,00\n\nQuer pedir\?/); assert.match(price, link)
+    const price = await w.say("quanto custa o x tudo?"); assert.match(price, /^X-tudo · R\$ 21,00\n[^]*Como vai pagar/, "and the order goes on"); assert.match(price, link)
     assert.match(await w.say("quanto é o x-tudo com bacon extra?"), /^X-tudo com Bacon · R\$ 27,00/)
     assert.match(await w.say("quanto é o x-tudo com bacon?"), /^X-tudo · R\$ 21,00 \(já vem com bacon\)/)
     const both = await w.say("qual o valor do X-bacon e da guaravita"); assert.match(both, /X-bacon · R\$/); assert.match(both, /Guaravita · R\$ 4,00/); assert.doesNotMatch(both, /X-tudo/)
-    assert.match(await w.say("quanto é a pizza média?"), /^Pizza Média 30cm · a partir de R\$ 38,50\n\n/)
+    assert.match(await w.say("quanto é a pizza média?"), /^Pizza Média 30cm · a partir de R\$ 38,50\n/)
     state.script = (_, at) => ({ intent: "menu", doubt: { about: "product", products: [at("Pizza Média 30cm")], text: null } }); assert.match(await w.say("quanto tá a pizza?"), /Gigante[^]*Família[^]*Média/)
     state.script = () => ({ intent: "menu" })
     assert.equal((((await w.chat()).cart as { lines: unknown[] }).lines).length, 1)

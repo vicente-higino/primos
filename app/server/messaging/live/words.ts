@@ -4,7 +4,7 @@ import { money } from "../../../src/ticketLabels.ts"
 
 export const reais = (cents: number) => money(cents / 100).replace(/\u00a0/g, " ")
 const list = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " ou " + items.at(-1)
-const each = (items: string[]) => items.map(i => i.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " e $1")
+const each = (items: string[], small = true) => items.map(i => small ? i.toLowerCase() : i).join(", ").replace(/, ([^,]*)$/, " e $1")
 const both = (items: string[]) => items.map(i => i.toLowerCase()).join(" e ")
 const some = (items: string[], max = 12) => items.slice(0, max).join(", ") + (items.length > max ? " e outros" : "")
 
@@ -45,6 +45,7 @@ export const words = {
   trouble: "Não consegui continuar por aqui. Vou chamar alguém da equipe.",
   lost: "Para não errar o seu pedido, vou chamar alguém da equipe.",
   onlyOrders: "Por aqui só consigo ajudar com o pedido. O que você quer pedir?",
+  onlyThis: "Por aqui só consigo ajudar com o pedido.",
   items: "O que você vai querer? Escreva os itens e as quantidades.",
   discarded: "Tudo bem, descartei o que tinha anotado. Nenhum pedido foi feito.",
   noQuote: "Ainda não há um resumo para confirmar.",
@@ -73,7 +74,13 @@ export const words = {
   tooMuch: (total: number) => `O total é ${reais(total)}. Com que nota você vai pagar?`,
   name: "Qual nome coloco no pedido?",
   which: (names: string[]) => `Qual deles: ${list(names)}?`,
-  unknown: (text: string) => `Não encontrei "${text}" no cardápio. Quer escolher outra opção?`,
+  unknown: (text: string, near: string[] = []) => `Não encontrei "${text}" no cardápio. ` + (near.length ? `Temos ${each(near, false)}. Quer algum?` : "Quer escolher outra opção?"),
+  soldOut: (name: string, near: string[]) => `${name} está em falta hoje. ` + (near.length ? `Temos ${each(near, false)}. Quer trocar?` : "Quer escolher outra opção?"),
+  /** A change that fits several items. */
+  whichItem: (names: string[]) => `Em qual item: ${list(names)}?`,
+  nothingNoted: "Tudo bem! Não tenho nenhum pedido anotado por aqui. Se você já pediu de outro jeito, a equipe pode ajudar.",
+  again: "Tive um problema para ler a sua última mensagem. Pode mandar de novo, por favor?",
+  greetingAgain: "Pode mandar o seu pedido quando quiser.",
   choose: (product: string, group: string, options: string[]) => `No item ${product}, falta escolher ${group.toLowerCase()}. Temos: ${some(options, 40)}.`,
   addon: (product: string, options: string[]) => options.length ? `Em ${product} dá para acrescentar: ${some(options)}. Qual você quer?` : `Em ${product} não dá para acrescentar nada. Deixo como é?`,
   clarify: (check: Check) => {
@@ -130,6 +137,7 @@ export const words = {
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,
   prices: (name: string, items: { name: string; cents: number; from: boolean }[]) => `*${name}*\n` + items.map(i => `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n") + "\n\nO que você vai querer?",
   closed: (when: string | null) => "Estamos fechados agora." + (when ? ` Abrimos ${when}.` : " Mande a mensagem de novo quando abrirmos."),
+  openUntil: (until: number | null) => "Estamos abertos" + (until ? " até " + timeText(until) : "") + ".",
   open: (until: number | null) => "Estamos abertos" + (until ? " até " + timeText(until) : "") + ". O que você vai querer?",
   estimate: (when: number, delivery: boolean) => `Se confirmar agora, a previsão ${delivery ? "de entrega" : "para retirar"} é ${timeText(when)}. O pedido ainda não foi confirmado.`,
   status: (number: string, state: string, when?: number) => `O pedido #${number} ${state}.` + (when ? ` Previsão: ${timeText(when)}.` : ""),

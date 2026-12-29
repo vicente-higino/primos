@@ -317,9 +317,24 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   await t.test("out of credit, out of budget and out of time hand the customer to a person", async () => {
     const trouble = async (script: typeof state.script) => { await fresh(); state.script = script; assert.match(await w.say("quero um x-tudo"), /chamar alguém da equipe/); assert.equal(await db.waOutbound.count({ where: { state: "queued" } }), 0); return (await w.chat()).reason }
     let calls = state.calls
-    assert.match(await trouble(() => "timeout"), /não respondeu a tempo/)
+    // What may pass is not worth a person yet: the customer sends it again, once.
+    await fresh()
+    state.script = () => "timeout"
+    const again = await w.say("quero um x-tudo")
+    assert.match(again, /mandar de novo/)
+    assert.equal((await w.chat()).state, "agent")
     assert.equal(state.calls, calls + 2, "tried once more, never in a loop")
     assert.equal(await db.waUsage.count({ where: { state: "reserved" } }), 2, "a lost answer may have been charged")
+    assert.match(await w.say("quero um x-tudo"), /chamar alguém da equipe/)
+    assert.match((await w.chat()).reason, /não respondeu a tempo/)
+    assert.equal(state.calls, calls + 4)
+    await fresh()
+    state.script = () => "garbage"
+    calls = state.calls
+    assert.match(await w.say("quero um x-tudo"), /mandar de novo/)
+    assert.equal(state.calls, calls + 2)
+    state.script = simple
+    codeOf(await w.say("quero um x-tudo pra retirar no pix"))
     assert.match(await trouble(() => "credits"), /créditos ou o limite da OpenAI/)
     calls = state.calls
     assert.match(await trouble(simple), /créditos/)

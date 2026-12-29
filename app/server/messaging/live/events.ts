@@ -89,7 +89,8 @@ export function liveEvent(keys: LiveKeys, bytes: Buffer, signature: string, now 
     const inner = message[incoming ? "from" : "to"]
     if (group_id != null || message.group_id != null || (inner != null && inner !== digits && inner !== number.data)
       || (contact?.phone != null && contact.phone !== number.data && contact.phone !== digits)) return null
-    const found = content(type, message)
+    // A customer's sticker asks for nothing either. One of the team still means that somebody is answering.
+    const found = incoming && type === "sticker" ? null : content(type, message)
     if (!found) return null
     const name = clean(contact?.name ?? "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").slice(0, 60)
     return { ...base, type: "message", message: { ...found, key: messageKey(keys, message_id), origin: incoming ? "customer" : "phone", phone: number.data, name } }

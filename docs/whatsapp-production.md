@@ -10,6 +10,8 @@
 4. The agent waits 2.5 seconds, reads everything new together and takes a lease on the chat. Up to four different chats can be answered at once. The next poll can pick up a new chat even while another waits for the model. Taps, greetings and short answers need no model. Otherwise the model turns the text into a validated form. It returns no price, total, recipient, button, permission or sentence.
    Someone who asks for the menu gets the link of the online store (owner request, 2026-12-27), without the model and before the question about AI. A question about up to six products gets their WhatsApp prices, worked out by the server from the customer's own words (`live/prices.ts`), with the link below. A flavour or an add-on named beside one product counts in its price. In prices and in orders, an add-on the recipe or the flavour already has is charged only when more of it was asked for ("bacon extra", "mais bacon", "2 bacons"), and the customer is told that it comes with it (`paidExtra` in `live/prices.ts`). The model only says that it is a question.
    What the delivery costs is recognized without the model (`live/fees.ts`): the one fee, the fee of an area named, or the lowest and the highest with a request for the address. That fee is the one before any offer. While the store is not published or its tunnel is down, the menu goes as text, by category. The store shows its own prices: a product with a different WhatsApp price is charged that one, as the summary says.
+   Two things are read before the model, and only when every word is understood (`live/read.ts`, `live/change.ts`): a plain order, such as "2 x-tudo sem cebola e uma guaravita, retirada no pix", and a correction, such as "só o primeiro sem cebola" or "troca a coca por guaraná". One unknown word sends the whole message to the model. A correction that fits several items asks which one, with their names as buttons. A plain order goes through the same checks as the model's form.
+   What was said stays for the whole order: the address comes back if they change to pickup and then to delivery again, and payment or pickup told in the middle of a question is kept. The model has to describe a line again to change it. What it leaves out stays, unless the customer's words take it back.
 5. The server checks each part against the menu and the customer's own words, finds the address in the local index, and prices the order with the rules of the counter: stock, packaging, linked flavours, areas, fees, automatic offers and payment methods.
 6. The customer gets a summary with three buttons: **Confirmar pedido**, **Mudar pedido** and **Falar com atendente** (owner decision, 2026-12-27, instead of a typed code). Each button carries the id of its own summary, which lasts 15 minutes and ends with any edit, so an old button never confirms a newer order. A tap on its own button, or a clear "sim" in direct reply to the current confirmation question after a reading pause, prices everything again. After a side question, a typed yes brings the summary back. An "ok" alone never confirms. A correction, an unclear edit or a voice message invalidates the old buttons, even when a tap arrives with the audio. If nothing changed, the order, the kitchen slip and the message with its number are saved in one transaction. The summary's id is the order's id.
 7. The outbox sends. Every message is saved before the provider is contacted, and its key is the `Idempotency-Key`. A lost answer is retried with the same key and body. After that a person decides.
@@ -34,6 +36,9 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 | One answer for one chat | `live/agent.ts` |
 | Cart, address, price, summary | `live/cart.ts` |
 | Model form and cost | `live/model.ts` |
+| Plain orders and prices without the model | `live/read.ts` |
+| Corrections without the model | `live/change.ts` |
+| How customers spell | `live/speech.ts` |
 | Every sentence the customer can receive | `live/words.ts` |
 | Ready and on its way | `live/orderNotices.ts` |
 | Paying in the chat | `live/payments.ts` |
@@ -84,6 +89,12 @@ Only the owner can do these. **Any one missing is a no-go.**
 - [ ] A real kitchen slip, and one pickup and one delivery followed to the end, with their notices.
 - [ ] Roles reviewed: **Responder conversas**, **Controlar o atendente virtual** and **Resolver envios sem confirmação** were only for the simulation and now act on real customers.
 - [ ] Someone answers **Precisam da equipe** during opening hours.
+
+## Measuring the conversations
+
+`npm run eval:quality`, from `app`, replays the fictional conversations on a database of its own and writes `node_modules/.tmp/whatsapp-quality.json`, with every message, answer, form and draft. Add a name or a group to run only some: `npm run eval:quality -- cor-9`. It contacts nobody. The first 200 use the answers the real model gave on 2026-12-28. The others use a stand-in, so they measure the server and not the model.
+
+`npm run eval:quality -- --pay` asks the real model instead, with `WA_EVAL_OPENAI_KEY` in `app/.env`. It costs about US$ 0.07 and stops before US$ 0.50. **Only with the owner's approval, each time.**
 
 ## Words of the customers
 
@@ -149,6 +160,9 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 ## Known limits
 
 - The restaurant's computer must be on. There is no queue elsewhere.
+- When OpenAI fails for a moment, the customer is asked once to send the message again, and the draft stays. A second failure in a row calls the team. Without credit, budget or a valid key it goes to the team at once.
+- "Tá errado" or "faltou" about an order still being put together is a correction. About a meal ("veio", "chegou", "frio") or after an order in the last 24 hours it is a complaint, and goes to the team.
+- After an order, prices, hours, payment methods and the address are still answered. Asking for anything else goes to the team.
 - One number for each restaurant. Templates are not built, so an order made more than 24 hours after the customer's last message gets no notice. Cancellations and failed deliveries are left to the team.
 - Combos whose parts need a choice are left to the team.
 - A location gives the area and the fee, and the local map suggests its street. The number always comes from the customer. When the written address is known to be more than 500 metres away, the customer chooses between the two. That distance is a default, not an owner decision.

@@ -3,6 +3,29 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp agent: memory, corrections, fewer calls and an evaluation without cost
+
+Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid evaluation, replayed with the answers the model gave then, and 134 new ones with a stand-in for the model. No paid call was made. Nothing real was contacted or turned on.
+
+- **Memory.** The address comes back after changing to pickup and then to delivery again. Payment or pickup told during a clarification is kept. "O segundo" picks the second button shown, and "mais um desse" and "o outro" the right item. After a price or another side question, the open question comes back. "Não quero mais nada" ends the choosing instead of discarding the draft.
+- **Corrections.** `change.ts` reads them without the model when every word is understood, and asks which item when several fit. When the model describes a line again, what it forgot stays.
+- **Portuguese and menu.** Common misspellings, "à parte" as a note for the kitchen, near names or the same category when something does not exist or ran out, and several questions in one answer.
+- **Handoffs.** A passing failure of OpenAI asks for the message again before calling the team. "Tá errado" about a draft, a sticker, "deixa pra lá" with nothing noted, and prices or hours after an order need nobody. Allergies, complaints, payments, requests for a person and changes to an order still go at once. The team sees in the history what was still open.
+- **Cost.** Plain orders and prices are read in `read.ts`. The menu is read once for each answer, and rules about empty fields are not sent.
+
+| | Before | Now |
+| --- | --- | --- |
+| 200 of the baseline: right | 200 | 200 |
+| Model calls there | 225 | 97 |
+| Estimated cost there | US$ 0.088 | US$ 0.036 |
+| New conversations: right | 98 of 134 | 134 of 134 |
+| Wrong orders there | 16 | 0 |
+| Needless handoffs there | 10 | 0 |
+| Model calls there | 239 | 69 |
+| Database queries for each answer | 66 to 70 | 55 to 57 |
+
+Limits: the new conversations and the code have the same author, and their model answers are guesses, about 25 of them wrong on purpose, so the real accuracy is still unknown. The shorter instructions have not been tried with the real model. Next: a paid run of `npm run eval:quality -- --pay`, about US$ 0.07, when the owner approves it, and then the pilot.
+
 ## WhatsApp clarification before handoff
 
 The agent keeps the draft and asks in Brazilian Portuguese about one discrepancy at a time. Customers can choose a quantity, include or skip a missing item, correct a pizza flavour, confirm an extra or settle an ingredient request. A fixed ingredient requires agreement to keep it or help from staff. Switching flavours rechecks requested removals against the new recipe.
