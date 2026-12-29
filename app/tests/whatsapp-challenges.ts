@@ -212,6 +212,8 @@ talk("Preparo", [["um x-tudo, quero cheddar nele", { edits: [tudo] }], "[Incluir
 talk("Correções", [["um x-tudo sem cebola", { edits: [add("X-tudo", 1, noOnion)] }], ["mais um igual a esse", { edits: [tudo] }], "retirada", "pix", "@confirm"], { items: ["2 X-tudo -Cebola crua"], total: 4200 })
 talk("Correções", [["um x-tudo", { edits: [tudo] }], "retirada", "pix", "quanto ficou?", "@confirm"], { items: ["1 X-tudo"], total: 2100 })
 talk("Equipe", ["comi o lanche de vocês e fiquei com dor de barriga"], { made: false, hand: /Reclamação/ })
+talk("Preparo", [["dois x-tudo +++ um sem ervilha +++ e uma guaravita", { edits: [add("X-tudo", 2), add("X-tudo", 1, { without: ["Ervilha"] }), add("Guaravita", 1)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo", "1 X-tudo -Ervilha", "1 Guaravita"] })
+talk("Equipe", ["a pizza chegou crua no meio"], { made: false, hand: /Reclamação/ })
 talk("Equipe", ["passei mal depois do x-tudo de ontem, vomitei a noite toda"], { made: false, hand: /Reclamação/ })
 
 export const challenges = talks

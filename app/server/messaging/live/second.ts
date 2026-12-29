@@ -115,7 +115,7 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
 
 /** A line in a few words, without its price: "2× X-tudo · frango · sem cebola · com cheddar". */
 export function brief(line: LiveLine, products: MenuItem[]) {
-  const p = products.find(x => x.id === line.productId), { changes } = line
+  const p = products.find(x => x.id === line.productId), changes = p ? whole(p, line.changes) : line.changes
   if (!p) return line.quantity + "× " + line.name
   const chosen = p.groups.flatMap(g => g.halves ? [[...new Set(halfKeys.map(k => changes[k]).filter(Boolean))].join(" e ")]
     : counted(g) ? g.options.filter(o => changes["#" + o.id]).map(o => (changes["#" + o.id] === "1" ? "" : changes["#" + o.id] + "× ") + o.label) : changes[g.label] ? [changes[g.label]] : []).filter(Boolean)

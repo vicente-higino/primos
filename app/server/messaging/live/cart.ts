@@ -28,6 +28,7 @@ import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
 import { accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra, spoken } from "./prices.ts"
+import { brief } from "./second.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
@@ -521,7 +522,17 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const checks: Check[] = []
   const verifyAll = !later.length || later[0].asked === "payment"
   if (!cart.lines.length && next.lines.length && verifyAll) {
-    for (const { product, expected, actual } of countMismatches(text, written.filter(p => !substitutions.has(p)), next.lines)) {
+    const mismatches = countMismatches(text, written.filter(p => !substitutions.has(p)), next.lines)
+    // "Dois x-tudo", "um sem ervilha": one of the two, or a third. Both are shown, and they say which.
+    if (/\b(um|uma|dois|duas|tres|\d) (?:d?eles |d?elas )?(sem|com|de|tira)\b/.test(flat(text)) && mismatches.length === 1 && mismatches[0].expected > 1 && mismatches[0].actual > mismatches[0].expected) {
+      const [{ product, expected, actual }] = mismatches, own = next.lines.filter(l => l.productId === product.id), rest = own.filter(l => l.quantity !== expected || Object.keys(l.changes).some(k => /^[-+]/.test(k))), plain_ = own.filter(l => !rest.includes(l))
+      if (plain_.length === 1 && rest.reduce((n, l) => n + l.quantity, 0) === actual - expected && actual - expected <= expected) {
+        const key = randomUUID().slice(0, 8), lines = next.lines, fewer = lines.map(l => l === plain_[0] ? { ...l, quantity: expected - (actual - expected) } : l).filter(l => l.quantity > 0)
+        delete next.before
+        return { cart: { ...next, lines: fewer, pair: { key, lines }, asked: "pair" }, answer: { body: words.pair(fewer.map(l => brief(l, products)), lines.map(l => brief(l, products))), asked: "pair", choices: taps.pair(key) }, lead }
+      }
+    }
+    for (const { product, expected, actual } of mismatches) {
       checks.push({ kind: "quantity", id: randomUUID(), productId: product.id, name: product.name, expected, actual,
         split: next.lines.filter(l => l.productId === product.id).length > 1 })
     }
