@@ -158,6 +158,8 @@ export const words = {
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
   review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
+  /** To "o entregador traz troco?". It is asked for once they choose cash. */
+  bringsChange: "Pagando em dinheiro, eu pergunto para quanto você precisa de troco.",
   guess: (lines: string[]) => `Entendi assim:\n${lines.map(l => "• " + l).join("\n")}\n\nEstá certo?`,
   pair: (first: string[], second: string[]) => `Só para não errar, qual é o seu pedido?\n\n*Opção 1*\n${first.map(l => "• " + l).join("\n")}\n\n*Opção 2*\n${second.map(l => "• " + l).join("\n")}`,
   repeated: (day: string, gone: string[]) => `Trouxe o seu pedido de ${day}, com os preços de hoje.` + (gone.length ? `\nNão deu para repetir tudo: ${gone.join("; ")}.` : ""),

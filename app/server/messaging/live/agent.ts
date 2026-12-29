@@ -27,7 +27,7 @@ import { agentActor, cancelPaying, payingOf, payOptions, startPaying, type PayOp
 import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { programsOn } from "../../crm/quote.ts"
 import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
-import { infoAsk, type Info } from "./info.ts"
+import { asksChange, infoAsk, type Info } from "./info.ts"
 import { priceOf, quoted } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { another, brief, reading, secondBody, signature } from "./second.ts"
@@ -569,6 +569,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (!rest || !/[a-z]{4}/i.test(rest)) return { do: "answer", body: words.noPromo, choices: [taps.menu], ...pin ? { cart } : { keepQuote: true } }
     return after(words.noPromo, await takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, rest))
   }
+  if (cart.lines.length && !cart.before && asksChange(text) && (await shelf.ways(cart.type)).some(m => m.category === "cash")) return go(cart, undefined, words.bringsChange)
   // "Quanto ficou?", of what is already in the order.
   if (cart.lines.length && !cart.before && /^(e |entao |ai )*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando)( o)?( (tudo|total|ao todo|o pedido|pedido|no total|junto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart)
   // "Duas latas", with one in the order: the two in all, or two more.
@@ -668,7 +669,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     // Nothing understood: the exact question again, never a generic sentence.
     const copy = structuredClone(cart), place = await resolvePlace(copy)
     const step = place && settling ? place : await db.$transaction(tx => nextStep(tx, chat, copy, deps.now(), place))
-    const only = d.intent === "unrelated" ? words.onlyThis + " " : ""
+    // Any question nobody understood, under a whole order, is no request to change it.
+    const only = d.intent === "unrelated" || (question(text) && !cart.asked) ? words.onlyThis + " " : ""
     // "Deixa assim": what was in doubt is given up, and the rest of the order goes on.
     if (cart.before && cart.lines.length && d.intent === "order") { delete cart.before; delete cart.asked; return go(cart) }
     // "Ele é grande?", under the summary: it is shown again, with nothing to change.
