@@ -29,17 +29,41 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: the conversation is read twice
+
+Done on 2026-12-30, with six more paid samples of sentences nobody had seen (US$ 0.46 of the US$ 0.50 the owner approved). Each was measured once with the code as it was, and only then read.
+
+| Sample | Unseen conversations | As expected | Wrong orders |
+|---|---|---|---|
+| 1 | 145 | 120 | 10 |
+| 2 | 128 | 106 | 9 |
+| 3 | 118 | 107 | 8 |
+| 4 | 114 | 105 | 5 |
+| 5 | 114 | 102 | 7 |
+| 6, read twice | 106 | 96 | 2 |
+| 7 | 106 | 105 | 0 |
+| 8 | 136 | 133 | 0 |
+
+Flags of the scorer that were its own mistakes are corrected here. Fixing sentence by sentence stopped helping at about nine in ten. What changed it was the second reading.
+
+- **`live/second.ts`** reads the whole conversation before each new summary, with the names of the menu instead of positions. The same order goes on. A different one is shown as Opção 1 and Opção 2. About one conversation in ten is asked. If the model fails or the month is over, the order goes on as before.
+- **"Entendi assim: … Está certo?"** takes the place of "não entendi" when the conversation as a whole tells.
+- **The form and the words are compared line by line**, and units, unfinished items and repeated ones are kept.
+- **Cost:** about US$ 0.0004 more for each order.
+
+**Limits.** In samples 7 and 8, 221 orders were made and none was wrong. With that many, the true rate may still be as high as 1.4%, so 99.9% is not shown: that takes about 3,000 orders without a mistake. The customers are simulated, type everything and always answer the question right. Nothing has met a real customer or the real provider.
+
+Next: a pilot with the owner's number in **Equipe aprova cada resposta**, when the owner decides.
+
 ## WhatsApp agent: asks instead of dropping
 
-Done on 2026-12-29, after the second sample. The two paid samples replay offline at 145 of 145 and 127 of 128, and the last one (nov-60) is a wrong expectation. **They are sentences already read, so the figure that counts is still to come: a third sample is written in `tests/whatsapp-holdout-cases-3.ts`, not run yet.**
+Done on 2026-12-29, after the second sample. The two paid samples replay offline at 145 of 145 and 127 of 128, and the last one (nov-60) is a wrong expectation. The samples after these are above.
 
 - **The words are the reference.** What the customer named has to be in the line or it is asked about: a removal or a meat only the form had, an add-on it left out or got wrong, and what no item took.
 - **Words go to their item by name**, not only by place: "um dos lanches sem maionese", "no x-bacon não vai tomate", "os dois sem cebola".
 - **"Um del valle" and "uma água com gás"** come in when the form left them out. "Isso", to the one thing offered, keeps the rest.
 - **Illness, and glass or plastic in the food**, go to the team at once.
 - **Practice without a model:** `WA_HOLDOUT_SET=treino` makes the form from the order in `tests/whatsapp-practice-cases.ts`, right or damaged, so any mistake is the server's. On first sight, the rounds after the first ended well in 95 of 100, 55 of 60, 56 of 60 and 63 of 64. Now all 397 do; of 448 damaged forms, 10 still end in a wrong order, mostly "sem salada" with one of the three missing.
-
-Next: run the third sample with the real model (about US$ 0.06, needs the owner's yes). No pilot before that.
 
 ## WhatsApp agent: second sample, 128 unseen conversations
 

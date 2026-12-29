@@ -199,6 +199,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `drafts` | unfinished orders: privacy between employees and screens, tab takeover, expiry and repeated submissions |
 | `additions` | additions to paid orders and collecting the difference |
 | `whatsapp-live` | real customers' WhatsApp, with stand-ins for Action Connect and OpenAI: conversations from first message to order |
+| `whatsapp-second` | the second reading of the whole conversation: the same order twice, two different ones, one read back, and the model failing |
 | `whatsapp-options` | the menu shapes only the restaurant has: a meat counted by burger, with dearer ones, and pizzas with several drinks, when the model forgets or invents one |
 | `whatsapp-holdout.ts`, by hand | the real model on a copy of the restaurant's menu, with sentences written beforehand. Replays the recording for free, and asks the model only with `WA_QUALITY_KEY` and the owner's approval. `WA_HOLDOUT_SET=treino` makes the forms from the expected orders instead, whole and damaged, to test the server alone |
 | `whatsapp-performance` | the agent's daily figures and the corrections of the team: what counts, privacy, permissions, and days kept after the conversations are erased |

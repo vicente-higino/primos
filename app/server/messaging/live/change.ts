@@ -39,6 +39,8 @@ const titleOf = (line: LiveLine) => {
  */
 export function change(cart: { lines: LiveLine[]; last?: string[] }, items: MenuItem[], text: string, only?: string[]): Change | null {
   if (!cart.lines.length || /[?？]/u.test(text)) return null
+  // "Tira um de cada".
+  if (/^(?:tira|tirar|diminui|remove|menos) (?:1|um|uma) (?:de|em) cada(?: um| uma)?(?: por favor)?[.! ]*$/.test(spelled(text).trim()) && cart.lines.length > 1) return { lines: cart.lines.map(l => ({ ...l, quantity: l.quantity - 1 })).filter(l => l.quantity > 0), last: [], loose: false }
   const said = spelled(text).replace(/^esqueci(?: de)?[ ,]+(?=(?:inclu|adicion|acrescent|coloc|bota))/, "").replace(/\b((?:primeir|segund|terceir|ultim)[oa]) (?:lanche |item )?(?:vai sem|tira|sem)\b/g, "$1 sem").replace(/\b(?:igual|iguais) (?:a |ao |aos |as )?(?:ess[ea]s?|est[ea]s?|dess[ea]s?)\b/g, "desse"), work: Work = { lines: cart.lines.map(l => ({ ...l, changes: { ...l.changes } })), told: [], apart: [], last: [], loose: false }
   // "Não tira a cebola" is the opposite of "não, tira a cebola", and "tira tudo do x-tudo" is not the item.
   if (/\b(nao|nem) (?:precisa |e pra |e para |pode )?(tir|retir|remov|coloc|bot|poe|troc|mud|adicion|acrescent|volt|cancel|esquec|deix|faz|manda)/.test(said) || /\btudo\b/.test(said.replace(/\bx ?-?tudos?\b/g, "").replace(/\bcom tudo\b/g, ""))) return null

@@ -48,6 +48,8 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     phone: [] as { to: string; body: string; key: string; id: string; sent: { type: string; text?: { body: string }; interactive?: Interactive } }[],
     requests: 0, calls: 0, bodies: [] as string[],
     script: (() => ({ intent: "unclear" })) as Script,
+    /** The second reading of the whole conversation, with names. Null is the model failing. */
+    second: null as null | ((conversation: { from: string; text: string }[]) => object | null), seconds: 0,
     provider: "ok" as "ok" | "lost" | "down" | "limited" | "closed" | "refused" | "plan",
     account: { status: "active", profile: "profile-1", profiles: ["profile-1"], routed: true },
     stored: new Map<string, string>(),
@@ -84,6 +86,12 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}) 
     state.bodies.push(text)
     assert.equal(body.store, false); assert.equal(body.text.format.strict, true); assert.equal(body.tools, undefined)
     for (const hidden of [ana, rui, ana.slice(3), "account-1", "ok:"]) assert.ok(!body.input.includes(hidden), "sent to the model: " + hidden)
+    if (body.text.format.name === "conferencia") {
+      state.calls--
+      state.seconds++
+      const read = state.second?.(JSON.parse(body.input).conversation)
+      return read ? json({ status: "completed", usage: { input_tokens: 4000, output_tokens: 200 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(read) }] }] }) : json({}, 400)
+    }
     const input: Input = JSON.parse(body.input)
     const answered = await state.script(input, name => { const found = input.menu.products.find(p => p.name === name); assert.ok(found, "not on the menu: " + name); return found.product })
     if (answered === "timeout") throw new DOMException("timeout", "TimeoutError")

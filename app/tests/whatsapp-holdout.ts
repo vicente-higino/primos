@@ -152,7 +152,7 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
   const copy = JSON.parse(readFileSync(dir + "menu.json", "utf8"), (name, value) => name === "ingredientId" ? undefined : value) as { version: number; items: MenuItem[] }
   const talks: { talk: Conversation; follow: ReturnType<typeof customer> }[] = [
     ...cases.map(([group, said, order], i) => {
-      const delivery = !!order && i % 6 === 5 && !/passo a[ií]/.test(said), { items, total } = expected(order, copy.items)
+      const delivery = !!order && i % 6 === 5 && !/passo a[ií]|pra retirar/.test(said), { items, total } = expected(order, copy.items)
       return { follow: customer(i, order, delivery, items, copy.items), talk: { id: "nov-" + (i + 1), group, steps: [...said.split(" > ").filter(s => s.trim()).map(say => ({ say: say.trim() })), ...(order ? [{ say: "@confirm" }] : [])],
         end: { made: !!order, hand: false as const, items, ...(order ? { total: total + (delivery ? 500 : 0), type: delivery ? "Delivery" as const : "Pickup" as const, pay: pays[i % 4][1] } : {}) } } }
     }),

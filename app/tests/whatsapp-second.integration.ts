@@ -1,0 +1,91 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { publishAreas } from "../server/areas.ts"
+import { db } from "../server/db.ts"
+import { audit, isolated } from "./operations.ts"
+import { ana, button, codeOf, item, world } from "./whatsapp-live-tools.ts"
+
+const read = (...items: [name: string, quantity?: number, without?: string[], extras?: string[]][]) => ({ items: items.map(([product, quantity = 1, without = [], extras = []]) => ({ product, quantity, without, choices: [], extras: extras.map(extra => ({ extra, half: "both" })) })) })
+
+test("the whole conversation is read again before the summary", { timeout: 120_000 }, async t => {
+  assert.ok(isolated)
+  t.after(() => db.$disconnect())
+  const w = await world(), { state } = w, deps = w.deps
+  deps.second = true
+  await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
+  const fresh = async () => { await db.waQuote.deleteMany(); await db.waOutbound.deleteMany(); await db.waMessage.deleteMany(); await db.waChat.deleteMany(); state.seconds = 0; state.bodies.length = 0 }
+  const lines = async () => ((await w.chat()).cart as { lines: { name: string; quantity: number; changes: Record<string, string> }[] }).lines.map(l => [l.quantity, l.name, ...Object.keys(l.changes)].join(" "))
+  /** An order in one message, so that the summary would be the next thing. */
+  const order = async (text: string, name: string, quantity = 1, more = {}) => { state.script = (_, at) => ({ edits: [item(at(name), { quantity, ...more })], type: "Pickup" }); await w.say(text); return w.say("pix") }
+
+  await t.test("the same order twice goes straight to the summary, and is not read again", async () => {
+    state.second = () => read(["X-tudo", 2])
+    assert.match(await order("dois x-tudo, vou retirar", "X-tudo", 2), /Confira o seu pedido/)
+    assert.equal(state.seconds, 1)
+    assert.match(await w.say("no débito"), /Confira o seu pedido/)
+    assert.equal(state.seconds, 1, "nothing in the order changed")
+  })
+  await t.test("two different orders are both shown, and only the customer says which", async () => {
+    await fresh()
+    state.second = () => read(["X-tudo"], ["X-tudo", 1, ["Ovo"]])
+    const asked = await order("dois x-tudo, um sem ovo, vou retirar", "X-tudo", 2)
+    assert.match(asked, /qual é o seu pedido\?/); assert.match(asked, /\*Opção 1\*\n• 2× X-tudo/); assert.match(asked, /\*Opção 2\*\n• 1× X-tudo\n• 1× X-tudo · sem ovo/)
+    assert.doesNotMatch(asked, /Confirmar pedido|R\$/); assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0, "nothing to confirm meanwhile")
+    const summary = await w.say(button(asked, "Opção 2"))
+    assert.match(summary, /Confira o seu pedido/); assert.deepEqual(await lines(), ["1 X-tudo", "1 X-tudo -Ovo"]); assert.equal(state.seconds, 1, "what they chose is settled")
+    // The button of an older question decides nothing, and the summary comes again.
+    const again = await w.say(button(asked, "Opção 1")); assert.deepEqual(await lines(), ["1 X-tudo", "1 X-tudo -Ovo"])
+    await w.say(codeOf(again))
+    assert.equal((await w.orders()).length, 1)
+  })
+  await t.test("the choice may be written, and neither may be right", async () => {
+    await fresh(); await db.order.updateMany({ data: { status: "completed" } })
+    state.second = () => read(["X-tudo", 1, [], ["Cheddar"]])
+    await order("um x-tudo, retirada", "X-tudo"); assert.match(await w.say("a primeira"), /Confira o seu pedido/); assert.deepEqual(await lines(), ["1 X-tudo"])
+    await fresh()
+    const asked = await order("um x-tudo, retirada", "X-tudo")
+    assert.match(await w.say(button(asked, "Nenhuma das duas")), /O que você quer mudar/); assert.deepEqual(await lines(), ["1 X-tudo"])
+  })
+  await t.test("without an answer of the model the summary goes on", async () => {
+    await fresh()
+    state.second = () => null
+    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/); assert.equal(state.seconds, 1)
+    await fresh()
+    // A name that is not on the menu proves nothing against the order.
+    state.second = () => read(["X-salada"])
+    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/)
+  })
+  await t.test("what was not understood is read back, and enters the order only with a yes", async () => {
+    for (const [yes, end] of [["isso", ["1 X-egg"]], ["não", []]] as const) {
+      await fresh()
+      state.script = () => ({ intent: "unclear" }); state.second = () => read(["X-egg"])
+      const guess = await w.say("aquele do ovinho, um")
+      assert.match(guess, /Entendi assim:\n• 1× X-egg\n\nEstá certo\?/); assert.deepEqual(await lines(), [])
+      await w.say(yes); assert.deepEqual(await lines(), end, yes)
+    }
+    await fresh()
+    state.second = () => ({ items: [] })
+    assert.match(await w.say("hmmm sei lá"), /O que você vai querer|não entendi/i)
+  })
+  await t.test("the address and the name stay out of it, and a long order still fits in a message", async () => {
+    await fresh()
+    state.second = conversation => { assert.doesNotMatch(JSON.stringify(conversation), /Rua das Flores|Beatriz/); assert.match(JSON.stringify(conversation), /x-tudo/); return read(["X-tudo"]) }
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Delivery", address: { street: "Rua das Flores", number: "12", complement: null, district: "Centro", reference: null }, name: "Beatriz" })
+    await w.say("um x-tudo, entrega na Rua das Flores 12, Centro, é a Beatriz"); await w.say("pix")
+    assert.equal(state.seconds, 1)
+    await fresh()
+    const names = ["X-tudo", "X-egg", "X-bacon", "X-burguer", "X-duplo", "Big primo", "Hambúrguer", "Duplo cheddar"], without = ["Ketchup", "Mostarda", "Maionese", "Milho", "Ervilha"]
+    state.script = (_, at) => ({ edits: names.map(name => item(at(name), { without })), type: "Pickup" })
+    state.second = () => read(...names.map(name => [name, 2, without] as [string, number, string[]]))
+    await w.say(names.map(n => "um " + n).join(", ") + ", todos sem ketchup, mostarda, maionese, milho e ervilha, retirada")
+    const asked = await w.say("pix"); assert.match(asked, /Opção 2/)
+    await w.say(button(asked, "Opção 1")); assert.equal((await lines()).length, 8)
+  })
+  await t.test("the monthly limit stops the second reading, and not the order", async () => {
+    await fresh()
+    state.second = () => read(["X-tudo", 3])
+    state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup" }); await w.say("um x-tudo, retirada")
+    await db.waUsage.create({ data: { chatId: (await w.chat(ana)).id, month: (await db.waUsage.findFirstOrThrow({ orderBy: { id: "desc" } })).month, microUsd: 1_000_000_000, state: "settled" } })
+    assert.match(await w.say("pix"), /Confira o seu pedido/); assert.equal(state.seconds, 0)
+  })
+})
