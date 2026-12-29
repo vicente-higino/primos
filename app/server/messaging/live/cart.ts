@@ -277,6 +277,7 @@ export function tenderOf(text: string): number | "exact" | null {
  */
 export function applyDecision(cart: LiveCart, d: Decision, written_: string, { products, menu }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }, beside = asides(written_), text = beside.text
+  d = { ...d, edits: d.edits.flatMap(e => oneOfEach(e, products, text)) }
   delete next.asked
   delete next.pick
   delete next.only
@@ -599,6 +600,18 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   return { cart: next, answer: later[0], lead }
 }
 
+/** "Duas pizzas, uma de presunto e outra de bacon" is one of each, and not two with half of each. */
+function oneOfEach(edit: Decision["edits"][number], products: MenuItem[], text: string): Decision["edits"] {
+  const product = edit.product === null ? undefined : products[edit.product - 1], g = product?.groups.findIndex(x => x.halves) ?? -1, said = " " + flat(text) + " "
+  const [first, second] = ["first", "second"].map(half => edit.choices.filter(c => c.group === g + 1 && c.half === half))
+  if (!product || g < 0 || edit.op !== "add" || first.length !== 1 || second.length !== 1 || first[0].option === second[0].option || edit.without.length || edit.extras.length || /\b(mei[ao]|metade|dividid[ao]|sabores)\b/.test(said)) return [edit]
+  const counts = [first[0], second[0]].map(c => {
+    const found = new RegExp(" (outra|uma|duas|tres|quatro|\\d+) (?:pizzas? )?(?:de |da |do |sabor )?" + flat(product.groups[g].options[c.option - 1]?.label ?? "?") + " ").exec(said)
+    return found ? found[1] === "outra" ? 1 : countSaid(found[1]) : 0
+  })
+  if (counts.some(n => !n) || counts[0] + counts[1] !== edit.quantity) return [edit]
+  return [first[0], second[0]].map((c, i) => ({ ...edit, quantity: counts[i], choices: [...edit.choices.filter(x => x.group !== g + 1), { ...c, half: "both" as const }] }))
+}
 /** "Mussarela com bacon" is a mussarela with bacon on it, and not half of each, unless they say halves. */
 function toppedNotHalved(edit: Decision["edits"][number], products: MenuItem[], text: string): Decision["edits"][number] {
   const product = edit.product === null ? undefined : products[edit.product - 1], g = product?.groups.findIndex(x => x.halves) ?? -1, said = " " + flat(text) + " "

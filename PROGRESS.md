@@ -27,6 +27,15 @@ Verified on 2026-12-29: 300 unit tests, every suite `npm test -- changed` picked
 
 What the real menu showed, still open: an iFood burger without its meat waits for staff although the meat has a default.
 
+## WhatsApp agent: 600 with the real agent as it is now
+
+Paid run on 2026-12-30, with the lookup off as in the real agent, on 60 new sentence patterns (`tests/whatsapp-holdout-cases-17.ts`), US$ 0.096 of the US$ 0.20 approved.
+
+- **593 of 600 as expected (98.8%). 99% needed 594.** 1 wrong order in 557.
+- **One cause for four of the seven:** "duas pizzas, uma de presunto e outra de portuguesa" came back as two pizzas with half of each. One became a wrong order, and three customers got stuck between two wrong options.
+- 2 complaints did not reach the team ("o pix caiu duas vezes", "esse lanche tá com cheiro estranho"). "Oi, tem alguém?" went to the team, which was left so.
+- **Fixed, not measured with the real model:** `oneOfEach` in `cart.ts`, the same in `second.ts`, the count in `countMismatches`, and both complaints. Replayed from the saved answers, 599 of 600 end well, which proves only the fixes.
+
 ## WhatsApp agent: 600 without the options lookup
 
 Paid run on 2026-12-30 without `consultar_opcoes`, on 60 new sentence patterns (`tests/whatsapp-holdout-cases-16.ts`), US$ 0.101 of the US$ 0.20 proposed. **The owner then had it switched off in the real agent too** (`noLookup` in `live/worker.ts`). Its code and tests stay, and `WA_LOOKUP=1` brings it back in the conversation tests.

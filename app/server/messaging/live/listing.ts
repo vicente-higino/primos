@@ -422,14 +422,19 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
   for (const product of named) {
     const name = flat(product.name).replace(/ \d+ ?cm$/, "").replace(/\s/g, "")
     let expected = 0
+    const pieces: number[] = []
     for (const [i, word] of said.entries()) {
       const count = numbers[word] ?? (/^outr[oa]$/.test(word) ? 1 : /^\d{1,2}x?$/.test(word) ? parseInt(word, 10) : 0)
-      if (count && expected && said[i + 1] === "de" && product.groups.some(g => g.options.some(o => (" " + said.slice(i + 2).join(" ") + " ").startsWith(" " + flat(o.label) + " ")))) { expected += count; continue }
+      const from = /^pizzas?$/.test(said[i + 1] ?? "") ? i + 2 : i + 1
+      if (count && expected && said[from] === "de" && product.groups.some(g => g.options.some(o => (" " + said.slice(from + 1).join(" ") + " ").startsWith(" " + flat(o.label) + " ")))) { pieces.push(count); continue }
       if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
       let joined = ""
       for (let j = i + 1; j < said.length && joined.length < name.length; j++) joined += said[j].length > 3 ? said[j].replace(/s$/, "") : said[j]
       if (joined === name) expected += count
     }
+    // "Duas pizzas, uma de presunto e outra de bacon" are two. "Uma pizza de presunto e uma de bacon" are two as well.
+    const sum = pieces.reduce((n, c) => n + c, 0)
+    if (pieces.length < 2 || sum !== expected) expected += sum
     // "Um X-tudo ... aliás faz dois" replaces the earlier count in this same turn.
     if (expected && named.length === 1) {
       const correction = /\b(?:alias|na verdade|corrigindo) (?:faz |quero |manda )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
