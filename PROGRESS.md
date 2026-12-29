@@ -29,6 +29,20 @@ Defaults of mine, not the owner's: a bulk change by percentage in Produtos reach
 
 Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
 
+## WhatsApp agent: second sample, 128 unseen conversations
+
+Paid run on 2026-12-29 (US$ 0.055), with the code of 5792c09 and menu 139. The sentences are in `tests/whatsapp-holdout-cases-2.ts`, written before the model saw them; the recorded answers stay out of Git in `data/wa-holdout-2`. Replay with `WA_HOLDOUT_SET=2`.
+
+- Of 119 purchases, 98 ended as expected. The scorer flags 11 orders and 9 are really wrong. nov-60 is right (that flavour has no corn), and in nov-108 the simulated customer accepted "Manter 5" when a person would not.
+- **No better than the first sample** (10 of 135) on sentences the fixes had not seen. Fixing sentence by sentence does not generalise.
+- **The server drops what the form had right**, without asking, in nov-9, 20, 29, 42, 85 and 118: "sem a parte do bacon", "adicionando ovo", "pode ser de carne mesmo", "mais um igual a esse". In nov-17 the local reader loses "e outro de carne normal".
+- **"É X que você quer?" loses the other item** (nov-64, 66). That question is new in 5792c09. It also stops nov-30 and 102.
+- **Food safety:** "comi o lanche de vocês e fiquei com dor de barriga" did not go to the team (sem-5).
+- Ten more purchases did not finish, such as "quanto ficou?" and "a média" at the summary.
+- The simulated customer now answers the agent's questions. That showed one more wrong order in the first sample: nov-21 ignores "bacon" given as the answer.
+
+Next: when the form and the check of the customer's words disagree, ask instead of dropping either. Then a third sample. No pilot before that.
+
 ## WhatsApp agent: causes of the wrong orders in the sample
 
 Fixed on 2026-12-29 and replayed offline with the recorded forms: none of the 145 is a wrong order now, and 141 end as expected. Of the other four, two have no recorded answer for an address reached only now, one asks a fair question about "big prime", and "bastante bacon, pode cobrar a mais" still gets the list of add-ons.

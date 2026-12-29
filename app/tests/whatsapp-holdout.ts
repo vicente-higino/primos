@@ -10,11 +10,14 @@ import { db } from "../server/db.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { cost, worstCost } from "../server/messaging/live/model.ts"
 import { audit, isolated } from "./operations.ts"
-import { cases, none } from "./whatsapp-holdout-cases.ts"
+import * as first from "./whatsapp-holdout-cases.ts"
+import * as second from "./whatsapp-holdout-cases-2.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
-const dir = "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
+/** WA_HOLDOUT_SET=2 is the second sample, in data/wa-holdout-2. */
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : first
+const dir = again ? "data/wa-holdout-2/" : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
 const price = (o: Option) => Math.round((o.prices?.WhatsApp ?? o.price) * 100), counted = (g: MenuItem["groups"][number]) => !g.halves && (g.max ?? 1) > 1 && !!g.defaultLabel
@@ -71,6 +74,13 @@ function customer(i: number, order: string, delivery: boolean) {
     const with_ = /com ou sem (.+?)\?/.exec(reply)
     if (with_) return (has("-" + with_[1]) ? "sem " : "com ") + with_[1]
     if (/só com .* ou completo\?/.test(reply)) return "completo"
+    if (/^É .+ que você quer\?/m.test(reply)) return "isso"
+    const kept = /\[(Manter \d+)\]/.exec(reply)
+    if (kept) return kept[1]
+    const which = /Qual deles: (.+)\?/.exec(reply)?.[1].split(/, | ou /).find(name => [...order.matchAll(/\d+(GG|dog|[a-z]{2}|[A-Z])/g)].some(m => codes[m[1]] === name))
+    if (which) return which
+    if (/dá para acrescentar/.test(reply)) return [...order.matchAll(/\+([^-+@: ]+)/g)].map(m => m[1].toLowerCase()).join(" e ") || "nada"
+    if (/dá para tirar/.test(reply)) return [...order.matchAll(/-([^-+@:]+?)(?= \d|[-+@]|$)/g)].map(m => m[1].toLowerCase()).join(" e ") || "nada"
     // An answer that asks nothing back leaves the summary open.
     if (!reply.includes("?") && nudges++ < 1) return "pode confirmar"
   }
