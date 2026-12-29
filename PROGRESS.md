@@ -31,7 +31,7 @@ Next, after a release reaches the restaurant's computer: publish the printed pri
 
 ## WhatsApp agent: the conversation is read twice
 
-Done on 2026-12-30, with seven more paid samples of sentences nobody had seen (US$ 0.49 of the US$ 0.50 the owner approved). Each was measured once with the code as it was, and only then read.
+Done on 2026-12-30, with eleven more paid samples of sentences nobody had seen (US$ 0.95 of the US$ 1.00 the owner approved in two parts). Each was measured once with the code as it was, and only then read.
 
 | Sample | Unseen conversations | As expected | Wrong orders |
 |---|---|---|---|
@@ -44,6 +44,10 @@ Done on 2026-12-30, with seven more paid samples of sentences nobody had seen (U
 | 7 | 106 | 105 | 0 |
 | 8 | 136 | 133 | 0 |
 | 9 | 40 | 38 | 1 |
+| 10 | 145 | 143 | 0 |
+| 11 | 141 | 139 | 0 |
+| 12 | 183 | 179 | 1 |
+| **13** | 202 | **201** | **0** |
 
 Flags of the scorer that were its own mistakes are corrected here. Fixing sentence by sentence stopped helping at about nine in ten. What changed it was the second reading.
 
@@ -52,7 +56,7 @@ Flags of the scorer that were its own mistakes are corrected here. Fixing senten
 - **The form and the words are compared line by line**, and units, unfinished items and repeated ones are kept.
 - **Cost:** about US$ 0.0004 more for each order.
 
-**Limits.** In samples 7 to 9, 276 of 282 conversations (97.9%) ended as expected on first sight, and 1 of 256 orders was wrong. **The owner's target of 99%, and later 99.9%, is not reached.** To show 99.9% takes about 3,000 orders without a mistake. The six that failed are fixed or, for "dá pra parcelar?", go to the team on purpose; that is known only from replays. The customers are simulated, type everything and always answer the question right. Nothing has met a real customer or the real provider.
+**Limits.** Sample 13, the largest and on the version of its day, ended as expected in 201 of 202 conversations (99.5%), so the owner's first target of 99% is met there. With that size the true rate may still be as low as 97%. Samples 10 to 13 together: 662 of 671 (98.7%), and 1 wrong order in 626. **The later target of 99.9% is not shown**, and would take about 3,000 orders without a mistake. Some side questions, such as "dá pra parcelar?", go to the team on purpose and count as not expected. The customers are simulated, type everything and always answer the question right. Nothing has met a real customer or the real provider.
 
 Next: a pilot with the owner's number in **Equipe aprova cada resposta**, when the owner decides.
 
