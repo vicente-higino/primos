@@ -787,7 +787,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     const lines = async () => ((await w.chat(rui)).cart as { lines: { changes: Record<string, string> }[] }).lines.map(l => l.changes)
     // The model calls it an add-on, as the word suggests.
     const bacon = (more = {}): Script => (input, at) => ({ edits: [item(at("X-tudo"), { extras: [{ extra: extraAt(input, "Bacon"), quantity: 1, half: "both" }], ...more })] })
-    const extraAt = (input: Parameters<Script>[0], label: string) => { const { extras } = input.menu.products.find(p => p.name === "X-tudo")!; return (typeof extras === "string" ? input.menu.lists[extras] : extras).indexOf(label) + 1 }
+    const extraAt = (input: Parameters<Script>[0], label: string) => { const { extras } = input.menu.products.find(p => p.name === "X-tudo")!; return Number(Object.entries(typeof extras === "string" ? input.menu.lists[extras] : extras).find(([, name]) => name === label)![0]) }
     state.script = bacon()
     const first = await w.say("um x-tudo com bacon", rui); assert.match(first, /^X-tudo já vem com bacon\. Se quiser mais, escreva "bacon extra"\.\n\nÉ para entrega ou retirada/)
     assert.deepEqual(await lines(), [{}])

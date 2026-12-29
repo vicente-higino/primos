@@ -32,6 +32,14 @@ test("both explicit boundaries exclude all customer data and follow the menu", (
   assert.equal(cost(1000, 100, { cache_write_tokens: 1000 }), 175)
 })
 
+test("every choice and add-on has its own number beside it, and the second reading only names", () => {
+  const { menu } = JSON.parse(prefix(first)[1].content[0].text), listed = (list: string | object) => typeof list === "string" ? menu.lists[list] : list
+  assert.deepEqual(listed(menu.products[0].extras), Object.fromEntries(product.extras.map((e, i) => [i + 1, e.label])))
+  product.groups.forEach((g, i) => assert.deepEqual(listed(menu.products[0].groups[i].options), Object.fromEntries(g.options.map((o, n) => [n + 1, o.label]))))
+  assert.ok(Array.isArray(listed(menu.products[0].remove)), "what is taken off goes by name")
+  assert.doesNotMatch(JSON.stringify(prefix(secondBody(products, []))), /\{\\"1\\":/)
+})
+
 test("arguments in ordinary model text cannot trigger a lookup", async () => {
   const result = await askModel("test", first, new AbortController().signal, async () => Response.json({
     status: "completed", usage: { input_tokens: 3100, output_tokens: 10 },
