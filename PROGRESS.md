@@ -7,6 +7,8 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2026-12-29 (owner request) with the two WhatsApp changes below. No migration.
 
+The full set was stopped before it finished, at the owner's request. Only the suites `npm test -- changed` picked ran, on each change before its merge. One desktop part of the live tests failed once and passed alone; its cause was not found. Run the full set for the next release.
+
 ## WhatsApp: the customer, the profile column and the messages beside the order
 
 Done on 2026-12-29 (owner request). In 0.9.36.
