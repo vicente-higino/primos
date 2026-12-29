@@ -26,7 +26,7 @@ import type { Doubt } from "./change.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
+import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -130,6 +130,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     if (/^(molho|vinagrete)( cru)?$/i.test(name.trim()) && !removable.has(name) && relishOff(product, "sem molho").length) { for (const one of relishOff(product, "sem molho")) changes["-" + one] = "remove"; continue }
     // Nobody asked to leave anything out.
     if (!kept["-" + name] && (!takesOff(heard) || (removable.has(name) && product.removable.includes(name) && !leftOut(product, products, name, own || heard)))) continue
+    // The model lists the ham of a burger that has none. Only what the customer named is a request nobody can honour.
+    if (!removable.has(name) && !takenOff(own || heard).some(w => w.length > 2 && wordsOf(name).some(n => like(w, n)))) continue
     if (!removable.has(name)) { impossible = true; continue }
     changes["-" + name] = "remove"
   }
@@ -250,11 +252,16 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const swap = unmet.length === 1 && strange.length === 1 ? { from: products.indexOf(strange[0]) + 1, to: products.indexOf(unmet[0]) + 1 } : null
   // Nothing at all, for "2 de salsicha completos".
   const guess = !d.edits.length && !cart.lines.length && d.doubt && ["missing", "product"].includes(d.doubt.about) ? byChoice(products, text) : null
+  // "Pode ser lata", after being asked which: the product is settled, though the form still calls it a doubt.
+  const latest = cart.before && written_.startsWith(cart.before) ? written_.slice(cart.before.length) : "", settled = !guess && latest && !d.edits.length && d.doubt?.about === "product" && d.doubt.products.length === 1 ? products[d.doubt.products[0] - 1] : undefined
+  const chosenNow = settled && namedIn(latest, products).includes(settled) ? settled : undefined
   // A known synonym such as "parmesão" may not appear literally in the model's menu.
   const single = !d.edits.length && !cart.lines.length && d.intent === "order" && d.doubt?.about === "removal" && written.length === 1 && askedTimes(text) === 1
     && !written[0].groups.length && plain(text).includes(plain(written[0].name)) && (whichSauces(written[0], {}, text) || (!unknownOff(written[0], products, text) && plainlyOff(written[0], text).length))
     && !/\b(mais|extra|com|[2-9]|[0-9]{2,}|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.test(plain(text))
   const given: Decision["edits"] = single ? [{ op: "add", line: null, product: products.indexOf(written[0]) + 1, quantity: 1, without: [], choices: [], extras: [], note: null }]
+    : chosenNow ? [{ op: "add", line: null, product: products.indexOf(chosenNow) + 1, quantity: countSaid(cart.before!), without: [], extras: [], note: null,
+      choices: chosenNow.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && [flat(o.label), flat(o.label) + "s"].some(label => (" " + flat(text) + " ").includes(" " + label + " "))); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }) }]
     : guess ? [{ op: "add", line: null, product: products.indexOf(guess.product) + 1, quantity: guess.quantity, without: [], choices: [{ group: guess.group, option: guess.option, quantity: 1, half: "both" }], extras: [], note: null }]
     : d.edits.map(e => swap && e.op === "add" && e.product === swap.from ? { ...e, product: swap.to, without: [], choices: [], extras: [] } : e)
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
@@ -384,7 +391,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const collecting = pickup && d.doubt?.about === "removal" && plain(d.doubt.text ?? "") === "retirar"
   const extraNamed = d.doubt?.about === "addon" && d.doubt.text ? plain(d.doubt.text).replace(/ extra$/, "") : ""
   const added = extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
-  if (d.doubt && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  if (d.doubt && !chosenNow && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && some.length > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })

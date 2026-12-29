@@ -85,6 +85,12 @@ export function quantityReply(text: string) {
   return Object.hasOwn(numbers, count) ? numbers[count] : (/^\d{1,2}$/.test(count) ? Number(count) : undefined)
 }
 
+/** How many of the one thing asked for. "Coca 2 litros" is a size, and not two of them. */
+export function quantitySaid(text: string) {
+  const said = flat(text).split(" "), at = said.findIndex((w, i) => (Object.hasOwn(numbers, w) || /^\d{1,2}$/.test(w)) && !/^(litros?|l|ml|g|gramas?|cm)$/.test(said[i + 1] ?? ""))
+  return at < 0 ? 1 : Math.max(1, numbers[said[at]] ?? Number(said[at]))
+}
+
 /** "2 de salsicha completos" never says hot dog, and no other product comes with salsicha. Only for one thing asked for. */
 export function byChoice(items: MenuItem[], text: string): { product: MenuItem; group: number; option: number; quantity: number } | null {
   const own = goods(text), cut = cuts(own, true)
