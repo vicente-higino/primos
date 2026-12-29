@@ -51,7 +51,7 @@ function identification(order: RestaurantOrder) {
 }
 
 type Actions = {
-  reorder: (order: RestaurantOrder) => void; access: Access; correct: Correct
+  reorder: (order: RestaurantOrder) => void; /** Says where a repeated order goes, when not to Novo pedido. */ reorderLabel?: string; access: Access; correct: Correct
   /** Left out where counter orders are not completed, as on the dedicated Delivery screen. */
   finish?: (id: string) => Promise<unknown>
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
@@ -141,7 +141,7 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
   return { title, channel, status, paymentLabel, stations, paymentActions, saving, closed, ready, late, cold, cooking }
 }
 
-function OrderPanel({ order, online, view, access, correct, reorder, leftovers, box, close }: Pick<Actions, "access" | "correct" | "reorder" | "leftovers"> & { order: RestaurantOrder; online: boolean; view: ReturnType<typeof useOrderView>; box: () => void; close: () => void }) {
+function OrderPanel({ order, online, view, access, correct, reorder, reorderLabel = "Repetir pedido", leftovers, box, close }: Pick<Actions, "access" | "correct" | "reorder" | "reorderLabel" | "leftovers"> & { order: RestaurantOrder; online: boolean; view: ReturnType<typeof useOrderView>; box: () => void; close: () => void }) {
   const { methodName } = usePayments()
   const { title, channel, status, paymentLabel, stations, paymentActions, saving, closed } = view
   return <Modal aria-label={`Pedido ${order.number}`} onClose={close} onCancel={close} variant="panel"
@@ -177,7 +177,7 @@ function OrderPanel({ order, online, view, access, correct, reorder, leftovers, 
       <div className={actionLine}>
         {mayRequestCancel(access) && canCancelOrder(order) && <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "cancel") }}>Cancelar pedido</Button>}
         {leftovers && order.orderType === "Dine in" && !order.canceled && access["orders.create"] && <Button disabled={!online} onClick={box}>Embalar sobras</Button>}
-        {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>Repetir pedido</Button>}
+        {closed && access["orders.create"] && <Button disabled={!online} onClick={() => { close(); reorder(order) }}>{reorderLabel}</Button>}
         {mayRequestRefund(access) && canRefundOrder(order) &&
           <Button disabled={!online} color="error" onClick={() => { close(); correct(order, "refund") }}>Reembolsar</Button>}
       </div>

@@ -13,6 +13,8 @@ import { Dialog } from "../financial/parts"
 import { HelpButton } from "../help/Help"
 import { TicketLine } from "../Ingredients"
 import { useLive } from "../live"
+import { SavedAddresses } from "../CustomerLink"
+import { sameAddress } from "../customers"
 import { MenuPicker } from "../MenuPicker"
 import { channelItems } from "../channelPrices"
 import { draftTotal, previewLine, type Draft } from "../recipes"
@@ -21,7 +23,9 @@ import { Notice } from "../Shell"
 import { entryForm, modalActions, reviewContent } from "../styles"
 import { money } from "../ticketLabels"
 import { ChoiceGroup, Field, Modal } from "../ui"
-import { newId, type ChatView, type OrderPlace, type WhatsappOrder as Sent } from "./model"
+import { useReport } from "../useReport"
+import { newId, type ChatPlace, type ChatProfile, type ChatView, type OrderPlace, type WhatsappOrder as Sent } from "./model"
+import { deliveryPlace } from "./places"
 
 /** What the chat has, in the terms of the address editor of Entregas. Phone and payment stay in the chat. */
 function placeOf({ address, point, area }: ChatView["draft"], plan: DeliveryPlan): DeliveryInput {
@@ -39,6 +43,17 @@ function addressOf({ draft, reference }: DeliveryInput, district: string): Order
     district: (draft?.match?.district ?? district).trim().slice(0, 60), city: (draft?.match?.city ?? "").slice(0, 60), reference: reference.trim().slice(0, 120) }
 }
 
+const lineOf = (p: OrderPlace) => [p.street, p.number, p.complement, p.district].join(", ")
+/** The addresses shown before asking for the others. */
+const few = 3
+/** The order as it opens. Repeating brings back how it went and where to, but never over what this conversation already says. */
+function startOf({ draft }: ChatView, previous?: RestaurantOrder) {
+  const old = previous?.delivery && previous.orderType === "Delivery" ? deliveryPlace(previous.delivery) : null
+  const type = draft.type ?? (previous?.orderType === "Delivery" || previous?.orderType === "Pickup" ? previous.orderType : null)
+  const told = !!draft.address?.street || !!draft.point
+  return { old, type, kept: told && type === "Delivery" && !!old && !(draft.address && sameAddress(lineOf(draft.address), lineOf(old.place))), from: old && !told ? { ...draft, address: old.place, point: old.point, area: old.area } : draft }
+}
+
 /** The order of a chat, corrected by the team. Then the customer confirms it, or it goes to the kitchen at once. */
 export default function WhatsappOrder({ chat, menu, previous, canSend, close, done }: { chat: ChatView; menu: Menu; previous?: RestaurantOrder; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; done: (message: string, discarded?: boolean) => void }) {
   const { online, plan } = useLive(), [items] = useState(() => channelItems(menu.items, "WhatsApp"))
@@ -48,14 +63,26 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
   }))
   const [lost] = useState(() => repeat?.unavailable ?? chat.draft.lines.filter(line => !lines.includes(line)).map(l => l.name))
   const [discard, setDiscard] = useState(false)
-  const [form, setForm] = useState(() => ({ type: chat.draft.type, district: chat.draft.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name }))
-  const [place, setPlace] = useState(() => placeOf(chat.draft, plan))
+  const [start] = useState(() => startOf(chat, previous))
+  const [form, setForm] = useState(() => ({ type: start.type, district: start.from.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name }))
+  const [place, setPlace] = useState(() => placeOf(start.from, plan))
   const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("")
   const set = (change: Partial<typeof form>) => setForm(now => ({ ...now, ...change })), delivery = form.type === "Delivery"
   const methods = chat.methods.filter(m => !form.type || m.types.includes(form.type)), method = methods.find(m => m.id === form.method)
   const address = addressOf(place, form.district), found = quote(plan, place.point, place.areaId), feeCents = delivery && plan.version && found.resolved && (place.point || place.areaId) ? found.feeCents : null
+  const { data: known, failed: unknown } = useReport<ChatProfile>("/api/whatsapp/profile?id=" + chat.id, true, 0), [all, setAll] = useState(false)
+  // The address of the repeated order is always at hand, however old the order is.
+  const places = [...(start.old && !known?.places.some(p => sameAddress(p.address, start.old!.address)) ? [{ ...start.old, label: "Pedido #" + previous!.number }] : []), ...known?.places ?? []]
+  const using = (p: ChatPlace) => !!address && sameAddress(lineOf(address), lineOf(p.place)), other = !!address && !places.some(using)
   const total = draftTotal(lines, items), checking = !delivery ? "" : place.draft?.pending ? "Aguarde a localização do endereço." : place.point && place.draft?.review ? "Confirme o ponto no mapa." : "", badTender = !!form.tender && !/^\d{1,4}([.,]\d{1,2})?$/.test(form.tender)
   const missing = [!form.type && "entrega ou retirada", delivery && !address && "endereço", delivery && address && !address.number && "número", !method && "pagamento", !form.name.trim() && "nome"].filter(text => !!text)
+  /** Starts the address again, with nothing left of the one before. */
+  const [editor, setEditor] = useState(0)
+  function choose(p: ChatPlace | null) {
+    setEditor(n => n + 1)
+    set({ district: p?.place.district ?? "" })
+    setPlace(placeOf({ ...chat.draft, address: p?.place ?? null, point: p?.point ?? null, area: p?.area ?? null }, plan))
+  }
   async function removeDraft() {
     if (!online || busy) return
     setBusy(true); setError("")
@@ -85,7 +112,7 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
     {!review ? <form noValidate className={entryForm} onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }} onSubmit={event => { event.preventDefault(); setError(""); setReview(true) }}>
       <MenuPicker title={previous ? "Repetir pedido #" + previous.number : chat.cart.length ? "Corrigir pedido" : "Montar pedido"} submitLabel="Conferir pedido" lines={lines} update={setLines} menuItems={items} newId={newId} total={total + (feeCents ?? 0) / 100} fee={feeCents === null ? null : feeCents / 100} packed
         flags={repeat?.flags}
-        cartNotice={previous ? <Notice severity="info">Itens aos preços de hoje. Confira os dados da conversa.{chat.cart.length > 0 && " Ao salvar ou enviar, eles substituem os itens do rascunho."}</Notice> :
+        cartNotice={previous ? <Notice severity="info">Itens aos preços de hoje.{delivery && start.kept ? " O endereço é o desta conversa, não o do pedido repetido." : ""} Confira entrega e pagamento.{chat.cart.length > 0 && " Ao salvar ou enviar, eles substituem os itens do rascunho."}</Notice> :
           chat.cart.length > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <strong>{lines.length ? "Rascunho" : "Sem itens. Descarte para remover o rascunho."}</strong>
             <Button type="button" variant="outlined" color="error" onClick={() => { setError(""); setDiscard(true) }}>Descartar rascunho</Button>
@@ -95,7 +122,11 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
         <Field label="Nome" value={form.name} input={{ maxLength: 40 }} onChange={event => set({ name: event.target.value })} />
         <ChoiceGroup label="Tipo" value={form.type ?? ""} change={type => set({ type: type as "Delivery" | "Pickup" })} options={[["Delivery", "Entrega"], ["Pickup", "Retirada"]]} />
         {delivery && <>
-          <AddressEditor value={place} plan={plan} update={setPlace} />
+          <SavedAddresses title="Endereços anteriores" addresses={(all ? places : places.slice(0, few)).map(p => ({ label: p.label, address: p.address, reference: p.place.reference, point: p.point ?? undefined }))}
+            selected={(_, i) => using(places[i])} choose={(_, i) => choose(places[i])} other={places.length ? { pressed: other, choose: () => { if (!other) choose(null) } } : undefined} />
+          {places.length > few && !all && <Button type="button" onClick={() => setAll(true)}>Mais {places.length - few} {places.length - few === 1 ? "endereço" : "endereços"}</Button>}
+          {unknown && !known && <p role="alert" className="m-0">Não foi possível carregar os endereços anteriores.</p>}
+          <AddressEditor key={editor} value={place} plan={plan} update={setPlace} />
           {!place.draft?.match && <Field label="Bairro" value={form.district} input={{ maxLength: 60 }} onChange={event => set({ district: event.target.value })} />}
           <Field label="Referência (opcional)" value={place.reference} input={{ maxLength: 120 }} onChange={event => setPlace({ ...place, reference: event.target.value })} />
           {!!plan.version && <AreaPicker plan={plan} value={place} update={setPlace} />}

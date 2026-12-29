@@ -19,7 +19,7 @@
 | --- | --- |
 | GET / | Chats, health and, with messaging.assign, who may answer |
 | GET chat?id=&before= | One conversation, 60 entries a page |
-| GET profile?id=&offset= | Chat orders, newest first, 10 per page. With orders.create also includes a uniquely matched customer and linked orders. Combined value only with customers.insights outside a blind count |
+| GET profile?id=&offset= | Chat orders, newest first, 10 per page. With orders.create also includes a uniquely matched customer, linked orders and saved addresses. `places` lists each address once, up to 30. Combined value only with customers.insights outside a blind count |
 | POST / discardDraft | messaging.reply and orders.create, own human chat, matching version, no payment pending. Invalidates the summary and clears only the draft |
 | POST / take, release, reply, discard | messaging.reply. Someone else's chat also needs messaging.assign |
 | POST / assign; resume; approve; arrived, resend; erase | messaging.assign; messaging.automate; orders.create; messaging.recover; customers.consent |

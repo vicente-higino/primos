@@ -21,6 +21,8 @@ import WhatsappPerformance from "./WhatsappPerformance"
 import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type WhatsappView } from "./model"
 
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), at = (time: string) => stamp.format(new Date(time))
+/** Shows an order opened from a conversation. `repeat` puts it in the draft of that conversation instead of a separate order. */
+type ShowOrder = (opened: { id: string; number: string }, close: () => void, repeat?: (order: RestaurantOrder) => void) => ReactNode
 const phoneText = (phone: string) => phone.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")
 const nameOf = (chat: Pick<ChatRow, "name" | "phone">) => chat.name || phoneText(chat.phone)
 /** Before a quote, only the current menu subtotal is known. Never price old choices that no longer fit. */
@@ -103,9 +105,10 @@ function Bubble({ entry, access, call, chatId, resend }: { entry: Entry; access:
   </div>
 }
 
-function Thread({ id, health, agents, access, call, refresh, back, openOrder }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; openOrder: (order: { id: string; number: string }) => void }) {
+function Thread({ id, health, agents, access, call, refresh, back, order }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder }) {
   const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setBody] = useState(""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | (Entry & { from: "agent" | "staff" })>()
   const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder }>()
+  const [opened, setOpened] = useState<{ id: string; number: string }>()
   const [undo, setUndo] = useState<Sent>(), [opening, setOpening] = useState(false)
   const { data: chat, failed } = useReport<ChatView>(`/api/whatsapp/chat?id=${id}${before ? "&before=" + encodeURIComponent(before) : ""}`, true, refresh, orders)
   const log = useRef<HTMLDivElement>(null), draft = useRef(""), last = chat?.entries.at(-1)?.id
@@ -126,7 +129,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
   const blocked = call.blocked || opening || !!chat.paying
   // Keep the version seen at opening. A live refresh must never authorise replacing a newer cart.
   async function edit(previous?: RestaurantOrder) {
-    if (!chat || blocked) return
+    if (!chat || blocked) { if (chat?.paying) call.setError("Há um pagamento em andamento nesta conversa. Espere terminar para montar outro pedido."); return }
     setOpening(true); setSaid(""); call.setError("")
     try {
       let snapshot = chat
@@ -160,7 +163,7 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
         <a className="grid min-h-12 min-w-0 flex-[1_1_9rem] content-center text-ink no-underline [overflow-wrap:anywhere]" href={"tel:" + chat.phone}>
           <strong>{nameOf(chat)}</strong>{chat.name && <small className="text-muted">{phoneText(chat.phone)}</small>}
         </a>
-        {chat.order && <Button variant="outlined" onClick={() => openOrder(chat.order!)}>Abrir pedido #{chat.order.number}</Button>}
+        {chat.order && <Button variant="outlined" onClick={() => setOpened(chat.order!)}>Abrir pedido #{chat.order.number}</Button>}
         {may && !chat.muted && !mine && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.command({ action: "take", ...base })}>Assumir atendimento</Button>}
         <details className="min-w-0 open:basis-full">
           <summary className={summaryClass}>{chat.muted ? "O atendente nunca responde este contato" : mine ? "Com você" : chatStates[chat.state] + (chat.assignee ? " · " + chat.assignee : "")}
@@ -221,9 +224,10 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
       </div>
     </div>
     {!chat.muted && <aside aria-label="Perfil e pedidos" className={`min-w-0 border-0 border-solid border-rule min-[1180px]:max-h-[max(36rem,80dvh)] min-[1180px]:overflow-y-auto min-[1180px]:border-l ${profile ? "" : "max-[1179px]:hidden"}`}>
-      <WhatsappProfile id={id} refresh={refresh} open={o => openOrder({ id: o.id, number: o.number })} repeat={canEdit ? edit : undefined} blocked={blocked} />
+      <WhatsappProfile id={id} refresh={refresh} open={o => setOpened({ id: o.id, number: o.number })} repeat={canEdit ? edit : undefined} blocked={blocked} />
       {showProfile && call.error && <Notice severity="error">{call.error}</Notice>}
     </aside>}
+    {opened && order(opened, () => setOpened(undefined), canEdit ? previous => void edit(previous) : undefined)}
     {ask === "erase" && <Dialog title="Apagar esta conversa?" busy={call.busy} close={() => setAsk(undefined)}>
       <form onSubmit={event => { event.preventDefault(); void call.command({ action: "erase", ...base }).then(ok => { if (ok) { setAsk(undefined); back() } }) }}>
         <p>As mensagens saem do Primos e não voltam. Os pedidos ficam. No celular e na Action Connect, a conversa continua.</p>
@@ -252,8 +256,8 @@ function Thread({ id, health, agents, access, call, refresh, back, openOrder }: 
 
 type Filter = "needs" | "all"
 /** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
-export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: (opened: { id: string; number: string }, close: () => void) => ReactNode }) {
-  const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs"), [opened, setOpened] = useState<{ id: string; number: string }>()
+export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: ShowOrder }) {
+  const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<Filter>("needs")
   const { data, failed } = useReport<WhatsappView>("/api/whatsapp", true, refresh, orders), call = useCommand(() => setRefresh(n => n + 1))
   const chats = data?.chats ?? [], asking = chats.filter(needs), shown = (filter === "needs" ? asking : chats).toSorted((a, b) => Number(needs(b)) - Number(needs(a)))
   // The open conversation stays in the list, or answering it would make it vanish.
@@ -277,11 +281,10 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
           {list.map(chat => <Row key={chat.id} chat={chat} selected={chat.id === selected} open={() => { call.setError(""); select(chat.id) }} />)}
           {!list.length && <Empty>{filter === "needs" ? "Ninguém espera a equipe agora." : "Nenhuma conversa ainda."}</Empty>}
         </div>
-        {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} openOrder={setOpened} />
+        {current ? <Thread key={current.id} id={current.id} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={() => { call.setError(""); select(undefined) }} order={order} />
           : list.length > 0 && <p className="m-auto p-6 max-[799px]:hidden">Escolha uma conversa.</p>}
       </div>
       </>}
     </>}
-    {opened && order(opened, () => setOpened(undefined))}
   </section>
 }

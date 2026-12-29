@@ -3,6 +3,18 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: earlier addresses and repeating in the draft
+
+Done on 2026-12-29 (owner request). Unreleased.
+
+- **Endereços anteriores** in the draft of a conversation: the latest deliveries first, then the addresses saved in Clientes, one tap each. A shared number only offers those of this chat.
+- **Repetir no rascunho** brings back the address and entrega ou retirada with the items. What the conversation already has is kept, and the screen says so.
+- An order opened from a conversation has **Repetir no rascunho** too, and goes to that draft instead of a separate order. Without permission to change the chat, it stays **Repetir pedido**.
+
+Defaults of mine: the payment is never repeated, three addresses show before **Mais**, and the conversation's address wins over the repeated one.
+
+Verified on 2026-12-29: unit tests and every suite `npm test -- changed` picked, with emulated touch and mouse. Not tried with a real conversation.
+
 ## Release 0.9.35
 
 Prepared on 2026-12-29 (owner request) with everything merged since 0.9.34: prices by channel for options and add-ons, shown in the list and set for several products, up to twelve options as buttons, the WhatsApp agent's second reading, cached menu and **Desempenho**, the mode of Point machines in the Caixa, and the restaurant's menu as the seed. Migration `202612290010_whatsapp_performance` only adds two tables.

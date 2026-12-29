@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { Performance, ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
+import type { ChatPlace, Performance, ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
 const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
@@ -14,6 +14,8 @@ const entries: Record<number, Entry[]> = {
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
 const figures: Performance = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
   corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", before: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, changed: ["items"], verdict: null, example: "" }] }
+const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"].map((label, i) => ({ label, address: `Rua Fictícia, ${i + 1}, Centro · Nova Iguaçu`, point: { lat: -22.75, lng: -43.45 }, area: null,
+  place: { street: "Rua Fictícia", number: String(i + 1), complement: "", district: "Centro", city: "Nova Iguaçu", reference: i ? "" : "Portão azul" } }))
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
@@ -34,7 +36,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       return route.fulfill({ json: { ok: true } })
     }
     if (url.pathname.endsWith("/performance")) return route.fulfill({ json: figures })
-    if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], more: false, shared: false } })
+    if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], places, more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
       const chat = chats.find(r => r.id === Number(url.searchParams.get("id")))!
       const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
@@ -212,7 +214,7 @@ test("staff correct an order, send it back or register it", async ({ page, hasTo
   const pick = (group: string, name: string | RegExp) => tap(dialog.getByRole("group", { name: group }).getByRole("button", { name }))
   await pick("Tipo", "Entrega")
   // The same address search and map as Entregas.
-  await dialog.getByLabel("Endereço").fill("Rua Teste das"); await tap(button(/Rua Teste das Flores/, dialog).first())
+  await dialog.getByRole("textbox", { name: "Endereço" }).fill("Rua Teste das"); await tap(button(/Rua Teste das Flores/, dialog).first())
   await dialog.getByRole("textbox", { name: "Número" }).fill("12")
   await expect(dialog.getByRole("button", { name: "Confirmar ponto" })).toBeVisible(); await tap(button("Confirmar ponto", dialog))
   const map = dialog.locator(".maplibregl-canvas"); await expect(map).toBeVisible()
@@ -246,6 +248,28 @@ test("staff correct an order, send it back or register it", async ({ page, hasTo
   await tap(button("Enviar para o cliente confirmar", dialog))
   await expect(page.getByText(/O atendente voltou para a conversa/)).toBeVisible()
   expect(last()).toMatchObject({ send: "customer", type: null, method: null, address: null })
+})
+
+test("staff choose an address the customer already used", async ({ page, hasTouch }, info) => {
+  await page.route("**/api/map/info", route => route.fulfill({ status: 404, body: "" }))
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), dialog = page.getByRole("dialog"), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls } = await open(page), used = dialog.getByRole("group", { name: "Endereços anteriores" })
+  await tap(button(/Rui Fictício/)); await tap(button("Corrigir pedido")); await tap(button("Dados", dialog))
+  await tap(dialog.getByRole("group", { name: "Tipo" }).getByRole("button", { name: "Entrega" }))
+  await expect(button(/^Entrega · 02\/12/, used)).toHaveCount(0)
+  await tap(button("Mais 1 endereço", dialog))
+  await expect(button(/^Entrega · 02\/12/, used)).toBeVisible()
+  await tap(button(/^Trabalho/, used)); await tap(button(/^Casa/, used))
+  await expect(button(/^Casa/, used)).toHaveAttribute("aria-pressed", "true"); await expect(button(/^Trabalho/, used)).toHaveAttribute("aria-pressed", "false")
+  await expect(dialog.getByLabel("Referência (opcional)")).toHaveValue("Portão azul")
+  // Another address starts empty, and tapping again keeps what was typed.
+  await tap(button("Outro endereço", used)); await expect(dialog.getByRole("textbox", { name: "Número" })).toHaveValue("")
+  await tap(button(/^Casa/, used))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const target of await used.getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(47.5)
+  await used.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("places.png") })
+  await tap(button("Ver pedido", dialog)); await tap(button("Conferir pedido", dialog)); await tap(button("Salvar rascunho", dialog))
+  await expect.poll(() => calls.at(-1)?.body).toMatchObject({ send: "draft", type: "Delivery", address: places[0].place, point: places[0].point })
 })
 
 test("works by keyboard alone", async ({ page, hasTouch }) => {
