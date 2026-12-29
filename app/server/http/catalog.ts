@@ -82,9 +82,10 @@ const bulk = z.strictObject({
   edit: z.strictObject({
     category: z.string().trim().min(1).max(100).optional(), station: station.optional(), availability: z.enum(["active", "soldOut"]).optional(),
     price: z.discriminatedUnion("kind", [
-      z.strictObject({ kind: z.literal("percent"), value: z.number().min(-100).max(1000), targets }),
-      z.strictObject({ kind: z.literal("amount"), value: cents(-99999), targets }),
-      z.strictObject({ kind: z.literal("fixed"), value: cents(0) }),
+      z.strictObject({ kind: z.literal("percent"), value: z.number().min(-100).max(1000), targets, source: source.optional() }),
+      z.strictObject({ kind: z.literal("amount"), value: cents(-99999), targets, source: source.optional() }),
+      z.strictObject({ kind: z.literal("fixed"), value: cents(0), source: source.optional() }),
+      z.strictObject({ kind: z.literal("normal"), source, targets }),
     ]).optional(),
   }).refine(edit => Object.values(edit).some(value => value !== undefined)),
   digest: digest.optional(),

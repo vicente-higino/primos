@@ -55,6 +55,42 @@ test("choose products, review a bulk change and publish it", async ({ page, hasT
   await expect(page.getByText(`Versão ${before + 1}`)).toBeVisible()
 })
 
+test("several products get their first price in a channel, and the list shows it", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = tapWith(hasTouch), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  const search = page.getByLabel("Buscar produto, ingrediente, opção ou preço"), channel = info.project.name === "phone" ? "Totem" : "Telefone"
+  await openView(page, "Cardápio", tap)
+  await expect(page.getByText("iFood R$ 16,00").first()).toBeVisible()
+  await fits(page, page.getByRole("main"))
+  await page.screenshot({ path: info.outputPath("list.png") })
+  async function change(choose: (form: Locator) => Promise<void>) {
+    await tap(button("Selecionar"))
+    await search.fill("32g")
+    const boxes = page.getByRole("main").getByRole("checkbox")
+    await tap(boxes.nth(0))
+    await tap(boxes.nth(1))
+    await tap(button("Alterar", page.getByRole("region", { name: "Produtos selecionados" })))
+    const form = page.getByRole("dialog", { name: "Alterar 2 produtos" })
+    await tap(form.getByRole("group", { name: "Preço em" }).getByRole("button", { name: channel }))
+    await choose(form)
+    await fits(page, form)
+    await page.screenshot({ path: info.outputPath("channel.png") })
+    await tap(button("Conferir alterações", form))
+    const review = page.getByRole("dialog", { name: "Conferir alterações" })
+    await expect(review.getByText("Preço " + channel).first()).toBeVisible()
+    await page.screenshot({ path: info.outputPath("channel-review.png") })
+    await tap(button("Publicar em 2 produtos", review))
+    await expect(review).toBeHidden()
+  }
+  await change(async form => {
+    await tap(button("Preço fixo", form))
+    await form.getByLabel("Novo preço (R$)").fill("9,90")
+  })
+  await expect(page.getByText(channel + " R$ 9,90")).toHaveCount(2)
+  await change(form => tap(button("Usar o normal", form)))
+  await expect(page.getByText(channel + " R$ 9,90")).toHaveCount(0)
+})
+
 test("export, edit and import the menu", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page), tap = tapWith(hasTouch)
   const button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })

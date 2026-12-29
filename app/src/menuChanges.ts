@@ -43,7 +43,10 @@ export type MenuReview = {
 
 export const priceTargets = { base: "Preço base", channels: "Preços por canal", options: "Opções", extras: "Adicionais" } as const
 export type PriceTarget = keyof typeof priceTargets
-export type PriceEdit = { kind: "percent" | "amount"; value: number; targets: PriceTarget[] } | { kind: "fixed"; value: number }
+/** With `source`, only the prices of that channel change. A product or option without one there starts from its normal price. */
+export type PriceEdit = { kind: "percent" | "amount"; value: number; targets: PriceTarget[]; source?: OrderSource } | { kind: "fixed"; value: number; source?: OrderSource }
+  /** Back to the normal price. */
+  | { kind: "normal"; source: OrderSource; targets: PriceTarget[] }
 export type BulkEdit = { category?: string; station?: Station; availability?: "active" | "soldOut"; price?: PriceEdit }
 
 export const availabilityLabels = { active: "Disponível", soldOut: "Esgotado", archived: "Arquivado" } as const
@@ -68,6 +71,25 @@ export function moveStation<T extends Portion>(item: MenuItem, parts: T[], stati
     extras: item.extras.map(o => moveOption(o, moves)) }
 }
 
+/** The prices of one channel. Free options stay free there too. */
+function inOneChannel(item: MenuItem, price: PriceEdit, source: OrderSource): ProductChange {
+  if (price.kind === "fixed") return { prices: { [source]: price.value } }
+  const next = (own: number | undefined, normal: number) => {
+    if (price.kind === "normal") return own === undefined ? undefined : null
+    const from = own ?? normal, value = cents(price.kind === "percent" ? from * (1 + price.value / 100) : from + price.value)
+    return value === from ? undefined : value
+  }
+  const reach = (options: Option[], group?: string): OptionChange[] => options.flatMap(o => {
+    const own = o.prices?.[source], value = own ?? o.price ? next(own, o.price) : price.kind === "normal" ? next(own, 0) : undefined
+    return o.id && value !== undefined ? [{ id: o.id, group, prices: { [source]: value } }] : []
+  })
+  const base = price.targets.includes("base") ? next(item.prices[source], item.base) : undefined
+  return { ...(base === undefined ? {} : { prices: { [source]: base } }), options: [
+    ...price.targets.includes("options") ? item.groups.flatMap(g => reach(g.options, g.label)) : [],
+    ...price.targets.includes("extras") ? reach(item.extras) : [],
+  ] }
+}
+
 /** A bulk edit as one change per product. Free options stay free, so an adjustment never starts charging for them. */
 export function bulkChanges(items: MenuItem[], ids: string[], edit: BulkEdit): ProductChange[] {
   const chosen = new Set(ids)
@@ -75,6 +97,7 @@ export function bulkChanges(items: MenuItem[], ids: string[], edit: BulkEdit): P
   return items.filter(item => chosen.has(item.id)).map(item => {
     const change: ProductChange = { ...fields, id: item.id }
     if (!price) return change
+    if (price.source) return { ...change, ...inOneChannel(item, price, price.source) }
     if (price.kind === "fixed") return { ...change, base: price.value }
     const next = (value: number) => cents(price.kind === "percent" ? value * (1 + price.value / 100) : value + price.value)
     const reach = (options: Option[], group?: string): OptionChange[] =>

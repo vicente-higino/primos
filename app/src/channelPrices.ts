@@ -1,6 +1,7 @@
 import type { MenuItem, Option, Product } from "./catalog.ts"
 import type { OrderSource } from "./domain.ts"
-import { sourceLabels } from "./ticketLabels.ts"
+import { minimumCharge } from "./recipes.ts"
+import { money, sourceLabels } from "./ticketLabels.ts"
 
 export const channels = Object.keys(sourceLabels) as OrderSource[]
 type Prices = Partial<Record<OrderSource, number>>
@@ -24,6 +25,20 @@ export function inChannel<T extends Product | MenuItem>(item: T, source: OrderSo
     extras: item.extras.map(option => optionIn(option, source)) }
 }
 export const channelItems = <T extends Product | MenuItem>(items: T[], source: OrderSource) => items.map(item => inChannel(item, source))
+
+/** The least a product costs, as Cardápio lists it. */
+export const startingPrice = (item: Product) => item.base + item.groups.reduce((sum, group) => sum + minimumCharge(group), 0)
+
+/** The channels where a product, one of its options or an add-on has a price of its own, and what it costs there. */
+export function ownPrices(item: MenuItem) {
+  const options = [...item.groups.flatMap(group => group.options), ...item.extras], normal = startingPrice(item)
+  return channels.flatMap(source => {
+    if (item.prices[source] === undefined && !options.some(option => option.prices?.[source] !== undefined)) return []
+    const price = startingPrice(inChannel(item, source))
+    // Only dearer or cheaper choices: the price in the list is the same, so say where the difference is.
+    return [{ source, price, text: sourceLabels[source] + (item.prices[source] === undefined && price === normal ? ": outro preço nas opções" : " " + money(price)) }]
+  })
+}
 
 /** The prices with these changes, where null removes one, or undefined when none is left. */
 export function changedPrices(prices: Prices | undefined, change: Partial<Record<OrderSource, number | null>>): Prices | undefined {

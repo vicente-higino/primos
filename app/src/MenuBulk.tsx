@@ -3,17 +3,21 @@ import Button from "@mui/material/Button"
 import { changeProducts } from "./api"
 import type { MenuItem } from "./catalog"
 import { cents } from "./cash"
-import type { Station } from "./domain"
+import { channels, ownPrices } from "./channelPrices"
+import type { OrderSource, Station } from "./domain"
 import { priceTargets, type BulkEdit, type MenuReview, type PriceEdit, type PriceTarget } from "./menuChanges"
 import { MenuDialog, MenuReviewList } from "./MenuReviewDialog"
 import { Notice } from "./Shell"
 import { availabilityChoices } from "./styles"
 import QuickFill from "./QuickFill"
+import { sourceLabels } from "./ticketLabels"
 import { ChoiceGroup, Field, FilterButton, FilterGroup } from "./ui"
 import { useStations } from "./useStations"
 
 const modes = [["keep", "Não mudar"], ["percent", "Percentual"], ["amount", "Valor em R$"], ["fixed", "Preço fixo"]] as const
-type Mode = typeof modes[number][0]
+/** Only for a channel, which has a normal price to go back to. */
+const channelModes = [...modes, ["normal", "Usar o normal"]] as const
+type Mode = typeof channelModes[number][0]
 const directions = [["up", "Aumentar"], ["down", "Diminuir"]] as const
 const keep = ["", "Não mudar"] as const
 
@@ -28,17 +32,21 @@ export default function MenuBulk({ products, items, online, close }: { products:
   const [mode, setMode] = useState<Mode>("keep")
   const [direction, setDirection] = useState<"up" | "down">("up")
   const [amount, setAmount] = useState("")
-  const [targets, setTargets] = useState<PriceTarget[]>(["base", "channels"])
+  const [source, setSource] = useState<OrderSource>()
+  // Until someone chooses: a percentage in one channel reaches everything, and an amount is added once.
+  const [picked, setTargets] = useState<PriceTarget[]>()
+  const targets: PriceTarget[] = picked ?? (!source ? ["base", "channels"] : mode === "amount" ? ["base"] : ["base", "options", "extras"])
   const [review, setReview] = useState<{ edit: BulkEdit; found: MenuReview }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
   const value = cents(amount.trim())
-  const priceReady = mode === "keep" || (value !== null && (mode === "fixed" || (value > 0 && targets.length > 0)) && !(mode === "percent" && direction === "down" && value > 10_000))
+  const priceReady = mode === "keep" || (mode === "normal" && targets.length > 0) || (value !== null && (mode === "fixed" || (value > 0 && targets.length > 0)) && !(mode === "percent" && direction === "down" && value > 10_000))
   function price(): PriceEdit | undefined {
+    if (mode === "normal") return source && { kind: mode, source, targets }
     if (mode === "keep" || value === null) return undefined
-    if (mode === "fixed") return { kind: mode, value: value / 100 }
-    return { kind: mode, value: (direction === "down" ? -value : value) / 100, targets }
+    if (mode === "fixed") return { kind: mode, value: value / 100, source }
+    return { kind: mode, value: (direction === "down" ? -value : value) / 100, targets, source }
   }
   const edit: BulkEdit = { ...(category.trim() ? { category: category.trim() } : {}), ...(station ? { station } : {}),
     ...(availability ? { availability } : {}), ...(mode === "keep" ? {} : { price: price() }) }
@@ -80,14 +88,22 @@ export default function MenuBulk({ products, items, online, close }: { products:
     </div>
     <ChoiceGroup<string> label="Estação de preparo" value={station} change={setStation} maxButtons={7} options={[keep, ...stations.map(id => [id, stationName(id)] as const)]} />
     <ChoiceGroup<"" | "active" | "soldOut"> label="Disponibilidade" value={availability} change={setAvailability} options={[keep, ...availabilityChoices]} />
-    <ChoiceGroup label="Preço" value={mode} change={setMode} options={modes} />
+    <ChoiceGroup<OrderSource | "all"> label="Preço em" value={source ?? "all"} change={value => {
+      setSource(value === "all" ? undefined : value)
+      setTargets(undefined)
+      if (value === "all" && mode === "normal") setMode("keep")
+    }} options={[["all", "Preço normal"], ...channels.map(channel => {
+      const own = products.filter(item => ownPrices(item).some(each => each.source === channel)).length
+      return [channel, sourceLabels[channel], { detail: own ? own + (own === 1 ? " próprio" : " próprios") : undefined }] as const
+    })]} />
+    <ChoiceGroup label={source ? "Preço · " + sourceLabels[source] : "Preço"} value={mode} change={setMode} options={source ? channelModes : modes} />
     {mode !== "keep" && <>
-      {mode !== "fixed" && <ChoiceGroup label="Ajuste" value={direction} change={setDirection} options={directions} />}
-      <Field label={mode === "percent" ? "Percentual (%)" : mode === "fixed" ? "Novo preço base (R$)" : "Valor (R$)"} value={amount} autoComplete="off"
-        error={!!amount.trim() && !priceReady && (value === null || targets.length > 0)} input={{ inputMode: "decimal", maxLength: 9 }} onChange={event => setAmount(event.target.value)} />
+      {mode !== "fixed" && mode !== "normal" && <ChoiceGroup label="Ajuste" value={direction} change={setDirection} options={directions} />}
+      {mode !== "normal" && <Field label={mode === "percent" ? "Percentual (%)" : mode === "fixed" ? (source ? "Novo preço (R$)" : "Novo preço base (R$)") : "Valor (R$)"} value={amount} autoComplete="off"
+        error={!!amount.trim() && !priceReady && (value === null || targets.length > 0)} input={{ inputMode: "decimal", maxLength: 9 }} onChange={event => setAmount(event.target.value)} />}
       {mode !== "fixed" && <div className="grid gap-1.5">
         <span className="text-[.94rem] font-semibold">Aplicar em</span>
-        <FilterGroup label="Aplicar em">{(Object.keys(priceTargets) as PriceTarget[]).map(name => <FilterButton key={name} className="min-h-12" pressed={targets.includes(name)}
+        <FilterGroup label="Aplicar em">{(Object.keys(priceTargets) as PriceTarget[]).filter(name => !source || name !== "channels").map(name => <FilterButton key={name} className="min-h-12" pressed={targets.includes(name)}
           onClick={() => setTargets(targets.includes(name) ? targets.filter(t => t !== name) : [...targets, name])}>{priceTargets[name]}</FilterButton>)}</FilterGroup>
       </div>}
     </>}

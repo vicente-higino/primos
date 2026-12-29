@@ -17,6 +17,13 @@ export const officeGuides = [
     "Para mudar várias, toque em **Selecionar**, marque as opções e toque em **Alterar**. **Usar o normal** apaga o preço do canal.",
     "Toque em **Publicar alterações**.",
   ], wrong: "Mudar o preço normal não muda o preço próprio de um canal. Confira os dois." },
+  { id: "channel-prices", title: "Cobrar outro preço em um canal, em vários produtos", at: ["menu/Produtos"], words: "ifood totem whatsapp telefone loja online balcão preço percentual aumentar lote", steps: [
+    "Em **Produtos**, veja embaixo do nome os canais que cobram outro preço. Sem nada ali, o produto custa o mesmo em todos.",
+    "Toque em **Selecionar**, marque os produtos e toque em **Alterar**.",
+    "Em **Preço em**, escolha o canal. Depois escolha **Percentual**, **Valor em R$** ou **Preço fixo**.",
+    "Confira em **Aplicar em** o que muda. Quem ainda não tem preço nesse canal parte do preço normal.",
+    "Toque em **Conferir alterações**, veja os preços e publique.",
+  ], wrong: "Para voltar a cobrar o mesmo, escolha o canal e toque em **Usar o normal**." },
   { id: "shared-flavours", title: "Usar os mesmos sabores em todos os tamanhos de pizza", at: ["menu/Grupos"], words: "unir juntar vincular sabores tamanho repetido gigante família média", steps: [
     "Em **Grupos**, toque em **Unir sabores** e deixe marcados os tamanhos que têm os mesmos sabores.",
     "Toque em **Conferir diferenças**. Onde os tamanhos não combinam, escolha qual receita vale.",

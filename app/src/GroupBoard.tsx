@@ -8,6 +8,8 @@ import ExtrasEditor from "./ExtrasEditor"
 import FlavourEditor from "./FlavourEditor"
 import FlavourJoin from "./FlavourJoin"
 import type { Lists, SizeList } from "./flavours"
+import { channels } from "./channelPrices"
+import { sourceLabels } from "./ticketLabels"
 import { groupLimitParts, newLinkId, optionPrices } from "./menuGroups"
 import { usesHalves } from "./recipes"
 import type { Station } from "./domain"
@@ -153,7 +155,7 @@ export default function GroupBoard({ menu, online, open }: {
         <Button type="button" variant="contained" color="primary" className="col-[-2/-1] row-start-1 min-h-12 max-[660px]:px-2.5 min-[660px]:row-span-2" disabled={!online}
           aria-label={"Editar " + name + (linked ? "" : " de " + products[0].name)} onClick={() => setEditing(key)}>{uses ? "Editar grupo" : "Editar adicionais"}</Button>
         <div className="col-start-1 row-start-2 max-[660px]:col-span-full">
-          <small className="block text-muted">{rows.length === 1 && rows[0][0] + " · "}{summary}{range(entry)}{byChannel(entry) && " · Preços por canal"}</small>
+          <small className="block text-muted">{rows.length === 1 && rows[0][0] + " · "}{summary}{range(entry)}{byChannel(entry) && " · Preços por canal: " + channels.filter(source => entry.prices.some(list => list.some(o => o.prices?.[source] !== undefined))).map(source => sourceLabels[source]).join(", ")}</small>
           <small className="block">{options.map(o => o.label).join(" · ")}</small>
           {hits.length > 0 && <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 6).join(", ")}{hits.length > 6 && " e mais " + (hits.length - 6)}</small>}
         </div>

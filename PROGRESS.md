@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Prices by channel in sight, and set for several products
+
+Done on 2026-12-29 (owner request).
+
+- **Cardápio → Produtos** says under each name what it costs in every channel that charges something else, also while choosing products. Pizzas show the cheapest one there. A difference only in an option or add-on is said too. **Grupos** names the channels.
+- **Selecionar → Alterar** has **Preço em**: a channel, then percentage, amount, fixed price or **Usar o normal**. A product or option without a price there starts from the normal one, and free options stay free.
+- **Novo pedido:** the options of an item are buttons up to twelve, so Lata's eight flavours are no longer a list.
+
+Defaults of mine: in one channel a percentage reaches the product, its options and add-ons, and an amount only the product. **Aplicar em** changes that.
+
 ## The seed and the tests use the restaurant's menu
 
 Done on 2026-12-29 (owner request). `src/catalog.ts` and the four demo orders now follow version 139 of the restaurant's own menu, read once from its database: 33 products, meats counted by unit in the burgers, up to three Guaraná on a pizza, linked lists with shared option ids, pizza boxes, removable flavour ingredients and iFood's own prices.

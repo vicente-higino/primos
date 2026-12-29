@@ -17,6 +17,7 @@ import { useState, type FormEvent } from "react"
 import { publishProduct } from "./api"
 import type { Menu, MenuItem, Portion, Option } from "./catalog"
 import type { OrderSource, Station } from "./domain"
+import { ownPrices, startingPrice } from "./channelPrices"
 import { available, minimumCharge } from "./recipes"
 import { useStations } from "./useStations"
 import MeasuredHint from "./MeasuredHint"
@@ -124,7 +125,7 @@ function ProductEditor({ edit, menu, close, online, duplicate, hold }: {
         <MeasuredHint figure={measured} current={item.minutes} doubtful={doubtful} disabled={saving} apply={minutes => patch({ minutes })} />
         <Routing item={item} patch={patch} move={move} />
         <Components item={item} items={menu.items} patch={patch} />
-        <details>
+        <details open={Object.values(edit.item.prices).some(price => price !== undefined) || undefined}>
           <summary className={editorSummary}>Preços por canal</summary>
           {Object.entries(channels).map(([source, label]) => <label className="my-2 grid grid-cols-[minmax(0,1fr)_130px] items-center gap-3" key={source}>{label}
             <PlainInput type="number" label={"Preço " + label} placeholder={money(item.base)} input={{ inputMode: "decimal", min: "0", max: "99999", step: "0.01" }}
@@ -161,6 +162,13 @@ function ProductEditor({ edit, menu, close, online, duplicate, hold }: {
       </div>
     </form>
   </Modal>
+}
+
+/** The channels that charge something else, so nobody has to open the product to know. */
+function OwnPrices({ item }: { item: MenuItem }) {
+  const own = ownPrices(item)
+  return own.length > 0 && <small className="flex flex-wrap gap-x-3 font-semibold text-ink">
+    {own.map(({ source, text }) => <span key={source}>{text}</span>)}</small>
 }
 
 const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md border-0 bg-transparent py-1 font-[inherit] text-[inherit] disabled:cursor-default"
@@ -263,13 +271,14 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
       if (selected) return <label key={item.id} className="grid min-h-16 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-0 border-b border-solid border-rule py-1 pr-2 [overflow-wrap:anywhere] has-checked:bg-[#e5f4e9]">
         <Checkbox checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
         <span className="font-semibold">{item.name}
-          <small className="block font-normal text-muted">{item.category} · {stationName(item.station)} · {availabilityLabels[item.availability]}</small></span>
-        <span>{money(item.base)}</span>
+          <small className="block font-normal text-muted">{item.category} · {stationName(item.station)} · {availabilityLabels[item.availability]}</small><OwnPrices item={item} /></span>
+        <span>{money(startingPrice(item))}</span>
       </label>
       return <article key={item.id} className="grid grid-cols-[minmax(0,1fr)_minmax(270px,330px)_110px_auto] items-center gap-3 border-0 border-b border-solid border-rule px-4 py-3 [overflow-wrap:anywhere] max-[900px]:grid-cols-[minmax(0,1fr)_auto_auto] max-[660px]:gap-2 max-[660px]:px-1 max-[660px]:py-3">
         {/* Name and price are larger targets for the same action as Editar, which stays the keyboard stop. */}
         <button type="button" tabIndex={-1} disabled={!online} onClick={open} className={`${plainTap} text-left font-semibold`}>{item.name}
           <small className="block font-normal text-muted">{item.category} · {stationName(item.station)}{item.minutes !== null && " · " + item.minutes + " min"}</small>
+          <OwnPrices item={item} />
           {warning && <small className="block font-semibold text-danger">{warning}</small>}
           {(() => { const hits = productHits(item, terms); return hits.length > 0 &&
             <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 4).join(", ")}{hits.length > 4 && " e mais " + (hits.length - 4)}</small> })()}
@@ -278,7 +287,7 @@ export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; 
           disabled={!online || busy} options={availabilityOptions}
           className="[&>span:first-child]:sr-only max-[900px]:col-span-full max-[900px]:row-start-2" />
         <button type="button" tabIndex={-1} disabled={!online} onClick={open}
-          className={`${plainTap} text-right max-[900px]:col-start-2 max-[900px]:row-start-1`}>{money(item.base + item.groups.reduce((sum,g) => sum + minimumCharge(g), 0))}</button>
+          className={`${plainTap} text-right max-[900px]:col-start-2 max-[900px]:row-start-1`}>{money(startingPrice(item))}</button>
         <Button type="button" disabled={!online} aria-label={"Editar " + item.name} className="min-h-12 max-[900px]:col-start-3 max-[900px]:row-start-1"
           onClick={open}>Editar</Button>
         {failure?.id === item.id && <p className="col-span-full m-0 text-danger" role="alert">{failure.message}</p>}

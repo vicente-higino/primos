@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { menuItems, type MenuItem, type Option } from "../src/catalog.ts"
-import { channelItems, channels, inChannel } from "../src/channelPrices.ts"
+import { channelItems, channels, inChannel, ownPrices } from "../src/channelPrices.ts"
 import { carryOptions, changeOptions, changeProblem, editPrice, joinFlavours, published, sizeValues } from "../src/flavours.ts"
-import { bulkChanges } from "../src/menuChanges.ts"
+import { applyChanges, bulkChanges, type PriceEdit } from "../src/menuChanges.ts"
 import { copyOptions, confirmLinked, extrasShape, linkedShape, linkExtras, optionPrices, ownExtras } from "../src/menuGroups.ts"
 import { draftTotal, initialChoices, prepare } from "../src/recipes.ts"
 import { repeatOrder } from "../src/review.ts"
@@ -127,6 +127,34 @@ test("a bulk edit reaches option prices by channel only when both were chosen", 
   assert.deepEqual(change(["extras"]), { id: bacon.id, group: undefined, price: 6.6 })
   assert.equal(change(["channels"]), undefined)
   assert.deepEqual(change(["channels", "extras"])!.prices, { iFood: 8.8, Kiosk: 5.5 })
+})
+
+test("a bulk edit gives a channel its first prices, starting from the normal ones", () => {
+  const items = plain(), item = named(items, burger), can = named(items, "Lata"), bacon = item.extras.find(o => o.label === "Bacon")!, picanha = item.groups[0].options.at(-1)!
+  const run = (price: PriceEdit, list = items) => applyChanges(list, bulkChanges(list, [item.id, can.id, named(list, pizza).id], { price }), () => "new").items
+  const all = ["base", "options", "extras"] as const, first = run({ kind: "percent", value: 10, targets: [...all], source: "iFood" }), made = named(first, burger)
+  assert.deepEqual([made.base, made.prices, named(first, "Lata").prices], [item.base, { iFood: 19.8 }, { iFood: 8.25 }])
+  assert.deepEqual(made.extras.find(o => o.id === bacon.id)!.prices, { iFood: 6.6 })
+  assert.deepEqual(made.groups[0].options.map(o => o.prices), [undefined, undefined, { iFood: 5.5 }], "free meats stay free")
+  assert.equal(picanha.price, 5)
+  const calabresa = named(first, pizza).groups.find(g => g.halves)!.options.find(o => o.label === "Calabresa")!
+  assert.deepEqual([calabresa.price, calabresa.prices, named(first, pizza).prices], [18, { iFood: 19.8 }, {}], "a pizza costs what its flavours cost")
+  assert.equal(named(first, "X-egg"), named(items, "X-egg"), "the others are left alone")
+  // A second edit starts from the channel's price, and another channel from the normal one.
+  const second = run({ kind: "amount", value: -1, targets: ["base"], source: "iFood" }, run({ kind: "fixed", value: 30, source: "Kiosk" }, first))
+  assert.deepEqual(named(second, burger).prices, { iFood: 18.8, Kiosk: 30 })
+  const back = run({ kind: "normal", source: "iFood", targets: [...all] }, second)
+  assert.deepEqual([named(back, burger).prices, named(back, burger).extras.some(o => o.prices), named(back, burger).base], [{ Kiosk: 30 }, false, item.base])
+})
+
+test("the list says which channels charge something else", () => {
+  const items = plain(), item = named(items, burger), said = (name: string) => ownPrices(named(items, name)).map(o => o.text.replace(/\s/g, " "))
+  assert.deepEqual(said(burger), [])
+  item.prices = { iFood: 16 }
+  item.extras[0].prices = { Kiosk: 9 }
+  assert.deepEqual(said(burger), ["Totem: outro preço nas opções", "iFood R$ 16,00"])
+  for (const o of named(items, pizza).groups.find(g => g.halves)!.options) o.prices = { iFood: o.price + 1 }
+  assert.deepEqual(said(pizza), ["iFood R$ 38,00"])
 })
 
 test("a preview without choices uses the cheapest option of the channel", () => {
