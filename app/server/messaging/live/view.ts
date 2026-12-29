@@ -45,8 +45,20 @@ export async function health(demo: boolean): Promise<WhatsappHealth> {
 
 const shape = { id: true, phone: true, name: true, state: true, reason: true, assignee: true, version: true, withdrawnAt: true, mutedAt: true, inboundAt: true } satisfies Prisma.WaChatSelect
 type Row = Prisma.WaChatGetPayload<{ select: typeof shape }>
-async function rowsOf(chats: Row[]): Promise<ChatRow[]> {
-  const ids = chats.map(c => c.id)
+/** Names in Clientes by phone. A number of more than one person has none. */
+async function savedNames(phones: string[]): Promise<Map<string, string>> {
+  const keys = [...new Set(phones.map(phoneKey).filter(p => /^\d{10,11}$/.test(p)))], found = new Map<string, string>(), many = new Set<string>()
+  if (!keys.length) return found
+  const rows = await db.customer.findMany({ where: { ...listed, status: { not: "archived" }, OR: [{ phone: { in: keys } }, { phones: { some: { phone: { in: keys } } } }] }, select: { name: true, phone: true, shared: true, phones: { select: { phone: true } } } })
+  for (const row of rows) for (const phone of new Set([row.phone, ...row.phones.map(p => p.phone)])) {
+    if (row.shared || found.has(phone)) many.add(phone)
+    found.set(phone, row.name)
+  }
+  for (const phone of many) found.delete(phone)
+  return found
+}
+async function rowsOf(chats: Row[], mayMatch: boolean): Promise<ChatRow[]> {
+  const ids = chats.map(c => c.id), names = mayMatch ? await savedNames(chats.filter(c => !c.mutedAt).map(c => c.phone)) : new Map<string, string>()
   const said = await db.waMessage.findMany({ where: { chatId: { in: ids } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, origin: true, createdAt: true } })
   const sent = await db.waOutbound.findMany({ where: { chatId: { in: ids }, state: { not: "canceled" } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, createdAt: true } })
   const problems = await db.waOutbound.groupBy({ by: ["chatId"], where: { chatId: { in: ids }, createdAt: { gt: recent() }, ...open }, _count: true })
@@ -54,15 +66,15 @@ async function rowsOf(chats: Row[]): Promise<ChatRow[]> {
   const count = (list: { chatId: number; _count: number }[], id: number) => list.find(p => p.chatId === id)?._count ?? 0
   return chats.map(({ withdrawnAt, mutedAt, inboundAt: _, ...chat }) => {
     const theirs = said.find(m => m.chatId === chat.id), ours = sent.find(m => m.chatId === chat.id), mine = !!ours && (!theirs || ours.createdAt > theirs.createdAt), last = mine ? ours : theirs
-    return { ...chat, withdrawn: !!withdrawnAt, muted: !!mutedAt, last: last ? { text: last.body.slice(0, 140), mine: mine || theirs?.origin === "phone", at: last.createdAt.toISOString() } : null,
+    return { ...chat, customer: mutedAt ? "" : names.get(phoneKey(chat.phone)) ?? "", withdrawn: !!withdrawnAt, muted: !!mutedAt, last: last ? { text: last.body.slice(0, 140), mine: mine || theirs?.origin === "phone", at: last.createdAt.toISOString() } : null,
       problems: count(problems, chat.id), approvals: count(approvals, chat.id) }
   })
 }
 
-export async function inbox(demo: boolean, assign: boolean): Promise<WhatsappView> {
+export async function inbox(demo: boolean, assign: boolean, mayMatch: boolean): Promise<WhatsappView> {
   const chats = await db.waChat.findMany({ where: { OR: [{ messages: { some: {} } }, { mutedAt: { not: null } }] }, orderBy: [{ inboundAt: { sort: "desc", nulls: "last" } }], take: 150, select: shape })
   const agents = assign ? (await db.staff.findMany({ where: eligible, select: { login: true }, orderBy: { login: "asc" } })).map(s => s.login) : []
-  return { health: await health(demo), chats: await rowsOf(chats), agents }
+  return { health: await health(demo), chats: await rowsOf(chats, mayMatch), agents }
 }
 
 const page = 60
@@ -79,7 +91,7 @@ async function methodsOf(): Promise<OrderMethod[]> {
   }
   return [...found.values()]
 }
-export async function conversation(id: number, before?: Date): Promise<ChatView | null> {
+export async function conversation(id: number, mayMatch: boolean, before?: Date): Promise<ChatView | null> {
   const chat = await db.waChat.findUnique({ where: { id }, select: { ...shape, cart: true } })
   if (!chat) return null
   const { cart, ...row } = chat, until = +(chat.inboundAt ?? 0) + windowMs, where = { chatId: id, ...(before ? { createdAt: { lt: before } } : {}) }
@@ -91,7 +103,7 @@ export async function conversation(id: number, before?: Date): Promise<ChatView 
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
-  const [summary] = await rowsOf([row]), paying = await payingOf(id)
+  const [summary] = await rowsOf([row], mayMatch), paying = await payingOf(id)
   return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,

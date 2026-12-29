@@ -21,9 +21,11 @@ const block = "grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-0 borde
 
 const blankAddress = { label: "", address: "", reference: "" }
 
-export default function CustomerBook({ orders, close, select, initial, seed }: {
+export default function CustomerBook({ orders, close, select, initial, seed, only, start, useLabel = "Usar no pedido" }: {
   orders: RestaurantOrder[]; close: () => void
-  select: (customer: Customer, address?: Address, order?: RestaurantOrder) => void
+  /** Left out where the person may only look and edit. `picked`: the address was tapped, not just the first one. */
+  select?: (customer: Customer, address?: Address, order?: RestaurantOrder, picked?: boolean) => void
+  /** Only this customer, without the search. */ only?: boolean; /** Opens the form at once, for the initial customer or a new one. */ start?: "edit"; useLabel?: string
   initial?: Customer; seed: ProfileInput
 }) {
   const { online, staff, terminal } = useLive()
@@ -34,7 +36,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
   const [refresh, setRefresh] = useState(0)
   const [result, setResult] = useState<SearchResult>()
   const [current, setCurrent] = useState(initial)
-  const [profile, setProfile] = useState<ProfileInput>()
+  const [profile, setProfile] = useState<ProfileInput | undefined>(start && (initial ?? seed))
   const [index, setIndex] = useState(0)
   // Until the operator picks an address, repeating uses the one that order went to.
   const [picked, setPicked] = useState(false)
@@ -130,7 +132,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
       </> : current ? <>
         <p>{current.phone}{saved && <strong role="status"> · Cadastro salvo</strong>}</p>
         <div className={`${actionLine} my-0`}>
-          <Button type="button" onClick={() => search(query)}>Voltar à busca</Button>
+          {!only && <Button type="button" onClick={() => search(query)}>Voltar à busca</Button>}
           <Button type="button" onClick={() => setProfile(current)}>Editar cadastro</Button>
         </div>
         <SavedAddresses title="Endereço para entrega" addresses={current.addresses} selected={(_,i) => i === index} choose={(_,i) => { setIndex(i); setPicked(true) }} />
@@ -145,7 +147,7 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
           <p>{typeLabels[o.orderType]} {o.delivery?.address}</p>
           <ul className="my-3 p-0">{o.lines.map(l => <TicketLine line={l} key={l.id} demo={false} />)}</ul>
           </details>
-          <Button type="button" className="ml-auto" aria-label={"Repetir pedido #" + o.number} disabled={!online} onClick={() => select(current, (!picked && o.delivery && savedAddress(current, o.delivery.address)) || selected, o)}>Repetir</Button>
+          {select && <Button type="button" className="ml-auto" aria-label={"Repetir pedido #" + o.number} disabled={!online} onClick={() => select(current, (!picked && o.delivery && savedAddress(current, o.delivery.address)) || selected, o, picked)}>Repetir</Button>}
         </div>)}
       </> : <>
         <SearchField label="Buscar por nome ou telefone" value={query} update={search} />
@@ -164,9 +166,9 @@ export default function CustomerBook({ orders, close, select, initial, seed }: {
     <div className={`${bar} max-h-[35dvh] flex-wrap overflow-auto border-t`}>
       {(!online || error) && <p role="alert" className="w-full text-danger">{online ? error : "Aguarde a conexão."}</p>}
       {profile ? <>
-        <Button type="button" disabled={saving} onClick={() => { setProfile(undefined); setError("") }}>Voltar</Button>
+        <Button type="button" disabled={saving} onClick={() => { if (only && !current) { close(); return } setProfile(undefined); setError("") }}>Voltar</Button>
         <Button variant="contained" color="primary" className="ml-auto" type="button" disabled={saving || !online} onClick={save}>{saving ? "Salvando…" : "Salvar cliente"}</Button>
-      </> : current ? <Button type="button" variant="contained" color="primary" className="ml-auto" disabled={!online} onClick={() => select(current,selected)}>Usar no pedido</Button>
+      </> : current ? select && <Button type="button" variant="contained" color="primary" className="ml-auto" disabled={!online} onClick={() => select(current,selected,undefined,picked)}>{useLabel}</Button>
         : <Button type="button" variant="contained" color="primary" className="ml-auto" disabled={!online} onClick={() => {
           setError("")
           const isPhone = /^[+()\d -]+$/.test(query)

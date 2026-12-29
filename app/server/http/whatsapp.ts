@@ -30,12 +30,12 @@ const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send:
 export function registerWhatsapp(app: Api, demo: boolean) {
   app.get("/api/whatsapp", async c => {
     const { access } = inboxAccess(c)
-    return c.json(await inbox(demo, access["messaging.assign"] && access["messaging.reply"]))
+    return c.json(await inbox(demo, access["messaging.assign"] && access["messaging.reply"], access["orders.create"]))
   })
   app.get("/api/whatsapp/chat", async c => {
-    inboxAccess(c)
+    const { access } = inboxAccess(c)
     const query = parse(z.strictObject({ id: z.string().transform(Number).pipe(key), before: z.iso.datetime().optional() }), c.req.query())
-    const found = await conversation(query.id, query.before ? new Date(query.before) : undefined)
+    const found = await conversation(query.id, access["orders.create"], query.before ? new Date(query.before) : undefined)
     return found ? c.json(found) : c.json({ error: "Conversa não encontrada." }, 404)
   })
   app.get("/api/whatsapp/profile", async c => {

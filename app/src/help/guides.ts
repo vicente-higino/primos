@@ -99,11 +99,17 @@ const list = [
   ], wrong: "Fechado, ele só recusa pedidos. Cardápio, preços, taxa de entrega, horário, endereço e formas de pagamento continuam sendo respondidos." },
   { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
-    "Mude, tire ou acrescente itens. Confira entrega ou retirada, endereço e pagamento. Os endereços já usados ficam em **Endereços anteriores**.",
+    "Mude, tire ou acrescente itens. Confira entrega, endereço e pagamento. As mensagens ficam ao lado ou em **Conversa**, e os endereços usados em **Endereços anteriores**.",
     "Toque em **Conferir pedido**. Para continuar depois sem enviar nada, toque em **Salvar rascunho**.",
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
   ], wrong: "Depois de registrado, abra o pedido pelo botão com o número, no alto da conversa, para mudar ou cancelar." },
+  { id: "whatsapp-customer", title: "Cadastrar ou editar o cliente pela conversa", at: ["messaging"], any: ["orders.create"], words: "nome telefone endereço perfil alterar mudar dados esconder lateral", steps: [
+    "Em **WhatsApp**, abra a conversa e toque no nome do cliente, no alto. Quem ainda não tem cadastro abre direto no formulário.",
+    "Para mudar nome, telefone ou endereços, toque em **Editar cadastro** e depois em **Salvar cliente**.",
+    "Para montar o pedido com um endereço salvo, toque nele e em **Usar no rascunho**.",
+    "Em telas largas, **Ocultar perfil** e **Mostrar perfil** fecham e abrem a coluna ao lado da conversa.",
+  ], wrong: "Sem cadastro, o nome é o que o cliente usa no WhatsApp e pode mudar sozinho. Depois de cadastrado, vale o nome de Clientes." },
   { id: "whatsapp-history", title: "Consultar o histórico de pedidos no WhatsApp", at: ["messaging"], any: ["messaging.view"], words: "perfil cliente endereço compras anteriores repetir", steps: [
     "Abra a conversa em **WhatsApp**. Em telas menores, toque em **Perfil e pedidos**.",
     "Confira o nome e a última entrega. Se o número for compartilhado, só aparecem pedidos desta conversa.",

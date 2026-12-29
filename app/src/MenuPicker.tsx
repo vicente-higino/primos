@@ -229,9 +229,11 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
   </div>
 }
 
-type Page = "menu" | "cart" | "details" | "checkout"
+type Page = "menu" | "cart" | "details" | "checkout" | "aside"
 
-export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations }: {
+export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations, aside }: {
+  /** Something to read while keying in the order: a column of its own on wide screens, a page on the others. count: what arrived since it opened. */
+  aside?: { title: string; content: ReactNode; count: number }
   /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
   combinations?: { list: ReadyShortcut[]; add: (shortcut: ReadyShortcut) => string
     /** Menu editors only: pin the items of this order, or order, rename and remove pins. */
@@ -275,7 +277,12 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   notice: ReactNode
 }) {
   const { stationName } = useStations()
-  const [page, setPage] = useState<Page>(startDetails === "always" ? "details" : lines.length || cartNotice ? "cart" : startDetails ? "details" : "menu")
+  const [page, turn] = useState<Page>(startDetails === "always" ? "details" : lines.length || cartNotice ? "cart" : startDetails ? "details" : "menu")
+  const [read, setRead] = useState(0), unread = aside && page !== "aside" ? aside.count - read : 0
+  function setPage(next: Page) {
+    if (aside && (page === "aside" || next === "aside")) setRead(aside.count)
+    turn(next)
+  }
   const [removed, setRemoved] = useState<RemovedLine>()
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)
@@ -415,14 +422,17 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   const section = "min-w-0 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-[var(--space)] scroll-p-[var(--space)]"
   const heading = `${pressed} max-[759px]:flex-auto max-[759px]:px-[5px] max-[759px]:text-[.92rem]`
   return <>
-    <header className="flex items-center justify-between gap-2.5 border-0 border-b border-solid border-rule px-[var(--space)] py-2.5 max-[759px]:gap-1.5 max-[759px]:p-2 short:py-1">
+    <header className="flex items-center justify-between gap-2.5 border-0 border-b border-solid border-rule px-[var(--space)] py-2.5 max-[759px]:gap-1.5 max-[759px]:p-2 short:py-1 max-[374px]:flex-wrap">
       <Typography variant="h2" id="new-title" className="mr-auto max-[759px]:sr-only">{title ?? "Novo pedido"}</Typography>
+      {aside && <Button type="button" className={`${heading} min-[1180px]:hidden`} aria-pressed={page === "aside"} onClick={() => setPage(page === "aside" ? lines.length ? "cart" : "menu" : "aside")}>{aside.title}{unread > 0 && ` (${unread})`}</Button>}
       <Button type="button" className={`${heading} hidden max-[759px]:inline-flex`} aria-pressed={page === "menu"} onClick={() => setPage("menu")}>Cardápio</Button>
       <Button type="button" className={heading} aria-pressed={page === "details"} onClick={() => setPage("details")}>Dados</Button>
       <Button type="button" className={heading} aria-pressed={page === "cart"} onClick={() => setPage("cart")}>Pedido ({count})</Button>
       <Button type="button" className="text-[1.4rem] leading-none" aria-label="Fechar" disabled={saving} onClick={close}>×</Button>
     </header>
-    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)]" inert={saving || unconfirmed}>
+    <div className={`grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)] ${aside ? "min-[1180px]:grid-cols-[minmax(270px,24%)_minmax(0,1fr)_clamp(380px,32%,520px)]" : ""}`} inert={saving || unconfirmed}>
+      {/* Reversed, it opens at the newest and stays there as more arrives. */}
+      {aside && <section tabIndex={0} aria-label={aside.title} className={`${section} flex flex-col-reverse border-0 border-r border-solid border-rule bg-canvas max-[1179px]:order-last ${page === "aside" ? "" : "max-[1179px]:hidden"}`}><div className="mb-auto">{aside.content}</div></section>}
       <section ref={menuArea} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
         {/* Search and categories stay in reach while the products scroll. */}
         <div className={`-mx-[var(--space)] -mt-[var(--space)] mb-2 grid gap-2.5 bg-[#f5f6f3] px-[var(--space)] pt-[var(--space)] pb-2 max-[759px]:gap-2 ${sticky ? "sticky -top-[var(--space)] z-10 short:static" : ""}`}>
@@ -475,7 +485,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         {checkout.content}
         {checkout.issue && <p role="status" className="m-0">{checkout.issue}</p>}
       </section>}
-      <section className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : ""}`} aria-label="Itens do pedido">
+      <section className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : page === "aside" ? "max-[1179px]:hidden" : ""}`} aria-label="Itens do pedido">
         <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
           {summary} <small className="shrink-0 font-[650] text-ok">Editar dados</small>
         </Button>
@@ -533,7 +543,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         </div>
         {unconfirmed ? <Button key="again" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving}>{saving ? "Salvando…" : "Tentar novamente"}</Button>
           : page === "details" && detailsOnly ? <Button key="review-details" data-next type="submit" variant="contained" color="primary" disabled={blocked || saving || !!issue}>{submitLabel}</Button>
-          : page === "details" || (page === "menu" && lines.length > 0) ?
+          : page === "details" || page === "aside" || (page === "menu" && lines.length > 0) ?
           <Button type="button" data-next variant="contained" color="primary" onClick={() => setPage(lines.length ? "cart" : "menu")}>{lines.length ? "Ver pedido" : "Escolher itens"}</Button>
           : missingLine ? <Button type="button" data-next onClick={() => complete(missingLine.id)}>Completar item</Button>
           : issue && lines.length ? <Button type="button" data-next onClick={() => setPage("details")}>{detailsOnly !== undefined ? "Revisar dados" : "Revisar entrega"}</Button>

@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { ProfileInput } from "../../src/customers"
 import type { ChatPlace, Performance, ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
-const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
+const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", customer: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
 const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar" }), row(3, { name: "Bia Fictícia", approvals: 1 }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta" }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" }), row(6, { name: "Fornecedor Fictício", state: "human", muted: true })]
 const sent = (id: number, extra: Partial<Extract<Entry, { from: "agent" | "staff" }>>): Entry => ({ id: "s" + id, at: at(-1), body: "Confira o seu pedido:\n• 1× X-tudo · R$ 21,00\n\n*Total: R$ 21,00*", from: "agent", outboundId: id, state: "accepted", problem: "", actor: "", canResolve: false, ...extra })
 const entries: Record<number, Entry[]> = {
@@ -20,7 +21,7 @@ const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
   const chats = structuredClone(rows)
-  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "" }
+  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
     if (route.request().method() === "POST") {
@@ -39,7 +40,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
     if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], places, more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
       const chat = chats.find(r => r.id === Number(url.searchParams.get("id")))!
-      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: entries[chat.id], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
     return route.fulfill({ json: { chats, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
@@ -270,6 +271,54 @@ test("staff choose an address the customer already used", async ({ page, hasTouc
   await used.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("places.png") })
   await tap(button("Ver pedido", dialog)); await tap(button("Conferir pedido", dialog)); await tap(button("Salvar rascunho", dialog))
   await expect.poll(() => calls.at(-1)?.body).toMatchObject({ send: "draft", type: "Delivery", address: places[0].place, point: places[0].point })
+})
+
+test("staff open and edit the customer by the name, and hide the profile", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  let customer: ProfileInput | null = null
+  const { calls, state } = await open(page), dialog = page.getByRole("dialog"), wide = info.project.name === "desktop"
+  await page.route("**/api/customers", route => {
+    const body = route.request().postDataJSON()
+    if (body.action === "phone") return route.fulfill({ json: { customer, others: [] } })
+    customer = { ...body.profile, id: 9, version: 1 }; state.chats.find(c => c.id === 2)!.customer = body.profile.name
+    return route.fulfill({ json: customer })
+  })
+  await page.route("**/api/customers/*/orders**", route => route.fulfill({ json: [] }))
+  await page.route("**/api/map/info", route => route.fulfill({ status: 404, body: "" }))
+  await tap(button(/Rui Fictício/))
+  // Not in Clientes yet: the form opens with what the chat knows.
+  await tap(button(/^Rui Fictício \(11\)/))
+  await expect(dialog.getByLabel("Nome do cliente")).toHaveValue("Rui Fictício"); await expect(dialog.getByLabel("Telefone com DDD")).toHaveValue("11900000202")
+  await dialog.getByLabel("Nome do cliente").fill("Rui da Silva")
+  await tap(button("Adicionar endereço", dialog)); await dialog.getByLabel("Identificação do endereço").fill("Casa"); await dialog.getByLabel("Endereço completo").fill("Rua Fictícia, 8, Centro · Nova Iguaçu")
+  await tap(button("Salvar cliente", dialog)); await expect(dialog).toContainText("Cadastro salvo")
+  await expect(button("Voltar à busca", dialog)).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("person.png") })
+  await tap(button("Fechar", dialog))
+  await expect(button(/^Rui da Silva \(11\)/)).toBeVisible()
+  // The address chosen there goes to the draft of this conversation.
+  await tap(button(/^Rui da Silva \(11\)/)); await tap(button("Usar no rascunho", dialog))
+  await expect(dialog).toContainText("Entrega")
+  // What the customer writes meanwhile is seen, and does not lose the order.
+  const chat = dialog.getByRole("region", { name: "Conversa" })
+  if (wide) await expect(chat).toContainText("Tenho alergia a leite")
+  state.more = [{ id: "m9", at: at(1), body: "E sem cebola, por favor", from: "customer" }]; const row = state.chats.find(c => c.id === 2)!; row.version = 8
+  await page.evaluate(() => (window as unknown as { reload: () => void }).reload())
+  if (!wide) { await expect(button("Conversa (1)", dialog)).toBeVisible(); await tap(button("Conversa (1)", dialog)) }
+  await expect(chat).toContainText("E sem cebola"); await expect(chat.getByText("E sem cebola, por favor")).toBeInViewport()
+  await expect(chat.getByRole("button")).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("beside.png") })
+  if (!wide) { await tap(button("Ver pedido", dialog)); await expect(button("Conversa", dialog)).toBeVisible() }
+  await tap(button("Conferir pedido", dialog)); await tap(button("Salvar rascunho", dialog))
+  await expect.poll(() => calls.at(-1)?.body).toMatchObject({ send: "draft", version: 8, type: "Delivery", address: { street: "Rua Fictícia", number: "8", district: "Centro" } })
+  // Beside the conversation only where both fit, and it stays as left.
+  const profile = page.getByRole("complementary", { name: "Perfil e pedidos" })
+  if (!wide) return expect(button("Ocultar perfil")).toBeHidden()
+  await expect(profile).toBeVisible(); await tap(button("Ocultar perfil")); await expect(profile).toBeHidden()
+  await page.screenshot({ path: info.outputPath("collapsed.png") })
+  await page.reload(); await tap(button(/^Todas/)); await tap(button(/Rui da Silva/)); await expect(button("Mostrar perfil")).toBeVisible(); await expect(profile).toBeHidden()
+  await tap(button("Mostrar perfil")); await expect(profile).toBeVisible(); await expect(button("Editar cadastro", profile)).toBeVisible()
 })
 
 test("works by keyboard alone", async ({ page, hasTouch }) => {

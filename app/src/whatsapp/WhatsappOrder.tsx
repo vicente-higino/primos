@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { AddressEditor } from "../AddressEditor"
@@ -47,7 +47,9 @@ const lineOf = (p: OrderPlace) => [p.street, p.number, p.complement, p.district]
 /** The addresses shown before asking for the others. */
 const few = 3
 /** The order as it opens. Repeating brings back how it went and where to, but never over what this conversation already says. */
-function startOf({ draft }: ChatView, previous?: RestaurantOrder) {
+function startOf({ draft }: ChatView, previous?: RestaurantOrder, chosen?: ChatPlace) {
+  // Tapped in the customer's own list, so it wins.
+  if (chosen) return { old: null, type: "Delivery" as const, kept: false, from: { ...draft, address: chosen.place, point: chosen.point, area: chosen.area } }
   const old = previous?.delivery && previous.orderType === "Delivery" ? deliveryPlace(previous.delivery) : null
   const type = draft.type ?? (previous?.orderType === "Delivery" || previous?.orderType === "Pickup" ? previous.orderType : null)
   const told = !!draft.address?.street || !!draft.point
@@ -55,7 +57,7 @@ function startOf({ draft }: ChatView, previous?: RestaurantOrder) {
 }
 
 /** The order of a chat, corrected by the team. Then the customer confirms it, or it goes to the kitchen at once. */
-export default function WhatsappOrder({ chat, menu, previous, canSend, close, done }: { chat: ChatView; menu: Menu; previous?: RestaurantOrder; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; done: (message: string, discarded?: boolean) => void }) {
+export default function WhatsappOrder({ chat, version, conversation, menu, previous, chosen, canSend, close, done }: { chat: ChatView; /** Moves with new messages while the draft stays the same. */ version: number; conversation: { content: ReactNode; count: number }; menu: Menu; previous?: RestaurantOrder; chosen?: ChatPlace; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; /** `discarded`: the version the draft was thrown away at. */ done: (message: string, discarded?: number) => void }) {
   const { online, plan } = useLive(), [items] = useState(() => channelItems(menu.items, "WhatsApp"))
   const [repeat] = useState(() => previous && repeatOrder(previous, "WhatsApp", menu, newId))
   const [lines, setLines] = useState<Draft[]>(() => repeat?.lines ?? chat.draft.lines.filter(line => {
@@ -63,8 +65,8 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
   }))
   const [lost] = useState(() => repeat?.unavailable ?? chat.draft.lines.filter(line => !lines.includes(line)).map(l => l.name))
   const [discard, setDiscard] = useState(false)
-  const [start] = useState(() => startOf(chat, previous))
-  const [form, setForm] = useState(() => ({ type: start.type, district: start.from.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name }))
+  const [start] = useState(() => startOf(chat, previous, chosen))
+  const [form, setForm] = useState(() => ({ type: start.type, district: start.from.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name || chat.customer.slice(0, 40) }))
   const [place, setPlace] = useState(() => placeOf(start.from, plan))
   const [review, setReview] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("")
   const set = (change: Partial<typeof form>) => setForm(now => ({ ...now, ...change })), delivery = form.type === "Delivery"
@@ -87,8 +89,8 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
     if (!online || busy) return
     setBusy(true); setError("")
     try {
-      await request("/api/whatsapp", { method: "POST", body: JSON.stringify({ action: "discardDraft", chatId: chat.id, version: chat.version }), signal: AbortSignal.timeout(20_000) })
-      done("Rascunho descartado.", true)
+      await request("/api/whatsapp", { method: "POST", body: JSON.stringify({ action: "discardDraft", chatId: chat.id, version }), signal: AbortSignal.timeout(20_000) })
+      done("Rascunho descartado.", version)
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Feche e confira a conversa.")
       setBusy(false)
@@ -97,7 +99,7 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
   async function send(to: Sent["send"]) {
     if (busy || !online) return
     setBusy(true); setError("")
-    const body: Sent = { chatId: chat.id, version: chat.version, send: to, type: form.type, name: form.name.trim(), method: method?.id ?? null, tender: method?.cash ? form.tender : "",
+    const body: Sent = { chatId: chat.id, version, send: to, type: form.type, name: form.name.trim(), method: method?.id ?? null, tender: method?.cash ? form.tender : "",
       address: delivery ? address : null, point: delivery ? place.point ?? null : null, area: delivery ? place.areaId ?? null : null,
       lines: lines.map(({ id, productId, name, quantity, changes, notes }) => ({ id, productId, name, quantity, changes, ...(notes?.trim() ? { notes: notes.trim() } : {}) })) }
     try {
@@ -110,7 +112,7 @@ export default function WhatsappOrder({ chat, menu, previous, canSend, close, do
   }
   return <Modal variant={review ? "card" : "workspace"} aria-labelledby={review ? "whatsapp-order-review" : "new-title"} onCancel={event => { if (busy) event.preventDefault(); else close() }}>
     {!review ? <form noValidate className={entryForm} onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }} onSubmit={event => { event.preventDefault(); setError(""); setReview(true) }}>
-      <MenuPicker title={previous ? "Repetir pedido #" + previous.number : chat.cart.length ? "Corrigir pedido" : "Montar pedido"} submitLabel="Conferir pedido" lines={lines} update={setLines} menuItems={items} newId={newId} total={total + (feeCents ?? 0) / 100} fee={feeCents === null ? null : feeCents / 100} packed
+      <MenuPicker aside={{ title: "Conversa", ...conversation }} title={previous ? "Repetir pedido #" + previous.number : chat.cart.length ? "Corrigir pedido" : "Montar pedido"} submitLabel="Conferir pedido" lines={lines} update={setLines} menuItems={items} newId={newId} total={total + (feeCents ?? 0) / 100} fee={feeCents === null ? null : feeCents / 100} packed
         flags={repeat?.flags}
         cartNotice={previous ? <Notice severity="info">Itens aos preços de hoje.{delivery && start.kept ? " O endereço é o desta conversa, não o do pedido repetido." : ""} Confira entrega e pagamento.{chat.cart.length > 0 && " Ao salvar ou enviar, eles substituem os itens do rascunho."}</Notice> :
           chat.cart.length > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -25,7 +25,7 @@ export const outboundStates: Record<OutboundState, string> = {
 export const outboundOf = (state: string): OutboundState => state in outboundStates ? state as OutboundState : "uncertain"
 
 export type ChatRow = {
-  id: number; phone: string; name: string; state: ChatState; reason: string; assignee: string | null; version: number
+  id: number; phone: string; /** What the customer calls themself on WhatsApp. */ name: string; /** Name in Clientes, for whoever may see it. Empty when unknown or shared. */ customer: string; state: ChatState; reason: string; assignee: string | null; version: number
   /** Asked not to be served by AI. */
   withdrawn: boolean
   /** The team chose that the agent never answers this contact. */
