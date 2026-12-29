@@ -79,6 +79,11 @@ export const sharedAmong = (text: string, count: number) => shared(goods(text), 
 /** "Queijo" asked of a sandwich that has none: neither in it nor something to take for granted. */
 export const lacksCheese = (product: MenuItem, part: string) => { const { wanted } = readList(product, part); return (slice(wanted) || wanted.includes("queijo")) && ![...product.removable, ...product.parts.map(p => p.name)].some(name => wordsOf(name)[0] === "queijo" && !(slice(wanted) && wordsOf(name)[1] === "ralado")) }
 const numbers: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 }
+export function quantityReply(text: string) {
+  const count = flat(text).replace(/^(?:quero |sao |faz |so |pode ser )+/, "").replace(/ (?:unidades?|mesmo|por favor)$/, "")
+  return Object.hasOwn(numbers, count) ? numbers[count] : (/^\d{1,2}$/.test(count) ? Number(count) : undefined)
+}
+
 /** "2 de salsicha completos" never says hot dog, and no other product comes with salsicha. Only for one thing asked for. */
 export function byChoice(items: MenuItem[], text: string): { product: MenuItem; group: number; option: number; quantity: number } | null {
   const own = goods(text), cut = cuts(own, true)
@@ -266,17 +271,22 @@ export function choicesOff(product: MenuItem, changes: Record<string, string>, t
   })
 }
 /** Never proceed past a request the selected recipe cannot honour. */
-export function fixedIngredient(product: MenuItem, changes: Record<string, string>, text: string) {
+export function fixedIngredients(product: MenuItem, changes: Record<string, string>, text: string) {
   const gone = takenOff(text)
-  if (!gone.length) return false
+  if (!gone.length) return []
   const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id]))
-  return [...product.parts, ...chosen.flatMap(o => o.parts)].some(p => !p.removable && flat(p.name) !== flat(product.name) && !product.removable.includes(p.name) && wordsOf(p.name).every(w => gone.includes(w)))
+  return [...product.parts, ...chosen.flatMap(o => o.parts)].filter(p => !p.removable && flat(p.name) !== flat(product.name) && !product.removable.includes(p.name) && wordsOf(p.name).every(w => gone.includes(w))).map(p => p.name)
 }
+
+export type Detail =
+  | { kind: "fixed" | "ingredient"; label: string }
+  | { kind: "flavour"; flavours: string[]; current: string[]; without: string[] }
+  | { kind: "extra"; label: string; count: number; whole: boolean }
 
 /** Check the assembled lines independently of the model's indices. Only count a quantity
  * immediately before a full menu name. Two differently prepared units still count as two. */
-export function countMismatch(text: string, named: MenuItem[], lines: LiveLine[]) {
-  const said = goods(text)
+export function countMismatches(text: string, named: MenuItem[], lines: LiveLine[]) {
+  const said = goods(text), issues: { product: MenuItem; expected: number; actual: number }[] = []
   for (const product of named) {
     const name = flat(product.name).replace(/ \d+ ?cm$/, "").replace(/\s/g, "")
     let expected = 0
@@ -292,20 +302,21 @@ export function countMismatch(text: string, named: MenuItem[], lines: LiveLine[]
       const correction = /\b(?:alias|na verdade|corrigindo) (?:faz |quero |manda )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
       if (correction) expected = numbers[correction] ?? (/^\d{1,2}$/.test(correction) ? Number(correction) : expected)
     }
-    if (expected && lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0) !== expected) return true
+    const actual = lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0)
+    if (expected && actual !== expected) issues.push({ product, expected, actual })
   }
-  return false
+  return issues
 }
 
 /** Compare only the words attributable to this item. A street or a payment amount cannot name a topping. */
-export function lineMismatch(product: MenuItem, line: LiveLine, own: string): string | null {
+export function lineMismatches(product: MenuItem, line: LiveLine, own: string): Detail[] {
   const text = goods(own).join(" "), changes = line.changes
-  if (!text) return null
-  if (plainlyOff(product, text).some(name => !changes["-" + name])) return "Ingrediente"
+  if (!text) return []
+  const issues: Detail[] = [], omitted = new Set(plainlyOff(product, text))
   const gone = takenOff(text)
   for (const group of product.groups) {
     const chosen = group.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])
-    if (chosen.some(o => o.parts.some(p => p.removable && wordsOf(p.name).every(w => gone.includes(w)) && !changes["-" + p.name]))) return "Ingrediente"
+    for (const part of chosen.flatMap(o => o.parts)) if (part.removable && wordsOf(part.name).every(w => gone.includes(w))) omitted.add(part.name)
     if (!group.halves || !halfKeys.every(key => changes[key])) continue
     const phrase = " " + text.split(/\b(?:sem|menos|tira|extra|adicional)\b/)[0].trim() + " "
     // "Mussarela com calabresa" can name a topping. A flavour itself can also contain "com".
@@ -315,17 +326,19 @@ export function lineMismatch(product: MenuItem, line: LiveLine, own: string): st
       ? phrase.slice(0, -("com " + flat(topping.label) + " ").length) : phrase
     const named = group.options.filter(o => flavourText.includes(" " + flat(o.label) + " "))
     const flavours = named.filter(o => !named.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " ")))
-    if (flavours.some(o => !halfKeys.some(key => changes[key] === o.label))) return "Sabor"
-    if (flavours.length === 1 && !/\b(meia|meio|metade|troca\w*)\b/.test(text) && halfKeys.some(key => changes[key] !== flavours[0].label)) return "Sabor"
+    if (flavours.some(o => !halfKeys.some(key => changes[key] === o.label)) ||
+        (flavours.length === 1 && !/\b(meia|meio|metade|troca\w*)\b/.test(text) && halfKeys.some(key => changes[key] !== flavours[0].label)))
+      issues.push({ kind: "flavour", flavours: flavours.map(o => o.label), current: [...new Set(halfKeys.map(k => changes[k]))], without: gone })
   }
+  for (const label of omitted) if (!changes["-" + label]) issues.push({ kind: "ingredient", label })
   for (const extra of product.extras) {
     const label = flat(extra.label), phrase = " " + text + " "
     if (!phrase.includes(" " + label + " extra ") && !phrase.includes(" extra de " + label + " ") && !phrase.includes(" adicional de " + label + " ")) continue
     if (heard(gone, extra.label).length) continue
     const value = changes["+" + extra.label], count = spoken(product.name, extra.label, text).count
-    if (!value || (count && /^\d+$/.test(value) && Number(value) !== count)) return "Adicional"
+    if (!value || (count && /^\d+$/.test(value) && Number(value) !== count)) issues.push({ kind: "extra", label: extra.label, count: count ?? 1, whole: product.groups.some(g => g.halves) })
   }
-  return null
+  return issues
 }
 
 /** Everything that may be left out of a product as chosen, for whoever asked to take off something else. */

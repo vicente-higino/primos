@@ -9,7 +9,7 @@ import { inbox, whatsappSummary } from "../server/messaging/live/view.ts"
 import { askAbout, forgetVerified, sendDue } from "../server/messaging/live/send.ts"
 import { answer } from "../server/messaging/live/worker.ts"
 import { isolated } from "./operations.ts"
-import { ana, codeOf, item, rui, stranger, world } from "./whatsapp-live-tools.ts"
+import { ana, button, codeOf, item, rui, stranger, world } from "./whatsapp-live-tools.ts"
 
 test("nothing is lost, repeated or sent without permission", { skip: !isolated }, async t => {
   t.after(() => db.$disconnect())
@@ -479,17 +479,31 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh()
   })
 
-  await t.test("a mismatched quantity cannot be confirmed or revived by a payment reply", async () => {
+  await t.test("a mismatch needs a specific answer, then a separate summary confirmation", async () => {
     await fresh()
     const before = (await w.orders()).length
     const reply = await w.say("dois x-tudo pra retirar no pix")
-    assert.match(reply, /conferir um detalhe/)
+    assert.match(reply, /Quantas unidades de X-tudo/)
     assert.doesNotMatch(reply, /Confirmar pedido/)
     const chat = await w.chat()
-    assert.equal(chat.state, "waiting")
+    assert.equal(chat.state, "agent")
+    assert.match(await w.say("pix"), /Quantas unidades/)
     assert.equal(await db.waQuote.count({ where: { chatId: chat.id, state: "open" } }), 0)
-    await w.say("pix")
+    const two = button(reply, "2")
+    const summary = await w.say(two)
+    assert.match(summary, /42,00/)
+    assert.equal(await w.say(two), "")
     assert.equal((await w.orders()).length, before)
+    await w.say(codeOf(summary))
+    assert.equal((await w.orders()).length, before + 1)
+    await fresh()
+    await w.say("dois x-tudo pra retirar no pix")
+    assert.match(await w.say("dois"), /42,00/)
+    await fresh()
+    await w.say("dois x-tudo pra retirar no pix")
+    for (const text of ["sim", "sim", "sim"]) await w.say(text)
+    assert.equal((await w.chat()).state, "waiting")
+    assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0)
     await fresh()
   })
 
@@ -594,6 +608,8 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh()
     state.script = (_, at) => ({ edits: [item(at("Pizza Média 30cm"), { choices: [{ group: 1, option: 2, quantity: 1, half: "both" }] })] })
     assert.match(await w.say("pizza média de calabresa sem cebola"), /conferir com a equipe/)
+    assert.equal((await w.chat()).state, "agent")
+    await w.say("sem cebola")
     assert.equal((await w.chat()).state, "waiting")
     assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0)
     await fresh()

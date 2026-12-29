@@ -25,13 +25,18 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatch, fixedIngredient, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatch, sharedAmong, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
+import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatches, fixedIngredients, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
 export type LiveLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type LiveAddress = { street: string; number: string; complement: string; district: string; reference: string; city: string }
-export type Asked = "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "only" | "sauces" | "payment" | "change" | "name" | "choice" | "line"
+export type Check = { id: string; name: string; productId: string } & (
+  | { kind: "quantity"; expected: number; actual: number; split: boolean }
+  | ({ line: string } & Detail)
+)
+
+export type Asked = "check" | "items" | "type" | "address" | "number" | "district" | "pin" | "near" | "where" | "only" | "sauces" | "payment" | "change" | "name" | "choice" | "line"
 /** Only what the customer chose. Prices, fees and totals are worked out again every time. */
 export type LiveCart = {
   lines: LiveLine[]; type?: "Delivery" | "Pickup"; address?: LiveAddress; point?: Point
@@ -44,6 +49,7 @@ export type LiveCart = {
   area?: string
   /** They pay on delivery or pickup, and have not said how. */
   door?: true
+  review?: { version: number; checks: Check[] }
   /** Items asked "sem molhos", until they say which. */
   sauces?: string[]
   /** What to take off a line, should they want only what they named. */
@@ -133,7 +139,7 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
       changes[group.label] = option.label
     }
   }
-  if (impossible && !fixedIngredient(product, changes, own)) return { body: words.without(product.name, [...removable]), asked: "choice" }
+  if (impossible && !fixedIngredients(product, changes, own).length) return { body: words.without(product.name, [...removable]), asked: "choice" }
   const dropped = choicesOff(product, changes, own)
   for (const { group, option } of dropped) changes[group] = option
   // Whoever takes something off is never offered things to add.
@@ -197,7 +203,7 @@ export function tenderOf(text: string): number | "exact" | null {
  * Applies what the model understood, checking each part against the menu and the customer's own words. Everything is
  * applied or nothing: an answer means the cart stays as it was, apart from what does not depend on the question.
  */
-export function applyDecision(cart: LiveCart, d: Decision, text: string, { products }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
+export function applyDecision(cart: LiveCart, d: Decision, text: string, { products, menu }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
   const next: LiveCart = { ...cart, lines: [...cart.lines] }
   delete next.asked
   delete next.only
@@ -245,7 +251,6 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   })
   const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = parts(text, adds.length), heard = recent + "\n" + text
   const verify = new Map<string, string>(), substitutions = new Set<MenuItem>()
-  let checkRemoval = false
   for (const given_ of edits) {
     let edit = given_
     const old = edit.line === null ? undefined : cart.lines[edit.line - 1]
@@ -261,7 +266,6 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     const own = edit.op === "add" ? spoke?.[adds.indexOf(given_)] ?? "" : d.edits.length === 1 ? text : ""
     const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), own, products)
     if ("body" in line) { later.push(line); continue }
-    if (fixedIngredient(product, line.changes, own)) checkRemoval = true
     const list = edit.op === "add" && spoke ? listed(product, spoke[adds.indexOf(given_)]) : null
     if (list?.sure) {
       for (const name of list.remove) line.changes["-" + name] = "remove"
@@ -353,10 +357,6 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     const product = products[e.product! - 1], line = next.lines.find(l => l.productId === product?.id)
     if (product && line && spoke && lacksCheese(product, spoke[i]) && !Object.keys(line.changes).some(k => /^\+.*(queijo|cheddar|catupiry)/i.test(k))) { later.push({ body: words.addon(product.name, product.extras.filter(x => !x.stockOut).map(x => x.label)), asked: "choice" }); break }
   }
-  if (checkRemoval || (!edits.length && next.lines.some(l => {
-    const product = products.find(p => p.id === l.productId)
-    return product && fixedIngredient(product, l.changes, text)
-  }))) return { cart: next, answer: { body: words.checkRemoval, hand: "Retirada de ingrediente para conferir" } }
   // What was in doubt is in the words, and has been dealt with above.
   const answered = !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
   const collecting = pickup && d.doubt?.about === "removal" && plain(d.doubt.text ?? "") === "retirar"
@@ -379,20 +379,102 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   if (unsaid && !later.length) later.push(payQuestion(ways, next.type))
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
   const lead = leads.length ? [...new Set(leads)].join("\n") : undefined
-  // Never let an inconsistent draft reach pricing or a later payment-only reply.
-  if (next.lines.length && (!later.length || later[0].asked === "payment")) {
-    const review = (reason: string) => ({ cart, answer: { body: words.checkOrder, hand: reason + " para conferir no pedido" } })
-    if (!cart.lines.length && countMismatch(text, written.filter(p => !substitutions.has(p)), next.lines)) return review("Quantidade ou item")
-    for (const line of next.lines) {
-      const own = verify.get(line.id) ?? (!edits.length && next.lines.length === 1 ? text : "")
-      const product = own && products.find(p => p.id === line.productId)
-      const issue = product && lineMismatch(product, line, own)
-      if (issue) return review(issue)
+  // Keep the proposed lines and the exact discrepancies together until each one is resolved.
+  const checks: Check[] = []
+  const verifyAll = !later.length || later[0].asked === "payment"
+  if (!cart.lines.length && next.lines.length && verifyAll) {
+    for (const { product, expected, actual } of countMismatches(text, written.filter(p => !substitutions.has(p)), next.lines)) {
+      checks.push({ kind: "quantity", id: randomUUID(), productId: product.id, name: product.name, expected, actual,
+        split: next.lines.filter(l => l.productId === product.id).length > 1 })
     }
+  }
+  for (const line of next.lines) {
+    const own = verify.get(line.id) ?? (!edits.length ? text : "")
+    const product = own && products.find(p => p.id === line.productId)
+    if (!product) continue
+    checks.push(...lineChecks(product, line, own, verifyAll && (verify.has(line.id) || next.lines.length === 1)))
+  }
+  if (checks.length) {
+    next.review = { version: menu.version, checks }
+    next.asked = "check"
+    delete next.before
+    return { cart: next, answer: checkQuestion(checks[0]), lead }
   }
   if (!later.length) return { cart: next, lead }
   next.asked = later[0].asked
   return { cart: next, answer: later[0], lead }
+}
+
+function lineChecks(product: MenuItem, line: LiveLine, own: string, verify: boolean): Check[] {
+  const issues = verify ? lineMismatches(product, line, own) : []
+  for (const label of new Set(fixedIngredients(product, line.changes, own))) {
+    // A fixed ingredient takes precedence if another half allows its removal.
+    const i = issues.findIndex(issue => issue.kind === "ingredient" && issue.label === label)
+    if (i >= 0) issues.splice(i, 1)
+    issues.push({ kind: "fixed", label })
+  }
+  return issues.map(issue => ({ ...issue, id: randomUUID(), productId: product.id, name: product.name, line: line.id }))
+}
+
+export const checkQuestion = (check: Check): Answer => ({ asked: "check", ...words.clarify(check) })
+
+/** Resolve only the pending detail. No prices, product indices or arbitrary edits come from the reply. */
+export function clarify(cart: LiveCart, text: string, choice: string | null, { products, menu }: Sale): Answer | undefined {
+  const review = cart.review!, check = review.checks[0], repeat = () => checkQuestion(check)
+  const hand = (): Answer => ({ hand: "Detalhe do pedido para conferir", body: words.handoff })
+  const product = products.find(p => p.id === check.productId)
+  if (!product || menu.version !== review.version) return hand()
+  const said = plain(text), offered = words.clarify(check).choices
+  const picked = offered.find(c => choice ? c.id === choice : plain(c.title) === said)
+  if (choice && !picked || !choice && /[?？❓❔]/u.test(text)) return repeat()
+  if (picked?.id === taps.human.id) return hand()
+  const yes = picked?.id.endsWith(":yes"), no = picked?.id.endsWith(":no")
+  if (check.kind === "quantity") {
+    const count = yes ? check.expected : no ? check.actual : quantityReply(text)
+    const units = check.split && yes ? check.actual : count
+    if (units === undefined || units === 0 && check.actual) return repeat()
+    if (check.split && units !== check.actual) return hand()
+    if (cart.lines.reduce((n, l) => n + l.quantity, 0) - check.actual + units > unitsLimit) return { hand: "Pedido grande", body: words.large }
+    if (!check.actual && units) cart.lines.push({ id: randomUUID(), productId: product.id, name: product.name, quantity: units, changes: {} })
+    else if (!check.split && check.actual) cart.lines.find(l => l.productId === product.id)!.quantity = units
+  } else {
+    const line = cart.lines.find(l => l.id === check.line && l.productId === product.id)
+    if (!line) return hand()
+    const changes = line.changes
+    const keep = /^(?:pode )?(?:manter|deixar)(?: o| a)?(?: ingrediente)?$/.test(said)
+    if (check.kind === "fixed" || check.kind === "ingredient") {
+      const label = plain(check.label)
+      const withIt = keep || said === "com " + label || said === "manter " + label || said === "pode deixar " + label
+      const without = said === "sem " + label || said === "tirar " + label || said === "tira " + label
+      if (check.kind === "fixed") {
+        if (without || said === "nao") return hand()
+        if (!yes && !withIt) return repeat()
+      } else if (yes || without) changes["-" + check.label] = "remove"
+      else if (!no && !withIt) return repeat()
+    } else if (check.kind === "extra") {
+      const key = "+" + check.label
+      if (yes || said === "com " + plain(check.label) || said === plain(check.label) + " extra")
+        changes[key] = check.whole ? "inteira" : String(check.count)
+      else if (no || said === "sem adicional" || said === "sem " + plain(check.label)) delete changes[key]
+      else return repeat()
+    } else if (check.kind === "flavour") {
+      const flavours = said.replace(/\b(?:meia|meio|metade|e|de)\b/g, " ").replace(/\s+/g, " ").trim()
+      if (yes || flavours === plain(check.flavours.join(" ")) || (check.flavours.length <= 2 && /^(1|a primeira|primeira)$/.test(said))) {
+        if (check.flavours.length > 2) return hand()
+        halfKeys.forEach((key, i) => { changes[key] = check.flavours[i] ?? check.flavours[0] })
+        // A different half can introduce an ingredient that was absent from the original recipe.
+        if (check.without.length) {
+          const remaining = review.checks.slice(1).filter(c => !(c.kind === "fixed" || c.kind === "ingredient") || c.line !== line.id)
+          review.checks = [check, ...lineChecks(product, line, "sem " + check.without.join(" "), true), ...remaining]
+        }
+      } else if (!no && flavours !== plain(check.current.join(" ")) && !(check.flavours.length <= 2 && /^(2|a segunda|segunda)$/.test(said))) return repeat()
+    }
+  }
+  review.checks.shift()
+  if (review.checks.length) return checkQuestion(review.checks[0])
+  delete cart.review
+  delete cart.asked
+  delete cart.before
 }
 
 /** The next thing missing in the items, with the product back on the same menu the customer will be charged from. */
@@ -540,6 +622,7 @@ export function askPayment(options: Shown[], type: LiveCart["type"], door = fals
 }
 
 export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, cart: LiveCart, now: number, place: Answer | null = null): Promise<Answer | Priced> {
+  if (cart.review) return checkQuestion(cart.review.checks[0])
   const current = await sale(tx), { menu } = current
   const items = itemsAnswer(cart, current)
   if (items) return items

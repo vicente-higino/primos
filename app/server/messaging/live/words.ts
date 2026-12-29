@@ -1,3 +1,4 @@
+import type { Check } from "./cart.ts"
 import { timeText } from "../../../src/store/hours.ts"
 import { money } from "../../../src/ticketLabels.ts"
 
@@ -75,8 +76,33 @@ export const words = {
   unknown: (text: string) => `Não encontrei "${text}" no cardápio. Quer escolher outra opção?`,
   choose: (product: string, group: string, options: string[]) => `No item ${product}, falta escolher ${group.toLowerCase()}. Temos: ${some(options, 40)}.`,
   addon: (product: string, options: string[]) => options.length ? `Em ${product} dá para acrescentar: ${some(options)}. Qual você quer?` : `Em ${product} não dá para acrescentar nada. Deixo como é?`,
-  checkOrder: "Preciso conferir um detalhe do seu pedido. Vou chamar a equipe antes de confirmar.",
-  checkRemoval: "Preciso conferir com a equipe se dá para tirar esse ingrediente. Vou chamar alguém antes de confirmar o pedido.",
+  clarify: (check: Check) => {
+    const { name } = check
+    const ask = (body: string, yes: string, no?: string) => ({
+      body, choices: [{ id: "clarify:" + check.id + ":yes", title: yes },
+        ...(no ? [{ id: "clarify:" + check.id + ":no", title: no }] : []), taps.human],
+    })
+    switch (check.kind) {
+      case "quantity":
+        if (!check.actual) return ask(`Faltou incluir ${name}. Quer acrescentar ${check.expected} ${check.expected === 1 ? "unidade" : "unidades"} com a receita normal ou deixar de fora?`, "Incluir " + check.expected, "Não incluir")
+        if (check.split) return ask(`Anotei ${check.actual} unidades de ${name} com preparos separados. Mantenho essas quantidades ou chamo a equipe para ajustar?`, "Manter " + check.actual)
+        return ask(`Quantas unidades de ${name} você quer ao todo?`, String(check.expected), String(check.actual))
+      case "flavour": {
+        const requested = check.flavours.join(" e "), current = check.current.join(" e ")
+        if (check.flavours.length > 2) return {
+          body: `Entendi mais de dois sabores para ${name}. Prefere manter ${current} ou falar com a equipe?`,
+          choices: [{ id: "clarify:" + check.id + ":no", title: "Manter como está" }, taps.human],
+        }
+        return ask(`Para ${name}, qual opção você prefere?\n1. ${requested}\n2. ${current}`, "Primeira opção", "Segunda opção")
+      }
+      case "extra":
+        return ask(`Para ${name}, prefere incluir ${check.count}× ${check.label} extra${check.whole ? " na pizza inteira" : ""} ou deixar sem esse adicional?`, "Incluir adicional", "Sem adicional")
+      case "ingredient":
+        return ask(`Você prefere ${name} com ou sem ${check.label.toLowerCase()}?`, "Tirar ingrediente", "Manter ingrediente")
+      case "fixed":
+        return ask(`A receita de ${name} inclui ${check.label.toLowerCase()}. Não consigo retirar por aqui. Posso manter esse ingrediente ou você prefere conferir com a equipe?`, "Manter ingrediente")
+    }
+  },
   without: (product: string, options: string[]) => options.length ? `De ${product} dá para tirar: ${some(options, 14)}. O que eu tiro?` : `De ${product} não dá para tirar nada. Deixo como é?`,
   line: "Qual item do pedido você quer mudar?",
   quantity: "Quantas unidades?",

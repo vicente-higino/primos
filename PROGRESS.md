@@ -3,9 +3,17 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp clarification before handoff
+
+The agent keeps the draft and asks in Brazilian Portuguese about one discrepancy at a time. Customers can choose a quantity, include or skip a missing item, correct a pizza flavour, confirm an extra or settle an ingredient request. A fixed ingredient requires agreement to keep it or help from staff. Switching flavours rechecks requested removals against the new recipe.
+
+Each question has its own buttons and a way to call staff. A payment reply, a bare yes or an old button cannot settle a discrepancy. Three unsuccessful replies, a changed menu or a correction that needs staff lead to handoff. Allergy reports, complaints, payment issues and explicit requests for staff still go directly to the team. The updated summary needs its own confirmation.
+
+All 32 parts of `npm test -- changed` passed locally. No provider calls. The checks cover explicit requests the server can associate with an item. Next, verify the wording in the approved pilot before wider use.
+
 ## WhatsApp order verification
 
-Before offering a summary, compare clear item counts, ingredient removals, extras and pizza flavours against the assembled draft. A detected mismatch keeps the previous cart and goes to staff without a confirmation button. The check uses the current menu and customer text locally. It cannot resolve every ambiguous request or assign words to a line when the items cannot be separated.
+Before offering a summary, compare clear item counts, ingredient removals, extras and pizza flavours against the assembled draft. A detected mismatch blocks the summary until resolved. The check uses the current menu and customer text locally. It cannot resolve every ambiguous request or assign words to a line when the items cannot be separated.
 
 All 32 parts of `npm test -- changed` passed across the run and the unit retry, including the six WhatsApp suites. The initial unit failures exposed topping names shared with flavours and ingredient tests where the simulated form always said one. After correcting both, 278 unit tests passed. No provider calls. Next, verify with the approved pilot before wider use.
 

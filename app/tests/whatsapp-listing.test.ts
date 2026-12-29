@@ -5,7 +5,7 @@ import type { MenuItem } from "../src/catalog.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { menuItems } = await import("../src/catalog.ts")
-const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")
+const { applyDecision, clarify, emptyCart } = await import("../server/messaging/live/cart.ts")
 const { choicesOff, listed, saucesOf, smallest, mentioned, onlyTakesOff, parts, relishOf, removals, takenOff } = await import("../server/messaging/live/listing.ts")
 type Decision = Parameters<typeof applyDecision>[1]
 
@@ -15,32 +15,64 @@ const of = (name: string) => items.find(i => i.name === name)!, dog = of("Cachor
 type Edit = Partial<Decision["edits"][number]>
 let doubt: Decision["doubt"] = null
 const unsure = <T>(about: NonNullable<Decision["doubt"]>["about"], name: string, text: string, run: () => T) => { doubt = { about, products: [items.indexOf(of(name)) + 1], text }; try { return run() } finally { doubt = null } }
+const sale = { products: items, categories: [], menu: { items, version: 1, stockVersion: 0 } }
 const order = (text: string, ...edits: ({ name: string; extras?: string[] } & Omit<Edit, "extras">)[]) => {
   const d = { intent: "order", type: null, address: null, payment: null, change: null, name: null, doubt, category: null, edits: edits.map(({ name, extras = [], ...more }) => ({ op: "add", line: null, product: items.indexOf(of(name)) + 1, quantity: 1, without: [], choices: [], note: null, ...more,
     extras: extras.map(label => ({ extra: of(name).extras.findIndex(e => e.label === label) + 1, quantity: 1, half: "both" })) })) } as Decision
-  return applyDecision(emptyCart(), d, text, { products: items, categories: [], menu: { items, version: 1, stockVersion: 0 } }, [])
+  return applyDecision(emptyCart(), d, text, sale, [])
 }
 const off = (changes: Record<string, string>) => Object.keys(changes).filter(k => k.startsWith("-")).map(k => k.slice(1)).sort(), plus = (changes: Record<string, string>) => Object.keys(changes).filter(k => k.startsWith("+")).map(k => k.slice(1))
 
 test("order verification blocks mismatches before the summary", () => {
   const burger = { name: "X-tudo" }
-  assert.match(order("dois x-tudo", burger).answer!.hand!, /Quantidade/)
+  const accept = ({ cart, answer }: ReturnType<typeof order>, kind: string) => {
+    assert.equal(answer?.hand, undefined)
+    assert.equal(cart.review?.checks[0].kind, kind)
+    assert.equal(clarify(cart, "", answer!.choices![0].id, sale), undefined)
+    assert.equal(cart.review, undefined)
+    return cart.lines
+  }
+  assert.equal(accept(order("dois x-tudo", burger), "quantity")[0].quantity, 2)
   const corrected = "me vê 1 x tudo\naliás faz dois\nvou retirar"
   assert.equal(order(corrected, { ...burger, quantity: 2 }).answer, undefined)
-  assert.match(order(corrected, burger).answer!.hand!, /Quantidade/)
-  assert.match(order("um x-tudo e duas guaravitas", burger).answer!.hand!, /item/)
+  assert.equal(accept(order(corrected, burger), "quantity")[0].quantity, 2)
+  const lines = accept(order("um x-tudo e duas guaravitas", burger), "quantity")
+  assert.deepEqual(lines.map(l => l.quantity), [1, 2])
+  assert.match(lines[1].name, /Guaravita/i)
   assert.equal(order("dois x-tudo, um sem ovo e outro sem bacon", burger, burger).answer, undefined)
   assert.equal(order("um x-tudo, rua teste 22, troco para 100", burger).answer, undefined)
   const pizza = { name: "Pizza Média 30cm", choices: [{ group: 1, option: 2, half: "both" as const, quantity: 1 }] }
-  assert.match(order("pizza média metade calabresa metade portuguesa", pizza).answer!.hand!, /Sabor/)
-  assert.match(order("pizza média de calabresa com cheddar extra", pizza).answer!.hand!, /Adicional/)
+  const halves = accept(order("pizza média metade calabresa metade portuguesa", pizza), "flavour")
+  assert.ok(Object.values(halves[0].changes).includes("Portuguesa"))
+  assert.ok(Object.values(halves[0].changes).includes("Calabresa"))
+  assert.equal(accept(order("pizza média de calabresa com cheddar extra", pizza), "extra")[0].changes["+Cheddar"], "inteira")
+  const changed = order("pizza média metade calabresa metade portuguesa sem ovo", pizza)
+  const ingredient = clarify(changed.cart, "", changed.answer!.choices![0].id, sale)
+  assert.match(ingredient!.body, /ovo/i)
+  assert.equal(changed.cart.review!.checks[0].kind, "fixed")
   const onion = of(pizza.name).groups[0].options[1].parts.find(p => p.name === "Cebola")!
   const previous = onion.removable
   try {
     onion.removable = true
-    assert.match(order("pizza média de calabresa sem cebola", pizza).answer!.hand!, /Ingrediente/)
+    assert.equal(accept(order("pizza média de calabresa sem cebola", pizza), "ingredient")[0].changes["-Cebola"], "remove")
     assert.equal(order("pizza média de calabresa sem cebola", { ...pizza, without: ["Cebola"] }).answer, undefined)
   } finally { onion.removable = previous }
+})
+
+test("clarifications are scoped to one discrepancy and menu revision at a time", () => {
+  const { cart, answer } = order("dois x-tudo e duas guaravitas", { name: "X-tudo" })
+  const first = answer!.choices![0].id
+  const next = clarify(cart, "", first, sale)
+  assert.match(next!.body, /Guaravita/i)
+  assert.equal(cart.lines[0].quantity, 2)
+  assert.deepEqual(clarify(cart, "", first, sale), next)
+  assert.deepEqual(clarify(cart, "sim", null, sale), next)
+  assert.equal(cart.lines.length, 1)
+  const include = next!.choices![0].id
+  assert.ok(clarify(structuredClone(cart), "", include, { ...sale, menu: { ...sale.menu, version: 2 } })?.hand)
+  assert.equal(clarify(cart, "", next!.choices![1].id, sale), undefined)
+  assert.equal(cart.lines.length, 1)
+  assert.equal(cart.review, undefined)
 })
 
 test("the order that went wrong: three add-ons nobody asked for, and the whole recipe", () => {

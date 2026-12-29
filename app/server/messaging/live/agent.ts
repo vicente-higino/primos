@@ -18,7 +18,7 @@ import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
-import { applyDecision, askedAbout, cartOf, dropPlace, dropPoint, nearAddress, nextStep, payQuestion, pinKey, placeAsks, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
+import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPlace, dropPoint, nearAddress, nextStep, payQuestion, pinKey, placeAsks, resolvePlace, sale, tenderOf, type Answer, type LiveCart, type Priced } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
 import { recentTurns, type Turn } from "./history.ts"
 import { lateAfter, left, lockChat, note, pauseChat, readStopped, reasons, say, voidQuotes } from "./inbox.ts"
@@ -250,6 +250,18 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // The question about AI was answered long ago.
   const written = messages.filter(m => m.kind === "text" && !m.choice?.startsWith("ai:"))
   if (!written.length && !pin) return { do: "silent" }
+  const pending = cartOf(chat).review?.checks[0]
+  if (pending && !order) {
+    if (!open.open) return { do: "answer", body: words.closed(open.when) }
+    if (!last.choice && isDiscard(text)) return { do: "answer", body: words.discarded, cart: null }
+    const cart = structuredClone(cartOf(chat))
+    const direct = last.choice || (await lastPrompt(chat.id, last.at))?.key.startsWith("primos:check:" + pending.id + ":")
+    const answer = direct && messages.length === 1 && !pin
+      ? clarify(cart, last.body, last.choice, await db.$transaction(tx => sale(tx))) : checkQuestion(pending)
+    return { do: "order", cart, answer, place: answer ? null : await resolvePlace(cart) }
+  }
+  // A repeated tap from an older clarification cannot change or confirm the new summary.
+  if (written.every(m => m.choice?.startsWith("clarify:")) && !pin) return { do: "silent" }
   const tapped = written.filter(m => m.choice && !m.choice.startsWith("say:")), spoken = written.filter(m => !tapped.includes(m)).map(m => m.choice ? m.choice.slice(4) : m.body), said = spoken.filter(body => !isAck(body) && !isYes(body))
   const yes = tapped.findLast(m => m.choice!.startsWith("ok:")), other = tapped.filter(m => !m.choice!.startsWith("ok:"))
   const confirmed = (quoteId: string): Outcome => open.open ? { do: "confirm", quoteId } : { do: "answer", body: words.closed(open.when) }
@@ -386,6 +398,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (told) delete next.fee
     return { do: "order", cart: next, place, lead: [note, told].filter(Boolean).join("\n") || undefined }
   }
+  if (cart.review) return { do: "order", cart, answer: checkQuestion(cart.review.checks[0]), place: null }
   for (const choice of tapped) await tap(cart, choice)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.pin = "said"; delete cart.near; cart.type = "Delivery"; if (!text) return go(cart) }
   if (!text) return go(cart)
@@ -475,7 +488,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   const { products, methods } = await db.$transaction(async tx => ({ products: await sale(tx), methods: await payOptions(tx, cart.type) }))
   const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods, history.filter(t => t.from === "customer").map(t => t.text).join("\n"))
-  if (answer && (d.doubt || answer.asked === "choice")) next.before = text.slice(0, 500)
+  if (answer && !next.review && (d.doubt || answer.asked === "choice")) next.before = text.slice(0, 500)
   else delete next.before
   return go(next, answer, lead)
 }
@@ -683,11 +696,12 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
           return "answered"
         }
         const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && JSON.stringify({ ...cart, asked: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0 })
-        const misses = same ? chat.misses + 1 : 0
+        const misses = same && !(cart.review && lead) ? chat.misses + 1 : 0
         cart.asked = step.asked
         await set({ cart: json(cart), misses })
         if (step.hand || misses >= patience) { await pauseChat(tx, config, chat, step.hand ?? "O atendente não entendeu o cliente", step.hand ? step.body : words.lost, now); return "handed" }
-        await say(tx, config, chat, { kind: "agent", body: (lead ? lead + "\n\n" : "") + step.body, choices: step.choices }, now)
+        const key = cart.review ? "check:" + cart.review.checks[0].id + ":" + randomUUID() : undefined
+        await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }
     }
