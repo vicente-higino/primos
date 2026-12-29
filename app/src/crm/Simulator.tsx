@@ -1,6 +1,7 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "../api"
+import { channelItems } from "../channelPrices"
 import type { OrderSource } from "../domain"
 import { DataTable, Line, Panel, percent, reais } from "../financial/parts"
 import { useLive } from "../live"
@@ -82,7 +83,7 @@ export default function Simulator() {
   const terms = searchTerms(search), found = terms.length ? items.filter(i => i.availability === "active" && matchesAll([i.name, i.category], terms)).slice(0, 8) : []
   const incomplete = s.lines.map(l => lineProblem(l, items)).find(Boolean) ?? "", person = s.who !== "none", live = (kind: string) => lists.offers.filter(o => o.kind === kind && o.status === "active")
   const area = plan.areas.find(a => a.id === s.areaId), suggested = area?.feeCents ?? plan.feeCents
-  function add(id: string) { const item = items.find(i => i.id === id)!; set({ lines: [...s.lines, startLine(item, items, "l" + Date.now().toString(36))] }); setSearch("") }
+  function add(id: string) { const sold = channelItems(items, s.source), item = sold.find(i => i.id === id)!; set({ lines: [...s.lines, startLine(item, sold, "l" + Date.now().toString(36))] }); setSearch("") }
   function setLine(at: number, line: SimLine) { set({ lines: line.quantity ? s.lines.map((l, i) => i === at ? line : l) : s.lines.filter((_, i) => i !== at) }) }
   async function run() {
     setBusy(true); setProblem("")

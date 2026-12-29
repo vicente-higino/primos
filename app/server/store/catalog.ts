@@ -1,4 +1,5 @@
 import type { MenuItem, Option } from "../../src/catalog.ts"
+import { inChannel } from "../../src/channelPrices.ts"
 import { conditionsOf, type Promotion } from "../../src/crm/offers.ts"
 import { available, prepMinutes, takesPackaging } from "../../src/recipes.ts"
 import { kitchenDelay } from "../../src/times.ts"
@@ -32,11 +33,12 @@ export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item
   ...(item.groups.some(g => g.halves) ? { sample: item.groups.find(g => g.halves)!.options.toSorted((a, b) => b.parts.length - a.parts.length)[0]?.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } : {}) })
 
 /** The product without recipe, stock, station, preparation time or the prices of other channels. */
-export function storeItem(item: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
+export function storeItem(listed: MenuItem, config: StoreConfig, inside = false, largest = 0): StoreItem {
+  const item = inChannel(listed, "Online")
   const { hidden: _h, position: _p, drawing: own, layers, ...show } = config.products[item.id] ?? {}, drawing = drawingOf(drawable(item), config.drawings, own ?? config.categories.find(c => c.name === item.category)?.drawing, largest, layers)
   // Without packaging it is served only at the table.
   const not = item.packagingOut ? orderKinds.filter(k => show.not?.includes(k) || takesPackaging(kindType[k])) : show.not
-  return { ...show, ...(not ? { not } : {}), id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.prices.Online ?? item.base, prices: {}, minutes: null, station: "",
+  return { ...show, ...(not ? { not } : {}), id: item.id, name: item.name, category: item.category, availability: item.availability, base: item.base, prices: {}, minutes: null, station: "",
     parts: item.parts.filter(p => item.removable.includes(p.name)).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "" })), removable: item.removable, limit: item.limit,
     groups: item.groups.map(({ min, max, label, options, defaultLabel, extraPrice, halves }) => ({ label, options: options.map(o => cleanOption(o, config.drawings, drawing?.figure === "disc")),
       ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(defaultLabel === undefined ? {} : { defaultLabel }), ...(extraPrice === undefined ? {} : { extraPrice }), ...(halves ? { halves } : {}) })),

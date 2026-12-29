@@ -4,6 +4,7 @@ import { Prisma, type OnlineOrder, type StoreState } from "../../generated/prism
 import { quote, type Area, type DeliveryPlan } from "../../src/areas.ts"
 import { addressText } from "../../src/addresses.ts"
 import type { MenuItem } from "../../src/catalog.ts"
+import { channelItems } from "../../src/channelPrices.ts"
 import { phoneKey } from "../../src/customers.ts"
 import type { DeliveryInput } from "../../src/delivery.ts"
 import type { NewRestaurantOrder } from "../../src/domain.ts"
@@ -84,7 +85,7 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
   check(published && state.accepting, "A loja não está recebendo pedidos agora.", "closed")
   const { config, version: storeVersion } = published, { kind } = input
   check(config.kinds[kind], kindLabels[kind] + " não está disponível na loja.", "closed")
-  const menu = await stockMenu(tx), out = await unavailableIngredients(tx), plan = await deliveryPlan(tx), problems: Problem[] = []
+  const menu = await stockMenu(tx), out = await unavailableIngredients(tx), plan = await deliveryPlan(tx), problems: Problem[] = [], online = channelItems(menu.items, "Online")
   const lines: CheckedLine[] = []
   for (const line of input.lines) {
     const item = menu.items.find(i => i.id === line.productId), show = item && config.products[item.id], bad = (text: string) => { problems.push({ code: "item", text, line: line.id }) }
@@ -93,7 +94,7 @@ export async function evaluateCart(tx: Tx, input: CheckInput, who: Visitor, now:
     const without = missingRemovals(item, out).filter(name => !line.changes["-" + name]), changes = withRemovals(line.changes, without)
     let unitCents = 0
     try {
-      const sold = { ...item, base: item.prices.Online ?? item.base }, { price, parts } = prepare(sold, changes, false, menu.items)
+      const { price, parts } = prepare(online.find(i => i.id === item.id)!, changes, false, online)
       unitCents = Math.round(price * 100)
       const short = parts.find(p => usesOut(p, out))
       if (!available(item, menu.items)) bad(item.name + " está em falta hoje.")

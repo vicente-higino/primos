@@ -146,6 +146,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `menu-sheet` | bulk menu edits, spreadsheet round trips, refused rows and files, linked options and rollback |
 | `halves` | the pizza Sabores group and its menu upgrade |
 | `pizza-drinks` | pizza drink lines on screens and slips with created, renamed, multiple and archived stations, additions, packing and earlier orders |
+| `option-prices` | options and add-ons with a price of their own in a channel: linked sizes, orders, corrections, refusals and the spreadsheet |
 | `flavours` | pizza flavours shared by every size: joining, prices and quantities per size, new flavours and refusals |
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |

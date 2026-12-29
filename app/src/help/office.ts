@@ -10,6 +10,13 @@ export const officeGuides = [
     "Para mudar várias opções de uma vez, toque em **Selecionar**, marque as opções e toque em **Alterar**.",
     "Toque em **Publicar alterações**.",
   ], wrong: "Se aparecer que o cardápio mudou, feche e abra o grupo de novo." },
+  { id: "channel-option-prices", title: "Cobrar outro preço por uma opção no iFood ou em outro canal", at: ["menu/Grupos", "menu/Produtos"], words: "sabor pizza tamanho adicional preço canal totem whatsapp loja online telefone", steps: [
+    "Em **Grupos**, busque a opção ou o adicional e toque em **Editar grupo** ou em **Editar adicionais**.",
+    "Toque em **Preços por canal** e escolha o canal em **Mostrar preços de**.",
+    "Digite o preço das opções que mudam nesse canal. As vazias cobram o preço normal, que aparece em cinza.",
+    "Para mudar várias, toque em **Selecionar**, marque as opções e toque em **Alterar**. **Usar o normal** apaga o preço do canal.",
+    "Toque em **Publicar alterações**.",
+  ], wrong: "Mudar o preço normal não muda o preço próprio de um canal. Confira os dois." },
   { id: "shared-flavours", title: "Usar os mesmos sabores em todos os tamanhos de pizza", at: ["menu/Grupos"], words: "unir juntar vincular sabores tamanho repetido gigante família média", steps: [
     "Em **Grupos**, toque em **Unir sabores** e deixe marcados os tamanhos que têm os mesmos sabores.",
     "Toque em **Conferir diferenças**. Onde os tamanhos não combinam, escolha qual receita vale.",

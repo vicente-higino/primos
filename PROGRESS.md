@@ -3,6 +3,20 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Option prices by sales channel
+
+A pizza flavour, a size, a topping or an add-on can cost something else in one channel, as products already could. An option without a channel price keeps charging its normal price, and menus published before this read the same.
+
+- **Orders.** `inChannel` in `src/channelPrices.ts` is now the only place that picks a price: Novo pedido, corrections, repeats, combinations, WhatsApp, offers, the contribution report, the online store and the Totem use it, combo items included. Changing the channel in Novo pedido reprices the options already chosen. The store and the Totem receive only their own price.
+- **Cardápio.** **Preços por canal**, in Grupos and in the product, shows and edits one channel at a time, in every size of a shared list. **Selecionar** adjusts several options in that channel or gives them the normal price again.
+- **Spreadsheet.** One column for each channel, such as **Preço da opção iFood**. Empty changes nothing and `remover` erases.
+
+Defaults of mine, not the owner's: a bulk change by percentage in Produtos reaches these prices only with **Preços por canal** and **Opções** or **Adicionais** both chosen; a percentage in a channel without its own price starts from the normal one; the fee per extra unit stays the same in every channel.
+
+`npm test -- changed` passed in all but the three Windows package suites, which could not find the new file because the package copies only files Git knows. Staged, they passed: `package` first hit its 180-second limit beside the other two and then passed alone. The flow in Grupos and Novo pedido was tried with a mouse and with emulated touch, not on a physical device. The restaurant's own menu was not touched.
+
+Next, after a release reaches the restaurant's computer: publish the printed prices of the three pizza sizes, Água mineral and the "Com cheddar e Catupiry" topping of Batata grande, keeping today's values as their iFood prices.
+
 ## WhatsApp agent: memory, corrections, fewer calls and an evaluation without cost
 
 Reviewed on 2026-12-29 against 334 fictional conversations: the 200 of the paid evaluation, replayed with the answers the model gave then, and 134 new ones with a stand-in for the model. No paid call was made. Nothing real was contacted or turned on.

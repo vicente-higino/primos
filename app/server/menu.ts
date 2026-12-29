@@ -5,8 +5,9 @@ import type { Prisma } from "../generated/prisma/client.ts"
 import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
+import { changedPrices, channels, inChannel, pricedAs } from "../src/channelPrices.ts"
 import { carryOptions, type SizeValues } from "../src/flavours.ts"
-import type { OrderSource, Station } from "../src/domain.ts"
+import type { Station } from "../src/domain.ts"
 import { applyChanges, describe, type MenuReview, type ProductChange, type ReviewProblem } from "../src/menuChanges.ts"
 import type { StationInfo } from "../src/stations.ts"
 import { adoptIds } from "./copyIds.ts"
@@ -240,8 +241,9 @@ export async function currentMenu(tx: Prisma.TransactionClient = db) {
 }
 
 function positive(item: Pick<MenuItem, "base" | "prices" | "groups">) {
-  const minimum = item.groups.reduce((sum, g) => sum + minimumCharge(g), 0)
-  return [item.base, ...Object.values(item.prices)].every(value => value === undefined || value + minimum > 0)
+  const least = ({ base, groups }: Pick<MenuItem, "base" | "groups">) => base + groups.reduce((sum, g) => sum + minimumCharge(g), 0)
+  const product: MenuItem = { id: "", name: "", category: "", station: "", availability: "active", minutes: null, parts: [], extras: [], limit: 0, removable: [], ...item }
+  return least(item) > 0 && channels.every(source => least(inChannel(product, source)) > 0)
 }
 
 /**
@@ -267,8 +269,8 @@ function relink(item: MenuItem, source: MenuItem, before: MenuItem | undefined, 
       `O grupo ${label} de ${item.name} precisa de pelo menos ${max} opções distintas.`)
     function options() {
       if (same) return origin!.options
-      if (!halves) return origin!.options.map(o => ({ ...o, price: group.options.find(m => m.id === o.id)?.price ?? o.price }))
-      if (sizes?.linkId === linkId) return origin!.options.map((o, i) => ({ ...o, price: sizes!.options[i].price,
+      if (!halves) return origin!.options.map(o => pricedAs(o, group.options.find(m => m.id === o.id) ?? o))
+      if (sizes?.linkId === linkId) return origin!.options.map((o, i) => ({ ...pricedAs(o, sizes!.options[i]),
         parts: o.parts.map((p, j) => ({ ...p, amount: sizes!.options[i].amounts[j] })) }))
       const added = origin!.options.find(o => !group.options.some(m => m.id === o.id))
       check(!added, `Informe o preço de ${added?.label} em cada tamanho: abra o grupo ${label} em Grupos.`)
@@ -300,7 +302,7 @@ function relinkExtras(item: MenuItem, source: MenuItem, sync: boolean): MenuItem
   const same = (a: Portion, b: Portion) => a.ingredientId !== undefined ? a.ingredientId === b.ingredientId : a.name === b.name
   const extras = source.extras.map(o => {
     const mine = item.extras.find(m => m.id === o.id)
-    return { ...o, price: sync || !mine ? o.price : mine.price,
+    return { ...pricedAs(o, sync || !mine ? o : mine),
       parts: sync ? o.parts : o.parts.map(p => { const own = mine?.parts.find(q => same(q, p)); return own ? { ...p, amount: own.amount } : p }) }
   })
   const next = { ...item, extras, limit: source.limit, halfExtras: source.halfExtras, extrasLinkId: linkId }
@@ -320,6 +322,19 @@ function text(input: unknown) {
 function price(value: unknown) {
   check(typeof value === "number" && value >= 0 && value <= 99999 && Number(value.toFixed(2)) === value, "Preço inválido.")
   return value
+}
+
+/** Prices of the channels that differ from the normal one. */
+function channelPrices(input: unknown): MenuItem["prices"] {
+  check(record(input), "Preços por canal inválidos.")
+  const prices: MenuItem["prices"] = {}
+  for (const source of channels) if (input[source] !== undefined) prices[source] = price(input[source])
+  return prices
+}
+/** Left out of the option when there is none, as in every menu published before they existed. */
+const optionPrices = (input: unknown) => {
+  const prices = input === undefined ? undefined : changedPrices(undefined, channelPrices(input))
+  return prices ? { prices } : {}
 }
 
 function bounded(value: unknown, low: number, high: number) {
@@ -388,12 +403,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
   check(availability === "active" || availability === "soldOut" || availability === "archived", "Disponibilidade inválida.")
   const minutes = input.minutes
   check(minutes === null || (typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440), "Tempo de preparo inválido.")
-  const prices: MenuItem["prices"] = {}
-  const sources: OrderSource[] = ["Counter", "Kiosk", "WhatsApp", "iFood", "Phone", "Online"]
-  check(record(input.prices), "Preços por canal inválidos.")
-  for (const source of sources) {
-    if (input.prices[source] !== undefined) prices[source] = price(input.prices[source])
-  }
+  const prices = channelPrices(input.prices)
   const item = previous ?? identify({ name, category, station, base: 0, groups: [], parts: [], removable: [], limit: 0, extras: [] })
   const parts = recipe(input.parts, station, allowed)
   const removable = list(input.removable ?? [], 80).map(text)
@@ -408,7 +418,7 @@ function updateProduct(input: Record<string, unknown>, previous: MenuItem | unde
       check(typeof id === "string" && !seen.has(id) && (raw.id === undefined || ids.delete(id) || !!lent?.has(id)), "Identificador de opção inválido.")
       seen.add(id)
       const override = record(input.optionPrices) ? input.optionPrices[id] : undefined
-      return { id, label: text(raw.label), price: price(override ?? raw.price),
+      return { id, label: text(raw.label), price: price(override ?? raw.price), ...optionPrices(raw.prices),
         ...(raw.station !== undefined ? { station: destination(raw.station, allowed) } : {}),
         parts: recipe(raw.parts, station, allowed, true) }
     })
@@ -541,7 +551,7 @@ function sizeEdits(raw: unknown, source: MenuItem, items: MenuItem[]) {
       check(record(value), "Tamanho inválido.")
       const amounts = list(value.amounts, 80).map(quantity)
       check(amounts.length === group.options[i]?.parts.length, "Confira os sabores de " + target.name + ".")
-      return { price: price(value.price), amounts }
+      return { price: price(value.price), ...optionPrices(value.prices), amounts }
     })
     check(options.length === group.options.length, "Confira os sabores de " + target.name + ".")
     edits.set(target.id, { linkId, options })

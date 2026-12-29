@@ -47,6 +47,7 @@ import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrd
 import { MenuPicker } from "./MenuPicker"
 import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
 import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type ReadyShortcut } from "./shortcuts"
+import { channelItems } from "./channelPrices"
 import { available, draftTotal, prepMinutes, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
 import { ticketStations } from "./kitchen"
@@ -470,8 +471,7 @@ function Workspace() {
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
       !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
   const catalog = (stale && cartMenu ? cartMenu : menu).items
-  const items = catalog.filter(item => available(item, catalog))
-    .map(item => ({ ...item, base: item.prices[source] ?? item.base }))
+  const items = channelItems(catalog.filter(item => available(item, catalog)), source)
   const subtotal = draftTotal(draft, items)
   // Against the menu the open order uses, so a card and the order never disagree on a price.
   const offered = showNewOrder ? readyShortcuts(combinations.shortcuts, source, { ...menu, items: catalog }) : []

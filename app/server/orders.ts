@@ -18,6 +18,7 @@ import { deliveryData, deliveryDetails, presentDelivery } from "./delivery.ts"
 import { arrivalTime } from "../src/delivery.ts"
 import { currentMenu, MenuConflict, MenuInvalid, Shortage } from "./menu.ts"
 import type { Product, MenuItem } from "../src/catalog.ts"
+import { channelItems } from "../src/channelPrices.ts"
 import { additionalLines, correctedDeadline, packagingFor, prepare, prepMinutes, takesPackaging, withRemovals, type Part } from "../src/recipes.ts"
 import { readFileSync } from "node:fs"
 import { Prisma } from "../generated/prisma/client.ts"
@@ -70,7 +71,8 @@ function isPart(value: Prisma.JsonValue): value is Part {
  * `out` holds ingredients marked Esgotado. New lines drop them where removable and are refused where
  * they are still needed. Lines in `kept`, already on the order, are left as accepted.
  */
-export function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem)[], fixture = false, out = new Set<number>(), kept = new Set<string>()) {
+export function priceOrder(order: NewRestaurantOrder, menu: (Product | MenuItem)[], fixture = false, out = new Set<number>(), kept = new Set<string>()) {
+  const items = channelItems(menu, order.source)
   let total = 0
   const lines = order.lines.map(({ id, name, quantity, notes, changes: requested, productId }) => {
     const item = items.find(item => fixture ? item.name === name : "id" in item && item.id === productId && item.name === name)
@@ -80,8 +82,7 @@ export function priceOrder(order: NewRestaurantOrder, items: (Product | MenuItem
     if ("availability" in item && item.availability !== "active") throw new MenuInvalid("Produto indisponível.")
     const fresh = !kept.has(id)
     const changes = fresh && out.size ? withRemovals(requested, missingRemovals(item, out)) : requested
-    const base = "prices" in item ? item.prices[order.source] ?? item.base : item.base
-    const { price, parts: made, stations } = prepare({ ...item, base }, changes, false, items)
+    const { price, parts: made, stations } = prepare(item, changes, false, items)
     const parts = takesPackaging(order.orderType) ? [...made, ...packagingFor(item, items)] : made
     const needed = fresh ? parts.find(p => usesOut(p, out)) : undefined
     if (needed) throw new Shortage(needed.name + " em falta. Escolha outra opção ou retire o item.")

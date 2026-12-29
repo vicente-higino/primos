@@ -3,6 +3,9 @@ import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./cata
 import type { Station } from "./domain"
 import { useStations } from "./useStations"
 import { usesHalves } from "./recipes"
+import ChannelSwitch, { useChannelView } from "./ChannelSwitch"
+import { withPrice } from "./channelPrices"
+import { money, sourceLabels } from "./ticketLabels"
 import { allowsDefault } from "./groupRules"
 import { namePortion, published, scaled } from "./flavours"
 import OptionSelection from "./OptionBulk"
@@ -204,19 +207,25 @@ function OptionList({ options, update, primary, addLabel = "+ Opção", actions,
   const { stationName } = useStations()
   const catalog = useContext(Catalog)
   const [selecting, setSelecting] = useState(false)
-  if (selecting) return <OptionSelection lists={[options]} start={[options]} names={[""]} catalog={catalog} primary={primary} keepOne={keepOne}
+  const view = useChannelView(options), { source } = view
+  if (selecting) return <OptionSelection source={source} lists={[options]} start={[options]} names={[""]} catalog={catalog} primary={primary} keepOne={keepOne}
     update={([next]) => update(published(next))} done={() => setSelecting(false)} />
   return <>
-    {options.length > 1 && <div className="mt-2 flex justify-end"><Button type="button" className="min-h-12" onClick={() => setSelecting(true)}>Selecionar</Button></div>}
+    {options.length > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <ChannelSwitch lists={[options]} view={view} />
+      {options.length > 1 && <Button type="button" className="ml-auto min-h-12" onClick={() => setSelecting(true)}>Selecionar</Button>}
+    </div>}
     {options.map((option, i) => {
       const change = (fields: Partial<Option>) => update(replace(options, i, { ...option, ...fields }))
       const target = option.station ?? option.parts[0]?.station ?? primary
       return <div key={option.id ?? i} className="my-2.5 bg-[#f3f5f1] p-2.5">
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(100px,28%)_48px] items-center gap-2 max-[420px]:grid-cols-[1fr_48px]">
+        <div className={`grid grid-cols-[minmax(0,1fr)_minmax(100px,28%)_48px] gap-2 max-[420px]:grid-cols-[1fr_48px] ${source ? "items-end" : "items-center"}`}>
           <PlainInput className="max-[420px]:col-span-full" required label={`Opção ${i+1}`} placeholder="Nome da opção" value={option.label}
             input={{ maxLength: 100 }} onChange={e => change({ label: e.target.value })} />
-          <label className="flex items-center gap-1 text-[.85rem]">R$<PlainInput required type="number" label={`Preço da opção ${i+1}`} value={option.price}
-            input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => change({ price: Number(e.target.value) })} /></label>
+          {source ? <label className="grid gap-1 text-[.85rem]">{sourceLabels[source]} (R$)<PlainInput type="number" label={`Preço da opção ${i+1} · ${sourceLabels[source]}`} value={option.prices?.[source] ?? ""} placeholder={money(option.price)}
+            input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => update(replace(options, i, withPrice(option, e.target.value === "" ? NaN : Number(e.target.value), source)))} /></label>
+          : <label className="flex items-center gap-1 text-[.85rem]">R$<PlainInput required type="number" label={`Preço da opção ${i+1}`} value={option.price}
+            input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => change({ price: Number(e.target.value) })} /></label>}
           <Button type="button" color="error" className={removeButton} aria-label={`Excluir opção ${i+1}`} onClick={() => update(options.filter((_, n) => n !== i))}>×</Button>
         </div>
         {/* Duplicar sits on the recipe line, away from the delete button above. */}

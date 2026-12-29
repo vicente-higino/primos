@@ -1,6 +1,7 @@
 import { createHash, randomInt } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
+import { channelItems } from "../../src/channelPrices.ts"
 import type { NewRestaurantOrder } from "../../src/domain.ts"
 import { noAsk } from "../../src/crm/quoteBody.ts"
 import { ticketStations } from "../../src/kitchen.ts"
@@ -41,7 +42,7 @@ async function shownConfig(): Promise<{ version: number; config: StoreConfig }> 
   return { version, config: { ...config, categories: config.categories.map(({ hidden: _, ...c }) => c), products: Object.fromEntries(Object.entries(config.products).map(([id, { hidden: _h, hours: _t, not: _n, ...show }]) => [id, show])) } }
 }
 /** With the prices of the Totem. */
-const priced = (items: MenuItem[]) => items.map(i => ({ ...i, base: i.prices.Kiosk ?? i.base, prices: {} }))
+const priced = (items: MenuItem[]) => channelItems(items, "Kiosk")
 
 /** The store's own ways to pay ahead, where Pagamentos accepts them at the Totem. Without a provider nobody could confirm them. */
 function methodsAt(type: TotemService, config: StoreConfig, methods: Awaited<ReturnType<typeof offered>>): StoreMethod[] {

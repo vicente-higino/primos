@@ -56,6 +56,16 @@ await browserTest(async ({ screen, button, fit }) => {
     await fit(page, "flavours-editor-" + width)
     await sized("dialog[open]")
 
+    // One size costs more in iFood. The normal prices come back untouched.
+    const show = async (name: RegExp) => { const target = editor.getByRole("group", { name: "Mostrar preços de" }).getByRole("button", { name }); await (device === "mobile" ? target.tap() : target.click()) }
+    await press("Preços por canal")
+    await show(/^iFood/)
+    await price("Calabresa", "Média 30cm · iFood").fill("25")
+    await fit(page, "flavours-channel-" + width)
+    await sized("dialog[open]")
+    await show(/^Normal/)
+    assert.equal(await price("Calabresa", "Média 30cm").inputValue(), String(flavour(start[2], "Calabresa")!.price))
+
     // Two flavours, 10% more in one size, with a new ingredient that follows the sizes.
     await press("Selecionar")
     await tick(/^Mussarela/)
@@ -84,6 +94,7 @@ await browserTest(async ({ screen, button, fit }) => {
     assert.ok([big, family, medium].every(i => flavour(i, "Muçarela") && !flavour(i, "Mussarela")))
     assert.equal(flavour(family, "Bacon")!.price, flavour(start[1], "Bacon")!.price)
     assert.equal(flavour(medium, "Banana")!.price, 22)
+    assert.deepEqual([big, family, medium].map(i => flavour(i, "Calabresa")!.prices), [undefined, undefined, { iFood: 25 }])
     assert.deepEqual([big, family, medium].map(i => flavour(i, "Bacon")!.parts.find(p => p.name === "Palmito")!.amount), [4.5, 3.556, 2])
     assert.equal(flavour(medium, "Atum")!.parts.find(p => p.name === "Cebola")!.amount, 1)
 
@@ -115,7 +126,7 @@ await browserTest(async ({ screen, button, fit }) => {
     }
     // Back to the first name and recipe for the next size.
     for (const item of await load()) { await save(item, ({ linkId: _l, ...g }) => ({ ...g, options: copyOptions(g.options, item.station, item.station)
-      .map(o => ({ ...o, label: o.label === "Muçarela" ? "Mussarela" : o.label, parts: o.parts.filter(p => p.name !== "Palmito") })) })) }
+      .map(o => ({ ...o, prices: undefined, label: o.label === "Muçarela" ? "Mussarela" : o.label, parts: o.parts.filter(p => p.name !== "Palmito") })) })) }
     await page.close()
   }
 })

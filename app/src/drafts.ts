@@ -1,5 +1,6 @@
 import { locate, type DeliveryPlan } from "./areas.ts"
 import { cents } from "./cash.ts"
+import { channelItems } from "./channelPrices.ts"
 import { forAnother, hasBenefits, noAsk } from "./crm/quoteBody.ts"
 import type { Menu, MenuItem } from "./catalog.ts"
 import { phoneKey, type Customer } from "./customers.ts"
@@ -41,8 +42,6 @@ export function saleStarted({ chat, draft, customer, delivery }: Sale) {
   return !!chat || draft.length > 0 || !!customer || !!delivery.phone || !!delivery.address
 }
 
-const priced = (items: MenuItem[], source: OrderSource) => items.map(item => ({ ...item, base: item.prices[source] ?? item.base }))
-
 /** Price and options of a line, compared when it is restored. */
 function seen(line: Draft, items: MenuItem[]) {
   try {
@@ -55,7 +54,7 @@ function seen(line: Draft, items: MenuItem[]) {
 export function savedSale(sale: Sale, menu: Menu): SavedSale | null {
   if (!saleStarted(sale)) return null
   const { source, orderType, profile, chat, customer, delivery, remember, notes, draft, repeated, cartMenu, benefits: { manual: _staff, ...benefits } } = sale
-  const items = priced((cartMenu ?? menu).items, source)
+  const items = channelItems((cartMenu ?? menu).items, source)
   const { entrances, ...address } = delivery.draft ?? {}
   return {
     source, orderType, customer: profile ? "" : customer, customerId: profile?.id, chatMessageId: chat?.id, remember, notes, ...(hasBenefits(benefits) ? { benefits } : {}),

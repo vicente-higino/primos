@@ -29,7 +29,7 @@ type Tx = Prisma.TransactionClient
 // The shape only, dropping unknown fields. importMenu applies the same rules as publishing in Cardápio.
 const id = z.string().regex(/^[\w-]{1,64}$/)
 const portion = z.object({ name: z.string(), amount: z.number(), unit: z.enum(units), station, removable: z.boolean().optional() })
-const option = z.object({ id, label: z.string(), price: z.number(), station: station.optional(), parts: z.array(portion).max(80) })
+const option = z.object({ id, label: z.string(), price: z.number(), prices: z.partialRecord(source, z.number()).optional(), station: station.optional(), parts: z.array(portion).max(80) })
 const menuShape = z.array(z.object({
   id, name: z.string(), category: z.string(), station, base: z.number(), availability: z.enum(["active", "soldOut", "archived"]),
   minutes: z.int().nullable(), prices: z.partialRecord(source, z.number()), parts: z.array(portion).max(80), packaging: z.array(portion).max(20).optional(),

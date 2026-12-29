@@ -1,3 +1,4 @@
+import { changedPrices, channels, type OptionPrice } from "./channelPrices.ts"
 import type { Group, MenuItem, Option, Portion } from "./catalog.ts"
 import type { OrderSource, Station } from "./domain.ts"
 import { money, sourceLabels } from "./ticketLabels.ts"
@@ -20,7 +21,9 @@ export type ProductChange = {
   options?: OptionChange[]
 }
 /** Without `group` it is an add-on. Without `id` it is new. */
-export type OptionChange = { id?: string; group?: string; label?: string; price?: number }
+export type OptionChange = { id?: string; group?: string; label?: string; price?: number
+  /** By channel. null removes one, which then charges the normal price. */
+  prices?: Partial<Record<OrderSource, number | null>> }
 
 /** `from` is left out for something new. */
 export type ReviewLine = { label: string; from?: string; to: string }
@@ -75,7 +78,11 @@ export function bulkChanges(items: MenuItem[], ids: string[], edit: BulkEdit): P
     if (price.kind === "fixed") return { ...change, base: price.value }
     const next = (value: number) => cents(price.kind === "percent" ? value * (1 + price.value / 100) : value + price.value)
     const reach = (options: Option[], group?: string): OptionChange[] =>
-      options.flatMap(o => o.price && o.id ? [{ id: o.id, group, price: next(o.price) }] : [])
+      options.flatMap(o => {
+        // Prices by channel move only when both they and this kind of option were chosen.
+        const own = price.targets.includes("channels") ? Object.entries(o.prices ?? {}).flatMap(([source, value]) => value ? [[source, next(value)] as const] : []) : []
+        return o.id && (o.price || own.length) ? [{ id: o.id, group, ...(o.price ? { price: next(o.price) } : {}), ...(own.length ? { prices: Object.fromEntries(own) } : {}) }] : []
+      })
     if (price.targets.includes("base")) change.base = next(item.base)
     if (price.targets.includes("channels"))
       change.prices = Object.fromEntries(Object.entries(item.prices).flatMap(([source, value]) => value === undefined ? [] : [[source, next(value)]]))
@@ -88,7 +95,7 @@ export function bulkChanges(items: MenuItem[], ids: string[], edit: BulkEdit): P
 }
 
 /** What a list of options shares: one product's own group, or every product in the link. */
-type Shared = { moves: Map<Station, Station>; labels: Map<string, string>; added: Map<string, { id: string; label: string; price: number }> }
+type Shared = { moves: Map<Station, Station>; labels: Map<string, string>; added: Map<string, OptionPrice & { id: string; label: string }> }
 const optionKey = (item: string, group: string | undefined, label = "") => JSON.stringify([item, group ?? null, label.toLowerCase()])
 
 /**
@@ -113,7 +120,7 @@ export function applyChanges(items: MenuItem[], changes: ProductChange[], newId:
 
   const shared = new Map<string, Shared>()
   const rules = new Map<string, { min?: number; max?: number }>()
-  const prices = new Map<string, number>()
+  const prices = new Map<string, number>(), ofChannels = new Map<string, NonNullable<OptionChange["prices"]>>()
   const listKey = (item: MenuItem, group?: string) => {
     const link = group === undefined ? item.extrasLinkId : item.groups.find(g => g.label === group)?.linkId
     return link ? "link:" + (group === undefined ? "+" : "") + link : optionKey(item.id, group)
@@ -157,23 +164,35 @@ export function applyChanges(items: MenuItem[], changes: ProductChange[], newId:
       const list = listOf(listKey(item, option.group))
       if (option.id === undefined) {
         const label = option.label!
-        const known = list.added.get(label.toLowerCase()) ?? { id: newId(), label, price: option.price! }
+        const known = list.added.get(label.toLowerCase()) ?? { id: newId(), label, price: option.price!, prices: changedPrices(undefined, option.prices ?? {}) }
         list.added.set(label.toLowerCase(), known)
         prices.set(optionKey(item.id, option.group, known.id), option.price!)
+        ofChannels.set(optionKey(item.id, option.group, known.id), option.prices ?? {})
         continue
       }
       if (option.label !== undefined && !agreed(list.labels, option.id, option.label)) report(change, item.name, clash("O nome da opção"))
       if (option.price !== undefined) prices.set(optionKey(item.id, option.group, option.id), option.price)
+      if (option.prices) ofChannels.set(optionKey(item.id, option.group, option.id), option.prices)
     }
   }
 
   const optionsOf = (item: MenuItem, options: Option[], group?: string) => {
     const list = shared.get(listKey(item, group))
     const own = (id: string | undefined, price: number) => prices.get(optionKey(item.id, group, id)) ?? price
+    const channelled = (option: Option): Option => {
+      const change = ofChannels.get(optionKey(item.id, group, option.id))
+      if (!change) return option
+      const { prices: before, ...rest } = option, next = changedPrices(before, change)
+      return next ? { ...rest, prices: next } : rest
+    }
     return [
-      ...options.map(option => ({ ...(list?.moves.size ? moveOption(option, list.moves) : option),
+      ...options.map(option => channelled({ ...(list?.moves.size ? moveOption(option, list.moves) : option),
         label: list?.labels.get(option.id ?? "") ?? option.label, price: own(option.id, option.price) })),
-      ...[...list?.added.values() ?? []].map(({ id, label, price }): Option => ({ id, label, price: own(id, price), parts: [] })),
+      // Another product of the link that says nothing about the new option takes every price of the first.
+      ...[...list?.added.values() ?? []].map(({ id, label, price, prices: first }): Option => {
+        const mine = ofChannels.get(optionKey(item.id, group, id)), given = mine ? changedPrices(undefined, mine) : first
+        return { id, label, price: own(id, price), ...(given ? { prices: given } : {}), parts: [] }
+      }),
     ]
   }
   const next = start.map((item): MenuItem => {
@@ -228,17 +247,23 @@ export function describe(before: MenuItem | undefined, after: MenuItem, stationN
   line("Situação", before && availabilityLabels[before.availability], availabilityLabels[after.availability])
   if (before || after.minutes !== null) line("Preparo", before && minutes(before.minutes), minutes(after.minutes))
   line("Preço base", before && money(before.base), money(after.base))
-  for (const source of Object.keys(sourceLabels) as OrderSource[]) {
+  for (const source of channels) {
     const from = before?.prices[source], to = after.prices[source]
     if (from !== to) line("Preço " + sourceLabels[source], before && (from === undefined ? "Preço base" : money(from)), to === undefined ? "Preço base" : money(to))
   }
   const compare = (was: Option[] | undefined, now: Option[], title: string) => {
     const moved = new Set<string>()
+    const byChannel = (option: Option, old?: Option) => {
+      const named = (price: number | undefined) => price === undefined ? "Preço normal" : money(price)
+      for (const source of channels) if (old?.prices?.[source] !== option.prices?.[source])
+        line(title + " · " + option.label + " · " + sourceLabels[source], old && named(old.prices?.[source]), named(option.prices?.[source]))
+    }
     for (const option of now) {
       const old = was?.find(o => o.id === option.id)
-      if (!old) { line(title + " · " + option.label, undefined, money(option.price)); continue }
+      if (!old) { line(title + " · " + option.label, undefined, money(option.price)); byChannel(option); continue }
       line(title + " · " + old.label, old.label, option.label)
       line(title + " · " + option.label, money(old.price), money(option.price))
+      byChannel(option, old)
       const places = (o: Option) => [o.station, ...o.parts.map(p => p.station)]
       places(option).forEach((to, i) => {
         const from = places(old)[i]

@@ -210,12 +210,13 @@ The API imports the initial catalog once on startup. You can also run `npm run d
 
 ### Changing many products and using a spreadsheet
 
-**Selecionar** marks several products, also across searches. **Alterar** sets the category, station or availability, or adjusts prices by percentage, by an amount in R$ or to a fixed base price. A percentage or amount applies to the base price, channel prices, options and add-ons you choose; options and add-ons at R$ 0,00 stay free. **Conferir alterações** lists every affected product with old and new values, including products that change only because they share a linked group. Everything is published as one version.
+**Selecionar** marks several products, also across searches. **Alterar** sets the category, station or availability, or adjusts prices by percentage, by an amount in R$ or to a fixed base price. A percentage or amount applies to the base price, channel prices, options and add-ons you choose; options and add-ons at R$ 0,00 stay free. Option prices by channel change only when both **Preços por canal** and **Opções** or **Adicionais** are chosen. **Conferir alterações** lists every affected product with old and new values, including products that change only because they share a linked group. Everything is published as one version.
 
 **Planilha** downloads the menu or an empty template in XLSX or CSV, and imports either. One table holds a row per product, option and add-on:
 
 - Rows match by **Código** and **Código do produto** only. A row without a code is new, and one whose name already exists is refused.
-- Missing rows and empty cells change nothing. Write `remover` in a channel price or **Preparo (min)** to erase it.
+- Missing rows and empty cells change nothing. Write `remover` in a channel price, of a product or an option, or in **Preparo (min)** to erase it.
+- **Preço da opção** is the normal price. **Preço da opção iFood** and the other channels hold only what differs from it.
 - New products get a one-item recipe with their own name and stay archived. Complete the recipe and make them available in Cardápio.
 - Recipes, group names and the fee per extra unit are not in the file.
 - **Versão** records the menu the file came from. A cell you did not edit never undoes a later change. One edited in both places is reported.
@@ -229,6 +230,7 @@ Files can have up to 2 MB and 20,000 rows. Paste values instead of formulas, and
 - For singles and doubles, link the same patty group with **Usar de outro produto → Vincular**. In **Cardápio → Grupos → Editar grupo**, select each burger, enable **Permitir repetir e misturar opções neste produto**, and set **Quantidade inclusa**, **Máximo total** and **Preço por unidade extra**. Switch between burgers to set their quantities and fees, then publish together. Option names and recipes stay linked. **Mesmo preço das opções em todos** copies the selected burger’s option prices only.
 - Set **Opção padrão** on each product to preselect the included quantity on new items. For example, **Hambúrguer** starts a single with one beef patty and a double with two. Choose **Nenhuma** to require a manual choice. A sold-out default leaves the quantity group empty. Use **− / +** to substitute, mix or add units. Changing the default preserves the choices saved on existing orders.
 - For a double with two included and a maximum of three, a third patty costs the fixed fee. Set the standard option to R$ 0 and premium options to their upgrade price per patty, including the first two. If the base recipe already contains the patties, move them into the option recipes to avoid counting them twice. Review any separate **Carne** add-on so it cannot bypass the group limit.
+- **Preços por canal**, above the options of a group or the add-ons, switches the prices shown to one channel. Type only what differs there: an empty field charges the normal price, shown in grey. A channel price stays as it is when the normal price changes. Orders take the price of their channel, for each half, size, add-on and combo item. The fee per extra unit is the same in every channel.
 - Expand **Receita e destino** to assign an option to a station and enter its ingredient quantities and units. Ingredients can have their own destinations. Removing a routed ingredient removes that work unless the station is still needed elsewhere.
 - **Estações adicionais fixas** always receive a ticket. Selected options, extras and components add destinations as needed. Each station gets one ticket per order. Stations prepare in parallel. Embalagem joins orders with two or more stations and waits for all of them. A combo made entirely by one station skips it.
 

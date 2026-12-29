@@ -1,5 +1,6 @@
 import type { Group, MenuItem, Option } from "./catalog.ts"
 import type { Station } from "./domain.ts"
+import { priceKey, pricedAs } from "./channelPrices.ts"
 import { usesHalves } from "./recipes.ts"
 import { money } from "./ticketLabels.ts"
 import { linkedRules } from "./groupRules.ts"
@@ -78,14 +79,14 @@ export function linkedExtras(item: MenuItem, items: MenuItem[]) {
 export function extrasShape(item: MenuItem) {
   // Half pricing as charged: a pizza without the stored flag still charges add-ons per half.
   return JSON.stringify({ limit: item.limit, halfExtras: usesHalves(item),
-    extras: item.extras.map(({ price: _p, stockOut: _s, parts, ...o }) => ({ ...o, parts: parts.map(({ amount: _a, ...p }) => p) })) })
+    extras: item.extras.map(({ price: _p, prices: _c, stockOut: _s, parts, ...o }) => ({ ...o, parts: parts.map(({ amount: _a, ...p }) => p) })) })
 }
 
 /** Linked add-ons as `product` has them: its price and ingredient quantities for each add-on it already has. */
 export function ownExtras(extras: Option[], product: MenuItem): Option[] {
   return extras.map(o => {
     const theirs = o.id ? product.extras.find(m => m.id === o.id) : undefined
-    return theirs ? { ...o, price: theirs.price, parts: o.parts.map(p => { const q = theirs.parts.find(x => samePortion(x, p)); return q ? { ...p, amount: q.amount } : p }) } : o
+    return theirs ? { ...pricedAs(o, theirs), parts: o.parts.map(p => { const q = theirs.parts.find(x => samePortion(x, p)); return q ? { ...p, amount: q.amount } : p }) } : o
   })
 }
 
@@ -96,7 +97,7 @@ export function ownExtras(extras: Option[], product: MenuItem): Option[] {
 export function linkExtras(item: MenuItem, source: MenuItem): Option[] {
   return source.extras.map(({ stockOut: _s, ...o }) => {
     const mine = item.extras.find(m => m.label.trim().toLowerCase() === o.label.trim().toLowerCase())
-    return mine ? { ...o, price: mine.price, parts: o.parts.map(p => { const own = mine.parts.find(q => samePortion(q, p)); return own ? { ...p, amount: own.amount } : p }) } : o
+    return mine ? { ...pricedAs(o, mine), parts: o.parts.map(p => { const own = mine.parts.find(q => samePortion(q, p)); return own ? { ...p, amount: own.amount } : p }) } : o
   })
 }
 
@@ -105,7 +106,7 @@ export function linkExtras(item: MenuItem, source: MenuItem): Option[] {
  * Returns whether to go ahead.
  */
 export function confirmLinked(item: MenuItem, items: MenuItem[], quantityChanges: string[] = []) {
-  const extraValues = (p: MenuItem) => JSON.stringify(p.extras.map(o => [o.id, o.price, o.parts.map(q => q.amount)]))
+  const extraValues = (p: MenuItem) => JSON.stringify(p.extras.map(o => [o.id, priceKey(o), o.parts.map(q => q.amount)]))
   const reached = [...new Set([...quantityChanges, ...item.groups.flatMap(group => linkedProducts(group, item, items)
     .filter(link => linkedShape(link.group) !== linkedShape({ ...group, ...linkedRules(group, link.group) })
       || (group.samePrices && (optionPrices(link.group) !== optionPrices(group) || linkedShape(link.group) !== linkedShape(group)
@@ -119,11 +120,11 @@ export function confirmLinked(item: MenuItem, items: MenuItem[], quantityChanges
     + reached.join(", ") + ".")
 }
 
-export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o => [o.id, o.price]))
+export const optionPrices = (group: Group) => JSON.stringify(group.options.map(o => [o.id, priceKey(o)]))
 
 /** What a link shares, leaving out each product's prices and, for pizza flavours, its quantities. */
 export function linkedShape(group: Group) {
   const { label, min, max, defaultLabel, options, halves } = group
-  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, halves: !!halves, options: options.map(({ price: _p, stockOut: _s, ...o }) =>
+  return JSON.stringify({ label, min: min ?? 1, max: max ?? 1, defaultLabel, halves: !!halves, options: options.map(({ price: _p, prices: _c, stockOut: _s, ...o }) =>
     halves ? { ...o, parts: o.parts.map(({ amount: _a, ...p }) => p) } : o) })
 }

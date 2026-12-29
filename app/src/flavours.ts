@@ -1,5 +1,6 @@
 import type { CatalogIngredient, Group, MenuItem, Option, Portion } from "./catalog.ts"
-import type { Station } from "./domain.ts"
+import { pricedAs, withPrice, type OptionPrice } from "./channelPrices.ts"
+import type { OrderSource, Station } from "./domain.ts"
 import type { PriceEdit } from "./menuChanges.ts"
 import { normalize } from "./search.ts"
 
@@ -14,7 +15,7 @@ export type DraftPart = Portion & { auto?: boolean }
 export type DraftOption = Omit<Option, "parts"> & { parts: DraftPart[] }
 export type Lists = DraftOption[][]
 /** One product's price and quantities for the option at the same position of the published group. */
-export type SizeValues = { price: number; amounts: number[] }
+export type SizeValues = OptionPrice & { amounts: number[] }
 
 const cents = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 export const samePortion = (a: Portion, b: Portion) => a.ingredientId !== undefined && b.ingredientId !== undefined
@@ -44,18 +45,18 @@ export function sizeRatio(from: Option[], to: Option[], portion?: Portion) {
   return common(own) ?? common(all)
 }
 
-/** The list of `source` as another size has it: its own price and quantities, and new ingredients in proportion. */
+/** The list of `source` as another size has it: its own prices and quantities, and new ingredients in proportion. */
 export function carryOptions(source: Option[], before: Option[], target: Option[]): Option[] {
   return source.map(option => {
     const mine = target.find(o => o.id === option.id)
-    return { ...option, price: mine?.price ?? option.price, parts: option.parts.map(p => {
+    return { ...pricedAs(option, mine ?? option), parts: option.parts.map(p => {
       const own = mine?.parts.find(q => samePortion(q, p))
       return { ...p, amount: own?.amount ?? scaled(p.amount, sizeRatio(before, target, p) ?? 1) }
     }) }
   })
 }
 
-export const sizeValues = (options: Option[]): SizeValues[] => options.map(o => ({ price: o.price, amounts: o.parts.map(p => p.amount) }))
+export const sizeValues = (options: Option[]): SizeValues[] => options.map(o => ({ price: o.price, ...(o.prices ? { prices: o.prices } : {}), amounts: o.parts.map(p => p.amount) }))
 export const published = (options: DraftOption[]): Option[] => options.map(({ stockOut: _s, ...o }) => ({ ...o, parts: o.parts.map(({ auto: _a, ...p }) => p) }))
 
 /** What tells the sizes apart: "Pizza Gigante 45cm" and "Pizza Média 30cm" read "Gigante 45cm" and "Média 30cm". */
@@ -124,7 +125,7 @@ export function joinFlavours(sizes: SizeList[], choices: Choices): Lists {
     const id = options[0]?.id
     return { from, options, recipe: { ...recipe, label: options.find(o => o)!.label, ...(id ? { id } : {}) } }
   })
-  return sizes.map((_, size) => list.map(({ from, options, recipe }) => ({ ...recipe, price: options[size]?.price ?? NaN,
+  return sizes.map((_, size) => list.map(({ from, options, recipe }) => ({ ...pricedAs(recipe, options[size] ?? { price: NaN }),
     parts: recipe.parts.map(p => ({ ...p, amount: options[size]?.parts.find(q => samePortion(q, p))?.amount
       ?? scaled(p.amount, sizeRatio(all[from], all[size], p) ?? 1) })) })))
 }
@@ -132,10 +133,10 @@ export function joinFlavours(sizes: SizeList[], choices: Choices): Lists {
 // Editing every size at once. `start` is the list as it was opened, which gives the proportion between sizes.
 
 const at = <T>(list: T[], index: number, change: (entry: T) => T) => list.map((entry, i) => i === index ? change(entry) : entry)
-export const editOption = (lists: Lists, index: number, fields: Partial<Omit<Option, "price" | "parts">>): Lists =>
+export const editOption = (lists: Lists, index: number, fields: Partial<Omit<Option, "price" | "prices" | "parts">>): Lists =>
   lists.map(list => at(list, index, o => ({ ...o, ...fields })))
-export const editPrice = (lists: Lists, size: number, index: number, price: number): Lists =>
-  at(lists, size, list => at(list, index, o => ({ ...o, price })))
+export const editPrice = (lists: Lists, size: number, index: number, price: number, source?: OrderSource): Lists =>
+  at(lists, size, list => at(list, index, o => withPrice(o, price, source)))
 
 /** Typing a known name adopts its unit. Choosing another unit makes a new ingredient. */
 export function namePortion<T extends Portion>(catalog: CatalogIngredient[], part: T, fields: Partial<Portion>): T {
@@ -175,20 +176,30 @@ export function moveTo<T extends DraftOption>(option: T, station: Station, prima
 // Changing several options at once
 
 /** `sizes` are the products whose prices change. `add` holds the new ingredient as each size takes it. */
-export type OptionsEdit = { price?: Extract<PriceEdit, { kind: "fixed" }> | { kind: "percent" | "amount"; value: number }; sizes?: number[]
+export type OptionsEdit = { price?: Extract<PriceEdit, { kind: "fixed" }> | { kind: "percent" | "amount"; value: number } | { kind: "normal" }; sizes?: number[]
+  /** The channel whose price changes, or the normal price when left out. `normal` gives a channel the normal price again. */ source?: OrderSource
   station?: Station; add?: DraftPart[]; remove?: string[] }
 
-/** Free options stay free under an adjustment, and an empty price stays empty. Only a fixed price reaches both. */
+/**
+ * Free options stay free under an adjustment, and an empty price stays empty. Only a fixed price reaches both. A channel
+ * without its own price is adjusted from the normal one.
+ */
 export function changeOptions(lists: Lists, chosen: ReadonlySet<number>, edit: OptionsEdit, primary: Station): Lists {
-  const { price, sizes, station, add, remove = [] } = edit
-  const next = (value: number) => !price ? value : price.kind === "fixed" ? price.value : !value ? value
+  const { price, sizes, source, station, add, remove = [] } = edit
+  const next = (value: number) => !price || price.kind === "normal" ? value : price.kind === "fixed" ? price.value : !value ? value
     : cents(price.kind === "percent" ? value * (1 + price.value / 100) : value + price.value)
   return lists.map((list, size) => list.map((option, index) => {
     if (!chosen.has(index)) return option
     const moved = station ? moveTo(option, station, primary) : option
     const parts = moved.parts.filter(p => !remove.includes(p.name))
     if (add && !parts.some(p => samePortion(p, add[size]))) parts.push(add[size])
-    return { ...moved, parts, price: !sizes || sizes.includes(size) ? next(moved.price) : moved.price }
+    const changed = { ...moved, parts }
+    if (!price || (sizes && !sizes.includes(size))) return changed
+    if (!source) return withPrice(changed, next(moved.price))
+    if (price.kind === "normal") return withPrice(changed, NaN, source)
+    const current = moved.prices?.[source] ?? moved.price, value = next(current)
+    // Nothing to adjust, so the channel goes on following the normal price.
+    return value === current && price.kind !== "fixed" || Number.isNaN(value) ? changed : withPrice(changed, value, source)
   }))
 }
 
@@ -196,8 +207,9 @@ export function changeOptions(lists: Lists, chosen: ReadonlySet<number>, edit: O
 export function changeProblem(lists: Lists, chosen: ReadonlySet<number>) {
   for (const list of lists) for (const [index, option] of list.entries()) {
     if (!chosen.has(index)) continue
-    if (option.price < 0) return `O preço de ${option.label} ficaria negativo.`
-    if (option.price > 99999) return `O preço de ${option.label} ficaria alto demais.`
+    const all = [option.price, ...Object.values(option.prices ?? {})]
+    if (all.some(price => price < 0)) return `O preço de ${option.label} ficaria negativo.`
+    if (all.some(price => price > 99999)) return `O preço de ${option.label} ficaria alto demais.`
   }
   return null
 }

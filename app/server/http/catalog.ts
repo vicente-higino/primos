@@ -21,7 +21,7 @@ const parts = z.array(z.object({
   removable: z.boolean().optional(),
 })).max(80)
 const options = z.array(z.object({
-  id: z.string().optional(), label: z.string(), price: z.number(), station: station.optional(), parts,
+  id: z.string().optional(), label: z.string(), price: z.number(), prices: z.partialRecord(source, z.number()).optional(), station: station.optional(), parts,
 })).max(80)
 const publication = z.object({
   version,
@@ -39,7 +39,7 @@ const publication = z.object({
     })).optional(),
     groupSizes: z.array(z.object({
       linkId: z.string(), productId: z.string(),
-      options: z.array(z.object({ price: z.number(), amounts: z.array(z.number()).max(80) })).max(80),
+      options: z.array(z.object({ price: z.number(), prices: z.partialRecord(source, z.number()).optional(), amounts: z.array(z.number()).max(80) })).max(80),
     })).optional(),
     groups: z.array(z.object({
       label: z.string(), options, min: z.int().optional(), max: z.int().optional(), defaultLabel: z.string().optional(),

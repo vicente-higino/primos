@@ -2,6 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate"
 import { readSheet } from "read-excel-file/node"
 import writeExcelFile from "write-excel-file/node"
 import { parseCsv, toCsv } from "../src/csv.ts"
+import { channels as sources } from "../src/channelPrices.ts"
 import type { MenuItem, Option } from "../src/catalog.ts"
 import type { OrderSource, Station } from "../src/domain.ts"
 import { availabilityLabels, maxProducts, type OptionChange, type ProductChange, type ReviewProblem } from "../src/menuChanges.ts"
@@ -14,12 +15,12 @@ import type { MenuContext, MenuProposal } from "./menu.ts"
  * The menu as one table: a row per product, option and add-on, the same in CSV and XLSX (owner decision, 2026-12-22).
  * Rows match by code only. A row or cell that is missing changes nothing. Recipes are not in the file.
  */
-const sources = Object.keys(sourceLabels) as OrderSource[]
 const channel = (source: OrderSource) => "Preço " + sourceLabels[source]
+const optionChannel = (source: OrderSource) => "Preço da opção " + sourceLabels[source]
 const columns = ["Tipo", "Código", "Código do produto", "Produto", "Categoria", "Estação", "Situação", "Preparo (min)", "Preço base",
-  ...sources.map(channel), "Grupo", "Mínimo", "Máximo", "Opção", "Preço da opção", "Versão"]
+  ...sources.map(channel), "Grupo", "Mínimo", "Máximo", "Opção", "Preço da opção", ...sources.map(optionChannel), "Versão"]
 const productColumns = ["Categoria", "Estação", "Situação", "Preparo (min)", "Preço base", ...sources.map(channel)]
-const optionColumns = ["Grupo", "Mínimo", "Máximo", "Opção", "Preço da opção"]
+const optionColumns = ["Grupo", "Mínimo", "Máximo", "Opção", "Preço da opção", ...sources.map(optionChannel)]
 const kinds = ["Produto", "Opção", "Adicional"] as const
 const sheetName = "Cardápio"
 const maxRows = 20_000
@@ -38,7 +39,7 @@ function menuRows({ version, items, stations }: Pick<MenuContext, "version" | "i
   const nameOf = (id: Station) => stations.find(s => s.id === id)?.name ?? id
   return items.flatMap(item => {
     const option = (Tipo: string, o: Option): Row => ({ Tipo, Código: o.id, "Código do produto": item.id, Produto: item.name,
-      Opção: o.label, "Preço da opção": o.price, Versão: version })
+      Opção: o.label, "Preço da opção": o.price, ...Object.fromEntries(sources.map(source => [optionChannel(source), o.prices?.[source]])), Versão: version })
     return [productRow(item, nameOf, version),
       ...item.groups.flatMap(g => g.options.map(o => ({ ...option("Opção", o), Grupo: g.label, Mínimo: g.min ?? 1, Máximo: g.max ?? 1 }))),
       ...item.extras.map(o => option("Adicional", o))]
@@ -65,13 +66,14 @@ export async function writeSheet(menu: Pick<MenuContext, "version" | "items" | "
     ["Situação", states.join(", ") + ". Produtos novos entram arquivados."],
     ["Células vazias", "Não mudam nada."],
     ["Linhas que faltam", "Não mudam nada."],
-    ["remover", "Em um preço por canal ou no preparo, apaga o valor."],
+    ["Preço da opção por canal", "Só onde o canal cobra outro valor. Vazio, a opção usa o Preço da opção."],
+    ["remover", "Em um preço por canal, do produto ou da opção, ou no preparo, apaga o valor."],
     ["Versão", "Não altere. Deixe vazio em linhas novas."],
   ]
   const examples: Row[] = [
     { Tipo: "Produto", Produto: "Lanche exemplo", Categoria: "Exemplos", Estação: active[0], "Preparo (min)": 10, "Preço base": 25, "Preço iFood": 28 },
     { Tipo: "Opção", Produto: "Lanche exemplo", Grupo: "Queijo", Mínimo: 0, Máximo: 1, Opção: "Queijo prato", "Preço da opção": 3 },
-    { Tipo: "Adicional", Produto: "Lanche exemplo", Opção: "Bacon", "Preço da opção": 5 },
+    { Tipo: "Adicional", Produto: "Lanche exemplo", Opção: "Bacon", "Preço da opção": 5, "Preço da opção iFood": 6 },
   ]
   return writeExcelFile([
     { sheet: sheetName, data: table.map((row, i) => i ? row.map((value, at) => cell(value, columns[at])) : heading(columns)),
@@ -241,7 +243,8 @@ export async function proposeSheet(bytes: Buffer, { version, items, stations, pu
   }
   const orRemove = <T>(read: (cell: unknown) => T | undefined) => (cell: unknown) => normalize(String(cell)) === remove ? null : read(cell)
   const readText = (cell: unknown) => String(cell)
-  const priceHelp = "use um valor como 25,00."
+  const priceHelp = "use um valor como 25,00.", channelHelp = `use um valor como 25,00 ou ${remove}.`
+  const channelNow = (price: number | null) => price === null ? "vazio" : money(price)
   const readStation = (now?: Station) => (cell: unknown) => {
     const found = stations.filter(s => normalize(s.name) === normalize(String(cell)))
     return found.find(s => s.id === now)?.id ?? (found.filter(s => !s.archived).length === 1 ? found.find(s => !s.archived)!.id : undefined)
@@ -297,7 +300,7 @@ export async function proposeSheet(bytes: Buffer, { version, items, stations, pu
     put("base", settle(row, "Preço base", readPrice, priceHelp, item?.base, was(i => i.base), value => money(value!)))
     const prices: NonNullable<ProductChange["prices"]> = {}
     for (const source of sources) {
-      const value = settle(row, channel(source), orRemove(readPrice), `use um valor como 25,00 ou ${remove}.`, item?.prices[source] ?? null, was(i => i.prices[source] ?? null), price => price === null ? "vazio" : money(price))
+      const value = settle(row, channel(source), orRemove(readPrice), channelHelp, item?.prices[source] ?? null, was(i => i.prices[source] ?? null), channelNow)
       if (value !== undefined) prices[source] = value
     }
     if (Object.keys(prices).length) change.prices = prices
@@ -361,6 +364,12 @@ export async function proposeSheet(bytes: Buffer, { version, items, stations, pu
     const name = found ? settle(row, "Opção", readText, "", found.option.label, was(o => o.label), String) : label(row)
     const price = settle(row, "Preço da opção", readPrice, priceHelp, found?.option.price, was(o => o.price), value => money(value!))
     if (!found && price === undefined && !row.failed) fail(row, "Preencha Preço da opção.")
+    const own: NonNullable<OptionChange["prices"]> = {}
+    for (const source of sources) {
+      const value = settle(row, optionChannel(source), orRemove(readPrice), channelHelp, found?.option.prices?.[source] ?? null, was(o => o.prices?.[source] ?? null), channelNow)
+      if (value !== undefined) own[source] = value
+    }
+    const byChannel = Object.keys(own).length > 0
     const rule: { min?: number; max?: number } = {}
     if (title !== undefined) for (const [key, column, low] of [["min", "Mínimo", 0], ["max", "Máximo", 1]] as const) {
       const from = old?.groups.find(g => g.label === title)
@@ -380,11 +389,11 @@ export async function proposeSheet(bytes: Buffer, { version, items, stations, pu
       if (listed) Object.assign(listed, rule)
       else (change.groups ??= []).push({ label: title, ...rule })
     }
-    const changed = !found || name !== undefined || price !== undefined || Object.keys(rule).length > 0
-    if (!found || name !== undefined || price !== undefined) {
+    const changed = !found || name !== undefined || price !== undefined || byChannel || Object.keys(rule).length > 0
+    if (!found || name !== undefined || price !== undefined || byChannel) {
       // A new group keeps the spelling of its first row.
       if (!found && !target && title !== undefined) option.group = change.options?.find(o => o.group?.toLowerCase() === title.toLowerCase())?.group ?? title
-      ;(change.options ??= []).push({ ...option, ...(name === undefined ? {} : { label: name }), ...(price === undefined ? {} : { price }) })
+      ;(change.options ??= []).push({ ...option, ...(name === undefined ? {} : { label: name }), ...(price === undefined ? {} : { price }), ...(byChannel ? { prices: own } : {}) })
     }
     for (const listed of change.groups ?? []) if (option.group && listed.label.toLowerCase() === option.group.toLowerCase()) listed.label = option.group
     if (changed) change.lines!.push(row.line)

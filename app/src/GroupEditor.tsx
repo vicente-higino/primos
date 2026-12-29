@@ -6,6 +6,7 @@ import { publishProduct } from "./api"
 import type { Group, Menu, MenuItem } from "./catalog"
 import { GroupFields, IngredientCatalog } from "./MenuComposition"
 import { confirmLinked, editedDefault, groupLimits } from "./menuGroups"
+import { priceKey, pricedAs } from "./channelPrices"
 import { linkedRules } from "./groupRules"
 import { checkLabel, modalHeading } from "./styles"
 import { ChoiceGroup, Modal } from "./ui"
@@ -51,7 +52,10 @@ export default function GroupEditor({ uses, menu, online, close, hold }: { /** C
       if (!form.current?.reportValidity()) return
       drafts.set(source, { min, max, extraPrice, defaultLabel: group.defaultLabel })
     }
-    const changingPrice = group.options.some(o => o.id && use.group.options.find(m => m.id === o.id)?.price !== o.price)
+    const changingPrice = group.options.some(o => {
+      const saved = use.group.options.find(m => m.id === o.id)
+      return !!o.id && (!saved || priceKey(saved) !== priceKey(o))
+    })
     if ((changingPrice || (changed && extraPrice === undefined))
       && !window.confirm("Descartar alterações de preços das opções, opção padrão ou limites sem repetição de " + use.item.name + "?")) return
     const rules = drafts.get(id) ?? linkedRules(group, next.group, true)
@@ -62,7 +66,7 @@ export default function GroupEditor({ uses, menu, online, close, hold }: { /** C
     setSource(id)
     setGroup({ ...group, ...rules, options: group.options.map(o => {
       const theirs = o.id ? next.group.options.find(m => m.id === o.id) : undefined
-      return theirs ? { ...o, price: theirs.price } : o
+      return theirs ? pricedAs(o, theirs) : o
     }) })
   }
   async function save(event: FormEvent) {

@@ -1,6 +1,7 @@
 import type { Access } from "./permissions.ts"
 import type { RestaurantOrder } from "./domain.ts"
 import type { Menu, MenuItem } from "./catalog.ts"
+import { channelItems } from "./channelPrices.ts"
 import { available, componentChoices, draftTotal, halfKeys, previewLine, type Choices, type Draft } from "./recipes.ts"
 
 /** Orders that can still be cancelled: not closed, and any delivery not yet on its way or delivered. */
@@ -36,7 +37,7 @@ export function canEditOrder(order: RestaurantOrder, access: Access) {
 export function reviewOrder(order: { source: RestaurantOrder["source"]; lines: Omit<RestaurantOrder["lines"][number], "stations">[] }, menu: Menu, newId?: () => string, editing = false) {
   // Existing tickets may own the last available stock. The transaction checks only the delta.
   const catalog = editing ? menu.items.map(i => ({ ...i, stockOut: false })) : menu.items
-  const items = catalog.filter(i => available(i, catalog)).map(i => ({ ...i, base: i.prices[order.source] ?? i.base }))
+  const items = channelItems(catalog.filter(i => available(i, catalog)), order.source)
   const lines: Draft[] = []
   const warnings: string[] = []
   for (const line of order.lines) {
@@ -88,7 +89,7 @@ function choiceText(key: string, value: string) {
  * exists is dropped, never replaced, and the line is flagged; required choices left open must still be made before sending.
  */
 export function repeatOrder(order: Pick<RestaurantOrder, "lines">, source: RestaurantOrder["source"], menu: Menu, newId: () => string) {
-  const items = menu.items.filter(i => available(i, menu.items)).map(i => ({ ...i, base: i.prices[source] ?? i.base }))
+  const items = channelItems(menu.items.filter(i => available(i, menu.items)), source)
   const lines: Draft[] = []
   const flags: RepeatFlag[] = []
   const unavailable: string[] = []

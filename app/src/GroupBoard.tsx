@@ -31,6 +31,7 @@ function range(entry: Pick<Entry, "options" | "prices" | "halves">) {
   const prices = entry.options.map(o => o.price), low = Math.min(...prices), high = Math.max(...prices)
   return " · " + (low === high ? money(low) : money(low) + " a " + money(high)) + (entry.halves ? " por metade" : "")
 }
+const byChannel = (entry: Pick<Entry, "prices">) => entry.prices.some(list => list.some(o => o.prices))
 
 /** Keep product order within each set of shared serving sizes and extra charges. */
 function productRows(entry: Entry) {
@@ -84,8 +85,8 @@ function extraEntries(items: MenuItem[]): Entry[] {
  */
 function words(entry: Entry, stationName: (id: Station) => string) {
   const optionText = entry.options.flatMap(o => [o.label, ...o.parts.map(p => p.name), stationName(o.station ?? o.parts[0]?.station ?? entry.products[0].station)])
-  const prices = entry.prices.flat().flatMap(o => [money(o.price), o.price.toFixed(2).replace(".", ","), String(o.price)])
-  const states = [entry.linked ? "vinculado" : "sem vínculo", entry.halves && "meio a meio por metade", entry.uses ? "grupo" : "adicional adicionais"]
+  const prices = entry.prices.flat().flatMap(o => [o.price, ...Object.values(o.prices ?? {})]).flatMap(price => [money(price), price.toFixed(2).replace(".", ","), String(price)])
+  const states = [entry.linked ? "vinculado" : "sem vínculo", entry.halves && "meio a meio por metade", entry.uses ? "grupo" : "adicional adicionais", byChannel(entry) && "preços por canal"]
   return normalize([entry.title, entry.summary, ...optionText, ...entry.products.flatMap(p => [p.name, p.category]), ...prices, ...states].filter(Boolean).join(" \u0001 "))
 }
 
@@ -152,7 +153,7 @@ export default function GroupBoard({ menu, online, open }: {
         <Button type="button" variant="contained" color="primary" className="col-[-2/-1] row-start-1 min-h-12 max-[660px]:px-2.5 min-[660px]:row-span-2" disabled={!online}
           aria-label={"Editar " + name + (linked ? "" : " de " + products[0].name)} onClick={() => setEditing(key)}>{uses ? "Editar grupo" : "Editar adicionais"}</Button>
         <div className="col-start-1 row-start-2 max-[660px]:col-span-full">
-          <small className="block text-muted">{rows.length === 1 && rows[0][0] + " · "}{summary}{range(entry)}</small>
+          <small className="block text-muted">{rows.length === 1 && rows[0][0] + " · "}{summary}{range(entry)}{byChannel(entry) && " · Preços por canal"}</small>
           <small className="block">{options.map(o => o.label).join(" · ")}</small>
           {hits.length > 0 && <small className="block font-semibold text-ok">Encontrado em: {hits.slice(0, 6).join(", ")}{hits.length > 6 && " e mais " + (hits.length - 6)}</small>}
         </div>

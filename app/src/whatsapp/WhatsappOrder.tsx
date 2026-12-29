@@ -14,6 +14,7 @@ import { HelpButton } from "../help/Help"
 import { TicketLine } from "../Ingredients"
 import { useLive } from "../live"
 import { MenuPicker } from "../MenuPicker"
+import { channelItems } from "../channelPrices"
 import { draftTotal, previewLine, type Draft } from "../recipes"
 import { repeatOrder } from "../review"
 import { Notice } from "../Shell"
@@ -40,7 +41,7 @@ function addressOf({ draft, reference }: DeliveryInput, district: string): Order
 
 /** The order of a chat, corrected by the team. Then the customer confirms it, or it goes to the kitchen at once. */
 export default function WhatsappOrder({ chat, menu, previous, canSend, close, done }: { chat: ChatView; menu: Menu; previous?: RestaurantOrder; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; done: (message: string, discarded?: boolean) => void }) {
-  const { online, plan } = useLive(), [items] = useState(() => menu.items.map(item => ({ ...item, base: item.prices.WhatsApp ?? item.base })))
+  const { online, plan } = useLive(), [items] = useState(() => channelItems(menu.items, "WhatsApp"))
   const [repeat] = useState(() => previous && repeatOrder(previous, "WhatsApp", menu, newId))
   const [lines, setLines] = useState<Draft[]>(() => repeat?.lines ?? chat.draft.lines.filter(line => {
     try { previewLine(line, items); return true } catch { return false }

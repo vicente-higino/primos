@@ -202,7 +202,7 @@ function singleDrink(lines: LiveLine[], products: MenuItem[], text: string) {
     if (!bottle.ingredientId || bottle.amount !== 1 || bottle.unit !== "un" || at < 1 || said.lastIndexOf(word) !== at || !["um", "uma", "1"].includes(said[at - 1])) continue
     for (const g of pizza.groups) {
       const choice = g.options.find(o => o.label === line.changes[g.label])
-      if (!g.halves && choice?.parts.length === 1 && choice.parts[0].ingredientId === bottle.ingredientId && choice.parts[0].amount === 1 && g.options.some(o => o.label === g.defaultLabel && !o.parts.length && o.price === 0))
+      if (!g.halves && choice?.parts.length === 1 && choice.parts[0].ingredientId === bottle.ingredientId && choice.parts[0].amount === 1 && g.options.some(o => o.label === g.defaultLabel && !o.parts.length && (o.prices?.WhatsApp ?? o.price) === 0))
         line.changes[g.label] = g.defaultLabel!
     }
   }

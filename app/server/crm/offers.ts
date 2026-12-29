@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util"
 import { Prisma } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
+import { channelItems, inChannel } from "../../src/channelPrices.ts"
 import { evaluate, matches, type Facts } from "../../src/crm/engine.ts"
 import type { CampaignFields, CampaignRow, Objective, OfferRow } from "../../src/crm/model.ts"
 import { conditionsOf, describe, standing, type Benefit, type Definitions, type Names, type OfferKind, type Promotion, type Reward, type Status, type TierProgram } from "../../src/crm/offers.ts"
@@ -134,9 +135,10 @@ export async function offerHistory(id: number) {
 // ---- What a manager should know before publishing
 
 const discounts = (b: Benefit) => b.kind !== "points" && b.kind !== "cashback" && b.kind !== "coupon"
-/** One plain unit of a product at its base price, with every required choice at its cheapest. */
-function sample(item: MenuItem, items: MenuItem[]): CostedLine | null {
+/** One plain unit of a product at its price in the counter, with every required choice at its cheapest. */
+function sample(listed: MenuItem, menu: MenuItem[]): CostedLine | null {
   try {
+    const item = inChannel(listed, "Counter"), items = channelItems(menu, "Counter")
     const changes = initialChoices(item, items)
     for (const g of item.groups) if (!g.halves && (g.max ?? 1) === 1 && !changes[g.label] && g.options.length) changes[g.label] = g.defaultLabel ?? [...g.options].sort((a, b) => a.price - b.price)[0].label
     prepare(item, changes, true, items)

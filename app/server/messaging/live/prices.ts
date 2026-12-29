@@ -1,10 +1,11 @@
 import type { MenuItem, Option } from "../../../src/catalog.ts"
+import { channelItems, inChannel } from "../../../src/channelPrices.ts"
 import { available, halfKeys, prepare, usesHalves } from "../../../src/recipes.ts"
 import { spelled } from "./speech.ts"
 
 /** What it costs in the WhatsApp. With something to choose, the least it can cost. */
 export function priceOf(item: MenuItem, items: MenuItem[], changes: Record<string, string> = {}) {
-  const plain = prepare({ ...item, base: item.prices.WhatsApp ?? item.base }, changes, true, items)
+  const plain = prepare(inChannel(item, "WhatsApp"), changes, true, item.components?.length ? channelItems(items, "WhatsApp") : [])
   return { name: item.name, cents: Math.round(plain.price * 100), from: plain.missing.length > 0, out: !available(item, items) || !!item.packagingOut }
 }
 

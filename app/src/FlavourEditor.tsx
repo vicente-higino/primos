@@ -3,6 +3,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { publishProduct } from "./api"
 import type { Menu } from "./catalog"
+import ChannelSwitch, { useChannelView } from "./ChannelSwitch"
 import { addPart, editOption, editPart, editPrice, moveTo, newPart, optionStation, published, sizeNames, sizeValues, type Lists, type SizeList } from "./flavours"
 import { IngredientCatalog } from "./MenuComposition"
 import { copyLabel } from "./menuGroups"
@@ -10,7 +11,7 @@ import OptionSelection from "./OptionBulk"
 import PartFields from "./PartFields"
 import type { Station } from "./domain"
 import { modalHeading } from "./styles"
-import { money } from "./ticketLabels"
+import { money, sourceLabels } from "./ticketLabels"
 import { CloseButton, Field, Modal, PlainInput, PlainSelect } from "./ui"
 import { useStations } from "./useStations"
 
@@ -34,6 +35,7 @@ export default function FlavourEditor({ sizes, linkId, joined, menu, online, clo
   const [label, setLabel] = useState(sizes[0].group.label)
   const [selecting, setSelecting] = useState(false)
   const [saving, setSaving] = useState(false)
+  const view = useChannelView(lists.flat()), { source } = view, channel = source ? " · " + sourceLabels[source] : ""
   const [error, setError] = useState("")
   const [adding, setAdding] = useState(-1)
   const stale = menu.version !== version
@@ -73,11 +75,12 @@ export default function FlavourEditor({ sizes, linkId, joined, menu, online, clo
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain px-[18px] py-3.5 scroll-p-3 max-[660px]:p-3">
         <IngredientCatalog ingredients={catalog}>
-          {selecting ? <OptionSelection {...{ lists, start, names, catalog, primary, update }} keepOne done={() => setSelecting(false)} /> : <>
+          {selecting ? <OptionSelection {...{ source, lists, start, names, catalog, primary, update }} keepOne done={() => setSelecting(false)} /> : <>
             <Field label="Nome do grupo" required value={label} input={{ maxLength: 100 }} onChange={e => { hold(); setLabel(e.target.value) }} />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <strong>{count} {count === 1 ? "opção" : "opções"} · preço por metade</strong>
+              <strong>{count} {count === 1 ? "opção" : "opções"} · preço por metade{channel}</strong>
               <Button type="button" className="min-h-12" onClick={() => setSelecting(true)}>Selecionar</Button>
+              <ChannelSwitch lists={lists} view={view} />
             </div>
             {lists[0].map((option, i) => {
               const name = option.label || "Opção " + (i + 1), target = optionStation(option, primary)
@@ -90,10 +93,11 @@ export default function FlavourEditor({ sizes, linkId, joined, menu, online, clo
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2">
                   {lists.map((list, size) => {
-                    const { id, price } = list[i], before = id && start[size].find(o => o.id === id)?.price
+                    const saved = list[i].id && start[size].find(o => o.id === list[i].id)
+                    const price = source ? list[i].prices?.[source] : list[i].price, before = saved ? source ? saved.prices?.[source] : saved.price : undefined
                     return <label key={sizes[size].item.id} className="grid content-start gap-1 text-[.85rem]">{names[size]} (R$)
-                      <PlainInput required type="number" label={`Preço ${name} · ${names[size]}`} value={Number.isNaN(price) ? "" : price}
-                        input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => update(editPrice(lists, size, i, e.target.value === "" ? NaN : Number(e.target.value)))} />
+                      <PlainInput required={!source} type="number" label={`Preço ${name} · ${names[size]}${channel}`} value={price === undefined || Number.isNaN(price) ? "" : price} placeholder={source && !Number.isNaN(list[i].price) ? money(list[i].price) : undefined}
+                        input={{ inputMode: "decimal", min: 0, max: 99999, step: "0.01" }} onChange={e => update(editPrice(lists, size, i, e.target.value === "" ? NaN : Number(e.target.value), source))} />
                       {typeof before === "number" && before !== price && <small className="text-muted">Antes {money(before)}</small>}
                     </label>
                   })}

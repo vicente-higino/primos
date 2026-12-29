@@ -14,7 +14,9 @@ export type Portion = {
   /** Order lines only: a box or wrapper that left with a pickup or delivery order. Nobody prepares it. */
   packaging?: boolean
 }
-export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[] }
+export type Option = { stockOut?: boolean; id?: string; station?: Station; label: string; price: number; parts: Portion[]
+  /** Channels that charge something else. The others use `price`. Resolve it only through `inChannel`. */
+  prices?: Partial<Record<OrderSource, number>> }
 /** Linked groups share options and recipes. Option prices and quantity rules can vary by product. */
 export type Group = { min?: number; max?: number; label: string; options: Option[]; defaultLabel?: string; linkId?: string
   /** Present (including zero) for repeatable choices. Each unit over min adds this fee on top of its option price. */

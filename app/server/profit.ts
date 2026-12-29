@@ -1,6 +1,7 @@
 import { db } from "./db.ts"
 import type { Prisma } from "../generated/prisma/client.ts"
 import type { MenuItem } from "../src/catalog.ts"
+import { channelItems } from "../src/channelPrices.ts"
 import type { MarketDetails } from "../src/marketplace.ts"
 import { prepare, type Choices, type Part } from "../src/recipes.ts"
 import { requirements } from "../src/stock.ts"
@@ -26,6 +27,8 @@ type Line = Row["lines"][number]
 class Menus {
   #tx: Tx
   #items = new Map<number, MenuItem[]>()
+  /** The same menus as each channel sold them. */
+  #sold = new Map<string, MenuItem[]>()
   #prices = new Map<string, number | null>()
   constructor(tx: Tx) { this.#tx = tx }
   async load(versions: Set<number>) {
@@ -34,6 +37,13 @@ class Menus {
     for (const row of await this.#tx.menuRevision.findMany({ where: { version: { in: missing } }, select: { version: true, items: true } }))
       this.#items.set(row.version, row.items as MenuItem[])
     this.#prices.clear()
+    this.#sold.clear()
+  }
+  #in(version: number, source: Row["source"]) {
+    const key = version + " " + source, menu = this.#items.get(version)
+    const items = this.#sold.get(key) ?? (menu && channelItems(menu, source))
+    if (items) this.#sold.set(key, items)
+    return items
   }
   /** Unit price in centavos under a published menu, or null when that menu cannot price the line. */
   price(version: number, source: Row["source"], line: Line) {
@@ -41,10 +51,10 @@ class Menus {
     const known = this.#prices.get(key)
     if (known !== undefined) return known
     let price: number | null = null
-    const items = this.#items.get(version)
+    const items = this.#in(version, source)
     const item = items?.find(item => item.id === line.productId)
     if (items && item) {
-      try { price = Math.round(prepare({ ...item, base: item.prices[source] ?? item.base }, (line.choices ?? {}) as Choices, false, items).price * 100) }
+      try { price = Math.round(prepare(item, (line.choices ?? {}) as Choices, false, items).price * 100) }
       catch { /* The options no longer match this revision. */ }
     }
     this.#prices.set(key, price)

@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client.ts"
 import type { MenuItem } from "../../src/catalog.ts"
+import { channelItems } from "../../src/channelPrices.ts"
 import { cashbackFor, evaluate, extras, part, pointsFor, stampsFor, type Candidate, type CashbackUse, type Facts, type Guard, type Line, type Manual, type OfferRef, type Priced, type Shopper } from "../../src/crm/engine.ts"
 import type { BenefitRequest, OrderBenefits } from "../../src/crm/model.ts"
 import { conditionsOf, type OfferKind, type Promotion, type Reward } from "../../src/crm/offers.ts"
@@ -28,13 +29,14 @@ export const amount = (cents: number) => new Prisma.Decimal(cents).div(100)
 export type CostedLine = Line & { parts?: Part[] }
 export const bare = (lines: CostedLine[]): Line[] => lines.map(({ parts: _, ...line }) => line)
 /** Lines as the engine reads them: the price accepted for each and what every option adds over the cheapest choice. */
-export function pricedLines(lines: Pick<OrderLine, "id" | "productId" | "name" | "quantity" | "changes">[], items: MenuItem[], source: Facts["source"]): CostedLine[] {
+export function pricedLines(lines: Pick<OrderLine, "id" | "productId" | "name" | "quantity" | "changes">[], menu: MenuItem[], source: Facts["source"]): CostedLine[] {
+  const items = channelItems(menu, source)
   return lines.map(line => {
     const item = items.find(i => i.id === line.productId)
     if (!item) throw new CrmError("Confira os itens do pedido.")
-    const changes: Choices = line.changes ?? {}, sold = { ...item, base: item.prices[source] ?? item.base }
-    const price = (choices: Choices) => Math.round(prepare(sold, choices, true, items).price * 100)
-    const { price: _p, parts } = prepare(sold, changes, true, items), unitCents = price(changes), all = [item, ...(item.components ?? []).flatMap(c => items.find(i => i.id === c.productId) ?? [])]
+    const changes: Choices = line.changes ?? {}
+    const price = (choices: Choices) => Math.round(prepare(item, choices, true, items).price * 100)
+    const { price: _p, parts } = prepare(item, changes, true, items), unitCents = price(changes), all = [item, ...(item.components ?? []).flatMap(c => items.find(i => i.id === c.productId) ?? [])]
     const labels = new Map(all.flatMap(i => i.groups.flatMap(g => g.options.map(o => [o.id ?? "", o.label] as const))))
     const options = Object.entries(changes).flatMap(([key, value]) => {
       const own = key.replace(/^@[^:]+:/, "")

@@ -3,6 +3,7 @@ import Button from "@mui/material/Button"
 import { ApiError, request } from "../api"
 import type { RestaurantOrder } from "../domain"
 import type { Menu } from "../catalog"
+import { channelItems } from "../channelPrices"
 import { draftTotal, previewLine } from "../recipes"
 import WhatsappProfile from "./WhatsappProfile"
 import { Dialog, Submit } from "../financial/parts"
@@ -25,7 +26,7 @@ const nameOf = (chat: Pick<ChatRow, "name" | "phone">) => chat.name || phoneText
 function draftPrice(chat: ChatView, menu: Menu | null) {
   if (chat.quote) return money(chat.quote.totalCents / 100)
   if (!menu || !chat.draft.lines.length) return ""
-  const items = menu.items.map(item => ({ ...item, base: item.prices.WhatsApp ?? item.base }))
+  const items = channelItems(menu.items, "WhatsApp")
   try {
     if (chat.draft.lines.some(line => previewLine(line, items).missing.length)) return ""
     return "Itens · " + money(draftTotal(chat.draft.lines, items))
