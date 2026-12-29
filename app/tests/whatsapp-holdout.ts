@@ -14,12 +14,13 @@ import * as first from "./whatsapp-holdout-cases.ts"
 import * as second from "./whatsapp-holdout-cases-2.ts"
 import * as third from "./whatsapp-holdout-cases-3.ts"
 import * as fourth from "./whatsapp-holdout-cases-4.ts"
+import * as fifth from "./whatsapp-holdout-cases-5.ts"
 import * as practice from "./whatsapp-practice-cases.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { converse, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 /** WA_HOLDOUT_SET is 2 or 3 for the later samples, in data/wa-holdout-2 and -3, and "treino" for the practice ones, which ask no model. */
-const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
+const again = process.env.WA_HOLDOUT_SET === "2", { cases, none } = again ? second : process.env.WA_HOLDOUT_SET === "3" ? third : process.env.WA_HOLDOUT_SET === "4" ? fourth : process.env.WA_HOLDOUT_SET === "5" ? fifth : process.env.WA_HOLDOUT_SET === "treino" ? { cases: [...practice.cases, ...practice.later, ...practice.third, ...practice.fourth, ...practice.fifth], none: practice.none } : first
 const dir = process.env.WA_HOLDOUT_SET === "treino" ? "data/wa-treino/" : /^\d$/.test(process.env.WA_HOLDOUT_SET ?? "") ? `data/wa-holdout-${process.env.WA_HOLDOUT_SET}/` : "data/wa-holdout/", codes: Record<string, string> = { T: "X-tudo", B: "X-bacon", E: "X-egg", D: "X-duplo", G: "Big primo", Q: "X-burguer", C: "Duplo cheddar", H: "Hambúrguer", M: "Pizza Média 30cm", F: "Pizza Família 40cm", GG: "Pizza Gigante 45cm",
   ga: "Guaravita", gt: "Guaraviton", lc: "Lata", ag: "Água mineral", rf: "Refrigerante 2l ou 1,5l", bp: "Batata pequena 145g", bm: "Batata média 210g", bg: "Batata grande 460g", dog: "Cachorro quente (20cm)", mq: "Misto quente", pc: "Primo Chicken", it: "Ice Tea 300ml", bb: "Big Batata Primo 660g", S: "Pizza doce Média 30cm" }
 const meats: Record<string, string> = { H: "Hambúrguer", Fr: "Hambúrguer de frango", Pi: "Hambúrguer de picanha" }
@@ -67,6 +68,7 @@ function customer(i: number, order: string, delivery: boolean) {
     if (/endereço da entrega/.test(reply)) return `Rua Teste ${20 + i}, Centro`
     if (/Como vai pagar/.test(reply)) return pays[i % 4][0]
     if (/Precisa de troco/.test(reply)) return "sem troco"
+    if (/falta escolher (sabor|recheio|tamanho|cobertura)\./i.test(reply)) { const wanted = [...order.matchAll(/(?:lc|rf|dog|ag|bg):([^+@-]+?)(?= \d|[+@-]|$)/g)].map(m => m[1].trim().replace("~", "-")).filter(o => reply.includes(o)); if (wanted.length) return wanted.at(-1)!.toLowerCase() }
     if (/falta escolher refrigerante/i.test(reply)) return order.includes("+g") ? "com o guaraná" : "sem refri"
     if (/falta escolher carne/i.test(reply)) return /@Fr$|@Fr /.test(order) ? "de frango" : /@Pi/.test(order) ? "de picanha" : "a normal"
     if (/Qual deles: .*Pizza/.test(reply)) return /GG:/.test(order) ? "a gigante" : /F:/.test(order) ? "família" : "média"
@@ -136,7 +138,7 @@ test("new conversations on the restaurant's menu", { timeout: 15 * 60_000 }, asy
   const copy = JSON.parse(readFileSync(dir + "menu.json", "utf8"), (name, value) => name === "ingredientId" ? undefined : value) as { version: number; items: MenuItem[] }
   const talks: { talk: Conversation; follow: ReturnType<typeof customer> }[] = [
     ...cases.map(([group, said, order], i) => {
-      const delivery = !!order && i % 6 === 5, { items, total } = expected(order, copy.items)
+      const delivery = !!order && i % 6 === 5 && !/passo a[ií]/.test(said), { items, total } = expected(order, copy.items)
       return { follow: customer(i, order, delivery), talk: { id: "nov-" + (i + 1), group, steps: [...said.split(" > ").filter(s => s.trim()).map(say => ({ say: say.trim() })), ...(order ? [{ say: "@confirm" }] : [])],
         end: { made: !!order, hand: false as const, items, ...(order ? { total: total + (delivery ? 500 : 0), type: delivery ? "Delivery" as const : "Pickup" as const, pay: pays[i % 4][1] } : {}) } } }
     }),

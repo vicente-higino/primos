@@ -13,7 +13,7 @@ const spelling: [RegExp, string][] = [
   [/\b(?:so )?[oa]s? ([a-z]{3,}) (?:que |pode |podem |e pra |e para )(?:tira|tirar|tirem|retirar)\b[ ,;.]*(?=(e |tambem\b|por favor|pf\b|$)?)(?![oa]s? )/g, "sem $1 "],
   // "X egg s cebola" and "um c cheddar". Alone at the end, "s" is a yes.
   [/\bs (?=[a-z]{3,})/g, "sem "], [/\bc (?=[a-z]{3,})/g, "com "], [/\bbatatinhas?\b/g, "batata"],
-  [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],
+  [/\b(?:um|1) litro e meio\b/g, "1 5 litro"], [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],
 ]
 /** The same words without accents, spelled as on the menu. Apply it to both sides of a comparison. */
 export const spelled = (text: string) => spelling.reduce((said, [how, word]) => said.replace(how, word),

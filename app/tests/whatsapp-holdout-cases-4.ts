@@ -61,7 +61,7 @@ export const cases: Case[] = [
   ["Pizzas", "a maior pizza de calabresa que vocês tem", "1GG:Calabresa"],
   ["Pizzas", "pizza família meia portuguesa e meia calabresa sem cebola", "1F:Portuguesa/Calabresa-Cebola"],
 
-  ["Extras", "um x-tudo e uma lata de fanta", ""],
+  ["Extras", "um x-tudo e uma lata de fanta", "1T 1lc:Fanta uva"],
   ["Extras", "batata média, x-egg e guaravita", "1bm 1E 1ga"],
   ["Extras", "uma batata grande com catupiry e um x-bacon", "1bg:Com Catupiry 1B"],
   ["Extras", "2 sprites e 2 x-tudo", "2lc:Sprite 2T"],

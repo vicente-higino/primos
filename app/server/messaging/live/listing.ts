@@ -152,7 +152,7 @@ export const askedOnes = (text: string) => cuts(goods(text), true).map(c => c.jo
  * can, and "uma água com gás" is the bottle with that size. Every word has to belong to it.
  */
 export function onlyChoice(items: MenuItem[], phrase: string): { product: MenuItem; group: number; option: number; quantity: number } | null {
-  const said = wordsOf(phrase).filter(w => !opening.has(w)), count = numbers[said[0]] ?? (/^\d{1,2}x?$/.test(said[0] ?? "") ? parseInt(said[0], 10) : 0), left = (count ? said.slice(1) : said).filter(w => !/^(o|a|os|as|de|do|da)$/.test(w))
+  const said = wordsOf(phrase).filter(w => !opening.has(w)), count = numbers[said[0]] ?? (/^\d{1,2}x?$/.test(said[0] ?? "") ? parseInt(said[0], 10) : 0), left = (count ? said.slice(1) : said).filter(w => !/^(o|a|os|as|de|do|da|sucos?|refris?|refrigerantes?|bebidas?|latas?|garrafas?)$/.test(w))
   if (!left.some(w => w.length > 2)) return null
   const found = items.flatMap(product => product.groups.length !== 1 || product.groups[0].halves || (product.groups[0].max ?? 1) > 1 || product.groups[0].defaultLabel ? [] : product.groups[0].options.flatMap((o, i) => {
     const own = wordsOf(o.label), names = wordsOf(product.name)

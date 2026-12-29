@@ -19,7 +19,7 @@ export const cases: Case[] = [
   ["Retirar", "x-bacon, por gentileza sem mostarda e sem ketchup", "1B-Mostarda-Ketchup"],
   ["Retirar", "um x-egg. detalhe: sem pimentão", "1E-Pimentão"],
   ["Retirar", "me vê um x-tudo mas esquece a ervilha e o milho", "1T-Ervilha-Milho"],
-  ["Retirar", "um x-duplo sem presunto", ""],
+  ["Retirar", "um x-duplo sem presunto", "1D"],
   ["Retirar", "um x-tudo que não tenha cebola", "1T-Cebola"],
   ["Retirar", "um x-burguer e pode deixar de fora o queijo ralado", "1Q-Queijo ralado"],
   ["Retirar", "um x-bacon sem o presunto e sem o tomate", "1B-Presunto-Tomate"],

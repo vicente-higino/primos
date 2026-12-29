@@ -1,7 +1,7 @@
 import type { MenuItem } from "../../../src/catalog.ts"
 import type { LiveCart } from "./cart.ts"
 import { leaves, numberOf } from "./change.ts"
-import { counted, countedIn, flat, wordsOf } from "./listing.ts"
+import { counted, countedIn, countMismatches, flat, wordsOf } from "./listing.ts"
 import type { Decision } from "./model.ts"
 import { initialChoices } from "../../../src/recipes.ts"
 import { priceOf, quoted } from "./prices.ts"
@@ -114,6 +114,8 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
   const go = tail.length ? howItGoes(tail.filter(w => w !== "|").join(" ")) : { type: undefined }
   // Glue passed over just before it, such as "no pix", is no reason to doubt.
   if (!go) return null
+  // What was split still has to add up to what they asked for.
+  if (split && /\boutr[oa]\b/.test(words.join(" ")) && countMismatches(text, [...new Set(edits.map(e => items[e.product! - 1]))], edits.map(e => ({ id: "", productId: items[e.product! - 1].id, name: "", quantity: e.quantity!, changes: {} }))).some(m => m.expected > 1 && m.actual > m.expected)) return null
   return { intent: "order", edits, type: go.type ?? null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...(split ? { said: edits.map(told).join(" e ") + (tail.length ? ", " + tail.filter(w => w !== "|").join(" ") : "") } : {}) }
 
   function told(edit: Edit) {
@@ -174,11 +176,17 @@ export function plainOrder(text: string, items: MenuItem[], more = false): (Deci
   /** "Duas pizzas médias, uma de calabresa e uma de mussarela". */
   function pizzas(i: number, total: number): { edits: Edit[]; at: number } | null {
     const all = items.filter(p => p.groups.some(g => g.halves)), kind = wordsOf(all[0]?.name ?? "")[0]
-    if (!kind || words[i]?.replace(/s$/, "") !== kind) return null
+    // "Três médias: calabresa, mussarela e atum".
+    const unsaid = words[i]?.endsWith("s") && all.some(p => wordsOf(p.name).slice(1).some(w => w + "s" === words[i])) ? 1 : 0
+    if (!unsaid && (!kind || words[i]?.replace(/s$/, "") !== kind)) return null
+    i -= unsaid
     const size = sized_(all, words[i + 1], words)
     if (size.length !== 1) return null
     const [p] = size, g = p.groups.findIndex(x => x.halves), made: Edit[] = []
     let next = i + 2, left = total
+    const flavour = (at: number) => only(longest(words, at, p.groups[g].options.filter(o => !o.stockOut), o => [flat(o.label)]))
+    const listed: number[] = []
+    for (let at = next; listed.length < total;) { while (/^(\||e|de|sendo)$/.test(words[at] ?? "")) at++; const one = flavour(at); if (!one) break; listed.push(p.groups[g].options.indexOf(one.one) + 1); at += one.size; if (listed.length === total && !/^(meia|meio|metade)$/.test(words[next] ?? "")) return { edits: listed.map(option => ({ op: "add", line: null, product: items.indexOf(p) + 1, quantity: 1, without: [], choices: [{ group: g + 1, option, quantity: 1, half: "both" }], extras: [], note: null })), at } }
     while (left > 0) {
       while (/^(\||e|sendo)$/.test(words[next] ?? "")) next++
       const n = /^outr[oa]$/.test(words[next] ?? "") ? 1 : numberOf(words[next])

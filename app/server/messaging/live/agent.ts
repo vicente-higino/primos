@@ -18,7 +18,7 @@ import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
-import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
+import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, nextStep, payQuestion, picked, pickQuestion, pinKey, pizzaOf, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
 import { change, numberOf } from "./change.ts"
 import type { LiveConfig } from "./config.ts"
 import { recentTurns, type Turn } from "./history.ts"
@@ -571,9 +571,10 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     const offered = (await lastPrompt(chat.id, claimed.messages.at(-1)!.at))?.choices.filter(c => c.id.startsWith("say:")) ?? [], one = offered.length === 1 ? selling.find(p => p.name === offered[0].id.slice(4)) : undefined
     if (one && cart.lines.some(l => l.productId === one.id)) { delete cart.before; delete cart.asked; return go(cart) }
     if (one) {
+      const pie = pizzaOf(selling, selling.indexOf(one) + 1, cart.before)
       const off = plainlyOff(one, cart.before)
       text = one.name
-      d = { intent: "order", edits: [{ op: "add", line: null, product: selling.indexOf(one) + 1, quantity: quantitySaid(cart.before), without: off, choices: one.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && (" " + flat(cart.before!) + " ").includes(" " + flat(o.label) + " ")); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }), extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
+      d = { intent: "order", edits: [pie ?? { op: "add", line: null, product: selling.indexOf(one) + 1, quantity: quantitySaid(cart.before), without: off, choices: one.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && (" " + flat(cart.before!) + " ").includes(" " + flat(o.label) + " ")); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }), extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
     }
   }
   const history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())

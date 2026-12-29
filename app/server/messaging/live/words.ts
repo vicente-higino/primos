@@ -134,6 +134,8 @@ export const words = {
   keptMeat: "Mantive a carne padrão e os demais detalhes dos lanches. Para incluir outro lanche, escreva “mais um” e o nome.",
   sauces: "Sem quais molhos: o molho cru, que é tomate, cebola e pimentão, ou os prontos, que são ketchup, mostarda e maionese?",
   smallest: (name: string) => `A nossa menor pizza é a ${name}, então anotei essa.`,
+  /** They asked it without something it never has. */
+  never: (product: string, name: string) => `${product} já vem sem ${name.toLowerCase()}.`,
   already: (product: string, parts: string[]) => `Anotei ${product}, que já vem com ${each(parts)}.`,
   noPromo: "Não temos promoção no momento.",
   only: (product: string, kept: string[]) => `${product} ${kept.length ? "só com " + each(kept) : "sem nenhum acompanhamento"}. Se quiser completo, escreva "completo".`,
