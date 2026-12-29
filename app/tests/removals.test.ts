@@ -11,7 +11,7 @@ const seed = menuItems.find(item => item.name === "Pizza Média 30cm")!
 // Cebola is removable on Calabresa only; every Cebola portion is the same catalog ingredient.
 const pizza: MenuItem = { ...seed, id: "media", availability: "active", minutes: null, prices: {},
   groups: seed.groups.map(g => ({ ...g, options: g.options.map(o => ({ ...o, parts: o.parts.map((p): Portion =>
-    p.name === "Cebola" ? { ...p, ingredientId: onion, ...(o.label === "Calabresa" ? { removable: true } : {}) } : p) })) })),
+    ({ ...p, ...(p.name === "Cebola" ? { ingredientId: onion } : {}), removable: p.name === "Cebola" && o.label === "Calabresa" })) })) })),
   extras: seed.extras.map(o => o.label === "Cheddar" ? { ...o, parts: o.parts.map(p => ({ ...p, removable: true })) } : o) }
 const cebola = (parts: Portion[]) => parts.filter(p => p.name === "Cebola" && p.amount > 0).length
 const notes = (parts: Portion[] & { instruction?: string }[]) => parts.flatMap(p => "instruction" in p && p.instruction ? [p.instruction] : [])

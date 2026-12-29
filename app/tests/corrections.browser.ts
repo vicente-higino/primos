@@ -21,7 +21,7 @@ await browserTest(async ({screen, button, fit}) => {
   await kds.getByText(/Revisado 1/).waitFor()
   // Each screen reloads independently after the post-commit notification.
   await row.getByText(/2 itens/).waitFor()
-  assert.match(await row.innerText(), /42,00/)
+  assert.match(await row.innerText(), /38,00/)
   await (await openDetails(page, order.number)).getByText("Cancelar pedido").tap()
   await page.getByLabel("Motivo", { exact: true }).fill("Desistência")
   await button(page, "Confirmar cancelamento").tap()

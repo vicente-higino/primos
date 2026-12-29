@@ -6,7 +6,7 @@ import { currentMenu } from "../server/menu.ts"
 import { listOrders, saveOrder } from "../server/orders.ts"
 import { roleByName } from "../server/manager.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
-import { audit, enroll, isolated, manager, setup } from "./operations.ts"
+import { audit, enroll, filled, isolated, manager, plain, setup } from "./operations.ts"
 
 test("a kitchen screen shows and changes only the stations a manager gave it", { skip: !isolated }, async () => {
   const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
@@ -42,11 +42,11 @@ test("a kitchen screen shows and changes only the stations a manager gave it", {
     // One order for three stations and Embalagem.
     await db.order.updateMany({ data: { canceledAt: new Date() } })
     const menu = await currentMenu()
-    const items = ["Grill", "Fryer", "Drinks"].map(station => menu.items.find(i => i.station === station && !i.groups.length && !i.routes?.length && i.base > 0)!)
+    const items = ["Grill", "Fryer", "Drinks"].map(station => menu.items.find(i => i.station === station && plain(i) && !i.routes?.length && i.base > 0)!)
     const now = new Date().toISOString()
     const order = await saveOrder({ id: crypto.randomUUID(), menuVersion: menu.version, customer: "Cliente fictício", orderType: "Pickup", source: "Counter", status: "new",
       createdAt: now, promisedAt: now, total: items.reduce((sum, i) => sum + i.base, 0),
-      lines: items.map(i => ({ id: crypto.randomUUID(), name: i.name, productId: i.id, quantity: 1, stations: [], changes: {} })) } as Parameters<typeof saveOrder>[0], audit, false)
+      lines: items.map(i => ({ id: crypto.randomUUID(), name: i.name, productId: i.id, quantity: 1, stations: [], changes: filled(i) })) } as Parameters<typeof saveOrder>[0], audit, false)
     assert.deepEqual(order.stationTasks.map(t => t.station).sort(), ["Drinks", "Fryer", "Grill", "Packing"])
     const queue = async () => (await send("GET", "queue", screen)).json() as Promise<{ station: string; otherStations: string[]; orders: RestaurantOrder[] }>
     const seen = async () => { const { orders } = await queue(); return orders.map(o => [o.stationTasks.map(t => t.station).sort(), o.lines.map(l => l.name)]) }

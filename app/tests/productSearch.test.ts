@@ -15,7 +15,7 @@ test("the order search ignores accents, case, hyphens and spaces", () => {
 })
 
 test("partial words, initials and skipped letters find products", () => {
-  assert.equal(first("bat gr"), "Batata grande 465g")
+  assert.equal(first("bat gr"), "Batata grande 460g")
   assert.equal(first("pizza 45"), "Pizza Gigante 45cm")
   assert.equal(first("xd"), "X-duplo")
   assert.equal(first("bp"), "Big primo")

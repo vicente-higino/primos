@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { isolated, setup } from "./operations.ts"
+import { isolated, setup, unlinked } from "./operations.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 import type { MenuItem, Option } from "../src/catalog.ts"
 import { joinFlavours, published, sizeValues } from "../src/flavours.ts"
@@ -16,7 +16,7 @@ const withOptions = (item: MenuItem, options: Option[]) => ({ ...item, groups: i
 const amount = (item: MenuItem, label: string, name: string) => flavour(item, label).parts.find(p => p.name === name)?.amount
 
 test("sizes share flavours and keep their prices and quantities", { skip: !isolated }, async () => {
-  await setup()
+  await setup(unlinked)
   const start = await load(), version = (await currentMenu()).version
   const lists = joinFlavours(start.map(item => ({ item, group: halves(item) })), new Map()).map(published)
   const sizes = (all: Option[][]) => all.slice(1).map((list, i) => ({ productId: start[i + 1].id, linkId, options: sizeValues(list) }))
@@ -34,7 +34,7 @@ test("sizes share flavours and keep their prices and quantities", { skip: !isola
   await save(withOptions(medium, halves(medium).options.map(o => o.label === "Atum" ? { ...o, label: "Atum especial", price: 25,
     parts: [...o.parts.map(p => p.name === "Atum" ? { ...p, amount: 1.5 } : p), { name: "Palmito", amount: 2, unit: "porção" as const, station: "Pizza" }] } : o)))
   ;[big, family, medium] = await load()
-  assert.deepEqual([big, family, medium].map(i => flavour(i, "Atum especial").price), [37.75, 32.75, 25])
+  assert.deepEqual([big, family, medium].map(i => flavour(i, "Atum especial").price), [32, 26.5, 25])
   assert.deepEqual([big, family, medium].map(i => amount(i, "Atum especial", "Atum")), [2.25, 1.778, 1.5])
   assert.deepEqual([big, family, medium].map(i => amount(i, "Atum especial", "Palmito")), [4.5, 3.556, 2])
 

@@ -12,7 +12,7 @@ import { parseCsv, toCsv } from "../src/csv.ts"
 import type { OrderSource } from "../src/domain.ts"
 import { joinFlavours, published, sizeValues } from "../src/flavours.ts"
 import { draftTotal } from "../src/recipes.ts"
-import { audit, isolated, setup } from "./operations.ts"
+import { audit, isolated, setup, unlinked } from "./operations.ts"
 
 // Options with a price of their own in a sales channel: publishing, linked sizes, orders, corrections and the spreadsheet.
 // Fresh, migrated verify_ database, PRIMOS_TEST=1.
@@ -35,7 +35,7 @@ async function order(source: OrderSource, item: MenuItem, changes: Record<string
 }
 
 test("options cost what their channel says", { skip: !isolated }, async t => {
-  await setup()
+  await setup(unlinked)
   const first = await currentMenu(), start = await load(), base = start[1].base
   const drink = Object.fromEntries(start[1].groups.filter(g => !g.halves && (g.min ?? 1) > 0 && !g.defaultLabel && (g.max ?? 1) === 1).map(g => [g.label, g.options[0].label]))
   const old = await saveOrder(await order("WhatsApp", start[1], { ...drink, ...halfway }), audit, false)
@@ -76,10 +76,10 @@ test("options cost what their channel says", { skip: !isolated }, async t => {
   await t.test("the server prices a half by the order's channel, whatever the screen sent", async () => {
     const medium = await byName(names[1]), changes = { ...drink, ...halfway }
     const extra = await saveOrder(await order("Counter", medium, changes), audit, false)
-    for (const [source, half] of [["Counter", 19.25], ["Phone", 19.25], ["WhatsApp", 22]] as const) {
+    for (const [source, half] of [["Counter", 18], ["Phone", 18], ["WhatsApp", 22]] as const) {
       const input = await order(source, medium, changes), made = await saveOrder(input, audit, false)
       assert.equal(input.total, made.total)
-      assert.equal(Math.round((made.total - extra.total) * 100), Math.round((half - 19.25) * 100), source)
+      assert.equal(Math.round((made.total - extra.total) * 100), Math.round((half - 18) * 100), source)
     }
     assert.ok(base >= 0)
   })
@@ -93,7 +93,7 @@ test("options cost what their channel says", { skip: !isolated }, async t => {
       return (await read()).total.toNumber()
     }
     assert.equal((await read()).total.toNumber(), old.total, "a new menu never changes a saved order")
-    const now = old.total + 22 - 19.25
+    const now = old.total + 22 - 18
     await assert.rejects(edit(2, old.total * 2), /Confira o novo valor/, "the normal price is not accepted")
     assert.equal(await edit(2, old.total + now), cents(old.total + now), "one at the old price, one at the WhatsApp price")
     assert.equal(await edit(1, now), cents(now), "fewer units are priced again")

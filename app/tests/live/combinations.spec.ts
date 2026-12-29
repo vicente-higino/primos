@@ -73,20 +73,22 @@ test("a pinned combination takes fewer taps and sends the same order", async ({ 
   const cases: { name: string; choose: (tap: (target: Locator) => Promise<void>) => Promise<void>; note?: string }[] = [
     { name: "Burger, batata e lata", note: "Bem passado", choose: async tap => {
       await tap(button(dialog, "Adicionar X-duplo"))
-      await tap(button(dialog, "Cebola crua"))
+      await tap(button(dialog, "Cebola"))
       await tap(button(dialog, "Mais 1 · Bacon"))
       await dialog.getByLabel("Observação · X-duplo").fill("Bem passado")
       if (phone) await tap(button(dialog, "+ Mais itens"))
       await tap(button(dialog, "Adicionar Batata pequena 145g"))
       if (phone) await tap(button(dialog, "+ Mais itens"))
       await tap(button(dialog, "Adicionar Lata"))
-      await tap(dialog.getByRole("button", { name: /^Coca/ }).first())
+      // Eight flavours are a list, not buttons.
+      await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Coca")
     } },
     { name: "Combo sem cebola", choose: async tap => {
       await tap(button(dialog, "Adicionar Combo fictício"))
       await tap(dialog.getByRole("group", { name: "1× X-duplo" }).getByText("Retirar ingredientes"))
-      await tap(button(dialog, "Cebola crua"))
-      await tap(dialog.getByRole("button", { name: /^Coca/ }).first())
+      await tap(button(dialog, "Cebola"))
+      // Eight flavours are a list, not buttons.
+      await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Coca")
     } },
     { name: "Pizza de calabresa", choose: async tap => {
       await tap(button(dialog, "Adicionar Pizza Média 30cm"))
@@ -146,7 +148,7 @@ test("an added combination can be changed and copied item by item", async ({ pag
   const { lines } = await send(page, () => tap(button(dialog, "Adicionar à fila")))
   expect(lines.map(line => [line.name, line.quantity, line.notes])).toEqual([
     ["X-duplo", 2, "Bem passado"], ["X-duplo", 1, "Ao ponto"], ["Batata pequena 145g", 2, undefined], ["Lata", 1, undefined]])
-  expect(lines[1].changes).toMatchObject({ "+Bacon": "1", "+Ovo": "1", "-Cebola crua": "remove" })
+  expect(lines[1].changes).toMatchObject({ "+Bacon": "1", "+Ovo": "1", "-Cebola": "remove" })
 })
 
 test("missing items, sold-out choices and new prices show before and after adding", async ({ page, hasTouch }, info) => {
@@ -175,7 +177,7 @@ test("missing items, sold-out choices and new prices show before and after addin
   await expect(dialog.getByText("Confira · Esgotado: Coca")).toBeVisible()
   await page.screenshot({ path: info.outputPath("warned.png") })
   await tap(dialog.getByRole("button", { name: /^Lata/ }))
-  await tap(dialog.getByRole("group", { name: "Sabor" }).getByRole("button", { disabled: false }).first())
+  await dialog.getByRole("combobox", { name: "Sabor" }).selectOption("Pepsi")
   await expect(dialog.getByText(/^Confira ·/)).toHaveCount(0)
 })
 
@@ -220,7 +222,7 @@ test("a combination found in five orders is suggested without a pin", async ({ p
   const dialog = page.getByRole("dialog", { name: "Novo pedido" })
   await tap(button(page, "Novo pedido"))
   // Other scenarios share this database and can earn a suggestion of their own.
-  const card = dialog.getByRole("button", { name: /Lata Sabor: Fanta uva .*pedidos em 30 dias/ })
+  const card = dialog.getByRole("button", { name: /Lata Sabor: Del Valle .*pedidos em 30 dias/ })
   await expect(card).toHaveCount(1)
   await page.screenshot({ path: info.outputPath("suggested.png") })
   await tap(card)

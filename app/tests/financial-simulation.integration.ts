@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
-import { audit, isolated, sale } from "./operations.ts"
+import { audit, isolated, plain, sale } from "./operations.ts"
 import { finance, lineOf } from "./financial-tools.ts"
 import { db } from "../server/db.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
@@ -51,7 +51,7 @@ test("ninety days of a fictional restaurant agree with independent totals", { sk
 
     // One ingredient is bought every week at a changing price. The others keep one cost.
     const stock = async (body: Record<string, unknown>) => changeInventory(body, audit)
-    const burger = (await currentMenu()).items.find(i => i.station === "Grill" && !i.groups.length)!, price = Math.round((burger.prices.Counter ?? burger.base) * 100)
+    const burger = (await currentMenu()).items.find(i => i.station === "Grill" && plain(i))!, price = Math.round((burger.prices.Counter ?? burger.base) * 100)
     const amounts = new Map<number, number>()
     for (const p of burger.parts) if (p.amount) amounts.set(p.ingredientId!, (amounts.get(p.ingredientId!) ?? 0) + Math.round(p.amount * 1000))
     const [bought, perBurger] = [...amounts][0]

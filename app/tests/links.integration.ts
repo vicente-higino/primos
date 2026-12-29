@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
-import { audit, isolated, setup } from "./operations.ts"
+import { audit, isolated, plain as simple, setup } from "./operations.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 import { saveOrder } from "../server/orders.ts"
 import type { Group, MenuItem } from "../src/catalog.ts"
@@ -30,8 +30,8 @@ test("linked option groups share structure, keep prices per product and unlink c
   // Source: a product with a single-choice group of several options. Target: a grill product without groups.
   const source = start.items.find(p => p.groups.some(g => (g.max ?? 1) === 1 && g.options.length >= 2))!
   const shared = source.groups.find(g => (g.max ?? 1) === 1 && g.options.length >= 2)!
-  const target = start.items.find(p => p.station === "Grill" && !p.groups.length && !p.components?.length && p.id !== source.id)!
-  const third = start.items.find(p => p.station === "Grill" && !p.groups.length && !p.components?.length && p.id !== target.id && p.id !== source.id)!
+  const target = start.items.find(p => p.station === "Grill" && simple(p) && !p.components?.length && p.id !== source.id)!
+  const third = start.items.find(p => p.station === "Grill" && simple(p) && !p.components?.length && p.id !== target.id && p.id !== source.id)!
   assert.ok(source && target && third, "fixture products")
   const linkId = "test-link-0001"
   const [first, second] = shared.options

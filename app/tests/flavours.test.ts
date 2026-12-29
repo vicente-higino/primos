@@ -3,7 +3,7 @@ import test from "node:test"
 import { menuItems, type MenuItem, type Option } from "../src/catalog.ts"
 import { addPart, changeOptions, changeProblem, editPart, flavourDifferences, joinFlavours, newPart, repeatedFlavour, sizeNames, sizeRatio, typeAmount, type SizeList } from "../src/flavours.ts"
 
-const pizzas = (): SizeList[] => menuItems.filter(p => p.groups.some(g => g.halves)).map((product, i) => {
+const pizzas = (): SizeList[] => menuItems.filter(p => p.groups.some(g => g.linkId === "sabores-pizzas")).map((product, i) => {
   const item = structuredClone({ ...product, id: "p" + i, availability: "active", minutes: null, prices: {} }) as MenuItem
   const group = item.groups.find(g => g.halves)!
   group.options.forEach((o, n) => { o.id = i + "-" + n })
@@ -79,7 +79,7 @@ test("several options change at once", () => {
   const start = pizzas().map(s => s.group.options), chosen = new Set([1, 2])
   const add = newPart(start, "Pizza", start).map(p => ({ ...p, name: "Palmito" }))
   const next = changeOptions(start, chosen, { price: { kind: "percent", value: 10 }, sizes: [0], add, remove: ["Cebola"] }, "Pizza")
-  assert.deepEqual(next.map(list => list[1].price), [38.78, 31.25, 19.25])
+  assert.deepEqual(next.map(list => list[1].price), [34.65, 26, 18])
   assert.equal(next[0][0], start[0][0], "others are left alone")
   assert.deepEqual(next[2][2].parts.map(p => p.name), ["Mussarela", "Molho", "Orégano", "Calabresa", "Alho", "Palmito"])
   assert.equal(changeOptions([[{ label: "Grátis", price: 0, parts: [] }]], new Set([0]), { price: { kind: "amount", value: 3 } }, "Pizza")[0][0].price, 0)

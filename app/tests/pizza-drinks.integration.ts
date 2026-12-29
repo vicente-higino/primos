@@ -8,14 +8,16 @@ import { changeStations, managedStations } from "../server/stations.ts"
 import { kitchenLines, pizzaSide } from "../src/kitchen.ts"
 import { moveStation } from "../src/menuChanges.ts"
 import { draftTotal } from "../src/recipes.ts"
+import type { MenuItem } from "../src/catalog.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
-import { audit, isolated, setup } from "./operations.ts"
+import { audit, isolated, setup, unlinked } from "./operations.ts"
 
 const guarana = "Guaraná Antarctica 1,5 L"
+const soda = (item: MenuItem) => "#" + item.groups.find(g => g.label === "Refrigerante")!.options[0].id
 
 test("pizza drinks follow their stations on screens and slips", { skip: !isolated }, async () => {
   try {
-    await setup()
+    await setup(unlinked)
     const create = async (name: string) => (await changeStations({ action: "create", name }, audit)).id
     const change = async (id: string, command: { action: "rename"; name: string } | { action: "archive"; archived: boolean }) =>
       changeStations({ ...command, id, version: (await managedStations()).find(s => s.id === id)!.version }, audit)
@@ -33,7 +35,7 @@ test("pizza drinks follow their stations on screens and slips", { skip: !isolate
       const lines = wanted.map(([name, drinks, quantity = 1]) => {
         const item = items.find(i => i.name === name)!
         return { id: randomUUID(), productId: item.id, name, quantity, stations: [item.station], changes: { "1ª metade": "Calabresa", "2ª metade": "Atum",
-          Refrigerante: drinks ? drinks + "× " + guarana : "Sem refrigerante" } }
+          ...(drinks ? { [soda(item)]: String(drinks) } : {}) } }
       })
       return { id: randomUUID(), menuVersion: version, customer: "Teste", orderType: "Pickup" as const, createdAt: now, promisedAt: now,
         status: "new" as const, source: "Counter" as const, total: draftTotal(lines, items), lines }

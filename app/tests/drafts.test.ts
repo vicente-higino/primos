@@ -3,6 +3,7 @@ import test from "node:test"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
 import { initialPlan } from "../src/areas.ts"
 import { restoreSale, savedSale, type OpenedDraft } from "../src/drafts.ts"
+import { initialChoices } from "../src/recipes.ts"
 import { blankDelivery, blankSale, type Sale } from "../src/sale.ts"
 
 const items: MenuItem[] = menuItems.map(item => ({ ...item, id: item.name, availability: "active", minutes: null, prices: {} }))
@@ -10,7 +11,7 @@ const menuWith = (name: string, change: Partial<MenuItem>) => ({ version: 2, can
 const menu = { ...menuWith("", {}), version: 1 }
 let id = 0
 const newId = () => "new-" + ++id
-const line = (name: string, changes: Record<string, string> = {}, quantity = 1, notes?: string) => ({ id: newId(), productId: name, name, quantity, changes, notes })
+const line = (name: string, changes: Record<string, string> = {}, quantity = 1, notes?: string) => ({ id: newId(), productId: name, name, quantity, changes: { ...initialChoices(items.find(item => item.name === name)!, items), ...changes }, notes })
 const typed = (change: Partial<Sale>): Sale => ({ ...blankSale, cartMenu: menu, ...change })
 const store = (sale: Sale): OpenedDraft => ({ seq: 1, sale: JSON.parse(JSON.stringify(savedSale(sale, menu))), customer: null, chat: null })
 const restore = (saved: OpenedDraft, now: Parameters<typeof restoreSale>[1] = menu, plan = initialPlan) => restoreSale(saved, now, plan, null, newId)
@@ -24,7 +25,7 @@ test("an empty form is not a draft", () => {
 test("everything keyed in comes back unchanged, half-made choices included", () => {
   const sale = typed({ source: "Phone", orderType: "Delivery", customer: "Ana Fictícia", notes: "Sem pressa",
     delivery: { ...blankDelivery, phone: "(21) 97", address: "Rua Fic", reference: "Portão", collection: "cash", tendered: "100" },
-    draft: [line("X-duplo", { "-Cebola crua": "remove", "+Bacon": "2" }, 3, "Bem passado"), line("Pizza Gigante 45cm", { "1ª metade": "Calabresa" })] })
+    draft: [line("X-duplo", { "-Cebola": "remove", "+Bacon": "2" }, 3, "Bem passado"), line("Pizza Gigante 45cm", { "1ª metade": "Calabresa" })] })
   const back = restore(store(sale))
   assert.equal(back.repeated, undefined)
   const plain = (lines: Sale["draft"]) => lines.map(({ productId, quantity, changes, notes }) => ({ productId, quantity, changes, notes }))
@@ -41,7 +42,7 @@ test("a price change, a removed option and an unavailable product are all pointe
   const back = restore(saved, now)
   assert.deepEqual(back.repeated?.unavailable, ["1× X-egg"])
   assert.match(back.repeated!.flags[0].text, /Saiu do cardápio: \+ Bacon · Preço: R\$/)
-  assert.deepEqual(back.draft.map(l => l.changes), [{}])
+  assert.deepEqual(back.draft.map(l => l.changes), [{ "#carne-hamburguer": "2" }])
   assert.equal(back.cartMenu?.version, 2)
   // Warnings the operator has not settled survive a second refresh.
   const again = restore({ ...saved, sale: JSON.parse(JSON.stringify(savedSale(back, now))) }, now)

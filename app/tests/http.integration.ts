@@ -55,7 +55,7 @@ test("listener contracts, terminal isolation, concurrent writes and SSE", { skip
     assert.equal((await api("orders", staff, { ...await sale(), menuVersion: 0 })).status, 409)
     const menu = await (await api("menu", staff)).json()
     assert.equal(menu.canEdit, true)
-    const item = menu.items.find((row: { station: string; groups: unknown[] }) => row.station === "Grill" && !row.groups.length)
+    const item = menu.items.find((row: { station: string; groups: unknown[] }) => row.station === "Fryer" && !row.groups.length)
     const publication = { version: menu.version, product: item }
     assert.equal((await api("menu", staff, publication)).status, 200)
     assert.equal((await api("menu", staff, publication)).status, 409)

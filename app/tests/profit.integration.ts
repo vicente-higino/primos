@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
-import { audit, isolated, manager, sale, setup } from "./operations.ts"
+import { audit, isolated, manager, plain, sale, setup, filled } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { changeOrder, correctOrder, saveOrder } from "../server/orders.ts"
 import { recordCash } from "../server/cash.ts"
@@ -11,18 +11,20 @@ import { financeReport } from "../server/finance.ts"
 import { productReport } from "../server/profit.ts"
 import { peakReport } from "../server/peaks.ts"
 import { averageTicket, grossContribution, netSales, ordersIn, slotSales, sumProducts } from "../src/analysis.ts"
+import { prepare } from "../src/recipes.ts"
 
 test("product contribution keeps sale prices and costs, and flags what it cannot know", { skip: !isolated }, async () => {
   try {
     await setup()
     const menu = await currentMenu()
-    const burger = menu.items.find(i => i.station === "Grill" && !i.groups.length)!
+    const burger = menu.items.find(i => i.station === "Grill" && plain(i))!
     const drink = menu.items.find(i => i.station === "Drinks" && !i.groups.length && !i.components?.length)!
+    const recipe = prepare(burger, filled(burger)).parts
     const command = async (body: Record<string, unknown>) => changeInventory(body, audit)
     // Every burger ingredient costs R$ 0,01 per unit of measure. The drink is never opened in Estoque.
-    const burgerIds = [...new Set(burger.parts.filter(p => p.amount).map(p => p.ingredientId!))]
+    const burgerIds = [...new Set(recipe.filter(p => p.amount).map(p => p.ingredientId!))]
     for (const id of burgerIds) await command({ action: "opening", id, quantity: "100000", minimum: "0", cost: "0.01" })
-    const burgerCost = burger.parts.reduce((sum, p) => sum + p.amount, 0)
+    const burgerCost = recipe.reduce((sum, p) => sum + p.amount, 0)
     const price = Math.round((burger.prices.Counter ?? burger.base) * 100)
     const drinkPrice = Math.round((drink.prices.Counter ?? drink.base) * 100)
 

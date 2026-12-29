@@ -3,6 +3,20 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## The seed and the tests use the restaurant's menu
+
+Done on 2026-12-29 (owner request). `src/catalog.ts` and the four demo orders now follow version 139 of the restaurant's own menu, read once from its database: 33 products, meats counted by unit in the burgers, up to three Guaraná on a pizza, linked lists with shared option ids, pizza boxes, removable flavour ingredients and iFood's own prices.
+
+- **Prices:** pizzas, Água mineral, the Guaraná of a pizza and "Com cheddar e Catupiry" have the printed prices, with today's as their iFood price. That is how the live menu should be after the next release. Everything else is as it is live.
+- **Left out:** the archived product "test" and X-tudo's 60 minutes of Preparo, which looks like a trial.
+- **Tests:** a burger now needs its meat, so suites take `plain` and `filled` from `tests/operations.ts`. `unlinked` there is the same menu before lists were joined, for the tests that join them.
+- **WhatsApp:** its suites keep the menu their conversations were recorded with, in `tests/whatsapp-menu.ts`. Moving them means rewriting the expected items and totals of the baseline, the challenges and the samples.
+- **Existing databases** are not touched. Only a new one starts with this menu.
+
+Verified on 2026-12-29: 300 unit tests, every suite `npm test -- changed` picked, and the ones it left out except `package`, `update-recovery`, `script:maps` and `script:area-points`. Parts that failed were fixed in the tests and passed when run again.
+
+What the real menu showed, still open: Lata has eight flavours, so Novo pedido shows a list instead of buttons (the limit is six), and an iFood burger without its meat waits for staff although the meat has a default.
+
 ## WhatsApp agent: 600 conversations, numbered choices and the lookup that gave up
 
 Paid run on 2026-12-30 with the cached menu and numbered choices, on the restaurant's menu: 600 conversations nobody had seen (`tests/whatsapp-holdout-cases-14.ts`, 54 sentence patterns filled at random, and 40 messages written one by one), US$ 0.095 of the US$ 0.30 approved.

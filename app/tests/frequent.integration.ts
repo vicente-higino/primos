@@ -5,17 +5,17 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { currentMenu, frequentProducts } from "../server/menu.ts"
 import { saveOrder } from "../server/orders.ts"
-import { audit, enroll, isolated, manager, sale, setup } from "./operations.ts"
+import { audit, enroll, filled, isolated, manager, plain, sale, setup } from "./operations.ts"
 
 test("frequent products count recent orders, not units, and only staff who take orders read them", { skip: !isolated }, async () => {
   const app = createApp({ demo: true, tls: true, checkDatabase: async () => undefined })
   const read = (headers: Record<string, string>) => app.request("/api/menu/frequent", { headers })
   try {
     const secret = await setup()
-    const [first, second, third] = (await currentMenu()).items.filter(item => item.station === "Grill" && !item.groups.length)
+    const [first, second, third] = (await currentMenu()).items.filter(item => item.station === "Grill" && plain(item))
     const order = async (item: typeof first, quantity = 1) => {
       const draft = await sale(quantity)
-      return saveOrder({ ...draft, total: item.base * quantity, lines: [{ ...draft.lines[0], id: randomUUID(), productId: item.id, name: item.name }] }, audit, false)
+      return saveOrder({ ...draft, total: item.base * quantity, lines: [{ ...draft.lines[0], id: randomUUID(), productId: item.id, name: item.name, changes: filled(item) }] }, audit, false)
     }
     await order(first, 50)
     await order(second)

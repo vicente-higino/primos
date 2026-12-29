@@ -41,7 +41,7 @@ async function returning(page: Page, headers: Headers, phone: string, name: stri
     customer: customer.name, customerId: customer.id, customerVersion: customer.version, source: "Phone", orderType: "Delivery",
     delivery: { phone, address: "Rua Fictícia, 10", reference: "Portão azul", fee: "0.00", minutes: 30, collection: "pix", tendered: "" },
     total: burger.base + bacon.price, lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"],
-      changes: { "-Cebola crua": "remove", "+Bacon": "1" }, notes: "Bem passado" }] } })
+      changes: { "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1" }, notes: "Bem passado" }] } })
   expect(response.status()).toBe(201)
   return await response.json() as RestaurantOrder
 }
@@ -69,24 +69,24 @@ test("Common orders take few taps", async ({ page, hasTouch }, info) => {
   await test.step("a burger with changes", async () => {
     const { lines } = await order(6, async ({ tap }) => {
       await tap(button(dialog, "Adicionar X-duplo"))
-      await tap(button(dialog, "Cebola crua"))
+      await tap(button(dialog, "Cebola"))
       await tap(button(dialog, "Mais 1 · Bacon"))
       await page.screenshot({ path: info.outputPath("customise.png") })
       await tap(button(dialog, "Mais 1 · Cheddar"))
     })
-    expect(lines[0].changes).toEqual({ "-Cebola crua": "remove", "+Bacon": "1", "+Cheddar": "1" })
+    expect(lines[0].changes).toEqual({ "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1", "+Cheddar": "1" })
   })
 
   await test.step("two similar burgers", async () => {
     const { lines } = await order(7, async ({ tap }) => {
       await tap(button(dialog, "Adicionar X-duplo"))
-      await tap(button(dialog, "Cebola crua"))
+      await tap(button(dialog, "Cebola"))
       await tap(button(dialog, "Mais 1 · Bacon"))
       await tap(button(dialog, "Duplicar X-duplo"))
       await tap(button(dialog, "Mais 1 · Ovo"))
       await page.screenshot({ path: info.outputPath("duplicate.png") })
     })
-    expect(lines.map(line => line.changes)).toEqual([{ "-Cebola crua": "remove", "+Bacon": "1" }, { "-Cebola crua": "remove", "+Bacon": "1", "+Ovo": "1" }])
+    expect(lines.map(line => line.changes)).toEqual([{ "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1" }, { "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1", "+Ovo": "1" }])
   })
 
   await test.step("a half-and-half pizza", async () => {
@@ -98,7 +98,6 @@ test("Common orders take few taps", async ({ page, hasTouch }, info) => {
       await tap(dialog.getByRole("group", { name: "1ª metade" }).getByRole("button", { name: /^Calabresa(?! com)/ }))
       await page.screenshot({ path: info.outputPath("flavours.png") })
       await tap(dialog.getByRole("group", { name: "2ª metade" }).getByRole("button", { name: /^Portuguesa/ }))
-      await tap(dialog.getByRole("button", { name: /^Sem refrigerante/ }))
     })
     expect(lines[0].changes).toMatchObject({ "1ª metade": "Calabresa", "2ª metade": "Portuguesa" })
   })
@@ -153,7 +152,7 @@ test("A repeated order shows what changed and can be edited before sending", asy
   await expect(page.getByRole("heading", { name: "Novo pedido" })).toBeAttached()
   await expect(dialog.getByText("Confira · Saiu do cardápio: + Bacon")).toBeVisible()
   await expect(dialog.getByText("1 item com opções para conferir")).toBeVisible()
-  await expect(dialog.getByText("Sem cebola crua", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Sem cebola", { exact: true })).toBeVisible()
   // The address that order went to, though another comes first in the profile.
   await expect(dialog.getByText("Entrega em Rua Fictícia, 10")).toBeVisible()
   await page.screenshot({ path: info.outputPath("changed.png") })
@@ -243,9 +242,9 @@ test("An order can be keyed in without the mouse", async ({ page }, info) => {
   await expect(search).toHaveValue("")
   await expect(dialog).toBeVisible()
   // A product with a required choice moves on to it instead.
-  await page.keyboard.type("bat gr")
+  await page.keyboard.type("cach")
   await page.keyboard.press("Enter")
-  await expect(dialog.getByRole("group", { name: "Cobertura" }).getByRole("button").first()).toBeFocused()
+  await expect(dialog.getByRole("group", { name: "Recheio" }).getByRole("button").first()).toBeFocused()
   await page.keyboard.press("Enter")
   await page.keyboard.press("/")
   await expect(search).toBeFocused()
@@ -253,7 +252,7 @@ test("An order can be keyed in without the mouse", async ({ page }, info) => {
   await page.keyboard.press("Enter")
   await expect(button(dialog, "Duplicar Lata")).toBeVisible()
   const order = await saved(page, () => page.keyboard.press("Control+Enter"))
-  expect(order.lines.map(line => line.name)).toEqual(["X-duplo", "Batata grande 465g", "Lata"])
+  expect(order.lines.map(line => line.name)).toEqual(["X-duplo", "Cachorro quente (20cm)", "Lata"])
   // The main button is Pagar, so the Caixa opens on the order.
   await expect(page.getByRole("heading", { level: 1, name: "Caixa" })).toBeVisible()
 })
@@ -345,7 +344,7 @@ test("A dedicated Delivery screen shows only delivery orders in Pedidos", async 
   const burger = await product(page, headers, "X-duplo")
   const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
     customer: "Balcão " + info.project.name, source: "Counter", orderType: "Pickup", total: burger.base,
-    lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: {}, notes: "" }] } })
+    lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: { "#carne-hamburguer": "2" }, notes: "" }] } })
   expect(answer.status()).toBe(201)
   const other = await answer.json() as RestaurantOrder
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
@@ -371,7 +370,7 @@ test("A dedicated Caixa completes ready counter orders from Pedidos", async ({ p
   async function ready(name: string) {
     const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers),
       customer: name + " " + info.project.name, source: "Counter", orderType: "Pickup", total: burger.base,
-      lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: {}, notes: "" }] } })
+      lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: { "#carne-hamburguer": "2" }, notes: "" }] } })
     expect(answer.status()).toBe(201)
     const order = await answer.json() as RestaurantOrder
     for (const { station } of [...order.stationTasks].sort((a, b) => Number(a.station === "Packing") - Number(b.station === "Packing"))) for (const status of ["preparing", "ready"])

@@ -8,8 +8,8 @@ test("fictional transcript matches the current menu and declared removals", () =
   const result = suggestItems("Boa noite! Quero dois xis tudo sem cebola e uma batata média.", menu)
   assert.deepEqual(result.warnings, [])
   assert.deepEqual(result.rows.map(row => [row.quantity, row.options.find(o => o.id === row.selected)?.name]),
-    [[2, "X-tudo"], [1, "Batata média 215g"]])
-  assert.deepEqual(result.rows[0].options[0].changes, { "-Cebola crua": "remove" })
+    [[2, "X-tudo"], [1, "Batata média 210g"]])
+  assert.deepEqual(result.rows[0].options[0].changes, { "#carne-hamburguer": "1", "-Cebola": "remove" })
   assert.equal(suggestItems("2x X-tudo", menu).rows[0].quantity, 2)
   assert.equal(suggestItems("3 X-BACON", menu).rows[0].quantity, 3)
 })

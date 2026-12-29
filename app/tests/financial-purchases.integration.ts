@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
-import { audit, isolated } from "./operations.ts"
+import { audit, isolated, plain, filled } from "./operations.ts"
 import { finance, lineOf, today } from "./financial-tools.ts"
 import { db } from "../server/db.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
@@ -10,6 +10,7 @@ import { changeOrder } from "../server/orders.ts"
 import type { OrderView, PriceComparison, PurchasesView, SupplierView } from "../src/financial/purchasing.ts"
 import type { CmvReport, MarginReport, ReportTable } from "../src/financial/reports.ts"
 import { addDays } from "../src/payments.ts"
+import { prepare } from "../src/recipes.ts"
 
 test("suppliers, purchases, stock, CMV and profitability", { skip: !isolated }, async t => {
   const f = await finance(), { run, refused, send, get, view, result, place, balance } = f
@@ -17,8 +18,8 @@ test("suppliers, purchases, stock, CMV and profitability", { skip: !isolated }, 
   const fields = { name: "Distribuidora Teste", legalName: "", document: "11.222.333/0001-81", contact: "Ana", phone: "", whatsapp: "", email: "", address: "", termDays: [30, 60], leadDays: 2, minimumCents: null, notes: "", active: true }
   try {
     const bank = await f.account("Banco Teste", 500_000)
-    const menu = await currentMenu(), burger = menu.items.find(i => i.station === "Grill" && !i.groups.length)!
-    const ids = [...new Set(burger.parts.filter(p => p.amount).map(p => p.ingredientId!))]
+    const menu = await currentMenu(), burger = menu.items.find(i => i.station === "Grill" && plain(i))!
+    const ids = [...new Set(prepare(burger, filled(burger)).parts.filter(p => p.amount).map(p => p.ingredientId!))]
     for (const id of ids) await stock({ action: "opening", id, quantity: "100000", minimum: "0", cost: "0.01" })
     await stock({ action: "opening", name: "Lata Teste", unit: "un", quantity: "10", minimum: "0", cost: "2" })
     const can = await db.ingredient.findFirstOrThrow({ where: { name: "Lata Teste" } })
@@ -114,7 +115,7 @@ test("suppliers, purchases, stock, CMV and profitability", { skip: !isolated }, 
       for (const { station } of order.stationTasks) for (const status of ["preparing", "ready"] as const) await changeOrder(order.id, { station, status }, audit)
       await stock({ action: "waste", id: can.id, quantity: "2", reason: "Quebra" })
       await stock({ action: "count", id: can.id, quantity: String(await onHand() - 1), reason: "Contagem" })
-      const report = await get<CmvReport>(`cmv?from=${today}&to=${today}`), { totals: c } = report, used = Math.round(burger.parts.reduce((sum, p) => sum + p.amount, 0) * 2)
+      const report = await get<CmvReport>(`cmv?from=${today}&to=${today}`), { totals: c } = report, used = Math.round(prepare(burger, filled(burger)).parts.reduce((sum, p) => sum + p.amount, 0) * 2)
       assert.equal(c.consumed, used)
       assert.ok(c.waste > 0 && c.adjustments > 0)
       assert.equal(c.actual, c.opening + c.purchases - c.returns - c.closing)

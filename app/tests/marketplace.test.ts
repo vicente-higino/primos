@@ -27,8 +27,10 @@ test("matches products by code, name or a saved link, in that order of trust", (
 
 test("turns known options into recipe choices and keeps the rest as a note", () => {
   const burger = item("X-tudo", { notes: "Bem passado", options: [option("Adicionais", "Bacon", 2), option("Molhos", "Molho verde")] })
-  const review = reviewItem(burger, menu, {})
-  assert.deepEqual(review.changes, { "+Bacon": "2" })
+  assert.equal(reviewItem(burger, menu, {}).missing[0].label, "Carne")
+  const [group] = byName("X-tudo").groups, meat = "#" + group.options[0].id
+  const review = reviewItem(burger, menu, {}, { choices: { [meat]: "1" } })
+  assert.deepEqual(review.changes, { "+Bacon": "2", [meat]: "1" })
   assert.deepEqual(review.unmatched, ["Molho verde"])
   assert.equal(itemNotes(burger, review), "Bem passado · Molho verde")
   assert.equal(review.issue, undefined)
@@ -47,7 +49,7 @@ test("asks for a required choice iFood did not send and never replaces one it di
 })
 
 test("fills both halves of every pizza and yields a recipe the server accepts", () => {
-  for (const pizza of menu.filter(i => i.groups.some(g => g.label === "1ª metade" || g.halves))) {
+  for (const pizza of menu.filter(i => i.groups.some(g => g.options.some(o => o.label === "Calabresa")))) {
     const base = item(pizza.name, { options: [option("1ª metade", "Calabresa"), option("2ª metade", "Bacon")] })
     let review = reviewItem(base, menu, {})
     assert.equal(review.changes["1ª metade"], "Calabresa")

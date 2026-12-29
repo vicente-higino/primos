@@ -181,7 +181,7 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
       const session = await call("POST", "session", { login: "ana", secret: "senha de teste" })
       headers = { authorization: headers.authorization ?? "Bearer " + session.deviceToken, "x-staff-session": session.token }
       const menu = await call("GET", "menu")
-      const item = menu.items.find((p: { station: string; groups: string[] }) => p.station === "Grill" && !p.groups.length)
+      const item = menu.items.find((p: { station: string; groups: string[] }) => p.station === "Fryer" && !p.groups.length)
       const id = randomUUID(), now = new Date().toISOString()
       await call("POST", "orders", { id, menuVersion: menu.version, customer: "Teste", orderType: "Pickup", createdAt: now, promisedAt: now, status: "new", source: "Counter",
         total: item.base * quantity, lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity, stations: [item.station], changes: {} }] }, 201)

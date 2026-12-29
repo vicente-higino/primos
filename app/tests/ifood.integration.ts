@@ -110,11 +110,11 @@ test("simulated iFood orders", { skip: !isolated }, async t => {
     const id = await arrive("unknown")
     await assert.rejects(take(id), /Escolha o produto/)
     assert.equal((await row(id)).state, "placed")
-    const product = (await currentMenu()).items.find(i => i.name === "X-tudo")!
+    const product = (await currentMenu()).items.find(i => i.name === "Batata pequena 145g")!
     await assert.rejects(accept(id, { menuVersion: menuVersion + 1, revision: 0, picks: [none] }, audit), { constructor: (await import("../server/menu.ts")).MenuConflict })
     await take(id, [{ productId: product.id, choices: {} }])
     const line = await db.orderLine.findFirstOrThrow({ where: { order: { marketplace: { id } } } })
-    assert.equal(line.name, "X-tudo")
+    assert.equal(line.name, "Batata pequena 145g")
     assert.match(line.notes!, /Molho verde/)
     await take(await arrive("unknown"))
   })

@@ -1,7 +1,8 @@
 // Made-up chats only. What the tool shows must never lead back to a customer.
 import assert from "node:assert/strict"
 import test from "node:test"
-import { menuItems, type MenuItem } from "../src/catalog.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { menuItems } from "./whatsapp-menu.ts"
 import { hidden, readChat, report, restaurantIn } from "../scripts/chatWords.ts"
 
 const items = menuItems.map((p, i) => ({ ...p, id: "p" + i })) as unknown as MenuItem[]

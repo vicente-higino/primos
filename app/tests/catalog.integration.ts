@@ -17,7 +17,7 @@ const portions = (item: MenuItem) =>
 
 // The menu as it was before the catalog: no IDs, one topping name per pizza size.
 function legacy(item: MenuItem): MenuItem {
-  const size = item.name.startsWith("Pizza ") ? item.name.slice(6) : ""
+  const size = /^Pizza [GFM]/.test(item.name) ? item.name.slice(6) : ""
   const strip = (portion: Portion): Portion => {
     const p = { ...portion }
     delete p.ingredientId
@@ -34,7 +34,7 @@ async function pizza(second: string) {
   return { id: randomUUID(), menuVersion: menu.version, customer: "Teste", orderType: "Pickup" as const,
     createdAt: now, promisedAt: now, status: "new" as const, source: "Counter" as const, total: 0,
     lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity: 1, stations: [item.station],
-      changes: { "1ª metade": "Calabresa", "2ª metade": second, "Refrigerante": "Sem refrigerante" } }] }
+      changes: { "1ª metade": "Calabresa", "2ª metade": second } }] }
 }
 
 test("catalog IDs, one-time upgrade of per-size toppings and stock across the upgrade", { skip: !isolated }, async () => {

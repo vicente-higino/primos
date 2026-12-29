@@ -5,7 +5,7 @@ import { channelItems, channels, inChannel } from "../src/channelPrices.ts"
 import { carryOptions, changeOptions, changeProblem, editPrice, joinFlavours, published, sizeValues } from "../src/flavours.ts"
 import { bulkChanges } from "../src/menuChanges.ts"
 import { copyOptions, confirmLinked, extrasShape, linkedShape, linkExtras, optionPrices, ownExtras } from "../src/menuGroups.ts"
-import { draftTotal, prepare } from "../src/recipes.ts"
+import { draftTotal, initialChoices, prepare } from "../src/recipes.ts"
 import { repeatOrder } from "../src/review.ts"
 import { defaultConfig } from "../src/store/config.ts"
 import { kioskMenu } from "../server/terminals.ts"
@@ -17,9 +17,10 @@ const { priceOf } = await import("../server/messaging/live/prices.ts")
 const { priceOrder } = await import("../server/orders.ts")
 const { storeItems } = await import("../server/store/catalog.ts")
 
-const plain = (): MenuItem[] => structuredClone(menuItems).map((product, i) => {
-  const ids = (options: Option[], kind: string) => options.map((o, n) => ({ ...o, id: `${i}${kind}${n}` }))
-  return { ...product, id: "p" + i, availability: "active", minutes: null, prices: {}, extras: ids(product.extras, "e"), groups: product.groups.map((g, n) => ({ ...g, options: ids(g.options, "g" + n + "-") })) }
+/** The seed menu without links and at one price for every channel, so each test sets the ones it is about. */
+const plain = (): MenuItem[] => structuredClone(menuItems).map(({ extrasLinkId: _, ...product }, i) => {
+  const ids = (options: Option[], kind: string) => options.map(({ prices: _, ...o }, n) => ({ ...o, id: `${i}${kind}${n}` }))
+  return { ...product, id: "p" + i, availability: "active", minutes: null, prices: {}, extras: ids(product.extras, "e"), groups: product.groups.map(({ linkId: _, ...g }, n) => ({ ...g, options: ids(g.options, "g" + n + "-") })) }
 })
 const named = (items: MenuItem[], name: string) => items.find(i => i.name === name)!
 const pizza = "Pizza Média 30cm", burger = "X-duplo"
@@ -34,7 +35,7 @@ function varied() {
   return items
 }
 const halfway = { "1ª metade": "Calabresa", "2ª metade": "Mussarela" }
-const line = (items: MenuItem[], name: string, changes: Record<string, string>) => ({ id: "l", productId: named(items, name).id, name, quantity: 1, changes, stations: [] })
+const line = (items: MenuItem[], name: string, changes: Record<string, string>) => ({ id: "l", productId: named(items, name).id, name, quantity: 1, changes: { ...initialChoices(named(items, name), items), ...changes }, stations: [] })
 const order = (source: OrderSource, lines: ReturnType<typeof line>[]) => ({ source, orderType: "Pickup", lines } as unknown as NewRestaurantOrder)
 const total = (items: MenuItem[], source: OrderSource, lines: ReturnType<typeof line>[]) => priceOrder(order(source, lines), items).total
 
@@ -46,18 +47,18 @@ test("a menu without option prices sells for the same in every channel", () => {
 test("each half, add-on, size and combo item takes the price of the order's channel", () => {
   const items = varied(), can = named(items, "Lata"), last = can.groups[0].options.at(-1)!, key = can.groups[0].label
   const base = named(items, pizza).base, half = line(items, pizza, halfway)
-  assert.equal(total(items, "Counter", [half]), base + 19.25 + 19.25)
-  assert.equal(total(items, "iFood", [half]), base + 25 + 19.25)
-  assert.equal(total(items, "Online", [half]), base + 21 + 19.25)
+  assert.equal(total(items, "Counter", [half]), base + 18 + 18)
+  assert.equal(total(items, "iFood", [half]), base + 25 + 18)
+  assert.equal(total(items, "Online", [half]), base + 21 + 18)
   const bacon = line(items, burger, { "+Bacon": "2" })
-  assert.deepEqual((["Counter", "iFood", "Kiosk"] as const).map(source => total(items, source, [bacon])), [21 + 12, 24 + 16, 21 + 10])
+  assert.deepEqual((["Counter", "iFood", "Kiosk"] as const).map(source => total(items, source, [bacon])), [18 + 12, 24 + 16, 18 + 10])
   const standard = Math.min(...can.groups[0].options.map(o => o.price)), combo = line(items, "Combo", { [`@${can.id}:${key}`]: last.label })
   assert.equal(total(items, "Counter", [combo]), 30 + (last.price - standard) * 2)
   assert.equal(total(items, "iFood", [combo]), 30 + (last.price + 2 - Math.min(...can.groups[0].options.map(o => o.prices?.iFood ?? o.price))) * 2)
   // Offers read the same prices.
   for (const source of channels) for (const l of [half, bacon, combo])
     assert.equal(pricedLines([l], items, source)[0].unitCents, Math.round(total(items, source, [l]) * 100), source)
-  assert.deepEqual(bare(pricedLines([bacon], items, "iFood"))[0].options, [{ label: "Bacon", cents: 1600 }])
+  assert.deepEqual(bare(pricedLines([bacon], items, "iFood"))[0].options, [{ label: "Hambúrguer", cents: 0 }, { label: "Bacon", cents: 1600 }])
   assert.equal(inChannel(items[0], "iFood").groups.some(g => g.options.some(o => o.prices)), false)
   assert.ok(named(items, burger).extras.some(o => o.prices), "the menu itself is not changed")
 })
@@ -65,7 +66,7 @@ test("each half, add-on, size and combo item takes the price of the order's chan
 test("changing the channel reprices what is already in the order", () => {
   const items = varied(), draft = [line(items, pizza, halfway), line(items, burger, { "+Bacon": "1" })]
   const seen = (source: OrderSource) => draftTotal(draft, channelItems(items, source))
-  assert.equal(seen("iFood") - seen("Counter"), (25 - 19.25) + (24 - 21) + 2)
+  assert.equal(seen("iFood") - seen("Counter"), (25 - 18) + (24 - 18) + 2)
   for (const source of channels) {
     assert.equal(seen(source), total(items, source, draft))
     assert.equal(repeatOrder({ lines: draft }, source, { version: 1, canEdit: false, items }, () => "n").subtotal, seen(source))
@@ -79,9 +80,9 @@ test("customers see the price of their channel and never the others", () => {
   const bacon = (list: Pick<MenuItem, "name" | "extras">[]) => list.find(i => i.name === burger)!.extras.find(o => o.label === "Bacon")!.price
   assert.deepEqual([bacon(kiosk), bacon(store), bacon(totem)], [5, 6, 5])
   const flavour = (list: Pick<MenuItem, "name" | "groups">[]) => list.find(i => i.name === pizza)!.groups.find(g => g.halves)!.options.find(o => o.label === "Calabresa")!.price
-  assert.deepEqual([flavour(kiosk), flavour(store), flavour(totem)], [19.25, 21, 19.25])
+  assert.deepEqual([flavour(kiosk), flavour(store), flavour(totem)], [18, 21, 18])
   named(items, burger).extras.find(o => o.label === "Bacon")!.prices = { WhatsApp: 7 }
-  assert.equal(priceOf(named(items, burger), items, { "+Bacon": "1" }).cents, 2800)
+  assert.equal(priceOf(named(items, burger), items, { "+Bacon": "1" }).cents, 2500)
 })
 
 test("shared lists carry each product's own prices", () => {
@@ -90,7 +91,7 @@ test("shared lists carry each product's own prices", () => {
   const lists = joinFlavours([big, medium].map(item => ({ item, group: halves(item) })), new Map()).map(published)
   assert.equal(calabresa(lists[0]).prices, undefined)
   assert.deepEqual(calabresa(lists[1]).prices, { iFood: 25, Online: 21 })
-  assert.deepEqual(sizeValues(lists[1]).filter(v => v.prices), [{ price: 19.25, prices: { iFood: 25, Online: 21 }, amounts: calabresa(lists[1]).parts.map(p => p.amount) }])
+  assert.deepEqual(sizeValues(lists[1]).filter(v => v.prices), [{ price: 18, prices: { iFood: 25, Online: 21 }, amounts: calabresa(lists[1]).parts.map(p => p.amount) }])
   // The other way round, the first size's prices do not reach the second.
   calabresa(lists[0]).prices = { iFood: 99 }
   assert.deepEqual(calabresa(carryOptions(lists[0], lists[0], lists[1])).prices, { iFood: 25, Online: 21 })

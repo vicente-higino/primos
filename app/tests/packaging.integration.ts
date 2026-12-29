@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { finance } from "./financial-tools.ts"
-import { audit, isolated } from "./operations.ts"
+import { audit, filled, isolated, plain } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
 import { currentMenu, publish } from "../server/menu.ts"
@@ -15,12 +15,12 @@ test("packaging leaves with pickups and deliveries, stops them when it runs out,
   const f = await finance(), { call } = f
   const stock = (body: Record<string, unknown>) => changeInventory({ requestId: randomUUID(), ...body }, audit)
   const box = async () => { const i = (await inventory()).items.find(i => i.name === "Caixa teste")!; return { id: i.id, onHand: i.onHand, reserved: i.reserved } }
-  const product = async () => (await currentMenu()).items.find(p => p.station === "Grill" && !p.groups.length)!
+  const product = async () => (await currentMenu()).items.find(p => p.station === "Grill" && plain(p))!
   const save = async (change: Partial<MenuItem>) => publish({ version: (await currentMenu()).version, product: { ...await product(), ...change } }, "test")
   const order = async (orderType: "Dine in" | "Pickup", quantity = 1) => {
     const item = await product(), now = new Date().toISOString()
     const sale: NewRestaurantOrder = { id: randomUUID(), menuVersion: (await currentMenu()).version, customer: "Teste", orderType, createdAt: now, promisedAt: now, status: "new", source: "Counter", total: item.base * quantity,
-      lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity, stations: [item.station], changes: {} }] }
+      lines: [{ productId: item.id, name: item.name, id: randomUUID(), quantity, stations: [item.station], changes: filled(item) }] }
     return saveOrder(sale, audit, false)
   }
   const make = async (id: string, stations: { station: string }[]) => {

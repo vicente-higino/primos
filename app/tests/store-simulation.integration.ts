@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import test from "node:test"
-import { audit, isolated } from "./operations.ts"
+import { audit, isolated, plain as simple } from "./operations.ts"
 import { points, promotion, when } from "./crm-tools.ts"
 import { far, near, place, store } from "./store-tools.ts"
 import { db } from "../server/db.ts"
@@ -25,7 +25,7 @@ type Made = { input: SubmitInput; expected: number; items: number; discount: num
 test("five hundred online orders agree with independent accounts", { skip: !isolated, timeout: 170_000 }, async t => {
   const started = performance.now(), s = await store({ schedule: { on: true, leadMinutes: 60, days: 2, slotMinutes: 30, perSlot: 5 }, acceptance: { automatic: false, minutes: 30 } })
   t.after(s.close)
-  const { ok, call, boss } = s, sandwich = (i: MenuItem) => !i.groups.length && i.removable.length > 1 && i.parts.length > 2
+  const { ok, call, boss } = s, sandwich = (i: MenuItem) => simple(i) && i.removable.length > 1 && i.parts.length > 2
   // ---- The menu: a combo, a limited ingredient, a coupon, an automatic offer and points
   let menu = await currentMenu()
   const burger = menu.items.find(i => sandwich(i) && i.extras.length)!, side = menu.items.find(i => /batata/i.test(i.name) && !i.groups.length && i.id !== burger.id)!, pizza = menu.items.find(i => i.groups.length === 1 && i.groups[0].halves) ?? menu.items.find(i => i.groups.some(g => g.halves))!

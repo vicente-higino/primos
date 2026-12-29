@@ -127,7 +127,7 @@ test("only authorized current demo messages yield reviewable local actions", { s
   assert.ok((await apply(change)).ok)
   const guide = (await current()).guide as unknown as Guide
   assert.equal(guide.cart.lines[0].quantity, 3)
-  assert.equal(guide.cart.lines[0].changes["-Cebola crua"], "remove")
+  assert.equal(guide.cart.lines[0].changes["-Cebola"], "remove")
   const override = { ...guide.cart, lines: guide.cart.lines.map(line => ({ ...line, notes: "Revisado" })) }
   assert.ok((await post({ action: "save", conversationId, version: (await current()).version,
     cart: override }, "/api/messaging/guide")).ok)

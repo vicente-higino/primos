@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test"
 import { unfold } from "../../src/store/fold"
 import { isBread, isLayer, type Look } from "../../src/store/drawing"
+import { initialChoices } from "../../src/recipes"
 import type { Check, StoreView } from "../../src/store/model"
 import { boss, press, session, signIn, staff } from "./session"
 import { openSection } from "../management"
@@ -10,7 +11,7 @@ import { openSection } from "../management"
 /** A customer somewhere else sends an order for pickup. */
 async function customer(page: Page, name: string, phone: string) {
   const origin = test.info().project.use.baseURL!, headers = { origin, "content-type": "application/json" }, view: StoreView = await (await page.request.get(origin + "/api/store/menu")).json(), item = view.items.find(i => i.id === session.burger.id)!
-  const cart = { kind: "pickup", lines: [{ id: randomUUID(), productId: item.id, quantity: 2, changes: { ["-" + item.removable[0]]: "remove" }, notes: "Capricha" }], codes: [], rewards: [], cashback: 0, point: null, method: "pix", slot: null }, check: Check = await (await page.request.post(origin + "/api/store/check", { headers, data: cart })).json(), token = randomBytes(32).toString("base64url")
+  const cart = { kind: "pickup", lines: [{ id: randomUUID(), productId: item.id, quantity: 2, changes: { ...initialChoices(item, view.items), ["-" + item.removable[0]]: "remove" }, notes: "Capricha" }], codes: [], rewards: [], cashback: 0, point: null, method: "pix", slot: null }, check: Check = await (await page.request.post(origin + "/api/store/check", { headers, data: cart })).json(), token = randomBytes(32).toString("base64url")
   const reply = await page.request.post(origin + "/api/store/orders", { headers, data: { ...cart, id: randomUUID(), token, name, phone, place: null, notes: "", tenderedCents: null, expectedCents: check.totalCents, menuVersion: check.menuVersion, link: "" } })
   expect(reply.ok(), await reply.text()).toBe(true)
   return { code: (await reply.json()).code as string, track: async () => (await page.request.get(origin + "/api/store/track", { headers: { "x-order-token": token } })).json() }
@@ -150,7 +151,7 @@ test("changes the order of a product's layers", async ({ page }, info) => {
   const inner = (pieces: { as: string }[]) => pieces.filter(p => isLayer(p.as as Look["as"]) && !isBread(p.as as Look["as"])), before = inner((await drawn()).drawing!.pieces)
   await page.getByLabel("Buscar produto").fill(session.burger.name); await tap(page.locator("div").filter({ has: page.getByText(session.burger.name, { exact: true }) }).getByRole("button", { name: "Editar", exact: true }).first())
   const dialog = page.getByRole("dialog", { name: session.burger.name }), list = dialog.getByRole("region", { name: "Ordem das camadas" }), rows = list.getByRole("listitem"), names = await rows.allTextContents()
-  expect(names).toHaveLength(before.length); await expect(rows.first().getByRole("button", { name: /^Subir/ })).toBeDisabled(); await expect(rows.last().getByRole("button", { name: /^Descer/ })).toBeDisabled()
+  expect(names, "the meat is the customer's choice").toHaveLength(before.length + 1); await expect(rows.first().getByRole("button", { name: /^Subir/ })).toBeDisabled(); await expect(rows.last().getByRole("button", { name: /^Descer/ })).toBeDisabled()
   const picture = dialog.getByRole("img", { name: "Desenho de " + session.burger.name }), was = await picture.innerHTML()
   await tap(rows.first().getByRole("button", { name: /^Descer/ })); await expect(rows.nth(1)).toHaveText(names[0]); expect(await picture.innerHTML()).not.toBe(was)
   const box = (await rows.first().getByRole("button", { name: /^Descer/ }).boundingBox())!; expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)

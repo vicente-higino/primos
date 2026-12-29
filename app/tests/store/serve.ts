@@ -5,24 +5,22 @@ import { createServer } from "node:http"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { store } from "../store-tools.ts"
 import { folder, ports, sessionFile } from "./ports.ts"
-import { audit, enroll } from "../operations.ts"
+import { audit, enroll, plain } from "../operations.ts"
 import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { currentMenu, publish } from "../../server/menu.ts"
 import { saveSettings } from "../../server/settings.ts"
 
 const s = await store({ kinds: { delivery: true, pickup: true, table: true }, acceptance: { automatic: false, minutes: 10 },
   texts: { about: "Lanches e pizzas desde sempre, em um restaurante de teste.", pickup: "Entre pela porta lateral.", delivery: "", payment: "", cancellation: "Antes do preparo, cancele pelo acompanhamento do pedido.", privacy: "Texto fictício para teste.", terms: "" }, faq: [{ question: "Tem estacionamento?", answer: "Sim, na rua ao lado." }] })
-{ const { version, items } = await currentMenu(), sandwich = items.find(i => i.removable.length > 1 && !i.groups.length && i.availability === "active")!, side = items.find(i => /batata/i.test(i.name) && !i.groups.length)!, pizza = items.find(i => i.groups.some(g => g.halves))!
+{ const { version, items } = await currentMenu(), sandwich = items.find(i => i.removable.length > 1 && plain(i) && i.availability === "active")!, side = items.find(i => /batata/i.test(i.name) && plain(i))!, pizza = items.find(i => i.groups.some(g => g.halves))!
   const base = { station: "Packing", availability: "active", minutes: null, prices: {}, parts: [], category: "Combos" }
   await publish({ version, product: { ...base, name: "Combo da casa", base: 27, components: [{ productId: sandwich.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
   await publish({ version: version + 1, product: { ...base, name: "Combo pizza", base: 80, components: [{ productId: pizza.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
   // An option sold by quantity, as the meats of a real menu.
-  const { id: _, ...like } = items.find(i => i.extras.length > 1 && i.limit > 2 && !i.groups.length && i.availability === "active")!, option = (label: string, price: number) => ({ label, price, parts: [] })
-  await publish({ version: version + 2, product: { ...like, name: "X-carnes", extras: like.extras.map(({ id: _own, ...e }) => e), groups: [{ label: "Carne", min: 1, max: 3, extraPrice: 6, defaultLabel: "Hambúrguer", options: [option("Hambúrguer", 0), option("Hambúrguer de picanha", 5)] }] } }, "test")
-  // Flavours whose ingredients the customer may leave out.
-  await publish({ version: version + 3, product: { ...pizza, groups: pizza.groups.map(g => g.halves ? { ...g, options: g.options.map(o => ({ ...o, parts: o.parts.map(p => ({ ...p, removable: true })) })) } : g) } }, "test") }
+  const { id: _, extrasLinkId: _link, ...like } = items.find(i => i.extras.length > 1 && i.limit > 2 && plain(i) && i.availability === "active")!, option = (label: string, price: number) => ({ label, price, parts: [] })
+  await publish({ version: version + 2, product: { ...like, name: "X-carnes", extras: like.extras.map(({ id: _own, ...e }) => e), groups: [{ label: "Carne", min: 1, max: 3, extraPrice: 6, defaultLabel: "Hambúrguer", options: [option("Hambúrguer", 0), option("Hambúrguer de picanha", 5)] }] } }, "test") }
 const { items } = await s.menu(), named = (test: (i: typeof items[number]) => boolean) => items.find(i => !i.inside && test(i))!
-const burger = named(i => i.removable.length > 1 && !i.groups.length), pizza = named(i => i.groups.some(g => g.halves)), meats = named(i => !!i.extras.length && i.groups.some(g => g.extraPrice !== undefined && (g.max ?? 1) > 1 && g.options.length > 1)), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
+const burger = named(i => i.removable.length > 1 && plain(i)), pizza = named(i => i.groups.some(g => g.halves)), meats = named(i => i.name === "X-carnes"), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
 await s.set({ products: { [burger.id]: { featured: true, description: "Pão, carne e o molho da casa.", aliases: "xburger sanduba", suggest: drink ? [drink.id] : [] }, ...(pizza ? { [pizza.id]: { description: "Um sabor ou meio a meio." } } : {}) } })
 await s.ok("POST", "online/tables", { action: "save", id: null, name: "4" })
 const [table] = await s.ok<{ id: number; code: string }[]>("GET", "online/tables")

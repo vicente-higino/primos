@@ -25,7 +25,7 @@ test("the forecast reads the real ledger and changes nothing", { skip: !isolated
     }
     const prepare = async (extra = 0, quantity = 1) => {
       const input = await sale(quantity)
-      if (extra) input.lines[0].changes = { "+Carne": String(extra) }
+      if (extra) input.lines[0].changes = { "#carne-hamburguer": String(1 + extra) }
       const order = await saveOrder(input, audit, false)
       for (const { station } of order.stationTasks) for (const status of ["preparing", "ready"] as const)
         assert.ok("order" in await changeOrder(order.id, { station, status }, audit))

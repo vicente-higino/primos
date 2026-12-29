@@ -10,6 +10,7 @@ import { checkConnection, checkPilot, configuration, verifiedEvent } from "../se
 import { createRelay, expirePackets, retryStalled } from "../server/http/relay.ts"
 import { relayClient, startReceiver, testSession } from "../server/messaging/receiver.ts"
 import { isolated, setup } from "./operations.ts"
+import { menuItems } from "./whatsapp-menu.ts"
 
 const secret = () => randomBytes(32).toString("hex")
 const config = configuration({
@@ -35,7 +36,7 @@ test("connection probe is read-only and checks both IDs", async () => {
 
 test("signed inbox, encrypted queue, commit before ack and retry recovery", { skip: !isolated }, async t => {
   t.after(() => db.$disconnect())
-  await setup()
+  await setup(menuItems)
   await assert.rejects(startReceiver(), /Base protegida/)
   const app = createRelay(config, verifiedEvent)
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 })

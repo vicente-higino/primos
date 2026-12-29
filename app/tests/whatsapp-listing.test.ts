@@ -4,7 +4,7 @@ import test from "node:test"
 import type { MenuItem } from "../src/catalog.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
-const { menuItems } = await import("../src/catalog.ts")
+const { menuItems } = await import("./whatsapp-menu.ts")
 const { applyDecision, clarify, emptyCart } = await import("../server/messaging/live/cart.ts")
 const { choicesOff, listed, saucesOf, smallest, mentioned, onlyTakesOff, parts, relishOf, removals, takenOff } = await import("../server/messaging/live/listing.ts")
 type Decision = Parameters<typeof applyDecision>[1]

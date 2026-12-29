@@ -33,7 +33,7 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
     const line = (item: MenuItem, changes: Choices = {}, notes?: string): ShortcutLine =>
       ({ productId: item.id, name: item.name, quantity: 1, changes: { ...initialChoices(item, start), ...changes }, ...(notes ? { notes } : {}) })
     const flavour = can.groups[0].options.find(o => /coca/i.test(o.label))!.label
-    const meal = [line(burger, { "-Cebola crua": "remove", "+Bacon": "1" }, "Bem passado"), line(fries), line(can, { [can.groups[0].label]: flavour })]
+    const meal = [line(burger, { "-Cebola": "remove", "+Bacon": "1" }, "Bem passado"), line(fries), line(can, { [can.groups[0].label]: flavour })]
 
     /** What Novo pedido would send after one tap on the card. */
     async function order(shortcut: Shortcut, times = 1) {
@@ -101,7 +101,7 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
         .map(job => [job.station, job.content.replaceAll(/#\d+|(Entrada|Prazo) .*/g, "")])
       assert.deepEqual(await slips(saved.id), await slips(byHand.id))
       const grill = await db.printJob.findFirstOrThrow({ where: { orderId: saved.id, station: burger.station } })
-      assert.match(grill.content, /2x X-duplo\n(?: {2}.*\n)*? {2}Sem cebola crua\n(?:.*\n)*? {2}\+ 1× Bacon\n(?:.*\n)*? {2}OBS: Bem passado/)
+      assert.match(grill.content, /2x X-duplo\n(?: {2}.*\n)*? {2}Sem cebola\n(?:.*\n)*? {2}\+ 1× Bacon\n(?:.*\n)*? {2}OBS: Bem passado/)
       assert.doesNotMatch(grill.content, /Lata|Batata pequena/)
     })
 
@@ -113,7 +113,7 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
       const combo = named((await currentMenu()).items, "Combo teste")
       const key = "@" + burger.id + ":"
       const base = initialChoices(combo, (await currentMenu()).items)
-      const plain = { productId: combo.id, name: combo.name, quantity: 1, changes: { ...base, [key + "-Cebola crua"]: "remove" }, notes: "Cortar" }
+      const plain = { productId: combo.id, name: combo.name, quantity: 1, changes: { ...base, [key + "-Cebola"]: "remove" }, notes: "Cortar" }
       const response = await send({ action: "pin", name: "Dois combos", lines: [plain, { ...plain, changes: { ...base, [key + "+Bacon"]: "1" }, notes: "Inteiro" }] })
       assert.equal(response.status, 200, await response.clone().text())
       const pin = ((await response.json()) as MenuShortcuts).shortcuts.at(-1)!
@@ -122,12 +122,12 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
       assert.equal(saved.total, ready.price)
       const slip = await db.printJob.findFirstOrThrow({ where: { orderId: saved.id, station: burger.station } })
       const [one, two] = slip.content.split("1x Combo teste").slice(1)
-      assert.match(one, /1× X-duplo\n(?: {4}.*\n)*? {4}Sem cebola crua/)
+      assert.match(one, /1× X-duplo\n(?: {4}.*\n)*? {4}Sem cebola/)
       assert.match(one, /OBS: Cortar/)
       assert.doesNotMatch(one, /Bacon|Inteiro/)
       assert.match(two, /\+ 1× Bacon/)
       assert.match(two, /OBS: Inteiro/)
-      assert.doesNotMatch(two, /Sem cebola crua|Cortar/)
+      assert.doesNotMatch(two, /Sem cebola|Cortar/)
       // Correcting one copy sends the station the change.
       const now = (await stockMenu())
       const lines = saved.lines.map((l, i) => i ? l : { ...l, notes: "Sem cortar" })

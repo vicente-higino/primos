@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { menuItems, type MenuItem } from "../src/catalog.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { menuItems } from "./whatsapp-menu.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { change } = await import("../server/messaging/live/change.ts")

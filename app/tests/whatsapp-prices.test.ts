@@ -3,7 +3,8 @@ import test from "node:test"
 import type { Sale } from "../server/messaging/live/cart.ts"
 import { namedIn, paidExtra, quoted } from "../server/messaging/live/prices.ts"
 import { prepare, usesHalves } from "../src/recipes.ts"
-import { menuItems, type MenuItem } from "../src/catalog.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { menuItems } from "./whatsapp-menu.ts"
 
 // Nothing here reads the database, but the cart imports it.
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"

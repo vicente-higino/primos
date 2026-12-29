@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { menuItems, type MenuItem } from "../src/catalog.ts"
+import type { MenuItem } from "../src/catalog.ts"
+import { menuItems } from "../tests/whatsapp-menu.ts"
 import { readChat, report, restaurantIn, tokens } from "./chatWords.ts"
 
 // Nothing below needs the network, and this makes sure of it.

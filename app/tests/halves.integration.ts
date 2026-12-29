@@ -9,7 +9,6 @@ import type { Group, MenuItem } from "../src/catalog.ts"
 
 // Milestone 50: one Sabores group for pizza halves. Run against a fresh, migrated verify_ database with PRIMOS_TEST=1.
 
-const soda = { Refrigerante: "Sem refrigerante" }
 async function order(item: MenuItem, changes: Record<string, string>) {
   const menu = await currentMenu()
   const now = new Date().toISOString()
@@ -23,7 +22,7 @@ const save = async (product: MenuItem) => publish({ version: (await currentMenu(
 test("pizza halves: seed, rules, one-time upgrade of legacy menus and unchanged orders", { skip: !isolated }, async () => {
   await setup()
   const seeded = await currentMenu()
-  const pizzas = seeded.items.filter(item => item.station === "Pizza")
+  const pizzas = seeded.items.filter(item => item.name !== "Pizza doce Média 30cm" && item.station === "Pizza")
   assert.equal(pizzas.length, 3)
   for (const pizza of pizzas) {
     assert.deepEqual(pizza.groups.map(g => g.label), ["Sabores", "Refrigerante"], pizza.name)
@@ -41,10 +40,10 @@ test("pizza halves: seed, rules, one-time upgrade of legacy menus and unchanged 
   assert.deepEqual([(await byName(gigante.name)).groups[0].min, (await byName(gigante.name)).groups[0].max], [1, 1], "one choice per half")
 
   // A menu published before this milestone: two identical half groups per pizza, Média's second half priced differently.
-  const legacy = (await currentMenu()).items.map(item => item.station !== "Pizza" ? item : {
+  const legacy = (await currentMenu()).items.map(item => !item.groups.some(g => g.label === "Sabores") ? item : {
     ...item, halfExtras: undefined, groups: item.groups.flatMap((g): Group[] => {
       if (!g.halves) return [g]
-      const { halves: _h, ...plain } = g
+      const { halves: _h, linkId: _l, ...plain } = g
       const second = plain.options.map((o, i) => ({ ...o, id: randomUUID(), price: item.name === "Pizza Média 30cm" && i === 0 ? o.price + 1 : o.price }))
       return [{ ...plain, label: "1ª metade" }, { ...plain, label: "2ª metade", options: second }]
     }),
@@ -53,7 +52,7 @@ test("pizza halves: seed, rules, one-time upgrade of legacy menus and unchanged 
   await db.menuRevision.create({ data: { version: before.version + 1, deviceId: "test", items: legacy } })
   const oldGigante = await byName("Pizza Gigante 45cm")
   const oldIds = oldGigante.groups[0].options.map(o => o.id)
-  const split = { "1ª metade": "Calabresa", "2ª metade": "Atum", ...soda }
+  const split = { "1ª metade": "Calabresa", "2ª metade": "Atum" }
   const placed = await order(oldGigante, split)
   assert.ok("lines" in placed)
   const placedTotal = placed.total
@@ -71,7 +70,7 @@ test("pizza halves: seed, rules, one-time upgrade of legacy menus and unchanged 
   }
   assert.deepEqual(g.groups[0].options.map(o => o.id), oldIds, "1ª metade option IDs kept")
   assert.deepEqual(m.groups.map(x => x.label), ["1ª metade", "2ª metade", "Refrigerante"], "differing halves left alone")
-  for (const item of upgraded.items.filter(i => i.station !== "Pizza")) {
+  for (const item of upgraded.items.filter(i => ![g, f, m].includes(i))) {
     assert.deepEqual(item, legacy.find(l => l.id === item.id), "other products unchanged")
   }
 
@@ -84,7 +83,7 @@ test("pizza halves: seed, rules, one-time upgrade of legacy menus and unchanged 
   assert.ok("lines" in again)
   assert.equal(again.total, placedTotal)
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: placed.id } })).total.toNumber(), placedTotal)
-  const whole = await order(g, { "1ª metade": "Calabresa", "2ª metade": "Calabresa", ...soda, "+Cheddar": "inteira" })
+  const whole = await order(g, { "1ª metade": "Calabresa", "2ª metade": "Calabresa", "+Cheddar": "inteira" })
   assert.ok("lines" in whole)
   const calabresa = g.groups[0].options.find(o => o.label === "Calabresa")!.price
   assert.equal(whole.total, Math.round((2 * calabresa + 2 * g.extras.find(e => e.label === "Cheddar")!.price) * 100) / 100)

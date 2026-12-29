@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { restaurant } from "./payment-tools.ts"
-import { audit } from "./operations.ts"
+import { audit, filled, plain as simple } from "./operations.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
 import { changeOrder, listOrders, searchOrders } from "../server/orders.ts"
@@ -36,11 +36,11 @@ export async function crm() {
   const fields = (name: string, part: Partial<ProfileFields> = {}): ProfileFields => ({ name, phone: String(++phone), shared: false, preferredName: "", business: false, whatsapp: "", email: "", document: "", birthday: null, origin: "", preferredSource: null, preferredMethod: null, status: "active", phones: [], addresses: [], preferences: [], tagIds: [], ...part })
   const person = async (name: string, part: Partial<ProfileFields> = {}) => run("saveProfile", { fields: fields(name, part) })
   const profile = (id: number) => get<Profile>("customers/" + id)
-  const menu = await currentMenu(), plain = menu.items.filter(i => !i.groups.length && !i.components?.length && i.availability === "active")
+  const menu = await currentMenu(), plain = menu.items.filter(i => simple(i) && !i.components?.length && i.availability === "active")
   type Ask = Partial<Omit<BenefitRequest, "expectedCents">> & { expectedCents?: number }
   type Input = { customerId?: number; items?: [index: number, quantity: number][]; ask?: Ask | null; part?: Record<string, unknown>; headers?: typeof boss }
-  const lines = (items: [number, number][] = [[0, 1]]) => items.map(([i, quantity]) => ({ productId: plain[i].id, name: plain[i].name, id: randomUUID(), quantity, stations: [plain[i].station], changes: {} }))
-  const subtotal = (items: [number, number][] = [[0, 1]]) => items.reduce((sum, [i, q]) => sum + Math.round(prepare(plain[i], {}).price * 100) * q, 0)
+  const lines = (items: [number, number][] = [[0, 1]]) => items.map(([i, quantity]) => ({ productId: plain[i].id, name: plain[i].name, id: randomUUID(), quantity, stations: [plain[i].station], changes: filled(plain[i]) }))
+  const subtotal = (items: [number, number][] = [[0, 1]]) => items.reduce((sum, [i, q]) => sum + Math.round(prepare(plain[i], filled(plain[i])).price * 100) * q, 0)
   const quote = async ({ customerId, items, ask, part = {}, headers = boss }: Input) => { const { expectedCents: _, ...asked } = ask ?? {}, d = part.delivery as { fee: string; areaId?: string; collection: string } | undefined
     return call<Quote>("POST", "crm/quote", headers, { source: part.source ?? "Counter", orderType: part.orderType ?? "Pickup", method: part.preferredMethod ?? (d && d.collection !== "prepaid" ? d.collection : null), areaId: d?.areaId ?? null, feeCents: d ? Math.round(Number(d.fee) * 100) : 0, customerId: customerId ?? null, newCustomer: false, lines: lines(items).map(({ stations: _s, ...l }) => l), asked: { ...noBenefits, ...asked } }) }
   /** A quoted order, sent with the total the quote gave. */

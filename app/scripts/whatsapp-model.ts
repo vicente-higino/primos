@@ -4,7 +4,7 @@
 import type { MenuItem } from "../src/catalog.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
-const { menuItems } = await import("../src/catalog.ts")
+const { menuItems } = await import("../tests/whatsapp-menu.ts")
 const { askModel, cost, requestBody, sellable, withOptions, worstCost } = await import("../server/messaging/live/model.ts")
 const { namedIn } = await import("../server/messaging/live/prices.ts")
 const { applyDecision, emptyCart } = await import("../server/messaging/live/cart.ts")

@@ -2,8 +2,9 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { cashback, crm, points, promotion, reward, today, when } from "./crm-tools.ts"
-import { audit, isolated } from "./operations.ts"
+import { audit, filled, isolated } from "./operations.ts"
 import { db } from "../server/db.ts"
+import { prepare } from "../src/recipes.ts"
 import { dispatch, manageCourier } from "../server/delivery.ts"
 import { listOrders } from "../server/orders.ts"
 import { lockCrm } from "../server/crm/common.ts"
@@ -178,7 +179,7 @@ test("tiers, referrals, dates, campaigns, limits and every way an order can end"
       // With costs known, a floor on the margin stops automatic offers and never sells below it.
       await set({ marginPercent: 9_900, marginHard: true })
       const auto = await offer("promotion", "Automática", promotion(amount(100)))
-      const ingredients = x.plain[0].parts.flatMap(p => p.ingredientId ?? [])
+      const ingredients = prepare(x.plain[0], filled(x.plain[0])).parts.flatMap(p => p.ingredientId ?? [])
       assert.equal(await why({}), "applied 100", "unknown costs are not a margin")
       await db.ingredient.updateMany({ where: { id: { in: ingredients } }, data: { unitCost: 1 } })
       assert.equal(await why({}), "Proteção de margem")

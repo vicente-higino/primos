@@ -1,53 +1,75 @@
 import assert from "node:assert/strict"
 import type { RestaurantOrder } from "../src/domain.ts"
 import test from "node:test"
-import { halfScale, menuItems, type Group } from "../src/catalog.ts"
+import { halfScale, menuItems, type Group, type Option, type Product } from "../src/catalog.ts"
+import { inChannel } from "../src/channelPrices.ts"
 import { demand, halfKeys, prepare } from "../src/recipes.ts"
 
-test("all 29 listing prices, routing and choices", () => {
-  const prices = [21,21,32,20.5,20.5,21,21,16,11,15,70.5,62.5,38.5,11,15,35.5,4,8,18,8,4,14.5,3,3,5,3.5,3.5,2,3.5]
+/** The meats, counted by unit under the option's id, as the order form fills them in. */
+const meat = (item: Product, choice = 0): Record<string, string> => Object.fromEntries(item.groups.filter(g => g.label === "Carne").map(g => ["#" + g.options[choice].id, String(g.min)]))
+
+test("all 33 products: price in the restaurant and in iFood, routing and choices", () => {
+  const prices = [19,19,26,17,17,18,18,12,6,11,63,51,36,10,14,34,3.5,7.5,9,7,3,10,3,3,5,3.5,3.5,2,3.5,45,8,18.99,35]
+  const ifood = [10,16,27,15.5,15.5,16,16,11,6,10,70.5,62.5,38.5,11,15,35.5,4,8,18,8,4,10.5,3,3,5,3.5,3.5,2,3.5,45,8,18.99,35]
+  const stations = { HotDog: [0], Grill: [1,2,3,4,5,6,7,8,9,31], Pizza: [10,11,12,32], Fryer: [13,14,15,29], Drinks: [16,17,18,19,21,30] }
   assert.equal(new Set(menuItems.map(item => item.name)).size, prices.length)
   for (const [i, item] of menuItems.entries()) {
-    const station = i === 0 ? "HotDog" : i < 10 ? "Grill" : i < 13 ? "Pizza" : i < 16 ? "Fryer" : i < 22 ? "Drinks" : "Packing"
+    const station = Object.entries(stations).find(([, list]) => list.includes(i))?.[0] ?? "Packing"
     assert.equal(prepare(item, {}, true).price, prices[i], item.name)
-    // A Sabores group is chosen per half; picking one flavour for both makes a whole pizza.
-    const pick = (g: Group, label: string): Record<string, string> => g.halves ? Object.fromEntries(halfKeys.map(k => [k, label])) : { [g.label]: label }
-    const choices: Record<string, string> = Object.assign({}, ...item.groups.map(g => pick(g, g.options[0].label)))
-    const base = prepare(item, choices)
+    assert.equal(prepare(inChannel({ ...item, prices: item.prices ?? {} }, "iFood"), {}, true).price, ifood[i], item.name + " in iFood")
+    // A halves group is chosen per half; picking one flavour for both makes a whole pizza. A counted group goes by the option's id.
+    const pick = (g: Group, option: Option): Record<string, string> => g.halves ? Object.fromEntries(halfKeys.map(k => [k, option.label])) : (g.max ?? 1) > 1 ? { ["#" + option.id]: String(g.min || 1) } : { [g.label]: option.label }
+    const required = item.groups.filter(g => g.min !== 0)
+    const choose = (group?: Group, option?: Option): Record<string, string> => Object.assign({}, ...required.filter(g => g !== group).map(g => pick(g, g.options[0])), group && option ? pick(group, option) : {})
+    const choices = choose(), base = prepare(item, choices)
     assert.deepEqual(base.stations, [...new Set([station, "Packing"])])
     for (const group of item.groups) {
       for (const option of group.options) {
-        const selected = prepare(item, { ...choices, ...pick(group, option.label) })
-        const halves = group.halves ? 2 : 1
-        assert.equal(selected.price, base.price - halves * group.options[0].price + halves * option.price)
+        const selected = prepare(item, choose(group, option)), units = group.halves ? 2 : group.min || 1
+        assert.equal(selected.price, base.price + units * (option.price - (group.min === 0 ? 0 : group.options[0].price)))
         assert.ok(selected.parts.some(part => part.instruction?.includes(option.label)))
       }
     }
     for (const extra of item.extras) {
       const changes = { ...choices, ["+" + extra.label]: station === "Pizza" ? "inteira" : "1" }
-      const expected = station === "Pizza" ? 14 : (i === 8 ? 4 : 6) + Number(extra.label === "Catupiry")
-      assert.equal(prepare(item, changes).price, base.price + expected)
+      const expected = station === "Pizza" ? 14 : (item.name === "Misto quente" ? 4 : 6) + Number(extra.label === "Catupiry")
+      assert.equal(prepare(item, changes).price, Math.round((base.price + expected) * 100) / 100)
     }
     for (const name of item.removable) {
       const removed = prepare(item, { ...choices, ["-" + name]: "remove" })
-      assert.ok(!removed.parts.some(p => p.name === name && p.amount))
+      assert.ok(!removed.parts.some(p => p.name === name && p.amount && !p.instruction))
     }
     assert.throws(() => prepare(item, { ...choices, "+unknown": "1" }))
   }
 })
 
+test("linked products share the same options, and only prices and quantities differ", () => {
+  const links = new Map<string, string>()
+  const same = (id: string, options: Option[]) => {
+    const shape = JSON.stringify(options.map(o => [o.id, o.label, o.parts.map(p => [p.name, p.unit, p.station, p.removable])]))
+    assert.equal(links.get(id) ?? shape, shape, id)
+    links.set(id, shape)
+  }
+  for (const item of menuItems) {
+    for (const group of item.groups) if (group.linkId) same(group.linkId, group.options)
+    if (item.extrasLinkId) same(item.extrasLinkId, item.extras)
+  }
+  assert.deepEqual([...links.keys()].sort(), ["adicionais-pizzas", "adicionais-sanduiches", "carnes-sanduiches", "refrigerante-pizzas", "sabores-pizzas"])
+})
+
 test("all 768 pairs of pizza halves and application limits", () => {
+  // Whole pizzas, as printed. Banana is not on the printed menu.
   const matrix = [
-    [35.25,35.25,37.75,39.25,35.25,37.75,38.25,37.75,37.75,35.25,38.25,39.25,39.25,36.25,39.25,36.25],
-    [31.25,31.25,31.25,33.75,31.25,32.75,33.25,31.75,32.75,31.75,32.75,33.75,33.75,31.75,33.75,31.75],
-    [19.25,19.25,22.75,26.25,19.25,21.75,22.75,22.75,21.75,19.25,21.75,26.25,26.25,21.75,26.25,21.75],
+    [63,63,66,68,63,65,66,66,64,64,64,67,70,64,67,72.5],
+    [51,52,54,57,51,54,54,54,53,53,53,56,58,53,57,63.5],
+    [36,36,38,39,36,37,38,38,37,37,37,39,41,37,39,43.5],
   ]
   for (const [i, prices] of matrix.entries()) {
     const pizza = menuItems[10 + i]
     assert.throws(() => prepare(pizza))
-    const plain = { "1ª metade":"Mussarela", "2ª metade":"Mussarela" }
-    if (i === 2) assert.equal(prepare(pizza, plain).price, 38.5)
-    else assert.throws(() => prepare(pizza, plain))
+    // The drink is optional.
+    assert.equal(prepare(pizza, { "1ª metade":"Mussarela", "2ª metade":"Mussarela" }).price, prices[0])
+    assert.equal(prepare(pizza, { "1ª metade":"Mussarela", "2ª metade":"Mussarela", "#refrigerante-guarana":"2" }).price, prices[0] + 28)
     // One Sabores group, chosen once per half under the same order-line keys as before.
     const flavours = pizza.groups.filter(g => g.halves)
     assert.equal(flavours.length,1)
@@ -56,32 +78,32 @@ test("all 768 pairs of pizza halves and application limits", () => {
     assert.equal(sabores.options.length,16)
     for (const [j, first] of sabores.options.entries()) {
       for (const [k, second] of sabores.options.entries()) {
-        const choices = { "1ª metade": first.label, "2ª metade": second.label, Refrigerante: "Sem refrigerante" }
-        assert.equal(prepare(pizza, choices).price, prices[j] + prices[k])
+        assert.equal(prepare(pizza, { "1ª metade": first.label, "2ª metade": second.label }).price, (prices[j] + prices[k]) / 2)
       }
     }
     // Kitchen text: one line for a whole pizza, one per half otherwise; a whole pizza uses the flavour's recipe twice.
-    const soda = { Refrigerante: "Sem refrigerante" }
-    const whole = prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Calabresa", ...soda })
+    const whole = prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Calabresa" })
     assert.deepEqual([...new Set(whole.parts.filter(p => p.instruction && !p.instruction.startsWith("Refrigerante")).map(p => p.instruction))], ["Inteira: Calabresa"])
     const size = pizza.name.slice(6) as keyof typeof halfScale
     assert.equal(whole.parts.filter(p => p.name === "Calabresa").reduce((sum, p) => sum + p.amount, 0), 2 * halfScale[size])
-    const split = prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Atum", ...soda })
+    const split = prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Atum" })
     assert.deepEqual([...new Set(split.parts.filter(p => p.instruction && !p.instruction.startsWith("Refrigerante")).map(p => p.instruction))], ["1ª metade: Calabresa", "2ª metade: Atum"])
-    assert.throws(() => prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Inexistente", ...soda }), /Seleção inválida/)
-    assert.throws(() => prepare(pizza, { "1ª metade": "Calabresa", ...soda }), /Seleção obrigatória/)
+    assert.throws(() => prepare(pizza, { "1ª metade": "Calabresa", "2ª metade": "Inexistente" }), /Seleção inválida/)
+    assert.throws(() => prepare(pizza, { "1ª metade": "Calabresa" }), /Seleção obrigatória/)
     const extras = Object.fromEntries(pizza.extras.slice(0,6).map(e => ["+" + e.label,"inteira"]))
-    assert.throws(() => prepare(pizza, { "1ª metade":"Banana","2ª metade":"Bacon",Refrigerante:"Sem refrigerante",...extras }))
+    assert.throws(() => prepare(pizza, { "1ª metade":"Banana","2ª metade":"Bacon",...extras }))
   }
 })
 
 test("double burgers, extras and completed orders", () => {
   const burger = menuItems.find(item => item.name === "X-duplo")!
-  const line = { id:"1", name:burger.name, quantity:7, ...prepare(burger) }
+  const line = { id:"1", name:burger.name, quantity:7, ...prepare(burger, meat(burger)) }
   const order: RestaurantOrder = { id:"1", number:"1", source:"Counter", customer:"", orderType:"Pickup", status:"new",
-    createdAt:"", promisedAt:"", lines:[line], total:147, stationTasks:[] }
+    createdAt:"", promisedAt:"", lines:[line], total:126, stationTasks:[] }
   assert.equal(new Map(demand([order])).get("Hambúrguer (un)"),14)
   assert.deepEqual(demand([{ ...order, status:"completed" }]),[])
-  assert.equal(prepare(burger,{"+Carne":"1"}).price,27)
-  assert.throws(() => prepare(burger,{"+Carne":"7","+Ovo":"1"}))
+  assert.equal(prepare(burger,{"#carne-hamburguer":"3"}).price,24)
+  assert.equal(prepare(burger,meat(burger,2)).price,28)
+  assert.throws(() => prepare(burger,{"#carne-hamburguer":"5"}))
+  assert.throws(() => prepare(burger,{...meat(burger),"+Bacon":"7","+Ovo":"1"}))
 })

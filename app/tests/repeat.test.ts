@@ -2,18 +2,20 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
 import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
-import { previewLine } from "../src/recipes.ts"
+import { initialChoices, previewLine } from "../src/recipes.ts"
 import { recentOrders, repeatOrder } from "../src/review.ts"
 
 const items: MenuItem[] = menuItems.map(item => ({ ...item, id: item.name, availability: "active", minutes: null, prices: {} }))
+/** The burgers' meat, counted by unit, as the order form fills it in. */
+const meat = (name: string) => initialChoices(items.find(item => item.name === name)!, items)
 const line = (name: string, changes: Record<string, string> = {}, quantity = 1): OrderLine =>
-  ({ id: "old-" + name, productId: name, name, quantity, stations: ["Grill"], changes })
+  ({ id: "old-" + name, productId: name, name, quantity, stations: ["Grill"], changes: { ...meat(name), ...changes } })
 const menuWith = (name: string, change: Partial<MenuItem>) => ({ version: 2, canEdit: false, items: items.map(item => item.name === name ? { ...item, ...change } : item) })
 let id = 0
 const repeat = (lines: OrderLine[], menu = menuWith("", {})) => repeatOrder({ lines }, "Phone", menu, () => "new-" + ++id)
 
 test("a repeated order keeps its choices and notes at today's channel prices", () => {
-  const old = { ...line("X-duplo", { "-Cebola crua": "remove", "+Bacon": "2" }, 3), notes: "Bem passado" }
+  const old = { ...line("X-duplo", { "-Cebola": "remove", "+Bacon": "2" }, 3), notes: "Bem passado" }
   const again = repeat([old], menuWith("X-duplo", { prices: { Phone: 30 } }))
   assert.deepEqual([again.flags, again.unavailable], [[], []])
   assert.deepEqual([again.lines[0].changes, again.lines[0].quantity, again.lines[0].notes], [old.changes, 3, "Bem passado"])
@@ -29,9 +31,9 @@ test("unavailable products are listed and left out", () => {
 
 test("only the choices that left the menu are dropped, and named", () => {
   const extras = items.find(item => item.name === "X-duplo")!.extras
-  const again = repeat([line("X-duplo", { "-Cebola crua": "remove", "+Bacon": "1", "+Ovo": "1" })],
+  const again = repeat([line("X-duplo", { "-Cebola": "remove", "+Bacon": "1", "+Ovo": "1" })],
     menuWith("X-duplo", { extras: extras.filter(extra => extra.label !== "Bacon") }))
-  assert.deepEqual(again.lines[0].changes, { "-Cebola crua": "remove", "+Ovo": "1" })
+  assert.deepEqual(again.lines[0].changes, { ...meat("X-duplo"), "-Cebola": "remove", "+Ovo": "1" })
   assert.equal(again.flags[0].text, "Saiu do cardápio: + Bacon")
   assert.equal(again.flags[0].id, again.lines[0].id)
 })
@@ -46,10 +48,10 @@ test("a flavour that left the menu is asked for again, never replaced", () => {
 
 test("sold-out choices and missing ingredients are flagged without changing the line", () => {
   const extras = items.find(item => item.name === "X-duplo")!.extras.map(extra => ({ ...extra, stockOut: extra.label === "Bacon" }))
-  const again = repeat([line("X-duplo", { "+Bacon": "1" })], menuWith("X-duplo", { extras, missing: ["Tomate cru"] }))
-  assert.equal(again.flags[0].text, "Esgotado: Bacon · Em falta: Tomate cru")
-  assert.deepEqual(again.lines[0].changes, { "+Bacon": "1" })
-  const same = repeat([line("X-duplo", { "-Tomate cru": "remove" })], menuWith("X-duplo", { missing: ["Tomate cru"] }))
+  const again = repeat([line("X-duplo", { "+Bacon": "1" })], menuWith("X-duplo", { extras, missing: ["Tomate"] }))
+  assert.equal(again.flags[0].text, "Esgotado: Bacon · Em falta: Tomate")
+  assert.deepEqual(again.lines[0].changes, { ...meat("X-duplo"), "+Bacon": "1" })
+  const same = repeat([line("X-duplo", { "-Tomate": "remove" })], menuWith("X-duplo", { missing: ["Tomate"] }))
   assert.deepEqual(same.flags, [], "already ordered without it")
 })
 

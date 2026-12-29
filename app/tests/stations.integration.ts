@@ -6,7 +6,7 @@ import { currentMenu, publish } from "../server/menu.ts"
 import { changeOrder, correctOrder, listOrders, saveOrder, stationQueue } from "../server/orders.ts"
 import { roleByName } from "../server/manager.ts"
 import type { ManagedStation } from "../src/stations.ts"
-import { audit, enroll, isolated, manager, sale, setup } from "./operations.ts"
+import { audit, enroll, filled, isolated, manager, sale, setup, unlinked } from "./operations.ts"
 
 test("stations are created, used, renamed, ordered and archived without touching history", { skip: !isolated }, async () => {
   const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
@@ -14,7 +14,7 @@ test("stations are created, used, renamed, ordered and archived without touching
   const get = (path: string, headers: Headers) => app.request("/api/" + path, { headers })
   const post = (path: string, headers: Headers, body: unknown) => app.request("/api/" + path, { method: "POST", headers, body: JSON.stringify(body) })
   try {
-    const secret = await setup()
+    const secret = await setup(unlinked)
     async function login(name: string, password: string) {
       const device = await enroll()
       const response = await post("session", device, { login: name, secret: password })
@@ -34,6 +34,7 @@ test("stations are created, used, renamed, ordered and archived without touching
       const { version, items } = await currentMenu()
       const item = items.find(i => i.id === productId)!
       return publish({ version, product: { ...item, station, parts: item.parts.map(p => ({ ...p, station })),
+        groups: item.groups.map(g => ({ ...g, options: g.options.map(o => ({ ...o, parts: o.parts.map(p => ({ ...p, station })) })) })),
         extras: item.extras.map(o => ({ ...o, station, parts: o.parts.map(p => ({ ...p, station })) })) } }, "test")
     }
 
@@ -61,7 +62,7 @@ test("stations are created, used, renamed, ordered and archived without touching
     await assert.rejects(setStation(burger, "Oven"), /Estação/)
     const order = await saveOrder({ ...await sale(), menuVersion: (await currentMenu()).version, ...await (async () => {
       const item = (await currentMenu()).items.find(i => i.id === burger)!
-      return { total: item.base, lines: [{ id: crypto.randomUUID(), name: item.name, productId: burger, quantity: 1, stations: [id], changes: {} }] }
+      return { total: item.base, lines: [{ id: crypto.randomUUID(), name: item.name, productId: burger, quantity: 1, stations: [id], changes: filled(item) }] }
     })() }, audit, false)
     assert.deepEqual(order.stationTasks.map(t => t.station), [id])
     assert.match((await db.printJob.findFirstOrThrow({ where: { orderId: order.id } })).label, /Montagem fria/)

@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { card, cashback, crm, points, promotion, reward, when } from "./crm-tools.ts"
-import { audit, isolated } from "./operations.ts"
+import { audit, filled, isolated } from "./operations.ts"
 import { lineOf } from "./financial-tools.ts"
 import { db } from "../server/db.ts"
+import { prepare } from "../src/recipes.ts"
 import { dispatch, manageCourier } from "../server/delivery.ts"
 import { changeInventory, inventory } from "../server/inventory.ts"
 import { dailyCrm } from "../server/crm/worker.ts"
@@ -70,7 +71,7 @@ test("a hundred and eighty days of offers and loyalty agree with independent acc
     await x.set({ action: "addFee", methodId: "credit", terminalId: null, effectiveFrom: first, rule: { percent: "3", fixed: "0", settlementDays: 30, businessDays: false, refundable: false } })
     await manageCourier({ action: "add", name: "Entregador Fictício" }, audit)
     const courier = await db.courier.findFirstOrThrow(), need = new Map<number, number>()
-    const recipe = (i: number) => plain[i].parts.filter(p => p.amount && p.ingredientId).map(p => [p.ingredientId!, Math.round(p.amount * 1000)] as const)
+    const recipe = (i: number) => prepare(plain[i], filled(plain[i])).parts.filter(p => p.amount && p.ingredientId).map(p => [p.ingredientId!, Math.round(p.amount * 1000)] as const)
     for (const id of new Set([...recipe(0), ...recipe(1)].map(([id]) => id))) await changeInventory({ action: "opening", id, quantity: "900000", minimum: "0", cost: "0.01" }, audit)
 
     // ---- People

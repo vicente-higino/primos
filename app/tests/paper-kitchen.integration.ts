@@ -12,7 +12,7 @@ import { stationTimes, timesReport } from "../server/times.ts"
 import type { StationsView } from "../src/stations.ts"
 import type { FailedSlip } from "../src/printing.ts"
 import type { TimesFilter } from "../src/times.ts"
-import { audit, enroll, isolated, manager, sale, setup } from "./operations.ts"
+import { audit, enroll, filled, isolated, manager, plain as simple, sale, setup } from "./operations.ts"
 
 test("a kitchen on paper finishes orders with one Pronto or none", { skip: !isolated }, async () => {
   const app = createApp({ demo: true, tls: true, checkDatabase: async () => {} })
@@ -33,10 +33,10 @@ test("a kitchen on paper finishes orders with one Pronto or none", { skip: !isol
     const read = (id: string) => db.order.findUniqueOrThrow({ where: { id }, include: { stationTasks: { where: { active: true }, include: { events: true } }, events: { orderBy: { id: "asc" } } } })
     const slips = async (orderId: string, kind: string) => db.printJob.findMany({ where: { orderId, kind }, orderBy: { id: "asc" } })
     // Two stations, so Embalagem has work too.
-    const menu = await currentMenu(), plain = menu.items.filter(i => !i.groups.length && !i.components?.length && i.availability === "active")
+    const menu = await currentMenu(), plain = menu.items.filter(i => simple(i) && !i.components?.length && i.availability === "active")
     const grill = plain.find(i => i.station === "Grill")!, drink = plain.find(i => i.station === "Drinks")!
     const order = async (fields: object = {}) => ({ ...await sale(), total: grill.base + drink.base,
-      lines: [grill, drink].map(i => ({ id: crypto.randomUUID(), productId: i.id, name: i.name, quantity: 1, stations: [i.station], changes: {} })), ...fields })
+      lines: [grill, drink].map(i => ({ id: crypto.randomUUID(), productId: i.id, name: i.name, quantity: 1, stations: [i.station], changes: filled(i) })), ...fields })
     const delivery = (fee = "5.00") => order({ orderType: "Delivery", source: "Phone", customer: "Cliente Fictício",
       delivery: { phone: "(21) 97777-0002", address: "Rua Fictícia, 20", reference: "", fee, minutes: 30, collection: "pix", tendered: "" } })
 

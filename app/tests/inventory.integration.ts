@@ -36,12 +36,14 @@ test("reservations, last unit race, corrections, consumption, receipts and count
     await assert.rejects(command({action:"configure",id:ingredient,minimum:"2",cost:"3",reason:"x",expected:{cost:2,minimum:2}}),/mudou/)
     await correctOrder({orderId:meanwhile.id,action:"cancel",status:"new",reason:"Teste",paymentId:null,deliveryVersion:null,revision:0},audit,true)
     const input1 = await sale(), input2 = await sale()
-    for (const input of [input1,input2]) input.lines[0].changes={"+Carne":"1"}
+    for (const input of [input1,input2]) input.lines[0].changes={"#carne-hamburguer":"2"}
     const race = await Promise.allSettled([input1,input2].map(s => saveOrder(s,audit,false)))
     assert.equal(race.filter(r=>r.status==="fulfilled").length,1)
     assert.equal((await item()).reserved,initial+2)
     const menu = await stockMenu()
-    assert.equal(available(menu.items.find(i=>i.name==="X-tudo")!,menu.items),false)
+    const short = menu.items.find(i=>i.name==="X-tudo")!
+    assert.equal(short.groups[0].options[0].stockOut,true)
+    assert.equal(available(short,menu.items),true,"another meat is left")
     const winner = race.find(r => r.status==="fulfilled")!.value
     const correction = {orderId:winner.id,action:"edit",status:"new",reason:"Sem extra",paymentId:null,deliveryVersion:null,revision:0}
     await correctOrder(correction,audit,true,await sale())

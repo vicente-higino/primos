@@ -134,10 +134,11 @@ const item = (name: string, reais: number, extra: Partial<MarketItem> = {}): Mar
   ({ name, quantity: 1, unitCents: Math.round(reais * 100), options: [], ...extra })
 
 export function example(kind: ExampleKind, now = Date.now()): MarketDetails {
-  const burger = item("X-tudo", 21, { quantity: 2, notes: "Um deles sem cebola", options: [{ group: "Adicionais", name: "Bacon", quantity: 1, unitCents: 600 }] })
-  const dog = item("Cachorro quente (20cm)", 21, { options: [{ group: "Recheio", name: "Salsicha", quantity: 1, unitCents: 0 }] })
+  const meat = (quantity: number) => ({ group: "Carne", name: "Hambúrguer", quantity, unitCents: 0 })
+  const burger = item("X-tudo", 16, { quantity: 2, notes: "Um deles sem cebola", options: [meat(1), { group: "Adicionais", name: "Bacon", quantity: 1, unitCents: 600 }] })
+  const dog = item("Cachorro quente (20cm)", 10, { options: [{ group: "Recheio", name: "Salsicha", quantity: 1, unitCents: 0 }] })
   const items = kind === "unknown" ? [item("Lanche especial do app", 24, { code: "APP-ESPECIAL", options: [{ group: "Molhos", name: "Molho verde", quantity: 1, unitCents: 200 }] })]
-    : kind === "pickup" ? [dog] : kind === "cash" ? [item("Big primo", 32), dog] : [burger]
+    : kind === "pickup" ? [dog] : kind === "cash" ? [item("Big primo", 27, { options: [meat(2)] }), dog] : [burger]
   const subtotalCents = items.reduce((sum, i) => sum + i.quantity * (i.unitCents + i.options.reduce((s, o) => s + o.quantity * o.unitCents, 0)), 0)
   const pickup = kind === "pickup"
   const scheduledFor = kind === "scheduled" ? new Date(now + 3 * 3_600_000).toISOString() : undefined

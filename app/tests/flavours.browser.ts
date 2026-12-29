@@ -14,9 +14,12 @@ const save = async (item: MenuItem, change: (g: MenuItem["groups"][number]) => M
   publish({ version: (await currentMenu()).version, product: { ...item, groups: item.groups.map(g => g.halves ? change(g) : g) } }, "test")
 
 await browserTest(async ({ screen, button, fit }) => {
+  // The sweet pizza is chosen whole here, so its flavours are not offered to the other three.
+  const sweet = (await currentMenu()).items.find(i => i.name === "Pizza doce Média 30cm")!
+  await save(sweet, ({ halves: _h, ...g }) => g)
   for (const [width, height, device] of [[1366, 768, "desktop"], [390, 844, "mobile"], [844, 390, "mobile"]] as const) {
     // Separate lists again, where Média lacks Banana and makes Atum without onion.
-    for (const item of await load()) await save(item, ({ linkId: _l, ...g }) => ({ ...g, options: copyOptions(g.options, item.station, item.station) }))
+    for (const item of await load()) await save(item, ({ linkId: _l, ...g }) => ({ ...g, options: copyOptions(g.options, item.station, item.station).map(o => ({ ...o, prices: undefined })) }))
     const [first] = await load()
     if (!flavour(first, "Banana")) await save(first, g => ({ ...g, options: [...g.options, { label: "Banana", price: 36.25, parts: [{ name: "Banana", amount: 2.25, unit: "porção", station: "Pizza" }] }] }))
     await save((await load())[2], g => ({ ...g, options: g.options.filter(o => o.label !== "Banana" && o.label !== "Palmito")
@@ -100,7 +103,7 @@ await browserTest(async ({ screen, button, fit }) => {
 
     // Ordinary lists choose several too, and Unir sabores is gone.
     await button(page, "Unir sabores").waitFor({ state: "hidden" })
-    await press("Editar grupo Refrigerante de Pizza Média 30cm")
+    await press("Editar grupo Cobertura de Batata grande 460g")
     await press("Selecionar")
     await press("Marcar todas")
     assert.ok(await button(page, "Excluir").isDisabled())

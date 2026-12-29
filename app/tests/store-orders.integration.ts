@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
-import { isolated } from "./operations.ts"
+import { isolated, plain as simple } from "./operations.ts"
 import { far, near, nowhere, place, store } from "./store-tools.ts"
 import { db } from "../server/db.ts"
 import { forgetRankings } from "../server/store/catalog.ts"
@@ -116,7 +116,7 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
   })
 
   await t.test("an ingredient that ran out is shown before sending", async () => {
-    const { items } = await currentMenu(), item = items.find(i => i.availability === "active" && !i.groups.length && i.removable.length && i.parts.some(p => i.removable.includes(p.name)))!
+    const { items } = await currentMenu(), item = items.find(i => i.availability === "active" && simple(i) && i.removable.length && i.parts.some(p => i.removable.includes(p.name)))!
     const name = item.removable.find(r => item.parts.some(p => p.name === r))!, ingredientId = item.parts.find(p => p.name === name)!.ingredientId!
     const waiting = await s.sent({ lines: [line(item)] })
     await db.ingredient.update({ where: { id: ingredientId }, data: { available: false } })

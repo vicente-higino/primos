@@ -8,7 +8,7 @@
     "status": "preparing",
     "ageMinutes": 8,
     "promiseInMinutes": 14,
-    "total": 40,
+    "total": 35,
     "lines": [
       {
         "id": "1048-a",
@@ -19,7 +19,8 @@
           "Packing"
         ],
         "changes": {
-          "-Cebola crua": "remove"
+          "#carne-hamburguer": "1",
+          "-Cebola": "remove"
         }
       },
       {
@@ -54,7 +55,7 @@
     "status": "new",
     "ageMinutes": 3,
     "promiseInMinutes": 12,
-    "total": 79.5,
+    "total": 68.5,
     "lines": [
       {
         "id": "1049-a",
@@ -68,7 +69,7 @@
         "changes": {
           "1ª metade": "Calabresa",
           "2ª metade": "Portuguesa",
-          "Refrigerante": "1× Guaraná Antarctica 1,5 L"
+          "#refrigerante-guarana": "1"
         }
       }
     ]
@@ -82,7 +83,7 @@
     "status": "ready",
     "ageMinutes": 16,
     "promiseInMinutes": -2,
-    "total": 36,
+    "total": 33,
     "lines": [
       {
         "id": "1050-a",
@@ -98,7 +99,7 @@
       },
       {
         "id": "1050-b",
-        "name": "Batata média 215g",
+        "name": "Batata média 210g",
         "quantity": 1,
         "stations": [
           "Fryer",
@@ -116,7 +117,7 @@
     "status": "preparing",
     "ageMinutes": 5,
     "promiseInMinutes": 9,
-    "total": 25,
+    "total": 21.5,
     "lines": [
       {
         "id": "1051-a",
@@ -125,7 +126,10 @@
         "stations": [
           "Grill",
           "Packing"
-        ]
+        ],
+        "changes": {
+          "#carne-hamburguer": "2"
+        }
       },
       {
         "id": "1051-b",

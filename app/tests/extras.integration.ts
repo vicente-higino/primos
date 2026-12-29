@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { randomUUID } from "node:crypto"
-import { audit, isolated, setup } from "./operations.ts"
+import { audit, isolated, setup, unlinked } from "./operations.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 import { saveOrder } from "../server/orders.ts"
 import { setIngredientAvailability, stockMenu } from "../server/stock.ts"
@@ -24,7 +24,7 @@ async function order(item: MenuItem, changes: Record<string, string>) {
 }
 
 test("linked add-ons keep prices and quantities per product; removable option ingredients", { skip: !isolated }, async () => {
-  await setup()
+  await setup(unlinked)
   const G = "Pizza Gigante 45cm", F = "Pizza Família 40cm", M = "Pizza Média 30cm"
   let g = await byName(G), f = await byName(F)
   assert.equal(amount(extra(g, "Cheddar"), "Cheddar"), 2.25)
@@ -79,8 +79,8 @@ test("linked add-ons keep prices and quantities per product; removable option in
   // Removable option ingredient: Cebola on Média's Calabresa. Base parts cannot carry the flag.
   const media = await byName(M)
   await save({ ...media, parts: media.parts.map(p => ({ ...p, removable: true })),
-    groups: media.groups.map(gr => !gr.halves ? gr : { ...gr, options: gr.options.map(o => o.label !== "Calabresa" ? o
-      : { ...o, parts: o.parts.map(p => p.name === "Cebola" ? { ...p, removable: true } : p) }) }) })
+    groups: media.groups.map(gr => !gr.halves ? gr : { ...gr, options: gr.options.map(o => ({ ...o,
+      parts: o.parts.map(p => ({ ...p, removable: o.label === "Calabresa" && p.name === "Cebola" })) })) }) })
   const stored = await byName(M)
   assert.equal(stored.groups[0].options.find(o => o.label === "Calabresa")!.parts.find(p => p.name === "Cebola")!.removable, true)
   assert.ok(stored.parts.every(p => p.removable === undefined), "base recipe keeps the product list")

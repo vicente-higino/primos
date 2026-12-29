@@ -10,6 +10,7 @@ import { forgetVerified, sendDue } from "../server/messaging/live/send.ts"
 import { currentMenu } from "../server/menu.ts"
 import type { SettingName } from "../src/settings.ts"
 import { setup } from "./operations.ts"
+import { menuItems } from "./whatsapp-menu.ts"
 
 const hex = () => randomBytes(32).toString("hex")
 export const ana = "+5511900000201", rui = "+5511900000202", stranger = "+5511900000299", house = "+5511900000100"
@@ -33,7 +34,7 @@ export const item = (product: number, more: Partial<Decision["edits"][number]> =
 
 /** The restaurant's computer, the provider's webhook and stand-ins of both providers, all in one disposable database. Nothing leaves this process. */
 export async function world(changes: Partial<Record<SettingName, string>> = {}) {
-  const secret = await setup()
+  const secret = await setup(menuItems)
   // Only a disposable database gets here. The agent refuses a demonstration.
   await db.serviceState.update({ where: { id: 1 }, data: { origin: "local" } })
   forgetVerified()

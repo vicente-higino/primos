@@ -15,6 +15,9 @@ test("a flavour costs more in one channel, and the order follows its channel", a
   const menu = async () => await (await page.request.get("/api/menu", { headers })).json() as { version: number; items: MenuItem[] }
   const flavours = async () => (await menu()).items.find(i => i.name === pizza)!.groups.find(g => g.halves)!.options
   const start = await menu(), item = start.items.find(i => i.name === pizza)!, group = item.groups.find(g => g.halves)!, at = (label: string) => group.options.findIndex(o => o.label === label)
+  // Apart from the other sizes, at one price for every channel.
+  const alone = { ...item, groups: item.groups.map(g => g !== group ? g : { label: g.label, halves: true, options: g.options.map(({ id: _, prices: _p, ...o }) => o) }) }
+  expect((await page.request.post("/api/menu", { headers, data: { version: start.version, product: alone } })).ok()).toBe(true)
   const shot = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: info.outputPath(name + ".png") })
@@ -28,7 +31,7 @@ test("a flavour costs more in one channel, and the order follows its channel", a
     await tap(editor.getByRole("group", { name: "Mostrar preços de" }).getByRole("button", { name: "iFood" }))
     const price = editor.getByLabel(`Preço da opção ${at("Calabresa") + 1} · iFood`, { exact: true })
     await expect(price).toHaveValue("")
-    await expect(price).toHaveAttribute("placeholder", /31,25/)
+    await expect(price).toHaveAttribute("placeholder", /26,00/)
     await price.fill("35.5")
     await shot("channel")
     // Two more at once, 10% over the normal price.
@@ -41,16 +44,16 @@ test("a flavour costs more in one channel, and the order follows its channel", a
     await bulk.getByLabel("Percentual (%)").fill("10")
     await shot("bulk")
     await tap(button(bulk, "Aplicar"))
-    await expect(editor.getByLabel(`Preço da opção ${at("Portuguesa") + 1} · iFood`, { exact: true })).toHaveValue("37.13")
+    await expect(editor.getByLabel(`Preço da opção ${at("Portuguesa") + 1} · iFood`, { exact: true })).toHaveValue("31.35")
     await expect(editor.getByRole("group", { name: "Mostrar preços de" }).getByRole("button", { name: /^iFood/ })).toContainText("3 próprios")
     for (const each of await editor.getByRole("button").all()) if (await each.isVisible()) expect((await each.boundingBox())!.height, await each.innerText()).toBeGreaterThanOrEqual(47.5)
     // The normal prices are as they were.
     await tap(button(editor, "Normal"))
-    await expect(editor.getByLabel(`Preço da opção ${at("Calabresa") + 1}`, { exact: true })).toHaveValue("31.25")
+    await expect(editor.getByLabel(`Preço da opção ${at("Calabresa") + 1}`, { exact: true })).toHaveValue("26")
     await tap(button(editor, "Publicar alterações"))
     await expect(editor).toHaveCount(0)
     const saved = await flavours()
-    expect(saved.flatMap(o => o.prices ? [[o.label, o.price, o.prices]] : [])).toEqual([["Calabresa", 31.25, { iFood: 35.5 }], ["Portuguesa", 33.75, { iFood: 37.13 }], ["Atum", 32.75, { iFood: 36.03 }]])
+    expect(saved.flatMap(o => o.prices ? [[o.label, o.price, o.prices]] : [])).toEqual([["Calabresa", 26, { iFood: 35.5 }], ["Portuguesa", 28.5, { iFood: 31.35 }], ["Atum", 26.5, { iFood: 29.15 }]])
     await expect(page.getByText(/Preços por canal/).first()).toBeVisible()
 
     await openView(page, "Pedidos", tap)
@@ -59,8 +62,7 @@ test("a flavour costs more in one channel, and the order follows its channel", a
     await dialog.getByRole("searchbox").first().fill("família")
     await tap(button(dialog, "Adicionar " + pizza))
     await tap(dialog.getByRole("button", { name: /^Calabresa(?! com)/ }))
-    const normal = item.base + 62.5, ifood = item.base + 71
-    await tap(button(dialog, "Sem refrigerante"))
+    const normal = item.base + 52, ifood = item.base + 71
     await expect(dialog.getByText(money(normal)).filter({ visible: true }).first()).toBeVisible()
     await tap(button(dialog, "Dados"))
     const channel = dialog.getByRole("group", { name: "Canal" })

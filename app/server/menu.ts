@@ -2,7 +2,7 @@ import { halfKeys, minimumCharge, usesHalves } from "../src/recipes.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { isDeepStrictEqual } from "node:util"
 import type { Prisma } from "../generated/prisma/client.ts"
-import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group } from "../src/catalog.ts"
+import { halfScale, type MenuItem, type Option, type Portion, type Product, type Group, type SeedProduct } from "../src/catalog.ts"
 import { ingredientKey } from "../src/stock.ts"
 import { allowsDefault, linkedRules } from "../src/groupRules.ts"
 import { changedPrices, channels, inChannel, pricedAs } from "../src/channelPrices.ts"
@@ -19,20 +19,31 @@ export class MenuInvalid extends Error {}
 /** An order line needs an ingredient marked Esgotado. */
 export class Shortage extends MenuInvalid {}
 
-function identify(product: Product): MenuItem {
-  const assign = (option: Option) => ({ ...option, id: randomUUID() })
+function identify(product: SeedProduct, id: (option: Option, linkId?: string) => string = () => randomUUID()): MenuItem {
   return {
-    ...product, id: randomUUID(), availability: "active", minutes: null, prices: {},
-    groups: product.groups.map(group => ({ ...group, options: group.options.map(assign) })),
-    extras: product.extras.map(assign),
+    ...product, id: randomUUID(), availability: "active", minutes: null, prices: product.prices ?? {},
+    groups: product.groups.map(group => ({ ...group, options: group.options.map(o => ({ ...o, id: o.id ?? id(o, group.linkId) })) })),
+    extras: product.extras.map(o => ({ ...o, id: o.id ?? id(o, product.extrasLinkId) })),
   }
 }
 
-export async function ensureMenu() {
+/** Options of a linked list have the same id in every product, as publishing leaves them. */
+function identifyAll(products: SeedProduct[]) {
+  const shared = new Map<string, string>()
+  return products.map(product => identify(product, ({ label }, linkId) => {
+    if (!linkId) return randomUUID()
+    const key = linkId + " " + label, id = shared.get(key) ?? randomUUID()
+    shared.set(key, id)
+    return id
+  }))
+}
+
+/** Tests may start from another menu. */
+export async function ensureMenu(seed?: SeedProduct[]) {
   if (!await db.menuRevision.findUnique({ where: { version: 1 }, select: { version: true } })) {
     const { menuItems } = await import("../src/catalog.ts")
     await db.$transaction(async tx => {
-      const items = await resolveIngredients(tx, menuItems.map(identify))
+      const items = await resolveIngredients(tx, identifyAll(seed ?? menuItems))
       await tx.menuRevision.createMany({ data: [{ version: 1, items }], skipDuplicates: true })
     })
   }
