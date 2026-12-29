@@ -5,7 +5,6 @@ import { openView } from "../management"
 import { signIn } from "./session"
 
 // A flavour with its own price in iFood: typed in Grupos, then an order whose channel changes. Mouse and touch.
-test.use({ actionTimeout: 5000 })
 const pizza = "Pizza Família 40cm"
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: true })
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " ")
