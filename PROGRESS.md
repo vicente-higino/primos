@@ -5,7 +5,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## WhatsApp agent: 600 without the options lookup
 
-Paid run on 2026-12-30 with `consultar_opcoes` switched off for the test only (`WA_NO_LOOKUP=1`), on 60 new sentence patterns (`tests/whatsapp-holdout-cases-16.ts`), US$ 0.101 of the US$ 0.20 proposed. **The lookup stays in the code, and on, by the owner's choice.**
+Paid run on 2026-12-30 without `consultar_opcoes`, on 60 new sentence patterns (`tests/whatsapp-holdout-cases-16.ts`), US$ 0.101 of the US$ 0.20 proposed. **The owner then had it switched off in the real agent too** (`noLookup` in `live/worker.ts`). Its code and tests stay, and `WA_LOOKUP=1` brings it back in the conversation tests.
 
 | 600 conversations each | As expected | Second tries | Slowest twentieth of the readings |
 |---|---|---|---|

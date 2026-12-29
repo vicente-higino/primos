@@ -52,7 +52,7 @@ export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
   /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
   /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true
-  /** Only for tests: the model cannot look options up, to compare it with and without. */ noLookup?: true }
+  /** The model cannot look options up. On in the real agent (owner decision, 2026-12-30): the menu has their numbers, and the lookup only brought second calls. */ noLookup?: true }
 
 /** The published hours of the store at this moment, and when they open or close next. */
 export async function serviceHours(tx: Tx | typeof db, now: number): Promise<{ hours: boolean; open: boolean; change: number | null }> {
