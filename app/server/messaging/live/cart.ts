@@ -25,7 +25,7 @@ import { areaAt } from "../../store/orders.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, fixedIngredient, friesNamed, hasSauce, lacksCheese, leftOut, sharedAmong, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
+import { accounted, alreadyWith, askedTimes, byChoice, choicesOff, countMismatch, fixedIngredient, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatch, sharedAmong, listed, mentioned, parts, plainlyOff, relishOff, removals, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra } from "./prices.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -244,6 +244,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     return !(again && once)
   })
   const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = parts(text, adds.length), heard = recent + "\n" + text
+  const verify = new Map<string, string>(), substitutions = new Set<MenuItem>()
   let checkRemoval = false
   for (const given_ of edits) {
     let edit = given_
@@ -256,7 +257,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
     // Heard again from the conversation, not asked for again.
     if (edit.op === "add" && cart.lines.some(l => l.productId === named.id) && !d.edits.some(e => e.op === "set") && !asksFor(text, named.name)) continue
     const better = edit.op === "add" && spoke ? alreadyWith(product, products, spoke[adds.indexOf(edit)]) : null
-    if (better) { leads.push(words.already(better.product.name, better.with)); edit = { ...edit, product: products.indexOf(better.product) + 1, extras: [] }; product = better.product }
+    if (better) { substitutions.add(product); leads.push(words.already(better.product.name, better.with)); edit = { ...edit, product: products.indexOf(better.product) + 1, extras: [] }; product = better.product }
     const own = edit.op === "add" ? spoke?.[adds.indexOf(given_)] ?? "" : d.edits.length === 1 ? text : ""
     const line = describe(edit, product, text, old?.productId === product.id ? old.changes : {}, leads, heard, new Set(cart.lines.filter(l => l.productId === product.id).flatMap(l => Object.keys(l.changes))), own, products)
     if ("body" in line) { later.push(line); continue }
@@ -278,6 +279,7 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
       const choices = (l: LiveLine) => JSON.stringify(Object.entries({ ...defaults, ...l.changes }).sort())
       if (choices(previous) === choices(line)) continue
     }
+    if (own) verify.set(old?.id ?? line.id, own)
     if (old) next.lines = next.lines.map(l => l.id === old.id ? { ...line, id: old.id } : l)
     else next.lines.push(line)
   }
@@ -377,6 +379,17 @@ export function applyDecision(cart: LiveCart, d: Decision, text: string, { produ
   if (unsaid && !later.length) later.push(payQuestion(ways, next.type))
   if (next.lines.reduce((sum, l) => sum + l.quantity, 0) > unitsLimit) return { cart: next, answer: { body: words.large, hand: "Pedido grande" } }
   const lead = leads.length ? [...new Set(leads)].join("\n") : undefined
+  // Never let an inconsistent draft reach pricing or a later payment-only reply.
+  if (next.lines.length && (!later.length || later[0].asked === "payment")) {
+    const review = (reason: string) => ({ cart, answer: { body: words.checkOrder, hand: reason + " para conferir no pedido" } })
+    if (!cart.lines.length && countMismatch(text, written.filter(p => !substitutions.has(p)), next.lines)) return review("Quantidade ou item")
+    for (const line of next.lines) {
+      const own = verify.get(line.id) ?? (!edits.length && next.lines.length === 1 ? text : "")
+      const product = own && products.find(p => p.id === line.productId)
+      const issue = product && lineMismatch(product, line, own)
+      if (issue) return review(issue)
+    }
+  }
   if (!later.length) return { cart: next, lead }
   next.asked = later[0].asked
   return { cart: next, answer: later[0], lead }

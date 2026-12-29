@@ -75,6 +75,7 @@ export const words = {
   unknown: (text: string) => `Não encontrei "${text}" no cardápio. Quer escolher outra opção?`,
   choose: (product: string, group: string, options: string[]) => `No item ${product}, falta escolher ${group.toLowerCase()}. Temos: ${some(options, 40)}.`,
   addon: (product: string, options: string[]) => options.length ? `Em ${product} dá para acrescentar: ${some(options)}. Qual você quer?` : `Em ${product} não dá para acrescentar nada. Deixo como é?`,
+  checkOrder: "Preciso conferir um detalhe do seu pedido. Vou chamar a equipe antes de confirmar.",
   checkRemoval: "Preciso conferir com a equipe se dá para tirar esse ingrediente. Vou chamar alguém antes de confirmar o pedido.",
   without: (product: string, options: string[]) => options.length ? `De ${product} dá para tirar: ${some(options, 14)}. O que eu tiro?` : `De ${product} não dá para tirar nada. Deixo como é?`,
   line: "Qual item do pedido você quer mudar?",

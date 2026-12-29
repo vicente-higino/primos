@@ -1,5 +1,7 @@
 import type { MenuItem } from "../../../src/catalog.ts"
 import { normalize } from "../../../src/search.ts"
+import { halfKeys } from "../../../src/recipes.ts"
+import type { LiveLine } from "./cart.ts"
 import { spoken } from "./prices.ts"
 
 /**
@@ -269,6 +271,61 @@ export function fixedIngredient(product: MenuItem, changes: Record<string, strin
   if (!gone.length) return false
   const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id]))
   return [...product.parts, ...chosen.flatMap(o => o.parts)].some(p => !p.removable && flat(p.name) !== flat(product.name) && !product.removable.includes(p.name) && wordsOf(p.name).every(w => gone.includes(w)))
+}
+
+/** Check the assembled lines independently of the model's indices. Only count a quantity
+ * immediately before a full menu name. Two differently prepared units still count as two. */
+export function countMismatch(text: string, named: MenuItem[], lines: LiveLine[]) {
+  const said = goods(text)
+  for (const product of named) {
+    const name = flat(product.name).replace(/ \d+ ?cm$/, "").replace(/\s/g, "")
+    let expected = 0
+    for (const [i, word] of said.entries()) {
+      const count = numbers[word] ?? (/^\d{1,2}x?$/.test(word) ? parseInt(word, 10) : 0)
+      if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
+      let joined = ""
+      for (let j = i + 1; j < said.length && joined.length < name.length; j++) joined += said[j].length > 3 ? said[j].replace(/s$/, "") : said[j]
+      if (joined === name) expected += count
+    }
+    // "Um X-tudo ... aliás faz dois" replaces the earlier count in this same turn.
+    if (expected && named.length === 1) {
+      const correction = /\b(?:alias|na verdade|corrigindo) (?:faz |quero |manda )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
+      if (correction) expected = numbers[correction] ?? (/^\d{1,2}$/.test(correction) ? Number(correction) : expected)
+    }
+    if (expected && lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0) !== expected) return true
+  }
+  return false
+}
+
+/** Compare only the words attributable to this item. A street or a payment amount cannot name a topping. */
+export function lineMismatch(product: MenuItem, line: LiveLine, own: string): string | null {
+  const text = goods(own).join(" "), changes = line.changes
+  if (!text) return null
+  if (plainlyOff(product, text).some(name => !changes["-" + name])) return "Ingrediente"
+  const gone = takenOff(text)
+  for (const group of product.groups) {
+    const chosen = group.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])
+    if (chosen.some(o => o.parts.some(p => p.removable && wordsOf(p.name).every(w => gone.includes(w)) && !changes["-" + p.name]))) return "Ingrediente"
+    if (!group.halves || !halfKeys.every(key => changes[key])) continue
+    const phrase = " " + text.split(/\b(?:sem|menos|tira|extra|adicional)\b/)[0].trim() + " "
+    // "Mussarela com calabresa" can name a topping. A flavour itself can also contain "com".
+    const selected = halfKeys.map(key => flat(changes[key]))
+    const topping = product.extras.find(e => phrase.endsWith(" com " + flat(e.label) + " "))
+    const flavourText = topping && selected.some(name => phrase.includes(" " + name + " com " + flat(topping.label) + " "))
+      ? phrase.slice(0, -("com " + flat(topping.label) + " ").length) : phrase
+    const named = group.options.filter(o => flavourText.includes(" " + flat(o.label) + " "))
+    const flavours = named.filter(o => !named.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " ")))
+    if (flavours.some(o => !halfKeys.some(key => changes[key] === o.label))) return "Sabor"
+    if (flavours.length === 1 && !/\b(meia|meio|metade|troca\w*)\b/.test(text) && halfKeys.some(key => changes[key] !== flavours[0].label)) return "Sabor"
+  }
+  for (const extra of product.extras) {
+    const label = flat(extra.label), phrase = " " + text + " "
+    if (!phrase.includes(" " + label + " extra ") && !phrase.includes(" extra de " + label + " ") && !phrase.includes(" adicional de " + label + " ")) continue
+    if (heard(gone, extra.label).length) continue
+    const value = changes["+" + extra.label], count = spoken(product.name, extra.label, text).count
+    if (!value || (count && /^\d+$/.test(value) && Number(value) !== count)) return "Adicional"
+  }
+  return null
 }
 
 /** Everything that may be left out of a product as chosen, for whoever asked to take off something else. */

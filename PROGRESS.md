@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp order verification
+
+Before offering a summary, compare clear item counts, ingredient removals, extras and pizza flavours against the assembled draft. A detected mismatch keeps the previous cart and goes to staff without a confirmation button. The check uses the current menu and customer text locally. It cannot resolve every ambiguous request or assign words to a line when the items cannot be separated.
+
+All 32 parts of `npm test -- changed` passed across the run and the unit retry, including the six WhatsApp suites. The initial unit failures exposed topping names shared with flavours and ingredient tests where the simulated form always said one. After correcting both, 278 unit tests passed. No provider calls. Next, verify with the approved pilot before wider use.
+
 ## WhatsApp conversation review in Brazilian Portuguese
 
 The agent now distinguishes questions from approval, honours polite stop requests, flags dietary restrictions and complaints locally, and keeps draft items through pre-consent questions. Price, timing and status questions use the restaurant's own data. Corrections, item-specific omissions, extras, pizza sizes and flavours are checked against what the customer wrote and the available choices. A request to remove a fixed ingredient goes to the team.

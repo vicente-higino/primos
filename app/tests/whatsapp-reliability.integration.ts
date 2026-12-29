@@ -479,6 +479,20 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     await fresh()
   })
 
+  await t.test("a mismatched quantity cannot be confirmed or revived by a payment reply", async () => {
+    await fresh()
+    const before = (await w.orders()).length
+    const reply = await w.say("dois x-tudo pra retirar no pix")
+    assert.match(reply, /conferir um detalhe/)
+    assert.doesNotMatch(reply, /Confirmar pedido/)
+    const chat = await w.chat()
+    assert.equal(chat.state, "waiting")
+    assert.equal(await db.waQuote.count({ where: { chatId: chat.id, state: "open" } }), 0)
+    await w.say("pix")
+    assert.equal((await w.orders()).length, before)
+    await fresh()
+  })
+
   await t.test("questions never give consent or place an order, even after reading the summary", async () => {
     const before = (await w.orders()).length
     for (const question of ["sim?", "pode?", "confirmar?"]) {
