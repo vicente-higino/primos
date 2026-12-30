@@ -6,7 +6,7 @@ import { ordersChanged } from "../live.ts"
 import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
 import { correct } from "../messaging/live/correct.ts"
-import { answersView, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
+import { answersView, readyAnswers, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
 import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
 import { examples, performance, reviewCorrection } from "../messaging/live/performance.ts"
@@ -94,6 +94,11 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     // The rules of each text are said by the server, in words for whoever wrote it.
     await saveText(parse(z.strictObject({ key: z.enum(textKeys), text: z.string().max(2000).refine(s => Buffer.from(s).toString() === s), seen: z.number().int().min(0).max(2_147_483_647) }), await readJson(c), "Confira o texto."), { actor, deviceId: c.var.device.id })
     return c.json(await textsView(true))
+  })
+  // Only what may be put in a reply. Writing them is still for whoever controls the agent.
+  app.get("/api/whatsapp/ready", async c => {
+    if (!inboxAccess(c).access["messaging.reply"]) forbidden()
+    return c.json(await readyAnswers())
   })
   app.get("/api/whatsapp/answers", async c => {
     if (!inboxAccess(c).access["messaging.automate"]) forbidden()

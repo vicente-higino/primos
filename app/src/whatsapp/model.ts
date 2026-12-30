@@ -19,7 +19,6 @@ export const seriousReasons: string[] = [allergyReason, "Reclamação", "Cancela
 /** Characters of an answer changed before it is approved, unless it was already longer. */
 export const rewriteLimit = 1000
 export type ChatState = "agent" | "waiting" | "human"
-export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
 
 export type OutboundState = "approval" | "queued" | "sending" | "uncertain" | "accepted" | "held" | "sent" | "delivered" | "read" | "failed" | "canceled"
 /** Accepted by the provider says nothing about the customer's phone, so it never reads as delivered. */

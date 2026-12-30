@@ -1,11 +1,14 @@
 import { InputError } from "../../http/context.ts"
 import { db } from "../../db.ts"
-import { answerProblem, limits, menuWords, onMenu, samePhrase, type AnswerCommand, type AnswersView } from "../../../src/whatsapp/answers.ts"
+import { answerProblem, limits, menuWords, onMenu, samePhrase, type AnswerCommand, type AnswersView, type Ready } from "../../../src/whatsapp/answers.ts"
 import { answersItself, shelf } from "./agent.ts"
 import { handoffReason } from "./inbox.ts"
 import { lastAnswers, readyIn } from "./ready.ts"
 
 export const answersView = async (canEdit: boolean): Promise<AnswersView> => ({ canEdit, answers: await lastAnswers() })
+
+/** Those turned on, for whoever is answering a customer. */
+export const readyAnswers = async (): Promise<Ready[]> => (await lastAnswers()).filter(a => a.active).map(({ id, title, phrases, text }) => ({ id, title, phrases, text }))
 
 /** As customers would ask about it, for what the agent already does by itself. */
 const asked = (phrase: string) => [phrase + "?", "tem " + phrase + "?", "aceita " + phrase + "?", "vocês fazem " + phrase + "?"]

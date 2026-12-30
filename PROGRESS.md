@@ -3,6 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: ready answers while replying, and who has the chat
+
+Done on 2026-12-30 (owner request), unreleased, no migration.
+
+- **Respostas prontas** beside the reply puts one of the team's answers in the field, to read and change before sending. One that matches the customer's last message comes first. The button only shows while some answer is on.
+- A chat the agent has is blue with a robot, in the list, over the conversation and in its messages. Yours is green, one nobody took is yellow, and a colleague's is grey with their name. With the agent stopped or off, no chat shows as attended by it.
+
+The colours and the order are defaults of mine. Checked in Chrome with a mouse and emulated touch. Not tried with real customers.
+
 ## WhatsApp: changing an answer before approving it
 
 Done on 2026-12-30 (owner request), unreleased, no migration.
@@ -24,7 +33,7 @@ Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude),
 
 Defaults of mine: which reasons are warnings and when they end, chats answered on the phone ring nowhere, and a taken chat rings until answered.
 
-Not done, since they change how staff work: using the ready answers while replying, and a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
+Not done, since it changes how staff work: a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
 
 ## WhatsApp: what ran out
 

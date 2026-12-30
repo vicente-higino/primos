@@ -93,6 +93,13 @@ test("answers the team wrote for common questions", { skip: !isolated }, async t
     const { secret } = await (await app.request("/api/manager", { method: "POST", headers: boss, body: JSON.stringify({ action: "add", login: "responde", roleId: role.id }) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } })).json()
     const other = await signed("responde", secret, await enroll()), wifi = { id: randomUUID(), title: "Wi-Fi", phrases: ["wifi", "wi-fi"], text: "Temos Wi-Fi. A senha está no balcão.", active: true, seen: 0 }
     assert.equal((await app.request("/api/whatsapp/answers", { headers: other })).status, 403)
+    // Whoever only answers reads those turned on, without who wrote them.
+    const ready = async (headers: Record<string, string>) => { const got = await app.request("/api/whatsapp/ready", { headers }); return got.status === 200 ? await got.json() as object[] : got.status }
+    const on = (await answersView(true)).answers.filter(a => a.active); assert.ok(on.length)
+    assert.deepEqual(await ready(other), on.map(({ id, title, phrases, text }) => ({ id, title, phrases, text })))
+    await saveAnswer({ ...booking, active: false, seen: await seen(booking.id) }, audit); assert.equal((await ready(other) as object[]).length, on.length - 1); await saveAnswer({ ...booking, seen: await seen(booking.id) }, audit)
+    await db.role.update({ where: { id: role.id }, data: { permissions: ["orders.view", "messaging.view"] } }); assert.equal(await ready(other), 403)
+    await db.role.update({ where: { id: role.id }, data: { permissions: ["orders.view", "messaging.view", "messaging.reply"] } })
     assert.equal((await post(app, other, wifi)).status, 403); assert.equal((await post(app, other, { text: "tem wifi?" }, "answers/try")).status, 403)
     assert.equal((await post(demo, boss, wifi)).status, 403)
     const saved = await post(app, boss, wifi)
