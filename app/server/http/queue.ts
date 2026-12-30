@@ -78,9 +78,10 @@ export function registerQueue(app: Api) {
     const programs = !assigned && access?.["orders.create"] ? await programsOn() : undefined
     // The courier screen keeps unsent steps apart by registration. This id opens nothing.
     const restaurant = own ? restaurantPoint((await settingValues()).RESTAURANT_POINT) : undefined
-    // Without kitchen screens a lost slip is an order nobody makes, so everyone who follows orders is told.
+    // Without kitchen screens a lost slip is an order nobody makes, so everyone who follows orders is told. With screens
+    // they are told only of slips in doubt (owner decision, 2026-12-30).
     const paper = await paperKitchen()
-    const slips = paper && !assigned && access?.["orders.view"] ? await failedSlips() : undefined
+    const slips = !assigned && access?.["orders.view"] ? await failedSlips(paper) : undefined
     return c.json({ paper, slips, restaurant, device: own ? c.var.device.id : undefined, payments, marketplace, onlineOrders, whatsapp, agent, stations: await stationList(), station: assigned, otherStations, terminal, orders, version, staff, cash, left, couriers, notices, plan, stockVersion, lowStock, load, programs })
   })
 }
