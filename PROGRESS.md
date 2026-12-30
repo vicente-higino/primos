@@ -52,6 +52,21 @@ Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, par
 
 **Found, and fixed below:** simultaneous model calls waited for each other.
 
+### Luna and Luna thinking a little, measured again
+
+Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent. The same 663 conversations, eight at once, with the calls side by side and the two setups taking turns. The agent was not changed.
+
+| Setup | Right | Wrong orders | First reading, median / 95% | Customer waits, median / 95% | US$ |
+| --- | --- | --- | --- | --- | --- |
+| Luna, as today | 658 | 1 | 1.3 / 2.1 s | 1.5 / 3.0 s | 0.094 |
+| Luna, thinking a little | 661 | 1 | 1.4 / 3.1 s | 1.7 / 3.5 s | 0.102 |
+
+- The wait counts only messages that needed the model, with WhatsApp simulated. No call failed or passed 10 s.
+- Both runs together: Luna went wrong 10 times in 1326, thinking a little 3. Not proven: 9 fixed and 2 broke happens by chance 7% of the time, the conversations are the same in both runs, and the 63 of samples 14 to 16 were chosen because Luna had gone wrong. On sample 17 alone it is 5 and 2, or 45%.
+- Luna's mistakes were mostly different ones in each run, so they come and go with the same words.
+- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
+- Recordings: this run is in `app/data/wa-compare`, the first in `app/data/wa-compare-first`.
+
 ## WhatsApp: model calls side by side
 
 Fixed on 2026-12-30 (owner request). Not released. No migration.
@@ -60,7 +75,7 @@ Fixed on 2026-12-30 (owner request). Not released. No migration.
 - Calls to the model now go through `callApart` (`live/apart.ts`): one HTTP/1.1 connection each, closed after the answer. A connection kept open could be closed by the other side just as a call goes out, and that call may be charged without an answer. The price is one new connection for each call.
 - Messages to customers were not affected: they already go out one at a time. The comparison tool uses the same calls as the agent.
 
-Verified with a local HTTP/2 server that answers in 1 s, on open connections: four calls took 1, 2, 3 and 4 s before, and all about 1 s now. Not tried with OpenAI or real customers, so the gain there is not measured. The 35 suites `npm test -- changed` picked passed; `live:settings` first failed because the worktree had no map files, and passed with them.
+Verified with a local HTTP/2 server that answers in 1 s, on open connections: four calls took 1, 2, 3 and 4 s before, and all about 1 s now. With OpenAI, eight conversations at once, Luna's first reading went from 8.6 s to 1.3 s (median, the two paid runs of the comparison). Not tried with real customers. The 35 suites `npm test -- changed` picked passed; `live:settings` first failed because the worktree had no map files, and passed with them.
 
 ## iFood commission
 
