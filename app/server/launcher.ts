@@ -75,10 +75,10 @@ function readConfig(file: string): Config | null {
 }
 
 async function configure(): Promise<Config> {
-  if (existsSync(configFile)) {
+  if (existsSync(configFile) || (existsSync(cluster) && readConfig(spareFile))) {
     const saved = readConfig(configFile), config = saved ?? readConfig(spareFile)
     if (!config) throw new Error(`O arquivo ${configFile} está danificado e não há outro igual. Nada foi alterado. Guarde esta pasta e recupere uma cópia de segurança.`)
-    if (!saved) console.log("O arquivo config.json estava danificado. Usando o outro exemplar.")
+    if (!saved) console.log("O arquivo config.json estava danificado ou faltando. Usando o outro exemplar.")
     // Installations from before the second file get theirs here.
     if (!saved || JSON.stringify(readConfig(spareFile)) !== JSON.stringify(config)) saveConfig(config)
     return config
@@ -139,21 +139,22 @@ async function startDatabase(config: Config, stopping: () => boolean) {
   const start = (port: number) =>
     run("pg_ctl", ["-D", cluster, "-l", join(home, "postgres.log"), "-w", "-t", process.env.PRIMOS_DATABASE_WAIT ?? "120", "-o", logging + " -p " + port, "start"]) === 0
   if (start(config.databasePort)) return config.databasePort
-  // Another program may hold the port, as after an update that had the database stopped. Still active means only slow.
-  if (active()) {
-    console.log("A base de dados está demorando para abrir. Aguardando.")
-    const port = await waitUntilOpen()
-    if (port) return port
-  } else {
-    // A port seen free can be taken before PostgreSQL opens it, so more than one is tried.
-    for (let tries = 0, from = databasePorts; tries < 3 && !stopping() && !active(); tries++) {
-      const other = await freePort(from)
-      if (start(other)) {
-        console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
-        return other
-      }
-      from = other + 1
+  // Another program may hold the port, as after an update that had the database stopped. Still active means only slow, and
+  // is asked again before each try: on a busy computer PostgreSQL may show up only after the first question.
+  for (let tries = 0, from = databasePorts; tries < 3 && !stopping(); tries++) {
+    if (active()) {
+      console.log("A base de dados está demorando para abrir. Aguardando.")
+      const port = await waitUntilOpen()
+      if (port) return port
+      continue
     }
+    // A port seen free can be taken before PostgreSQL opens it, so more than one is tried.
+    const other = await freePort(from)
+    if (start(other)) {
+      console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
+      return other
+    }
+    from = other + 1
   }
   throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log") + " e " + join(cluster, "log"))
 }
@@ -303,8 +304,8 @@ async function serve() {
       let databaseLost = false
       const unwatch = watchDatabase(() => {
         databaseLost = true
-        if (running.connected) running.send("stop")
-        setTimeout(() => running.kill(), 10_000).unref()
+        // Without its database there is nothing left to save, and an orderly stop would hide that something went wrong.
+        running.kill()
       })
       const code = await new Promise<number | null>((done, fail) => { running.once("exit", done); running.once("error", fail) }).finally(unwatch)
       if (!stopping && databaseLost) throw new Error("A base de dados parou. O Primos vai abrir de novo.")

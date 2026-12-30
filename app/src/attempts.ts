@@ -5,7 +5,7 @@ import { requestId } from "./api.ts"
  * outlive a closed form or a page opened again, for some minutes: after that the same content is taken as something new.
  * Only a digest of the content is kept, never the content.
  */
-const key = "primos-attempts", lasts = 10 * 60_000
+const key = "primos-attempts", lasts = 3 * 60_000
 type Saved = Record<string, { id: string; at: number }>
 let memory: Saved = {}
 

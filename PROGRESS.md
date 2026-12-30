@@ -17,7 +17,7 @@ Done on 2026-12-30 (owner request). Not released. No migration. Findings, measur
 - **Tests:** `crash`, `recovery`, `endurance`, `print-safety` and `script:outage`. A shift of 1,000 orders with three crashes ends with exact totals.
 - **Guides:** [what to do when something stops](docs/recuperacao.md) and [an emergency sheet](docs/emergencia.md) to print, both in Portuguese.
 
-Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 10 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
+Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 3 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
 
 Next: the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment), starting with the printer and the restore on a second computer. Owner to decide: whether the cashier should also see slips in doubt when the kitchen uses screens.
 

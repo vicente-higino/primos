@@ -497,9 +497,13 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       const older = await createBackup("antes")
       await checkout()
       const now = await db.order.count(), screens = await db.device.count(), safety = await createBackup("antes-de-restaurar")
+      // Copies are named by the second, and going back saves one more.
+      await new Promise(done => setTimeout(done, 1000))
       await replaceData(older.file, true, safety.name)
       assert.deepEqual([await db.order.count(), await db.device.count()], [now - 1, 0], "the copy is in place, without this computer's screens")
+      const copies = listBackups().length
       assert.equal(await undoInterrupted(), true)
+      assert.equal(listBackups().length, copies + 1, "what was there is kept as well")
       assert.deepEqual([await db.order.count(), await db.device.count()], [now, screens])
       assert.equal((await db.managementEvent.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Restauração interrompida")
       assert.equal(await undoInterrupted(), false, "only once, or it would take back newer orders")

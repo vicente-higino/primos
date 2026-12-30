@@ -186,7 +186,7 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
     })
     await t.test("a data folder without its configuration is left alone", async () => {
       const saved = readFileSync(join(home, "config.json"))
-      rmSync(join(home, "config.json"))
+      for (const file of ["config.json", "config-2.json"]) rmSync(join(home, file))
       const refused = await finish(launch())
       assert.equal(refused.code, 1)
       assert.match(refused.output, /Nada foi alterado/)

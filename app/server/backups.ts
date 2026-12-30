@@ -122,7 +122,8 @@ export async function createBackup(label = "", free = freeSpace) {
   try {
     mkdirSync(backupFolder, { recursive: true })
     const before = listBackups().find(copy => copy.kind !== "imported")?.size ?? 0
-    if (await free() < before * 2 + spare) { problem = "space"; throw new BackupError(problems.space) }
+    // Primos cannot open before the copy of an update, so that one only needs to fit.
+    if (await free() < (label.startsWith("before-") ? before + 50_000_000 : before * 2 + spare)) { problem = "space"; throw new BackupError(problems.space) }
     return await writeBackup(label)
   } catch (error) {
     problem ??= error instanceof BackupError && /não encontrado/.test(error.message) ? "tools" : noRoom(error) ? "space" : "failed"

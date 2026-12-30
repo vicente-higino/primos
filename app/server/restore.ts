@@ -29,6 +29,8 @@ export async function exclusive<T>(work: () => Promise<T>) {
 }
 
 let restoring = false
+/** Neither the copy nor the previous data could be put in place. Only a new start gets out of it. */
+let stuck = false
 let requests = 0
 /** Refuses every API request while the data is being replaced and counts the ones still running. */
 export const pauseWhileRestoring: MiddlewareHandler = async (c, next) => {
@@ -178,6 +180,9 @@ export async function undoInterrupted() {
   if (safety) {
     console.log("Uma restauração foi interrompida. Voltando aos dados de antes.")
     const file = backupPath(name), { migrations } = await inspectBackup(file)
+    // Whatever is there now is kept too. Without room for that, Primos does not open instead of guessing.
+    // Once: if going back fails at every start, repeated copies would push out the very one it needs.
+    if (!listBackups().some(copy => copy.kind === "safety" && copy.createdAt > safety.createdAt)) await createBackup(labels.safety)
     await replaceData(file, false)
     if (includedMigrations().some(migration => !migrations.includes(migration))) await migrate()
   } else await db.$executeRawUnsafe(comment(usual))
@@ -229,13 +234,22 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
       await ensureMenu()
     } catch (error) {
       console.error("Restored data not usable, returning to the previous data:", error instanceof Error ? error.message : error)
-      await replaceData(safety.file, false)
+      try { await replaceData(safety.file, false) } catch (again) {
+        // The copy's data is in place, marked as unfinished, and the next start goes back. Until then nobody may add an
+        // order that going back would erase, so the server stays closed.
+        console.error("Previous data not back yet:", again instanceof Error ? again.message : again)
+        stuck = true
+        if (!process.env.NODE_TEST_CONTEXT) setTimeout(() => process.exit(1), 1000)
+        throw new BackupError("A restauração não terminou. O Primos vai abrir de novo e voltar aos dados de antes. Confira o espaço no disco.")
+      }
       throw new BackupError("Não foi possível usar esta cópia. Os dados anteriores foram mantidos.")
     }
   } finally {
-    restoring = false
-    workers.start()
-    ordersChanged()
+    if (!stuck) {
+      restoring = false
+      workers.start()
+      ordersChanged()
+    }
   }
 }
 

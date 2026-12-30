@@ -10,7 +10,7 @@ export function useStockSave(done: () => void, path = "/api/inventory") {
   const [error, setError] = useState("")
   async function send(body: object, approval?: Approver) {
     if (busy) return
-    const content = path + JSON.stringify(body)
+    const content = path + (approval?.login ?? "") + JSON.stringify(body)
     let refused = false
     setBusy(true); setError("")
     try {

@@ -164,7 +164,7 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
     assert.equal(await fetch(address).then(() => true, () => false), false)
     // What Windows does next.
     const again = await launch(home)
-    assert.ok(again.ready, again.output())
+    assert.ok(again.ready, again.output() + readdirSync(join(home, "pg17", "log")).map(name => readFileSync(join(home, "pg17", "log", name), "utf8")).join("\n").slice(-3000))
     assert.equal((await get(home, "/api/setup")).needed, false)
     await again.stop()
   })
@@ -177,7 +177,7 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
     writeFileSync(join(home, "config.json"), '{"apiPort": 30')
     const started = await launch(home)
     assert.ok(started.ready, started.output())
-    assert.match(started.output(), /config\.json estava danificado/)
+    assert.match(started.output(), /config\.json estava danificado ou faltando/)
     assert.deepEqual(config(home), saved)
     assert.equal((await get(home, "/api/setup")).needed, false)
     await started.stop()

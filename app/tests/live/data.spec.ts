@@ -240,6 +240,9 @@ test("a screen left open across an update offers to reload", async ({ page, cont
   await context.setOffline(false)
   const reload = page.getByRole("button", { name: "Atualizar tela" })
   await expect(reload).toBeVisible({ timeout: 40_000 })
+  // The version is read again on reconnecting, so the pretended one has to last until then.
+  await expect(page.getByText(/^(Servidor conectado|Conectado)$/).filter({ visible: true }).first()).toBeVisible()
+  await expect(reload).toBeVisible()
   await page.unroute("**/api/health")
   await Promise.all([page.waitForEvent("load"), hasTouch ? reload.tap() : reload.click()])
   await expect(reload).toHaveCount(0)

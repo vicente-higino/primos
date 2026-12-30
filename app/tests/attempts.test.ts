@@ -15,5 +15,5 @@ test("a form sent without an answer keeps its id until it is recorded, for some 
   attemptDone(loss, now + 120_000)
   const second = attemptId(loss, now + 121_000)
   assert.notEqual(second, first, "recorded, so the same loss again is another one")
-  assert.notEqual(attemptId(loss, now + 121_000 + 11 * 60_000), second, "after ten minutes it is taken as something new")
+  assert.notEqual(attemptId(loss, now + 121_000 + 4 * 60_000), second, "after three minutes it is taken as something new")
 })

@@ -43,7 +43,7 @@ Copies, restore, partial import, encrypted copies and the rehearsal; launcher, s
 | Damaged `settings.key` closed the address of the other screens | They stay connected, and the problem shows |
 | Port 443 busy at the start kept other screens out for up to 30 minutes | Tried again every minute |
 | Port chosen and taken by another program meanwhile | Another port is chosen at once |
-| Loss, purchase, batch or financial entry typed again after a lost answer and a reload was recorded twice | The same content keeps its id for ten minutes |
+| Loss, purchase, batch or financial entry typed again after a lost answer and a reload was recorded twice | The same content keeps its id for three minutes |
 | Stock users were told that a saved record had no answer | They may ask about their own records |
 | An online request saved just before a crash missed the automatic acceptance | Taken up again at the start, for ten minutes |
 | A tablet that slept could show old data as current for up to a minute | It reconnects when it wakes or its network returns |
@@ -79,6 +79,14 @@ Fixed: half-written certificate account, a locked leftover of a tunnel ending th
 | Update cut at each step, badly signed, incomplete, without room | The previous or the new version works with its data | `update-recovery` |
 | Paused, failing, backup, clock, print computer gone | No slip lost or repeated by itself | `print-safety`, `print-worker`, `print-agent` |
 | Courier without signal, repeated, late, near midnight, closed month | One step, with the time at the door | `courier-actions`, `live:courier-offline` |
+
+## Test runs
+
+The complete automatic set ran once on the finished work merged with master: 157 of 160 parts passed. The other three were `partial`, which did not expect the new status file beside the copies; the phone's reload after an update, whose steps assumed the old one-second wait before reconnecting; and `package-recovery`, where on a loaded computer the launcher gave up on a database still opening. The first two were corrected in the tests and the third in the launcher.
+
+A separate review of the finished patch found six defects in it, all corrected. The worst: if a restore and its return both failed, orders taken afterwards would have been lost at the next start. Now the server stays closed until it has returned. That double failure has no test of its own. The suites that these corrections touch, both package suites and the update suite ran again and passed.
+
+Left out: `whatsapp-eval` (paid provider), `installer.ps1` and `updates.ps1` (administrator).
 
 ## Measurements
 
@@ -134,7 +142,7 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 5. **A second server cannot be detected.** Turning the old one on after a recovery splits the orders. The guide says so.
 6. **A slip in doubt depends on somebody looking.** With kitchen screens, only people who manage printers see it. Showing it to the cashier too is the owner's decision.
 7. **PostgreSQL's weekly log files** may grow on a computer that is always off at midnight.
-8. **The same loss typed twice within ten minutes, when the first got no answer,** counts once.
+8. **The same loss typed twice within three minutes, when the first got no answer,** counts once.
 9. **A courier's step that the server refuses with 403 or repeated errors** stays waiting on the phone, with no way to dismiss it.
 
 ## Next

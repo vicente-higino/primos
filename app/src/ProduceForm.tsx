@@ -44,7 +44,7 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close,
     // The server refuses a recipe changed since this form opened.
     const body = { id: item.id, batches, quantity: made, expiresOn: expiresOn || undefined, recipe: { yield: item.yield, parts: item.parts.map(({ id, quantity }) => ({ id, quantity })) } }
     // The same batch sent again after a lost answer keeps its id.
-    const content = "production" + JSON.stringify(body)
+    const content = "production" + (signer?.login ?? "") + JSON.stringify(body)
     try {
       await sendOnce("/api/production", attemptId(content), signer ? { ...body, approval: { login: signer.login, pin } } : body)
       attemptDone(content)

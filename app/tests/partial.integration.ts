@@ -284,7 +284,7 @@ test("importing parts of a copy", { skip: !isolated }, async t => {
       const left = () => db.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM pg_class WHERE relkind = 'r' AND relnamespace::regnamespace::text LIKE 'pg_temp%'`
       for (let i = 0; i < 40 && (await left())[0].total; i++) await new Promise(done => setTimeout(done, 100))
       assert.equal((await left())[0].total, 0)
-      assert.ok(readdirSync(join(home, "backups")).every(name => name.endsWith(".dump")))
+      assert.ok(readdirSync(join(home, "backups")).every(name => name.endsWith(".dump") || name.endsWith("-situacao.json")))
     })
   } finally {
     await db.$disconnect()

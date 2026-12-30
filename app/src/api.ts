@@ -247,6 +247,8 @@ export function watchOrders(
   async function connect() {
     const controller = new AbortController()
     current = controller
+    // A connection just being opened is not a silent one.
+    heard = Date.now()
     const { signal } = controller
     const timeout = () => window.setTimeout(() => controller.abort(), 40_000)
     let watchdog = timeout()
