@@ -183,7 +183,7 @@ test("24 orders from opening float through courier settlement and counted close"
     if (job.label.startsWith("Saída")) expect(slip.text).toContain("Rua Fictícia")
     else expect(slip.text).not.toContain("Rua Fictícia")
     if (job.label.includes("Chapa")) expect(slip.text).not.toContain("R$")
-    if (job.label.startsWith("Fechamento")) expect(slip.text).toMatch(/Diferença R\$\s0,00/)
+    if (job.label.startsWith("Fechamento")) expect(slip.text).toMatch(/Diferença +R\$\s0,00/)
   }
   console.log("Virtual jobs", jobs.length, "Captured", jobs.filter(j => j.status === "captured").length)
   console.log("Simulated shift", snapshot.cash.totals, "Counted", counted)
