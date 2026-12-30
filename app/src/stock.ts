@@ -18,6 +18,8 @@ export const unitPrice = (value: number) => "R$ " + value.toLocaleString("pt-BR"
 export const priceOf = (value: number, unit: string) => unit === "g" || unit === "ml" ? unitPrice(Math.round(value * 1e6) / 1e6) : money(value)
 /** Cost by kg or L where there is one, which is how prices are known. */
 export const perUnit = (cost: number, unit: Unit) => larger[unit] ? unitPrice(Math.round(cost * 1e6) / 1000) + "/" + larger[unit] : unitPrice(cost) + "/" + unit
+/** The same for a cost worked out from a total, without the digits that only come from dividing. */
+export const roundedUnit = (cost: number, unit: Unit) => { const places = larger[unit] ? 1e5 : cost < .1 ? 1e4 : 100; return perUnit(Math.round(cost * places) / places, unit) }
 export type StockItem = {
   id: number; name: string; key: string; unit: Unit; version: number
   onHand: number; reserved: number; minimum: number; unitCost: number
@@ -26,6 +28,8 @@ export type StockItem = {
   /** Made in the restaurant: what one batch takes and yields. */
   recipe?: Recipe | null
 }
+/** What a cost calculation needs to know about an ingredient. */
+export type CostItem = Pick<StockItem, "id" | "name" | "key" | "unit" | "unitCost" | "recipe">
 export type Recipe = { yield: number; parts: { id: number; quantity: number }[] }
 /** What whoever records batches sees: quantities, never costs. */
 export type ProductionItem = Pick<StockItem, "id" | "name" | "unit" | "onHand"> & { yield: number; parts: (Pick<StockItem, "id" | "name" | "unit" | "onHand"> & { quantity: number })[] }
@@ -119,7 +123,7 @@ export function requirements(lines: Pick<OrderLine,"quantity"|"parts">[]) {
  * Cost of a unit at the current cost of what it takes, through every recipe on the way.
  * `missing` names what has no cost, which makes the figure partial.
  */
-export function costToday(item: StockItem, items: StockItem[], recipe = item.recipe, depth = 0): { cost: number; missing: string[] } {
+export function costToday(item: CostItem, items: CostItem[], recipe = item.recipe, depth = 0): { cost: number; missing: string[] } {
   if (!recipe || depth > 10) return { cost:item.unitCost, missing:item.unitCost ? [] : [item.name] }
   const missing = new Set<string>()
   let cost = 0
@@ -239,15 +243,28 @@ export function standardChoices(item: MenuItem, items: MenuItem[]): Choices {
   return choices
 }
 
-export function estimateCost(item: MenuItem, items: MenuItem[], stock: StockItem[], choices = standardChoices(item,items)) {
+const indexes = new WeakMap<readonly CostItem[], Map<string, CostItem>>()
+/** The stock row a portion takes from. Each list is indexed once, since a menu asks for it thousands of times. */
+export function stockEntry(stock: readonly CostItem[], part: Parameters<typeof stockRef>[0]) {
+  let index = indexes.get(stock)
+  if (!index) indexes.set(stock,index = new Map(stock.flatMap(i => stockRefs(i).map(ref => [ref,i] as const))))
+  return index.get(stockRef(part))
+}
+
+/**
+ * Cost of one unit with these choices at the average cost in stock today. `missing` names what has no cost, zero included,
+ * and a product without a recipe: then cost, profit and margin are partial. Without `packed` it is served at a table.
+ */
+export function estimateCost(item: MenuItem, items: MenuItem[], stock: readonly CostItem[], choices = standardChoices(item,items), packed = true) {
   const {parts:made,price} = prepare(item,choices,false,items)
-  const parts = [...made,...packagingFor(item,items)]
+  const parts = [...made,...packed ? packagingFor(item,items) : []]
   const missing = new Set<string>()
   let cost = 0
+  if (!made.some(p => p.amount)) missing.add("Receita sem ingredientes")
   for (const p of parts) {
     if (!p.amount) continue
-    const entry = stock.find(i => stockRefs(i).includes(stockRef(p)))
-    if (!entry) missing.add(p.name+" ("+p.unit+")")
+    const entry = stockEntry(stock,p)
+    if (!entry?.unitCost) missing.add(p.name+" ("+p.unit+")")
     else cost += entry.unitCost*p.amount
   }
   const profit = price-cost

@@ -27,6 +27,18 @@ test("all seeded recipes can be costed and unavailable components affect combos 
   assert.equal(result[1].stockOut,true)
   assert.equal(combo.stockOut,undefined)
 })
+test("a cost of zero, a missing ingredient and a product without a recipe are never a full margin", () => {
+  const cheese = {name:"Queijo",unit:"g" as const,amount:50,station:"Grill"}, base:MenuItem = {...item,base:10,parts:[cheese],groups:[],extras:[],removable:[],packaging:[{name:"Caixa",unit:"un",amount:1,station:"Grill"}]}
+  const row = (id:number,name:string,unit:"g"|"un",unitCost:number):StockItem => ({id,name,key:ingredientKey(name,unit),unit,version:1,onHand:0,reserved:0,minimum:0,unitCost})
+  const box = row(2,"Caixa","un",1.5)
+  assert.deepEqual(estimateCost(base,[base],[row(1,"Queijo","g",0),box]).missing,["Queijo (g)"])
+  // The same name in another unit is another ingredient.
+  assert.deepEqual(estimateCost(base,[base],[row(1,"Queijo","un",2),box]).missing,["Queijo (g)"])
+  const full = estimateCost(base,[base],[row(1,"Queijo","g",0.032),box])
+  assert.deepEqual([full.missing,Math.round(full.cost*1000)],[[],3100])
+  assert.equal(estimateCost(base,[base],[row(1,"Queijo","g",0.032),box],{},false).cost,1.6)
+  assert.deepEqual(estimateCost({...base,parts:[]},[base],[box]).missing,["Receita sem ingredientes"])
+})
 test("the cost of what is made here follows its ingredients through every recipe", () => {
   const row = (id:number,name:string,unitCost:number,recipe:StockItem["recipe"]=null):StockItem => ({id,name,key:name,unit:"g",version:1,onHand:0,reserved:0,minimum:0,unitCost,recipe})
   const flour = row(1,"Farinha",0.005), salt = row(2,"Sal",0)
