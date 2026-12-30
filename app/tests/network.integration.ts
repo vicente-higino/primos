@@ -79,7 +79,7 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
   const page = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end("<div id=root>"))
   await new Promise<void>(done => page.listen(0, "127.0.0.1", done))
   const securePort = 34443
-  Object.assign(process.env, { PRIMOS_HOME: home, PRIMOS_CLOUDFLARE_URL: world.url + "/cf", PRIMOS_ACME_URL: world.url + "/acme/directory", PRIMOS_DNS_WAIT: "10",
+  Object.assign(process.env, { PRIMOS_HOME: home, PRIMOS_CLOUDFLARE_URL: world.url + "/cf", PRIMOS_ACME_URL: world.url + "/acme/directory", PRIMOS_DNS_WAIT: "10", PRIMOS_REOPEN_EVERY: "500",
     PRIMOS_HTTPS_PORT: String(securePort), PRIMOS_HTTP_PORT: "34080", API_PORT: String((page.address() as AddressInfo).port) })
   const { db } = await import("../server/db.ts")
   const { createApp } = await import("../server/http/app.ts")
@@ -216,6 +216,35 @@ test("other screens connect over HTTPS with the owner's domain", { skip: !isolat
       assert.ok(new Date(new X509Certificate(JSON.parse(readFileSync(file, "utf8")).cert).validTo).getTime() > Date.now() + 80 * 86_400_000)
       assert.equal(world.issued, 3)
       assert.equal(world.records.length, 1)
+    })
+    await t.test("a damaged key keeps the other screens connected and says so", async () => {
+      const file = join(home, "settings.key"), key = readFileSync(file)
+      writeFileSync(file, key.subarray(0, 10))
+      const status = await settled()
+      assert.match(status.problem, /Não foi possível ler o endereço salvo/)
+      assert.equal((await open("/api/health")).status, 200)
+      writeFileSync(file, key)
+      assert.equal((await settled()).problem, "")
+    })
+    await t.test("a busy port is taken as soon as the other program lets go", async () => {
+      await saveSettings({ NETWORK_DOMAIN: null }, by)
+      await settled()
+      const other = createServer().listen(securePort, "0.0.0.0")
+      await new Promise(done => other.once("listening", done))
+      await saveSettings({ NETWORK_DOMAIN: host }, by)
+      assert.match((await settled()).problem, /em uso por outro programa/)
+      await new Promise(done => other.close(done))
+      for (const limit = Date.now() + 20_000; networkStatus().phase !== "ready"; await new Promise(done => setTimeout(done, 100))) assert.ok(Date.now() < limit, "nobody tried again: " + networkStatus().problem)
+      assert.equal((await open("/api/health")).status, 200)
+    })
+    await t.test("a damaged certificate account is made again", async () => {
+      writeFileSync(join(home, "https", "account.pem"), "-----BEGIN PRI")
+      world.age = 80
+      rmSync(join(home, "https", "certificate.json"))
+      world.age = 0
+      await settled()
+      assert.equal(networkStatus().phase, "ready")
+      assert.match(readFileSync(join(home, "https", "account.pem"), "utf8"), /END/)
     })
     await t.test("a refused renewal keeps the address and reports it; removing the domain closes it", async () => {
       const file = join(home, "https", "certificate.json")

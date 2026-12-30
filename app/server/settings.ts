@@ -103,6 +103,12 @@ export async function settingValues(): Promise<Partial<Record<SettingName, strin
     value === null ? [] : [[name, open(name, value) ?? ""]]))
 }
 
+/** Saved, but this computer cannot read it, as with a damaged settings.key. Not the same as switched off. */
+export async function unreadable(name: SettingName) {
+  const row = (await rows()).find(each => each.name === name)
+  return !!row && row.value !== null && open(name, row.value) === undefined
+}
+
 // The package's launcher sets the data folder.
 const installed = !!process.env.PRIMOS_HOME
 export const availableSettings = (demo: boolean) => settingGroups.filter(group => (demo || !group.demo) && (installed || !group.installed)).flatMap(group => group.fields)

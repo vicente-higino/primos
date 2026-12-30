@@ -225,7 +225,7 @@ export function createTunnel({ files, label, example, failed, target, door }: Tu
 
   function start() {
     enabled = true
-    void stopLeftover().then(sync)
+    void stopLeftover().catch(error => console.error("Earlier tunnel not closed:", error instanceof Error ? error.message : "")).then(sync)
     const timers = [setInterval(() => void sync(), 30 * 60_000), setInterval(() => { if (!current) void watch().catch(() => {}) }, 10_000)]
     for (const timer of timers) timer.unref()
     const stop = () => { enabled = false; timers.forEach(clearInterval); shut() }

@@ -1,6 +1,6 @@
-import { X509Certificate } from "node:crypto"
+import { createPrivateKey, X509Certificate } from "node:crypto"
 import dns from "node:dns/promises"
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createServer as createHttpServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import { createServer as createHttpsServer, type Server as SecureServer } from "node:https"
 import { networkInterfaces } from "node:os"
@@ -13,7 +13,7 @@ import type { NetworkStatus } from "../src/network.ts"
 import { tokenMissing } from "../src/settings.ts"
 import { lanWays } from "./lan.ts"
 import { dataDirectory } from "./paths.ts"
-import { settingValues } from "./settings.ts"
+import { settingValues, unreadable } from "./settings.ts"
 
 /*
  * HTTPS for the other screens of the Windows package. The owner's domain, kept in Cloudflare, points to this computer's
@@ -27,6 +27,7 @@ const securePort = Number(process.env.PRIMOS_HTTPS_PORT ?? 443)
 const plainPort = Number(process.env.PRIMOS_HTTP_PORT ?? 80)
 const folder = join(dataDirectory, "https")
 const checkEvery = 30 * 60_000
+const reopenEvery = Number(process.env.PRIMOS_REOPEN_EVERY ?? 60_000)
 
 type Handler = Parameters<typeof getRequestListener>[0]
 let api: Handler | undefined
@@ -56,7 +57,12 @@ function due({ cert }: Certificate) {
 async function issue(token: string, records: string, host: string): Promise<Certificate> {
   mkdirSync(folder, { recursive: true })
   const accountFile = join(folder, "account.pem")
-  if (!existsSync(accountFile)) writeFileSync(accountFile, await acme.crypto.createPrivateEcdsaKey(), { flag: "wx", flush: true })
+  // Half a file would refuse every renewal from then on. The account holds nothing: a new one works as well.
+  const usable = () => { try { createPrivateKey(readFileSync(accountFile)); return true } catch { return false } }
+  if (!usable()) {
+    writeFileSync(accountFile + ".part", await acme.crypto.createPrivateEcdsaKey(), { flush: true })
+    renameSync(accountFile + ".part", accountFile)
+  }
   const client = new acme.Client({ directoryUrl: authority, accountKey: readFileSync(accountFile) })
   const [key, csr] = await acme.crypto.createCsr({ commonName: host, altNames: [host] }, await acme.crypto.createPrivateEcdsaKey())
   const name = "_acme-challenge." + host
@@ -86,6 +92,8 @@ async function issue(token: string, records: string, host: string): Promise<Cert
 let secure: SecureServer | undefined
 let plain: Server | undefined
 let serving = ""
+/** The certificate is here and only the port was missing. */
+let blocked = false
 
 export function pageFromMain(request: IncomingMessage, response: ServerResponse) {
   // The main listener owns the built client. Only plain files travel this way, so it adds no trust.
@@ -113,11 +121,13 @@ async function serve({ host, cert, key }: Certificate) {
       if (path.startsWith("/api/") || !["GET", "HEAD"].includes(request.method ?? "")) void listener(request, response)
       else pageFromMain(request, response)
     })
+    blocked = true
     await new Promise<void>((ready, fail) => {
       server.once("error", (error: NodeJS.ErrnoException) => fail(new NetworkError(["EADDRINUSE", "EACCES"].includes(error.code ?? "")
         ? `A porta ${securePort} está em uso por outro programa neste computador.` : "Não foi possível abrir o endereço da rede.")))
       server.listen(securePort, "0.0.0.0", ready)
     })
+    blocked = false
     server.on("error", error => console.error("HTTPS:", error.message))
     secure = server
     // Typed without https://. Optional, so a busy port only loses the shortcut.
@@ -149,6 +159,7 @@ function stopServing() {
     server?.closeAllConnections()
   }
   secure = plain = undefined
+  blocked = false
   serving = ""
   Object.assign(status, { origin: null, expiresAt: null })
 }
@@ -170,6 +181,8 @@ async function apply(urgent: boolean) {
   await refreshWays()
   const chosen = adapter === "auto" ? status.ways[0] : status.ways.find(way => way.name === adapter)
   status.lan = chosen?.address ?? null
+  // The other screens keep the address they have while someone looks into it.
+  if (!host && await unreadable("NETWORK_DOMAIN")) throw new NetworkError("Não foi possível ler o endereço salvo. Digite de novo os dados em Gestão → Integrações.")
   if (!host) {
     stopServing()
     Object.assign(status, { phase: "off", problem: "" })
@@ -222,7 +235,9 @@ export function startNetwork() {
   enabled = true
   void syncNetwork()
   const timer = setInterval(() => void syncNetwork(false), checkEvery).unref()
-  const stop = () => { enabled = false; clearInterval(timer); stopServing() }
+  // Another program may let go of the port, or the settings may be readable again. This needs no internet.
+  const reopen = setInterval(() => { if (blocked && !secure && !current) void syncNetwork(false) }, reopenEvery).unref()
+  const stop = () => { enabled = false; clearInterval(timer); clearInterval(reopen); stopServing() }
   process.once("SIGTERM", stop)
   return stop
 }
