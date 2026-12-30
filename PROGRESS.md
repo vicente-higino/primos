@@ -13,6 +13,19 @@ Done on 2026-12-30 (owner request), unreleased. Migration `202612300010_channel_
 
 Until the owner registers the percentage, the screens say that it is missing. Not covered: the fee iFood charges for payments in its app, which can be the fee of a payment method, its monthly fee, and orders paid online, which are outside revenue. What iFood charges the commission on was not confirmed in public sources, so the manager chooses it.
 
+Verified on 2026-12-30 with fictional data: the suites `npm test -- changed` picked, with emulated touch and mouse. `live desktop 1` failed once under load, in `promotions`, and passed when run again; the cause was not found. Other groups failed to start once, because the server timed out or the port was taken, and then passed. Not tried on physical devices or with the restaurant's data.
+
+## WhatsApp: one sandwich's removals on another
+
+Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). Unreleased. No migration.
+
+- "Sem milho, ervilha e cebola" of the second hot dog also went on the first, and the summary showed it. When the model put it on both, the server noticed only if the words could be split by item. Without quantities, with "um… o outro…" after other items, or when one more was asked for later, it passed.
+- `eachItsOwn` (`live/cart.ts`) now gives each unit only what its own words take off, and leaves the one already in the order alone. It does nothing when the customer speaks of all of them ("os dois", "também", "igual").
+
+The customer's original messages were not seen, so the exact wording is inferred from the summary and the owner's correction. The real model was not called.
+
+Known limits: the second reading may still offer an option with a repeated item, which the customer refuses. "Os dois sem milho" loses the milho of the first when the model sends two identical sandwiches as two lines around another item. "Dois cachorros sem milho, um sem ervilha e 2 cocas" loses the milho of the second. Both were so before.
+
 ## Product profitability, purchase prices and the price simulator
 
 Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculated: [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).

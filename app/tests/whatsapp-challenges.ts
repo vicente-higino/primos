@@ -269,5 +269,13 @@ for (const [say, first, second] of [
   ["uma pizza média meia mussarela meia bacon", "Mussarela", "Bacon"],
 ]) talk("Pizzas separadas", [[say, {}, { cart: [pie("Média 30cm", first, second)] }], "retirada", "pix", "@confirm"], { items: [pie("Média 30cm", first, second)] })
 
+// What one goes without is not taken off the other, though the form has it on both (owner, 2026-12-29).
+{
+  const molho = ["Tomate cru", "Cebola crua", "Pimentão cru"], grains = ["Milho", "Ervilha", "Cebola crua"], dog = "Cachorro quente (20cm)", linguica = { choices: { Recheio: "Linguiça" } }, all = [...new Set([...grains, ...molho])]
+  const end = { items: [`1 ${dog} Recheio=Linguiça ${raw}`, "2 Lata Sabor=Coca", `1 ${dog} Recheio=Linguiça -Milho -Ervilha -Cebola crua`] }
+  talk("Cada um sem o seu", [["cachorro quente de linguiça sem molho\n2 coca\ncachorro quente de linguiça sem milho ervilha e cebola", { edits: [add(dog, 1, { ...linguica, without: all }), add("Lata", 2, coke), add(dog, 1, { ...linguica, without: grains })] }, slip], "retirada", "pix", "@confirm"], end)
+  talk("Cada um sem o seu", [["um cachorro quente de linguiça sem molho e 2 latas de coca", { edits: [add(dog, 1, { ...linguica, without: molho }), add("Lata", 2, coke)] }], ["mais um cachorro quente de linguiça sem milho ervilha e cebola", { edits: [set(1, dog, 1, { ...linguica, without: grains }), add(dog, 1, { ...linguica, without: grains })] }, slip], "retirada", "pix", "@confirm"], end)
+}
+
 export const routingChallenges = talks.slice(start)
 export const challenges = talks
