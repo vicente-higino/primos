@@ -30,7 +30,7 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
     if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, alerts: [], audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
       entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
       draft: { lines, type, method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
-    return route.fulfill({ json: { chats: [chat], next: null, counts: { needs: 0, mine: 1, approval: 0, problems: 0, all: 1 }, health: { mode: "off" }, agents: [] } })
+    return route.fulfill({ json: { chats: [chat], next: null, upNext: [], counts: { needs: 0, mine: 1, approval: 0, problems: 0, all: 1 }, health: { mode: "off" }, agents: [] } })
   })
   await page.route("**/api/orders/search", route => route.fulfill({ json: { orders: [order], more: false } }))
   await signIn(page)

@@ -159,6 +159,15 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
     assert.equal((await list("all")).chats.find(c => c.id === silent.id), undefined)
   })
 
+  await t.test("the next one waits longest, and is with nobody else", async () => {
+    const next = async (filter: ChatFilter = "all") => (await list(filter)).upNext.map(c => c.id)
+    assert.deepEqual(await next(), [older.id, old.id]); assert.deepEqual(await next("mine"), [older.id, old.id], "whatever is shown")
+    await db.waChat.update({ where: { id: older.id }, data: { state: "human", assignee: "ana" } }); assert.deepEqual(await next(), [old.id, approve.id])
+    await db.waChat.update({ where: { id: older.id }, data: { assignee: "gerente" } }); assert.deepEqual(await next(), [older.id, old.id], "one of theirs, not answered")
+    await db.waChat.update({ where: { id: older.id }, data: { state: "waiting", assignee: null } })
+    assert.ok(!(await next()).includes(muted.id))
+  })
+
   await t.test("pages neither miss nor repeat a conversation, also while messages arrive", async () => {
     const ids = (await db.waChat.findMany({ where: { OR: [{ messages: { some: {} } }, { mutedAt: { not: null } }] }, select: { id: true } })).map(c => c.id).sort((a, b) => a - b)
     const once = await pages("all"); assert.deepEqual(once.toSorted((a, b) => a - b), ids)

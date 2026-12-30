@@ -83,6 +83,8 @@ async function page(condition: Prisma.Sql, filter: ChatFilter, mayMatch: boolean
   return { chats: await shape(shown, mayMatch), next: found.length > listPage && last ? +last.place + "." + last.id : null }
 }
 export const chatPage = (filter: ChatFilter, actor: string, mayMatch: boolean, after?: Cursor) => page(where(filter, actor), filter, mayMatch, after)
+/** Who waits longest and nobody else has. Two, since one may be the chat already open. */
+export const upNext = async (actor: string, mayMatch: boolean): Promise<ChatRow[]> => shape(await read(sql`(c."mutedAt" IS NULL AND ${needs} AND (c.assignee IS NULL OR c.assignee = ${actor}))`, "needs", undefined, 2), mayMatch)
 export const chatRow = async (id: number, mayMatch: boolean): Promise<ChatRow | undefined> => (await shape(await read(sql`c.id = ${id}`, "all", undefined, 1), mayMatch))[0]
 
 export async function chatCounts(actor: string): Promise<ChatCounts> {

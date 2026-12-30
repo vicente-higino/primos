@@ -90,7 +90,7 @@ function Status({ health, access, call }: { health: WhatsappHealth; access: Acce
   </section>
 }
 
-function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside, typed, edits, seen }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void; typed: Typed; edits: Edits; /** Tells the list how the conversation is now. */ seen: (chat: ChatRow) => void }) {
+function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside, typed, edits, seen, next, show }: { /** Who waits longest besides this one. */ next?: ChatRow; show: (id: number) => void; id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void; typed: Typed; edits: Edits; /** Tells the list how the conversation is now. */ seen: (chat: ChatRow) => void }) {
   const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setText] = useState(() => typed.get(id)?.body ?? ""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | SentEntry>(), [interrupt, setInterrupt] = useState<Interrupt>()
   const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder; chosen?: ChatPlace }>()
   const [person, setPerson] = useState<{ customer?: Customer; shared: boolean; start?: "edit" }>()
@@ -252,6 +252,10 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
       </div>
       {said && <div className="shrink-0 [&>*]:mb-0!"><Notice severity="success" action={undo && canEdit && mine && undo.version === chat.version && !chat.cart.length ?
         <Button disabled={blocked} onClick={() => void call.restore(undo).then(ok => { if (ok) { setUndo(undefined); setSaid("Rascunho restaurado. Confira antes de enviar.") } })}>Desfazer</Button> : <Button onClick={() => setSaid("")}>Fechar</Button>}>{said}</Notice></div>}
+      {/* Only once nothing here waits for the team, so nobody is left behind by a tap. */}
+      {next && !chat.since && !chat.approvals && !chat.problems && !rewrite && <div className={`shrink-0 border-0 border-t border-solid border-rule px-3 py-1 ${spare}`}>
+        <Button className="w-full justify-between! gap-2 py-0.5! text-left max-[480px]:px-1.5! max-[480px]:text-[.92rem]!" onClick={() => show(next.id)}><span className="min-w-0"><span className="block">Próxima conversa</span><span className="block truncate text-sm font-normal text-muted">{nameOf(next)}</span></span>{next.since && <span className="shrink-0"><Wait since={next.since} /></span>}</Button>
+      </div>}
       {paying ? <p role="status" className={`m-0 shrink-0 border-0 border-t border-solid border-rule bg-[#fff2d8] px-3 py-2 text-sm short:py-1 ${spare}`}><strong>Esperando o pagamento de {money(paying.cents / 100)}</strong> até {timeOf(paying.until)}. O pedido entra na cozinha sozinho quando o Mercado Pago confirmar.</p> :
         (canEdit || chat.quote || chat.cart.length > 0) && <div className={`flex max-h-[45%] shrink-0 items-center gap-3 overflow-y-auto border-0 border-t border-solid border-rule px-3 py-1 ${spare}`}>
           {(chat.quote || chat.cart.length > 0) && <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
@@ -378,7 +382,7 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
         <WhatsappList health={data.health} className={`border-0 border-solid border-rule split:border-r ${away}`} list={list} chats={chats} pinned={pinned} selected={selected} filter={filter} finding={!!typing} failed={failed} retry={() => setRefresh(n => n + 1)} clear={() => setText("")}
           open={show} page={trail.length} more={!!data.next} turn={turn} />
         {selected !== undefined ? <div ref={thread} tabIndex={-1} className="min-w-0 outline-none solo:h-[var(--visible,100dvh)] split:h-full">
-          <Thread key={selected} id={selected} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={back} order={order} typed={typed} edits={edits} seen={setOpen} beside={beside} setBeside={shown => { setBeside(shown); try { localStorage.setItem(profileKey, shown ? "shown" : "hidden") } catch { /* Only for this visit. */ } }} />
+          <Thread key={selected} id={selected} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={back} order={order} next={access["messaging.reply"] ? data.upNext.find(c => c.id !== selected) : undefined} show={show} typed={typed} edits={edits} seen={setOpen} beside={beside} setBeside={shown => { setBeside(shown); try { localStorage.setItem(profileKey, shown ? "shown" : "hidden") } catch { /* Only for this visit. */ } }} />
         </div> : !!chats?.length && <p className="m-auto p-6 solo:hidden">Escolha uma conversa.</p>}
       </div>
       </>}

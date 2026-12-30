@@ -18,7 +18,7 @@ import { liveProblem } from "./config.ts"
 import { payingOf, payOptions } from "./payments.ts"
 import type { Choice } from "./words.ts"
 import { eligible, mayRewrite, windowMs } from "./inbox.ts"
-import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, type Cursor } from "./list.ts"
+import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, upNext, type Cursor } from "./list.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
 
 const iso = (at: Date | null) => at?.toISOString() ?? null
@@ -45,7 +45,7 @@ export async function health(demo: boolean): Promise<WhatsappHealth> {
 /** `after`: where the page before it ended. `find`: a search, which looks at every conversation. */
 export async function inbox(demo: boolean, { actor, assign, mayMatch, filter = "all", find, after }: { actor: string; assign: boolean; mayMatch: boolean; filter?: ChatFilter; find?: string; after?: Cursor }): Promise<WhatsappView> {
   const agents = assign ? (await db.staff.findMany({ where: eligible, select: { login: true }, orderBy: { login: "asc" } })).map(s => s.login) : []
-  return { health: await health(demo), ...await (find ? searchChats(find, mayMatch, after) : chatPage(filter, actor, mayMatch, after)), counts: await chatCounts(actor), agents }
+  return { health: await health(demo), ...await (find ? searchChats(find, mayMatch, after) : chatPage(filter, actor, mayMatch, after)), counts: await chatCounts(actor), upNext: await upNext(actor, mayMatch), agents }
 }
 
 const page = 60

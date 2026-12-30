@@ -3,6 +3,10 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: next conversation
+
+Done on 2026-12-30 (owner request), unreleased, no migration. **Próxima conversa** shows the name and wait of whoever waits longest, once the open chat has nothing waiting for the team, and opens it without taking it. It leaves out the chats a colleague has. When it shows and what it leaves out are defaults of mine. Checked in Chrome with a mouse and emulated touch. Not tried with real customers.
+
 ## WhatsApp: ready answers while replying, and who has the chat
 
 Done on 2026-12-30 (owner request), unreleased, no migration.
@@ -33,7 +37,7 @@ Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude),
 
 Defaults of mine: which reasons are warnings and when they end, chats answered on the phone ring nowhere, and a taken chat rings until answered.
 
-Not done, since it changes how staff work: a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
+Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
 
 ## WhatsApp: what ran out
 

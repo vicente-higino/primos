@@ -83,12 +83,12 @@ const list = [
   ], wrong: "O Primos só registra: Pix e cartão são devolvidos no banco ou na maquininha. A exceção são os pagamentos da loja online pelo Mercado Pago, que têm **Devolver pelo Mercado Pago**." },
 
   // Pedidos online
-  { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir respostas prontas robô azul quem atende", steps: [
+  { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir respostas prontas robô azul quem atende próxima seguinte", steps: [
     "Em **WhatsApp**, comece por **Precisam da equipe**. Quem espera há mais tempo vem primeiro. Quem escreve de novo depois da sua resposta volta para lá.",
     "Em azul e com o robô, quem atende é o atendente virtual. Toque em **Assumir atendimento** para ele parar. O que o cliente avisou, como uma alergia, fica no alto até o pedido ser registrado.",
     "Escreva em **Resposta**, ou escolha em **Respostas prontas** e confira. Toque em **Enviar** ou aperte Enter. Shift+Enter pula uma linha. Se responder pelo celular, ele também para sozinho.",
-    "Se o cliente pedir para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. O atendente virtual não faz a alteração.",
-    "Para mudar ou anotar um rascunho, toque em **Corrigir pedido** ou **Montar pedido**.",
+    "Para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. Para mudar ou anotar um rascunho, toque em **Corrigir pedido** ou **Montar pedido**.",
+    "Depois de responder, toque em **Próxima conversa** para abrir quem espera há mais tempo e não está com um colega.",
     "Em **Mais opções**, toque em **Não precisa responder**, **Devolver à fila** ou **Voltar ao atendente virtual**. Ele volta sozinho 2 horas após a última resposta da equipe.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
   { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [

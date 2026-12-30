@@ -94,7 +94,7 @@ export type ChatFilter = keyof typeof chatFilters
 /** Conversations of each filter, whatever page is shown. */
 export type ChatCounts = Record<ChatFilter, number>
 /** One page of the list. `next` starts the one after it. */
-export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; next: string | null; counts: ChatCounts; agents: string[] }
+export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; next: string | null; counts: ChatCounts; /** Who waits longest and nobody else has, whatever is shown. */ upNext: ChatRow[]; agents: string[] }
 
 /** Minutes after which a wait stands out, and after which it is too long. */
 export const waitLimits = { long: 5, late: 15 } as const

@@ -31,7 +31,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
     /** The last chat of a page says where the next one starts. */
     const listed = (found: ChatRow[], after: string | null | undefined) => {
       const from = after ? found.findIndex(c => c.id === Number(after.split(".")[1])) + 1 : 0, chats = found.slice(from, from + 50)
-      return route.fulfill({ json: { chats, next: found.length > from + 50 ? "1." + chats.at(-1)!.id : null, counts: Object.fromEntries(Object.keys(chatFilters).map(f => [f, state.chats.filter(inFilter[f as ChatFilter]).length])), agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+      return route.fulfill({ json: { chats, upNext: state.chats.filter(c => !c.muted && (inFilter.needs(c) || !!c.since) && (!c.assignee || c.assignee === "gerente")).toSorted((a, b) => (a.since ?? "").localeCompare(b.since ?? "")).slice(0, 2), next: found.length > from + 50 ? "1." + chats.at(-1)!.id : null, counts: Object.fromEntries(Object.keys(chatFilters).map(f => [f, state.chats.filter(inFilter[f as ChatFilter]).length])), agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
     }
     if (url.pathname.endsWith("/search")) {
       const { text, after } = route.request().postDataJSON() as { text: string; after?: string }
@@ -584,6 +584,23 @@ test("a ready answer goes to the reply, and is only sent by whoever read it", as
   // One that does not fit is never cut.
   await field.fill("y".repeat(600)); await tap(button("Respostas prontas")); await expect(button(/^Comprida/, dialog)).toBeDisabled(); await tap(button("Fechar", dialog))
   await field.fill("Temos vagas."); await tap(button("Enviar")); await expect.poll(() => calls.at(-1)?.body).toMatchObject({ action: "reply", chatId: 2, body: "Temos vagas." })
+})
+
+test("after an answer, who waits longest is one tap away", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), next = button(/^Próxima conversa/), field = page.getByLabel("Resposta", { exact: true }), rui = state.chats[1]
+  // Still waiting, the open chat comes first.
+  await tap(button(/Rui Fictício/)); await expect(field).toBeVisible(); await expect(next).toHaveCount(0)
+  await field.fill("Já vejo"); rui.state = "human"; rui.assignee = "gerente"; rui.since = null; await tap(button("Enviar"))
+  await expect(next).toContainText("(11) 90000-0204"); await expect(next).toContainText("Aguardando há 18 min"); await expect(next).toBeInViewport(); await expect(field).toBeInViewport()
+  expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(47.5); await page.screenshot({ path: info.outputPath("next.png") })
+  const before = calls.length; await tap(next)
+  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Sem confirmação. Confira no celular"); expect(calls).toHaveLength(before)
+  if (hasTouch) await expect.poll(async () => (await button("Voltar").boundingBox())!.y).toBeLessThan(80)
+  // With a colleague, or with nobody waiting, there is nobody to go to.
+  state.chats[3].assignee = "ana"; state.chats[2].approvals = 0; state.chats[2].since = null
+  if (hasTouch) await tap(button("Voltar"))
+  await tap(button(/^Minhas conversas/)); await tap(button(/Um nome fictício/)); await expect(field).toBeVisible(); await expect(next).toHaveCount(0)
 })
 
 test("who has each chat is seen at a glance", async ({ page, hasTouch }, info) => {
