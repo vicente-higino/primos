@@ -288,9 +288,9 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
   settled(loose.map(group => group.looseCost)).forEach((value, i) => { loose[i].looseCost = value })
   const products = [...byProduct].map(([id, list]) => ({ id, name: names.get(id)!, category: listed.get(id)?.category ?? "", ...sumProducts(list) }))
     .sort((a, b) => b.units - a.units || a.name.localeCompare(b.name, "pt-BR"))
-  const spent = [...uses.values()].sort((a, b) => b.cost - a.cost), costs = settled(spent.map(use => use.cost)), guesses = settled(spent.map(use => use.estimated))
+  const spent = [...uses.values()].sort((a, b) => b.cost - a.cost), kept = settled(spent.map(use => use.cost - use.estimated)), guesses = settled(spent.map(use => use.estimated))
   return { period: { from, to, products, cells: [...cells.values()], groups: loose }, picks,
-    ingredients: spent.map((use, i) => ({ ...use, name: byId.get(use.id)!.name, unit: byId.get(use.id)!.unit, quantity: Math.round(use.quantity * 1000) / 1000, cost: costs[i], estimated: guesses[i] })) }
+    ingredients: spent.map((use, i) => ({ ...use, name: byId.get(use.id)!.name, unit: byId.get(use.id)!.unit, quantity: Math.round(use.quantity * 1000) / 1000, cost: kept[i] + guesses[i], estimated: guesses[i] })) }
 }
 
 type Cost = { id: number; unitCost: Prisma.Decimal }
