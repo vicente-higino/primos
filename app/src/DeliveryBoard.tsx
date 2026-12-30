@@ -10,7 +10,8 @@ import { LocalMap } from "./LocalMap"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import type { DeliveryTab } from "./features"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react"
+import { holdUp, readySince, readyWait } from "./kitchenFlow"
 import { amountDue, cents, unusualChange } from "./cash"
 import { usePayments } from "./usePayments"
 import { courierLogins, deliveryCommand } from "./api"
@@ -20,7 +21,7 @@ import { cookingOnPaper } from "./orderQueue"
 import { byNextStep, canAssign, courierLoad, courierSettlement, departedAt, stageOf, stages, states, type Courier, type Delivery, type DeliveryCommand } from "./delivery"
 import type { RestaurantOrder } from "./domain"
 import { orderTitle } from "./orderDetails"
-import { money, timeUntil, urgencyLevel } from "./ticketLabels"
+import { duration, lateLabel, money, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
 import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
@@ -51,6 +52,9 @@ type Props = {
   here?: boolean
   /** The tab another screen asked for. */
   start?: DeliveryTab
+  /** The order another screen asked for; `leave` forgets it, so the next visit shows every delivery. */
+  find?: string
+  leave?: () => void
 }
 
 function dateTime(value: string) {
@@ -242,12 +246,6 @@ type RowProps = Pick<Props, "couriers" | "receive" | "here" | "access" | "correc
   claim: () => boolean
 }
 
-/** Minutes left as a short label: 4 min, −8 min, 1 h 20, 2 d. */
-function shortTime(minutes: number) {
-  const size = Math.abs(minutes), sign = minutes < 0 ? "−" : ""
-  return sign + (size < 100 ? size + " min" : size < 1440 ? Math.floor(size / 60) + " h " + String(size % 60).padStart(2, "0") : Math.floor(size / 1440) + " d")
-}
-
 function clockTime(value: string, now: number) {
   const date = new Date(value)
   return date.toDateString() === new Date(now).toDateString() ? date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : dateTime(value)
@@ -257,10 +255,10 @@ function Deadline({ order, clock }: { order: Job; clock: number }) {
   const { state, arrival } = order.delivery
   const over = state === "delivered" || order.status === "completed"
   const remaining = timeUntil(arrival, clock)
-  const level = over ? null : urgencyLevel(remaining)
-  return <div className={"w-[88px] flex-none rounded-md px-1 py-1.5 text-center leading-tight " + (level === "late" ? "bg-danger text-white" : level === "warning" ? "bg-[#fbe3c4] text-[#6e3505]" : "bg-chip")}>
-    <b className="block text-[1.12rem]">{over ? "Entregue" : shortTime(remaining)}</b>
-    <span className="block text-[.875rem]">{level === "late" ? "atrasado" : "até " + clockTime(arrival, clock)}</span>
+  const level = over ? null : urgencyLevel(remaining), late = remaining < 0
+  return <div className={"w-[88px] flex-none rounded-md px-1 py-1.5 text-center leading-tight " + (!level ? "bg-chip" : late ? "bg-danger text-white" : "bg-[#fbe3c4] text-[#6e3505]")}>
+    <b className="block text-[1.12rem]">{over ? "Entregue" : remaining ? duration(Math.abs(remaining)) : "Agora"}</b>
+    <span className="block text-[.875rem]">{level && late ? "de atraso" : "até " + clockTime(arrival, clock)}</span>
   </div>
 }
 
@@ -305,9 +303,11 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
   const cooking = cookingOnPaper(order, paper)
   // On paper the departure itself says that the food was ready.
   const leaves = step === "leave" || (cooking && step === "kitchen" && job.state === "assigned" && !(prepaid && !order.paid))
-  const waiting = order.stationTasks.filter(t => t.status !== "ready").map(t => stationName(t.station))
+  const wait = readyWait(order, clock)
   const situation = [
-    closed ? states[job.state] : step === "kitchen" ? cooking ? "Na cozinha" : waiting.length ? "Aguarda " + waiting.join(", ") : "Aguarda preparo" : step === "assign" ? "Pedido pronto" : "",
+    closed ? states[job.state] : step === "kitchen" ? cooking ? "Na cozinha" : holdUp(order, clock, stationName) || (order.heldUntil ? "Agendado" : "Aguarda preparo") : "",
+    // The title of its group already says what it waits for.
+    !closed && wait && readySince(wait.minutes),
     job.state === "returned" && !closed && states.returned,
     name(job.courierId),
     left && !closed && (gone > 0 ? `saiu há ${gone}\u00a0min` : "saiu agora"),
@@ -330,7 +330,7 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
         {(job.reference || job.areaName) && <div className="text-muted">{[job.reference, job.areaName].filter(Boolean).join(" · ")}</div>}
       </div>
       <div className="min-w-0 flex-[1_1_190px]">
-        <b>{situation}</b>
+        <b className={wait?.cold && !closed ? "text-warning" : ""}>{situation}</b>
         <div><strong>{money(order.total)}</strong> · {payment}</div>
         {job.tendered !== null && (job.state === "delivered" ? <div>Recebido {money(job.tendered)} · Troco {money(job.tendered - order.total)}</div>
           : job.tendered > order.total && <div>Paga com {money(job.tendered)} · Troco {money(job.tendered - order.total)}</div>)}
@@ -408,9 +408,11 @@ function DeliveryRow({ order, couriers, online, clock, loads, float, setFloat, p
   </article>
 }
 
-export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, here, correct, start = "Em aberto" }: Props) {
+export default function DeliveryBoard({ plan, newId, orders, couriers, access, areas, receive, here, correct, start = "Em aberto", find = "", leave }: Props) {
   const { online, clock } = useLive()
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useState(find)
+  const gone = useEffectEvent(() => leave?.())
+  useEffect(() => () => gone(), [])
   const [tab, setTab] = useState<DeliveryTab>(start)
   const [filter, setFilter] = useState("")
   const [lateOnly, setLateOnly] = useState(false)
@@ -473,7 +475,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     <PageHeading title="Entregas" help={<HelpButton place={"delivery/" + tab} />} className="mb-3! [&>[data-title]]:mr-3">
       {listed && <SearchField className="max-w-[540px] flex-[1_1_16rem]" label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
       {(late.length > 0 || onlyLate) && <FilterButton tone="danger" className="ml-auto flex-none! text-danger" pressed={onlyLate}
-        onClick={() => { open("Em aberto"); setLateOnly(!onlyLate) }}>{late.length} fora do prazo</FilterButton>}
+        onClick={() => { open("Em aberto"); setLateOnly(!onlyLate) }}>{lateLabel(late.length)}</FilterButton>}
     </PageHeading>
     {listed && <SlipAlerts access={access} />}
     <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

@@ -8,7 +8,7 @@ test("Entregas lists the next action first and filters by courier with buttons",
   await expect(page.getByRole("button", { name: /Em aberto/ })).toContainText("6")
   await expect(page.getByRole("button", { name: /Para acerto/ })).toContainText("1")
   await expect(rows.nth(4)).toContainText(/saiu há 2[12]\s*min/)
-  await expect(rows.nth(4)).toContainText("atrasado")
+  await expect(rows.nth(4)).toContainText("de atraso")
   for (const [name, count] of [["Sem entregador", 1], ["Prontos para sair", 2], ["Na cozinha", 1], ["Em rota", 1], ["Para acerto", 1]] as const)
     await expect(page.getByRole("region", { name, exact: true }).getByRole("article")).toHaveCount(count)
   await expect(rows.filter({ hasText: "#16" })).toContainText("Paga com R$ 50,00 · Troco R$ 10,00")
@@ -41,7 +41,7 @@ test("Entregas lists the next action first and filters by courier with buttons",
   const [far, near] = [(await cancel.boundingBox())!, (await edit.boundingBox())!]
   expect(Math.max(far.y - near.y - near.height, far.x - near.x - near.width)).toBeGreaterThanOrEqual(24)
 
-  const late = page.getByRole("button", { name: "1 fora do prazo" })
+  const late = page.getByRole("button", { name: "1 atrasado" })
   expect((await late.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   await activate(late)
   await expect(late).toHaveAttribute("aria-pressed", "true")

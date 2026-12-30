@@ -3,6 +3,26 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Kitchen: what holds orders, warnings and ready orders
+
+Done on 2026-12-29 (owner request), unreleased. No migration, no new request to the server. Rules and limits in [docs/kitchen-flow.md](docs/kitchen-flow.md).
+
+- **One calculation** (`kitchenFlow.ts`) for Cozinha, KDS, Pedidos, Entregas and Gestão. Before, each counted in its own way: "na fila" on a KDS included started and blocked tickets, and an order late at three stations counted three times.
+- **Levels:** 5 minutes, the minute itself, late, and critical from 10 minutes, the same on every screen. "Prazo agora" used to last an instant, and one second late already said "1 min de atraso". **Tempos** follows the same limits, so the share after the deadline drops slightly.
+- **Embalagem:** what can be packed comes first, also on a screen of its own. Blocked tickets lose the late colours and count apart.
+- **Tickets:** **Última estação · Libera o pedido**, and how long finished food has waited. Tickets keep their places while the list is touched, and ignore taps for a moment after moving.
+- **Entregas and Pedidos:** how long a packed order has waited, and Pedidos warns before the deadline.
+- **Operação agora:** stations, **Precisa de ajuda**, **Precisam de atenção** and ready orders waiting. Rows open the order or the station.
+- **On paper:** only the orders, never the stations.
+
+The preparation trial is untouched: both buttons, when editing locks and **Cozinha cheia no prazo** stay as they were.
+
+Defaults of mine: 5 minutes without a courier, a delivery flagged from its trip plus 5 minutes, the order of the reasons for **Precisa de ajuda**, and the 2.5 and 0.4 seconds of the queue.
+
+Known limits: **Há N min** on a ticket still counts from the order's creation, also for one that was scheduled. On paper an unpaid table shows as late after it was served. The seconds of the queue were chosen without a cook trying them. [Checks in the restaurant](ON-SITE-CHECKS.md#kitchen-queue-and-warnings).
+
+Verified on 2026-12-29 with fictional data: unit tests and all 106 suites `npm test -- changed` picked, with emulated touch and mouse. With 100 open orders, 180 tickets on one screen, new data was drawn in 23 ms on this computer and in about 290 ms with its processor slowed six times. No physical tablet was used.
+
 ## WhatsApp: the open question after a discount answer
 
 Done on 2026-12-29 (owner request), after a review of the two changes below that found no wrong order.

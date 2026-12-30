@@ -21,7 +21,7 @@ test("earliest deadline first, blocked packing last, ready orders leave producti
   assert.deepEqual(queue.map(t => [t.order.id, t.station, t.blocked]), [
     ["two", "Grill", false], ["one", "Grill", false], ["two", "Packing", true], ["one", "Packing", true],
   ])
-  assert.equal(timeUntil(urgent.promisedAt, Date.parse(urgent.promisedAt) + 1000), -1)
+  assert.equal(timeUntil(urgent.promisedAt, Date.parse(urgent.promisedAt) + 1000), 0)
 })
 
 test("urgencyLevel returns the right level for time remaining", () => {
@@ -31,9 +31,10 @@ test("urgencyLevel returns the right level for time remaining", () => {
   assert.equal(level(t - 5 * 60_000 - 1), null, "just outside 5 min")
   assert.equal(level(t - 5 * 60_000), "warning", "exactly 5 min")
   assert.equal(level(t - 5 * 60_000 + 1), "warning", "just inside 5 min")
-  assert.equal(level(t), "warning", "exactly at deadline rounds to 0 min")
-  assert.equal(level(t + 1), "late", "1 ms past deadline")
-  assert.equal(level(t + 30 * 60_000), "late", "30 min late")
+  assert.equal(level(t), "due", "exactly at the deadline")
+  assert.equal(level(t + 60_000 - 1), "due", "the minute of the deadline")
+  assert.equal(level(t + 60_000), "late", "a whole minute past")
+  assert.equal(level(t + 30 * 60_000), "critical", "30 min late")
 })
 
 test("finished prep unlocks packing without double counting ingredients", () => {

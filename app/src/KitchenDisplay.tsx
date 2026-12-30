@@ -1,29 +1,42 @@
 import { HelpMenuButton } from "./help/Help"
 import ThermalPrint from "./ThermalPrint"
 import FullscreenButton from "./FullscreenButton"
-import { dependencies, kitchenLines } from "./kitchen"
+import { dependencies, kitchenLines, kitchenQueue, lastStation } from "./kitchen"
+import { foodWaitingText, stationLoads } from "./kitchenFlow"
+import { LoadSummary, useSteadyQueue } from "./KitchenSummary"
 import { OrderNote, TicketLine } from "./Ingredients"
 import KitchenIngredients from "./KitchenIngredients"
 import { SoundButton, useOrderSound } from "./orderSound"
 import { pinnedFor, useIngredientList } from "./queuePicks"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
-import { deadlineCounts, elapsedMinutes, timeUntil, urgencyLevel } from "./ticketLabels"
+import { deadlineText, elapsedMinutes, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
-import type { ScreenStations } from "./stations"
+import { packingStation, type ScreenStations } from "./stations"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { Connection, Notice } from "./Shell"
 import { useLive } from "./live"
 import { LossButton } from "./KitchenLoss"
 import { ProductionButton } from "./ProduceForm"
-import { Empty, Summary } from "./ui"
+import { Empty } from "./ui"
 import { card } from "./styles"
 
-export function Ticket({ order, station, clock, online, supervisor, named = supervisor, readOnly = false, pinned }: {
+/** Each level differs in fill, border and words, so none depends on telling two colours apart. */
+const urgencyLook = {
+  warning: { edge: "border-x-[#c47e08] border-b-[#c47e08] border-t-warning", head: "bg-[#fffae8]", time: "text-warning" },
+  due: { edge: "border-x-[#c47e08] border-b-[#c47e08] border-t-warning", head: "bg-[#f8dfae]", time: "text-ink" },
+  late: { edge: "border-x-[#cc543d] border-b-[#cc543d] border-t-accent", head: "bg-[#fff0ea]", time: "text-danger" },
+  critical: { edge: "border-x-danger border-b-danger border-t-danger", head: "bg-danger text-white", time: "text-white" },
+}
+
+/** Drawn again only when its order, the time or the connection changes, not with every touch of a long queue. */
+export const Ticket = memo(function Ticket({ order, station, clock, online, supervisor, named = supervisor, readOnly = false, paper = false, pinned }: {
   station: Station; clock: number; online: boolean
   order: RestaurantOrder; supervisor?: boolean; readOnly?: boolean
+  /** Nobody taps the stations, so their progress says nothing. */
+  paper?: boolean
   /** Shows the station's name, where tickets of several stations share the screen. */
   named?: boolean
   /** Ingredients this station checked for its queue summary; their totals show on each line. */
@@ -67,23 +80,23 @@ export function Ticket({ order, station, clock, online, supervisor, named = supe
   }
 
   const urgency = urgencyLevel(remaining)
-  const borderColors = urgency === "late"
-    ? "border-x-[#cc543d] border-b-[#cc543d] border-t-accent"
-    : urgency === "warning"
-      ? "border-x-[#c47e08] border-b-[#c47e08] border-t-warning"
-      : "border-t-[#59665a]"
-  const headerBg = urgency === "late" ? "bg-[#fff0ea]" : urgency === "warning" ? "bg-[#fffae8]" : ""
-  const headerInset = urgency ? "-mx-[15px] -mt-[15px] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""
-  const timeColor = urgency === "late" ? "text-danger" : urgency === "warning" ? "text-warning" : ""
-  return <article aria-busy={saving} className={`${card} border-t-[5px] max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${borderColors}`}>
-    <header className={`mb-2.5 flex items-center justify-between gap-3 ${headerInset} ${headerBg}`}>
+  const held = !paper && waiting.length > 0
+  // The delay of a ticket that waits belongs to the other stations: it says so, without the colours that call for action here.
+  const look = urgency && !held ? urgencyLook[urgency] : undefined
+  const last = !paper && station !== packingStation && lastStation(order) === station
+  const state = held ? foodWaitingText(order, clock, stationName) || "Aguardando outras estações"
+    : station === packingStation ? started ? "Embalando" : "Disponível para embalar" : started ? "Em preparo" : "Na fila"
+  const headerInset = look ? "-mx-[15px] -mt-[15px] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""
+  return <article aria-busy={saving} data-urgency={urgency ?? undefined} data-blocked={held || undefined} className={`${card} border-t-[5px] data-moved:[&_button]:pointer-events-none max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${look?.edge ?? (held ? "border-dashed border-t-[#59665a]" : "border-t-[#59665a]")}`}>
+    <header className={`mb-2.5 flex items-center justify-between gap-3 ${headerInset} ${look?.head ?? ""}`}>
       <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{named && stationName(station) + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
-      <strong className={`text-right text-base ${timeColor}`}>
-        {remaining < 0 ? `${-remaining} min de atraso` : remaining === 0 ? "Prazo agora" : urgency === "warning" ? `Prazo em ${remaining} min` : `Prazo ${due}`}
+      <strong className={`text-right text-[1.1rem] ${look?.time ?? ""}`}>
+        {urgency ? deadlineText(remaining) : `Prazo ${due}`}
       </strong>
     </header>
-    <div className="flex flex-wrap justify-between gap-3 text-base text-muted">
-      <b>{waiting.length ? "Aguardando" : started ? "Em preparo" : "Na fila"}</b>
+    {last && <p className="mb-2 rounded bg-[#e5f4e9] px-2.5 py-1.5 text-base font-bold text-ok">Última estação · Libera o pedido</p>}
+    <div className="flex flex-wrap justify-between gap-x-3 text-base text-muted">
+      <b className={!paper && !held && station === packingStation && !started ? "text-ok" : ""}>{paper ? "" : state}</b>
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <OrderNote notes={order.notes} kitchen />
@@ -98,7 +111,7 @@ export function Ticket({ order, station, clock, online, supervisor, named = supe
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
     </Button>}
   </article>
-}
+})
 
 export default function KitchenDisplay({ notices, screen, orders, stockVersion }: {
   screen: ScreenStations
@@ -108,20 +121,17 @@ export default function KitchenDisplay({ notices, screen, orders, stockVersion }
   notices: ReactNode
 }) {
   const { shownOn, screenName } = useStations()
-  const stations = shownOn(screen)
+  // The same list while the screen shows the same stations, so its tickets are drawn again only when they change.
+  const chosen = shownOn(screen).join("\n"), stations = useMemo(() => chosen.split("\n"), [chosen])
   const several = stations.length > 1
   const title = screenName(screen)
-  const { online, clock, connection, demo, retry } = useLive()
-  // One ticket per station, by deadline. Orders arrive in that order. Beside other stations, a ticket that still waits for them goes last.
-  const tickets = orders.flatMap(order => stations.flatMap(station => {
-    const task = order.stationTasks.find(item => item.station === station)
-    return task && task.status !== "ready" ? [{ order, station, status: task.status, blocked: dependencies(order, station).length > 0 }] : []
-  }))
-  if (several) tickets.sort((a, b) => Number(a.blocked) - Number(b.blocked))
-  const { late, atRisk } = deadlineCounts(tickets.map(ticket => ticket.order), clock)
-  const started = tickets.filter(ticket => ticket.status === "preparing").length
+  const { online, clock, connection, demo, retry, paper, seenAt } = useLive()
+  // One ticket per station, by deadline. A ticket that still waits for other stations goes last.
+  const queue = useMemo(() => kitchenQueue(orders).filter(ticket => stations.includes(ticket.station)), [orders, stations])
+  const { tickets, area } = useSteadyQueue(queue)
+  const loads = useMemo(() => stationLoads(orders, stations, clock), [orders, stations, clock])
   const ingredients = useIngredientList(online, stockVersion)
-  const pinned = new Map(stations.map(station => [station, pinnedFor(ingredients.list, station)]))
+  const pinned = useMemo(() => new Map(stations.map(station => [station, pinnedFor(ingredients.list, station)])), [stations, ingredients.list])
   const sound = useOrderSound({ screen: "kds", initial: true,
     tickets: tickets.filter(ticket => !ticket.blocked).map(({ order, station }) => station + ":" + order.id) })
   return <main className="min-h-dvh bg-kitchen px-[clamp(12px,2vw,32px)] pb-6">
@@ -140,18 +150,13 @@ export default function KitchenDisplay({ notices, screen, orders, stockVersion }
       <SoundButton sound={sound} />
       <FullscreenButton />
     </header>
-    {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada. Reconectando…</Notice>}
-    <Summary className="text-base max-[540px]:gap-x-3 max-[540px]:text-[.93rem]">
-      <b>{tickets.length} na fila</b>
-      <span>{started} em preparo</span>
-      {atRisk > 0 && <span className="text-warning">{atRisk} em risco</span>}
-      {late > 0 && <strong className="text-danger">{late} fora do prazo</strong>}
-    </Summary>
+    {!online && <Notice severity="error" action={<Button onClick={retry}>Reconectar agora</Button>}>Fila pausada{!!seenAt && " · Dados das " + new Date(seenAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Reconectando…</Notice>}
+    <LoadSummary loads={loads} paper={paper} brief className="text-base max-[540px]:gap-x-3 max-[540px]:text-[.93rem]" />
     {notices}
     <KitchenIngredients orders={orders} station={several ? stations : stations[0]} online={online} ingredients={ingredients} canEdit large />
-    <section className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${title} por prazo`}>
+    <section {...area} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4" aria-label={`Fila de ${title} por prazo`}>
       {tickets.map(({ order, station }) => <Ticket key={order.id + ":" + station} order={order} station={station} named={several}
-        clock={clock} online={online} pinned={pinned.get(station)} />)}
+        clock={clock} online={online} paper={paper} pinned={pinned.get(station)} />)}
       {!tickets.length && <Empty>{online ? several ? "Nenhum pedido pendente nestas estações." : "Nenhum pedido pendente nesta estação." : "Fila indisponível"}</Empty>}
     </section>
   </main>

@@ -45,7 +45,7 @@ export type StationTimes = {
   /** Queue and preparation together, median and 90th percentile, from every ticket except dropped ones. */
   total: number | null
   p90: number | null
-  /** Share finished after the order deadline, and in the `warningMinutes` before it (shown as "em risco" in Cozinha). */
+  /** Share finished a minute or more after the order deadline, and from `warningMinutes` before it until then ("próximos do prazo" in Cozinha). */
   late: number
   tight: number
   /** Median number of tickets in preparation at once (at the midpoint of each ticket's work), at least 1. */

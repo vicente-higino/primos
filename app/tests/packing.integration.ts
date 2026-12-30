@@ -34,6 +34,8 @@ test("packing only joins orders with two or more stations", { skip: !isolated },
     assert.deepEqual(await tickets(single.id), ["Grill:pending"])
     await finish(single.id, "Grill")
     assert.equal((await get(single.id)).status, "ready")
+    const cooked = (await get(single.id)).stationTasks[0].readyAt!
+    assert.ok(Math.abs(Date.parse(cooked) - Date.now()) < 60_000, "when the station finished")
     assert.equal(await db.printJob.count({ where: { orderId: single.id, kind: "packing" } }), 1)
 
     // A drink added afterwards brings packing in, with the whole order to gather.
@@ -41,6 +43,11 @@ test("packing only joins orders with two or more stations", { skip: !isolated },
     assert.deepEqual(await tickets(single.id), ["Grill:ready", "Drinks:pending", "Packing:pending"])
     const gather = (await stationQueue("Packing")).find(o => o.id === single.id)!
     assert.equal(gather.lines.length, 2)
+    // The grill's food keeps the time it was finished, and only the drink holds the order now.
+    assert.equal(gather.stationTasks.find(t => t.station === "Grill")?.readyAt, cooked)
+    assert.equal(gather.stationTasks.find(t => t.station === "Drinks")?.readyAt, undefined)
+    const bar = (await stationQueue("Drinks")).find(o => o.id === single.id)!
+    assert.deepEqual([bar.lastStation, bar.stationTasks], ["Drinks", [{ station: "Drinks", status: "pending" }]], "nothing about which station finished, or when")
     await finish(single.id, "Drinks", 1)
     assert.equal((await get(single.id)).status, "preparing")
     await finish(single.id, "Packing", 1)
@@ -49,6 +56,7 @@ test("packing only joins orders with two or more stations", { skip: !isolated },
     // Removing the drink before the grill finishes takes packing away and voids its slip.
     const early = await saveOrder(await both(), audit, false)
     assert.deepEqual(await tickets(early.id), ["Grill:pending", "Drinks:pending", "Packing:pending"])
+    assert.equal((await stationQueue("Grill")).find(o => o.id === early.id)?.lastStation, null)
     await edit(early.id, await sale())
     assert.deepEqual(await tickets(early.id), ["Grill:pending"])
     const voided = await db.printJob.findFirstOrThrow({ where: { orderId: early.id, station: "Packing", kind: "correction" } })

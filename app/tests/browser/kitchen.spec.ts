@@ -55,8 +55,8 @@ for (const scenario of ["board", "station"]) {
     await page.goto("/tests/browser/orders.html?scenario=" + scenario)
     const tickets = page.getByRole("article")
     await expect(tickets).toHaveCount(3)
-    await expect(page.getByText("1 em risco", { exact: true })).toBeVisible()
-    await expect(page.getByText("1 fora do prazo", { exact: true })).toBeVisible()
+    await expect(page.getByText("1 próximo do prazo", { exact: true }).last()).toBeVisible()
+    await expect(page.getByText(/^1 atrasado/).last()).toBeVisible()
     await expect(tickets.nth(0)).toContainText("10 min de atraso")
     await expect(tickets.nth(1)).toContainText("Prazo em 5 min")
     await expect(tickets.nth(2)).toContainText(/Prazo \d\d:\d\d/)
@@ -65,9 +65,9 @@ for (const scenario of ["board", "station"]) {
     if (scenario === "board") {
       const choose = (button: Locator) => hasTouch ? button.tap() : button.click()
       await choose(page.getByRole("button", { name: /Fritura/ }))
-      await expect(page.getByText("1 em risco")).toHaveCount(0)
+      await expect(page.getByText("0 na fila")).toBeVisible()
       await choose(page.getByRole("button", { name: /Chapa/ }))
-      await expect(page.getByText("1 em risco")).toBeVisible()
+      await expect(page.getByText("1 próximo do prazo").last()).toBeVisible()
     }
     await tickets.nth(1).scrollIntoViewIfNeeded()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

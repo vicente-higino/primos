@@ -206,10 +206,11 @@ const list = [
 
   // Cozinha
   { id: "prepare", title: "Preparar os pedidos", at: ["kitchen"], any: ["kitchen.advance"], words: "iniciar pronto fila comanda som", steps: [
-    "Comece pelo primeiro da fila: é o de prazo mais próximo.",
+    "Comece pelo primeiro da fila: é o de prazo mais próximo. Faixa vermelha cheia é atraso de 10 minutos ou mais.",
     "Toque em **Iniciar preparo**.",
+    "Em **Última estação · Libera o pedido**, as outras estações já terminaram e a comida delas está esperando.",
     "Quando terminar, toque em **Marcar como pronto**.",
-    "Na embalagem, o pedido só libera quando as outras estações terminam.",
+    "Na embalagem, comece por **Disponível para embalar**. Os que aguardam outras estações ficam no fim, com o nome de quem falta.",
   ], wrong: "Se a tela ficar sem conexão, a fila pausa e volta sozinha. Se não houver aviso sonoro, toque em **Tocar para ativar o som** ou **Som desligado**." },
   { id: "out-of-ingredient", title: "Avisar que um ingrediente acabou", at: ["kitchen"], any: ["ingredients.availability"], words: "falta esgotado sem", steps: [
     "Toque na faixa **Ingredientes**, acima da fila.",
@@ -289,7 +290,8 @@ const list = [
   ], wrong: "Tocou no entregador errado? Toque em **Desfazer**, no alto da lista. Mais tarde, use **Mais** e depois **Reatribuir** ou **Tirar entregador**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
   { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
     "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
-    "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",
+    "**Pronto há** mostra quanto a comida já esperou. Fica em destaque com 5 minutos sem entregador ou 10 aguardando a saída.",
+    "Toque em **atrasados**, no alto da tela, para ver só os atrasados.",
     "Para ligar ao cliente, toque em **Mais** no pedido e depois no telefone.",
     "Toque em **Limpar filtros** para voltar à lista toda.",
   ] },

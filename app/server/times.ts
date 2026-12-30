@@ -102,7 +102,7 @@ export async function stationTimes(filter: TimesFilter, back = 0): Promise<Stati
         (percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)::float8) / 60)::float8 AS work
       FROM usable GROUP BY station
     ),
-    -- Late and tight follow the kitchen screens: late once past the deadline, at risk in the minutes up to it.
+    -- Late and tight follow the kitchen screens: late from a whole minute past the deadline, tight in the minutes up to then.
     finished AS (
       SELECT station, count(*)::int AS finished,
         (count(*) FILTER (WHERE dropped))::int AS dropped,
@@ -111,8 +111,8 @@ export async function stationTimes(filter: TimesFilter, back = 0): Promise<Stati
         (avg(burst::int))::float8 AS bursts,
         (percentile_cont(0.5) WITHIN GROUP (ORDER BY actual::float8) FILTER (WHERE NOT dropped) / 60)::float8 AS total,
         (percentile_cont(0.9) WITHIN GROUP (ORDER BY actual::float8) FILTER (WHERE NOT dropped) / 60)::float8 AS p90,
-        (avg((done > "promisedAt")::int) FILTER (WHERE NOT dropped))::float8 AS late,
-        (avg((done <= "promisedAt" AND done >= "promisedAt" - make_interval(mins => ${warningMinutes}::int))::int) FILTER (WHERE NOT dropped))::float8 AS tight
+        (avg((done >= "promisedAt" + interval '1 minute')::int) FILTER (WHERE NOT dropped))::float8 AS late,
+        (avg((done < "promisedAt" + interval '1 minute' AND done >= "promisedAt" - make_interval(mins => ${warningMinutes}::int))::int) FILTER (WHERE NOT dropped))::float8 AS tight
       FROM rows GROUP BY station
     )
     SELECT f.*, coalesce(s.usable, 0) AS usable, s.queue, s.work, p.parallel

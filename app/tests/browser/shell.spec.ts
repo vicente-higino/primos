@@ -323,16 +323,13 @@ test("live operations counts orders once and links to the relevant work", async 
   for (const text of ["3 pedidos", "1 em atraso", "1 entrega"]) await expect(day).toContainText(text)
   await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
-  for (const text of ["Cozinha · 3 na fila", "1 em preparo", "Em atraso · 1", "Prazo em até 5 min · 1",
-    "#100", "#101", "Sem entregador · 1", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
+  for (const text of ["Cozinha · 3 pedidos ativos", "1 em preparo", "1 atrasado", "1 próximo do prazo",
+    "#100", "#101", "Prontos aguardando · 2", "1 sem entregador", "1 aguardando saída", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  const breakdown = panel.getByText("Tarefas em atraso por estação")
-  await activate(breakdown)
-  await expect(panel.getByText("Embalagem (1)")).toBeVisible()
-  await activate(breakdown)
+  await expect(panel.getByRole("list", { name: "Estações agora" }).getByRole("button", { name: /^Embalagem/ })).toContainText("3 aguardando outras estações")
   failed = true
   await activate(page.getByRole("button", { name: "Atualizar painel" }))
   await expect(panel).toContainText("Impressões para conferir · Indisponível")
