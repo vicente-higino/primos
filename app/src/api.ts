@@ -182,7 +182,7 @@ export type QueueNotice = { delivery: boolean; message: string }
 export type QueueSnapshot = {
   /** The kitchen has no screens: slips only, and one Pronto for the whole order. */
   paper?: boolean
-  /** Kitchen slips to print again or check, with orders.view. With kitchen screens, only those in doubt. */
+  /** Kitchen slips to print again or check, with orders.view. */
   slips?: FailedSlip[]
   stations?: StationInfo[]; orders: RestaurantOrder[]; station: Station | null; otherStations?: Station[]; menu: Menu | null; staff: Employee | null; cash: Drawer | null
   /** While no shift is open: what the last one left in the drawer. */

@@ -89,19 +89,19 @@ try {
   assert.equal(await ticket(last.number).count(), 1)
   step("many quick drops leave one connection and one ticket for each order")
 
-  // The kitchen has screens here, and a slip in doubt still reaches whoever takes orders.
-  for (const press of ["tap", "click"] as const) {
+  // The kitchen has screens here, and a lost slip still reaches whoever takes orders.
+  for (const [press, status, says, answer, then] of [["tap", "uncertain", "Confira se saiu no papel", /^Saiu no papel/, ["dismissed"]], ["click", "failed", "Não imprimiu", /^Imprimir de novo/, ["pending", "sending", "captured"]]] as const) {
     const doubt = await place(), slip = { orderId: doubt.id, kind: "kitchen" }
     for (const limit = Date.now() + 8000; await db.printJob.count({ where: { ...slip, status: { in: ["pending", "sending"] } } }); await desk.page.waitForTimeout(50)) assert.ok(Date.now() < limit)
-    await db.printJob.updateMany({ where: slip, data: { status: "uncertain" } })
+    await db.printJob.updateMany({ where: slip, data: { status } })
     await place()
     const alert = desk.page.getByRole("region", { name: "Comandas não impressas" }).getByRole("listitem").filter({ hasText: "#" + doubt.number })
-    await alert.getByText("Confira se saiu no papel").waitFor()
-    await alert.getByRole("button", { name: /^Saiu no papel/ })[press]()
+    await alert.getByText(says).waitFor()
+    await alert.getByRole("button", { name: answer })[press]()
     await alert.waitFor({ state: "detached" })
-    assert.equal(await db.printJob.count({ where: { ...slip, status: "dismissed" } }), 1)
+    assert.equal(await db.printJob.count({ where: { ...slip, status: { in: [...then] } } }), 1)
   }
-  step("a slip in doubt is settled from Pedidos, by touch and by mouse")
+  step("a slip in doubt is settled and a failed one printed again from Pedidos, by touch and by mouse")
 
   // A tab from before an update asks for a file that no longer exists.
   assert.equal((await fetch(base + "assets/FinanceBoard-antigo.js")).status, 404)

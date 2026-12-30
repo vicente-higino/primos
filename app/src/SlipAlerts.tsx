@@ -6,7 +6,7 @@ import type { Access } from "./permissions"
 import type { SlipCommand } from "./printing"
 import { Notice } from "./Shell"
 
-/** Kitchen slips that did not come out, or may not have. The server decides which, by whether the kitchen has screens. */
+/** Kitchen slips that did not come out, or may not have. */
 export default function SlipAlerts({ access }: { access: Access }) {
   const { slips = [], online } = useLive()
   const [busy, setBusy] = useState(false)

@@ -21,7 +21,7 @@ Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before 
 
 Next: the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment), starting with the printer and the restore on a second computer.
 
-**Slips in doubt with kitchen screens** (owner decision, same day): Pedidos and Entregas show **Confira se saiu no papel** to whoever follows orders, not only when the kitchen is on paper. Slips that certainly failed stay in Impressoras while there are screens.
+**Lost slips with kitchen screens** (owner decision, same day): Pedidos and Entregas show **Não imprimiu** and **Confira se saiu no papel** to whoever follows orders, not only when the kitchen is on paper.
 
 ## Release 0.9.37
 

@@ -170,13 +170,13 @@ test("a kitchen on paper finishes orders with one Pronto or none", { skip: !isol
     // Back to screens: the stations are needed again.
     assert.equal((await call("POST", "stations", boss, { action: "paper", paper: false })).status, 200)
     assert.ok("error" in await changeOrder(lost.id, { status: "ready" }, audit))
-    // With screens the kitchen sees the order anyway, so whoever takes orders is told only of a slip in doubt.
+    // With screens whoever takes orders is told just the same.
     const shown = await saveOrder(await order(), audit, false), [gone, doubt] = await slips(shown.id, "kitchen")
     await db.printJob.update({ where: { id: gone.id }, data: { status: "failed", attempts: 3 } })
-    assert.deepEqual(await alerts(), [])
     await db.printJob.update({ where: { id: doubt.id }, data: { status: "uncertain" } })
-    assert.deepEqual((await alerts()).map(s => [s.id, s.uncertain]), [[doubt.id, true]])
+    assert.deepEqual((await alerts()).map(s => [s.id, s.uncertain]), [[gone.id, false], [doubt.id, true]])
     assert.equal((await call("GET", "queue", await enroll({ station: "Grill" }))).data.slips, undefined, "kitchen screens keep their own work only")
+    assert.equal((await call("POST", "slips", desk, { id: gone.id, action: "again" })).status, 200)
     assert.equal((await call("POST", "slips", desk, { id: doubt.id, action: "printed" })).status, 200)
     assert.deepEqual(await alerts(), [])
   } finally { await db.$disconnect() }

@@ -140,7 +140,7 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 3. **Print agents have no version.** One installed before 0.9.37 may report a paused printer as printed. Run its installer again.
 4. **Without an outside copy, the loss of the computer loses everything.** Dados now warns, but only the owner can choose the folder. It sends once a day: up to a day of orders can be lost.
 5. **A second server cannot be detected.** Turning the old one on after a recovery splits the orders. The guide says so.
-6. **A slip in doubt depends on somebody looking.** Whoever follows orders sees it in Pedidos, also with kitchen screens (owner decision, 2026-12-30). A slip that certainly failed shows there only when the kitchen is on paper.
+6. **A slip in doubt depends on somebody looking.** Whoever follows orders sees it in Pedidos, and a slip that failed too, also with kitchen screens (owner decision, 2026-12-30).
 7. **PostgreSQL's weekly log files** may grow on a computer that is always off at midnight.
 8. **The same loss typed twice within three minutes, when the first got no answer,** counts once.
 9. **A courier's step that the server refuses with 403 or repeated errors** stays waiting on the phone, with no way to dismiss it.
