@@ -6,10 +6,13 @@ import { kitchenKinds as kinds } from "./worker.ts"
 
 const unprinted = ["failed", "uncertain"]
 
-/** Kitchen slips of today's open or canceled orders that did not come out, may not have, or wait on a paused printer. */
-export async function failedSlips(): Promise<FailedSlip[]> {
+/**
+ * Kitchen slips of today's open or canceled orders that did not come out, may not have, or wait on a paused printer. With
+ * kitchen screens (paper false) only those in doubt: somebody has to look at the paper, and nothing else says so.
+ */
+export async function failedSlips(paper = true): Promise<FailedSlip[]> {
   const jobs = await db.printJob.findMany({ where: { kind: { in: kinds }, orderId: { not: null },
-    OR: [{ status: { in: unprinted } }, { status: { in: ["pending", "retry"] }, printer: { enabled: false, target: { not: "virtual" } } }],
+    ...(paper ? {} : { status: "uncertain" }), OR: [{ status: { in: unprinted } }, { status: { in: ["pending", "retry"] }, printer: { enabled: false, target: { not: "virtual" } } }],
     createdAt: { gt: new Date(Date.now() - 12 * 3_600_000) } }, orderBy: { id: "asc" }, take: 50,
     select: { id: true, label: true, status: true, orderId: true, printer: { select: { name: true } } } })
   if (!jobs.length) return []

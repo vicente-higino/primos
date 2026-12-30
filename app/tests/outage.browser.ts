@@ -89,6 +89,20 @@ try {
   assert.equal(await ticket(last.number).count(), 1)
   step("many quick drops leave one connection and one ticket for each order")
 
+  // The kitchen has screens here, and a slip in doubt still reaches whoever takes orders.
+  for (const press of ["tap", "click"] as const) {
+    const doubt = await place(), slip = { orderId: doubt.id, kind: "kitchen" }
+    for (const limit = Date.now() + 8000; await db.printJob.count({ where: { ...slip, status: { in: ["pending", "sending"] } } }); await desk.page.waitForTimeout(50)) assert.ok(Date.now() < limit)
+    await db.printJob.updateMany({ where: slip, data: { status: "uncertain" } })
+    await place()
+    const alert = desk.page.getByRole("region", { name: "Comandas não impressas" }).getByRole("listitem").filter({ hasText: "#" + doubt.number })
+    await alert.getByText("Confira se saiu no papel").waitFor()
+    await alert.getByRole("button", { name: /^Saiu no papel/ })[press]()
+    await alert.waitFor({ state: "detached" })
+    assert.equal(await db.printJob.count({ where: { ...slip, status: "dismissed" } }), 1)
+  }
+  step("a slip in doubt is settled from Pedidos, by touch and by mouse")
+
   // A tab from before an update asks for a file that no longer exists.
   assert.equal((await fetch(base + "assets/FinanceBoard-antigo.js")).status, 404)
   await desk.page.route(/\/assets\/FinanceBoard[^/]*\.js/, route => route.fulfill({ status: 404, body: "" }))

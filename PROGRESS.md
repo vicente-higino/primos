@@ -19,7 +19,9 @@ Done on 2026-12-30 (owner request). Not released. No migration. Findings, measur
 
 Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 3 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
 
-Next: the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment), starting with the printer and the restore on a second computer. Owner to decide: whether the cashier should also see slips in doubt when the kitchen uses screens.
+Next: the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment), starting with the printer and the restore on a second computer.
+
+**Slips in doubt with kitchen screens** (owner decision, same day): Pedidos and Entregas show **Confira se saiu no papel** to whoever follows orders, not only when the kitchen is on paper. Slips that certainly failed stay in Impressoras while there are screens.
 
 ## Release 0.9.37
 
