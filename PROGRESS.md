@@ -3,13 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.40
+
+Prepared on 2026-12-30 (owner request) with everything below down to 0.9.39: the WhatsApp conversation that fits the screen, replies nobody missed, warnings kept, payments that ask before ending, answers changed before approving, ready answers, who has each chat and the next one, and what the agent says when something ran out. One migration, `202612300030_whatsapp_answers`, which only adds a table. Nothing turns itself on.
+
+Next: publish the tag, then update the restaurant's computer. Try WhatsApp first with only the owner's number and the team approving each answer.
+
 ## WhatsApp: next conversation
 
-Done on 2026-12-30 (owner request), unreleased, no migration. **Próxima conversa** shows the name and wait of whoever waits longest, once the open chat has nothing waiting for the team, and opens it without taking it. It leaves out the chats a colleague has. When it shows and what it leaves out are defaults of mine. Checked in Chrome with a mouse and emulated touch. Not tried with real customers.
+Done on 2026-12-30 (owner request), in 0.9.40, no migration. **Próxima conversa** shows the name and wait of whoever waits longest, once the open chat has nothing waiting for the team, and opens it without taking it. It leaves out the chats a colleague has. When it shows and what it leaves out are defaults of mine. Checked in Chrome with a mouse and emulated touch. Not tried with real customers.
 
 ## WhatsApp: ready answers while replying, and who has the chat
 
-Done on 2026-12-30 (owner request), unreleased, no migration.
+Done on 2026-12-30 (owner request), in 0.9.40, no migration.
 
 - **Respostas prontas** beside the reply puts one of the team's answers in the field, to read and change before sending. One that matches the customer's last message comes first. The button only shows while some answer is on.
 - A chat the agent has is blue with a robot, in the list, over the conversation and in its messages. Yours is green, one nobody took is yellow, and a colleague's is grey with their name. With the agent stopped or off, no chat shows as attended by it.
@@ -18,7 +24,7 @@ The colours and the order are defaults of mine. Checked in Chrome with a mouse a
 
 ## WhatsApp: changing an answer before approving it
 
-Done on 2026-12-30 (owner request), unreleased, no migration.
+Done on 2026-12-30 (owner request), in 0.9.40, no migration.
 
 - With **A equipe aprova cada resposta**, **Mudar resposta** opens the agent's text below the conversation. It goes out with the same buttons, and the agent stays in the chat.
 - Order summaries, the question and the notice about AI, and questions about a place or a reading of the order have no such button. A new or changed price is refused.
@@ -28,7 +34,7 @@ Which answers are fixed and the 1,000 characters are defaults of mine. Checked i
 
 ## WhatsApp: replies, warnings, payments and the size of the conversation
 
-Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude), unreleased, no migration.
+Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude), in 0.9.40, no migration.
 
 - **Replies:** a customer who writes back after the team answered waits again, in **Precisam da equipe** and in the alert of the other screens. Only a goodbye does not. **Mais opções → Não precisa responder** ends the wait. Before, nobody was told.
 - **Warnings:** taking a chat no longer erases why the team was called. Allergies, complaints, cancellations and payments stay at the top in the customer's own words, also while the order is corrected and in its review, until the order is made.
@@ -41,7 +47,7 @@ Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried
 
 ## WhatsApp: what ran out
 
-Fixed on 2026-12-30 (owner request), unreleased, no migration.
+Fixed on 2026-12-30 (owner request), in 0.9.40, no migration.
 
 - **Add-ons:** asking for one that ran out used to leave the burger out too, and a "não" then started the order again. Now the item stays without it, and the customer hears which one ran out and what else there is, also when the model leaves it out by itself. One already in the order that runs out is taken off and told, with a new summary to confirm. Before, asking to take it off repeated the same question.
 - **Flavours:** the customer hears which one ran out and which there are, also of a half. One that ran out is no longer offered in the question about two flavours.
@@ -54,7 +60,7 @@ Checked with every suite of `npm test -- changed`. Not tried with real customers
 
 ## WhatsApp: ready answers for common questions
 
-Done on 2026-12-30 (owner request), unreleased. Migration `202612300030_whatsapp_answers` only adds a table. Not in 0.9.39.
+Done on 2026-12-30 (owner request), in 0.9.40. Migration `202612300030_whatsapp_answers` only adds a table.
 
 - **WhatsApp → Mensagens → Respostas prontas:** the team writes a subject, the words customers use and the answer, and can turn each one off. **Testar pergunta** says what a customer would get.
 - Found without the model and without its cost, also before the question about AI. Every word has to be known, or the message is read as before. Beside an order, only the question is taken out.
