@@ -48,3 +48,12 @@ export function whichShown(text: string, count: number): number | null {
   const at = found[0] < 0 ? count - 1 : found[0] - 1
   return at >= 0 && at < count ? at : null
 }
+
+const closing = /^(obrigad[oa]|obg|brigad[oa]|valeu|vlw|agradeco|igualmente|aguardo|aguardando|esperar)$/
+/** "Estou aguardando" is not here: it asks how long. */
+const polite = set("ok okay ta bom boa show beleza blz entendi sim certo otimo muito entao prima primo amigo amiga gente viu pf pfv por favor noite tarde dia semana eu que no to fico vou ficar pra vcs voces vc voce tambem tb de nada")
+/** Said to close a conversation, in the many ways these customers do it. */
+export const isThanks = (text: string) => {
+  const said = normalize(text).replace(/[🙏👍]+/gu, " obrigado ").split(/[^a-z0-9]+/).filter(Boolean)
+  return said.some(w => closing.test(w)) && said.every(w => closing.test(w) || polite.has(w))
+}

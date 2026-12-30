@@ -16,12 +16,15 @@ import { key, version } from "./common.ts"
 import { forbidden, parse, readJson, type Api } from "./context.ts"
 import { inboxAccess } from "./messaging.ts"
 
-const chat = { chatId: key }, outboundId = key
+/** `endPayment`: whoever sends it was told that a payment is open. */
+const chat = { chatId: key }, outboundId = key, endPayment = z.literal(true).optional()
 const input: z.ZodType<WhatsappCommand> = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.enum(["take", "release", "resume", "mute", "unmute"]), ...chat, version }),
-  z.strictObject({ action: z.literal("assign"), ...chat, version, login: z.string().regex(/^[a-z0-9._-]{2,32}$/) }),
-  z.strictObject({ action: z.literal("reply"), ...chat, id: z.uuid(), body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s) }),
-  z.strictObject({ action: z.enum(["approve", "discard", "arrived", "resend"]), ...chat, outboundId }),
+  z.strictObject({ action: z.enum(["take", "mute"]), ...chat, version, endPayment }),
+  z.strictObject({ action: z.enum(["release", "resume", "unmute", "settle"]), ...chat, version }),
+  z.strictObject({ action: z.literal("assign"), ...chat, version, login: z.string().regex(/^[a-z0-9._-]{2,32}$/), endPayment }),
+  z.strictObject({ action: z.literal("reply"), ...chat, id: z.uuid(), body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s), endPayment }),
+  z.strictObject({ action: z.literal("discard"), ...chat, outboundId, endPayment }),
+  z.strictObject({ action: z.enum(["approve", "arrived", "resend"]), ...chat, outboundId }),
   z.strictObject({ action: z.literal("erase"), ...chat, version }),
   z.strictObject({ action: z.literal("discardDraft"), ...chat, version }),
 ])

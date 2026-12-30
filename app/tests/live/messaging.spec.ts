@@ -27,7 +27,7 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
       return route.fulfill({ json: { ok: true, number: null, told: false } })
     }
     if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Vicente Fictício", since: at, completed: 1, total: order.total, orders: [order], places: [], lastDelivery: { address: "Rua de Teste, 12", at } } })
-    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
+    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, alerts: [], audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
       entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
       draft: { lines, type, method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
     return route.fulfill({ json: { chats: [chat], next: null, counts: { needs: 0, mine: 1, approval: 0, problems: 0, all: 1 }, health: { mode: "off" }, agents: [] } })

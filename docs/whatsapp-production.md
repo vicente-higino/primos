@@ -161,15 +161,17 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 
 | Filter | Conversations |
 | --- | --- |
-| **Precisam da equipe** | Waiting for the team, with an answer to approve, or with a send to check. Any age |
+| **Precisam da equipe** | Waiting for the team, taken by somebody who has not answered the last message yet, with an answer to approve, or with a send to check. Any age |
 | **Minhas conversas** | Taken by whoever is looking |
 | **Aguardando aprovação** | With an answer to approve |
 | **Envios para conferir** | With a send of the last 24 hours that failed or has no confirmation, also to a contact never answered |
 | **Todas** | Every one with a message, and the contacts never answered |
 
 - **Order:** the first, third and fourth start with the longest wait. The others start with the customer's latest message. Pages of 50 start where the one before ended, so messages that arrive meanwhile neither hide nor repeat a conversation. Whoever writes goes back to the first page.
-- **Alert:** counts conversations in the same way, except that customers waiting ring only for 24 hours after their last message. After that WhatsApp takes no answer from Primos. They stay in the list until somebody takes them.
-- **Waiting time:** `WaChat.waitingSince` is when a person became necessary, also for an answer to approve. More messages, taking the chat and giving it back keep it. An answer of the team, an approval, the phone or giving the chat to the agent ends it. A message that arrived late counts from when it was written.
+- **Alert:** counts conversations in the same way, except that customers waiting ring only for 24 hours after their last message. After that WhatsApp takes no answer from Primos. They stay in the list until somebody takes them. A chat answered on the phone has nobody in Primos, so what its customer writes next is in the list and rings nowhere.
+- **Waiting time:** `WaChat.waitingSince` is when a person became necessary, also for an answer to approve. More messages, taking the chat and giving it back keep it. An answer of the team, an approval, the phone or giving the chat to the agent ends it. A message that arrived late counts from when it was written. A customer who writes back to whoever took the chat starts a new wait, unless it is only a goodbye (`isThanks`). **Não precisa responder** ends it without an answer.
+- **Reasons and warnings:** `state` and `assignee` say who has the chat, and `reason` why a person was needed. Taking a chat, passing it on or giving it back to the queue keeps the reason, and a lesser one never replaces an allergy, a complaint or a payment (`weight` in `live/inbox.ts`). `live/alerts.ts` finds what the customer wrote about those (`seriousReasons`), by the same fixed words that call the team and never by the model, and quotes it in the chat, the order editor and the final review. A warning ends with an order of the chat, when the agent starts a new conversation by itself, or after 24 hours. Giving the chat back to the agent ends all but an allergy.
+- **Open payments:** taking, answering, passing on, muting or discarding an answer ends a Pix or card not paid yet. The screen asks first, and the server refuses with 409 unless the request says `endPayment`, looked at with the chat held. An open summary only gets a line under the answer, since the order can be sent again.
 - **Limits:** a wait stands out from 5 minutes and is marked as too long from 15 (`waitLimits` in `src/whatsapp/model.ts`). They are initial values, to be reviewed after a week of real use.
 - **Search:** every conversation, by the name on WhatsApp, the phone in any format or the number of an order made in the chat. With **#** it is only the order. The name in Clientes counts for whoever may see it, and never for a shared or muted number. Words go in the body of the request, never in its address.
 

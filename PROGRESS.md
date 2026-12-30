@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: replies, warnings, payments and the size of the conversation
+
+Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude), unreleased, no migration.
+
+- **Replies:** a customer who writes back after the team answered waits again, in **Precisam da equipe** and in the alert of the other screens. Only a goodbye does not. **Mais opções → Não precisa responder** ends the wait. Before, nobody was told.
+- **Warnings:** taking a chat no longer erases why the team was called. Allergies, complaints, cancellations and payments stay at the top in the customer's own words, also while the order is corrected and in its review, until the order is made.
+- **Payments:** taking, answering, passing on, muting or discarding asks first while the customer pays, and the server refuses whoever was not told.
+- **Screen:** the conversation ends with the screen, with the field to answer always in view, and only the messages scroll. Transfer, mute and history are in **Mais opções**. The day and the author are said once.
+
+Defaults of mine: which reasons are warnings and when they end, chats answered on the phone ring nowhere, and a taken chat rings until answered.
+
+Not done, since they change how staff work: editing an answer before approving it, using the ready answers while replying, and a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
+
 ## WhatsApp: what ran out
 
 Fixed on 2026-12-30 (owner request), unreleased, no migration.

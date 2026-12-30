@@ -33,7 +33,7 @@ import { asksChange, infoAsk, type Info } from "./info.ts"
 import { namedIn, priceOf, quoted } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { another, brief, reading, secondBody, signature } from "./second.ts"
-import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
+import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -106,11 +106,6 @@ const concerns = (text: string) => { const said = simple(text); return /\b(pessi
 const arrived = (text: string) => { const said = simple(text); return /\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram|trouxeram|esqueceram|faltou|faltaram)\b/.test(said) && !/\b(?:quer\w*|gostaria|manda|me ve|pode|coloca|bota|traz|faz|dizer|falar|pedir)\b/.test(said) }
 const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
-/** Said to close a conversation, in the many ways these customers do it. */
-const isThanks = (text: string) => { const said = simple(text).replace(/[🙏👍]+/gu, " obrigado ").split(/[^a-z0-9]+/).filter(Boolean); return said.some(w => closing.test(w)) && said.every(w => closing.test(w) || polite.has(w)) }
-const closing = /^(obrigad[oa]|obg|brigad[oa]|valeu|vlw|agradeco|igualmente|aguardo|aguardando|esperar)$/
-/** "Estou aguardando" is not here: it asks how long. */
-const polite = new Set("ok okay ta bom boa show beleza blz entendi sim certo otimo muito entao prima primo amigo amiga gente viu pf pfv por favor noite tarde dia semana eu que no to fico vou ficar pra vcs voces vc voce tambem tb de nada".split(" "))
 const isDone = (text: string) => /^((nao|ok|certo|beleza|por enquanto)[ ,]+)?((e |era )?(so|somente|apenas)( isso| isso ai| esse| esses| essas?)?( mesmo| por enquanto| por hoje)?|(nao quero )?mais nada|nada mais|acho que e (so )?isso|pode fechar|fecha( o pedido)?)([ ,]+((muito )?obrigad[oa]|valeu|por favor))?$/.test(simple(text))
 const isConfirm = (text: string) => /^confirm(o|ado|ar|a|ei)?( (o )?pedido)?$/.test(simple(text))
 /** A clear yes to "Posso confirmar?". An "ok" may only mean that they read it. */

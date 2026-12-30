@@ -84,12 +84,12 @@ const list = [
 
   // Pedidos online
   { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir", steps: [
-    "Em **WhatsApp**, comece por **Precisam da equipe**. Quem espera há mais tempo vem primeiro. A linha em vermelho diz o que falta, e o tempo fica vermelho depois de 15 minutos.",
-    "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
+    "Em **WhatsApp**, comece por **Precisam da equipe**. Quem espera há mais tempo vem primeiro. Quem escreve de novo depois da sua resposta volta para lá.",
+    "Abra a conversa e toque em **Assumir atendimento**. O atendente para de responder. O que o cliente avisou, como uma alergia, fica no alto até o pedido ser registrado.",
     "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
     "Se o cliente pedir para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. O atendente virtual não faz a alteração.",
     "Para mudar ou anotar um rascunho, toque em **Corrigir pedido** ou **Montar pedido**.",
-    "Abra **Com você** e toque em **Devolver à fila** ou **Voltar ao atendente virtual**. O atendente volta sozinho 2 horas após a última resposta da equipe.",
+    "Em **Mais opções**, toque em **Não precisa responder**, **Devolver à fila** ou **Voltar ao atendente virtual**. Ele volta sozinho 2 horas após a última resposta da equipe.",
   ], wrong: "Passadas 24 horas da última mensagem do cliente, o WhatsApp não aceita a resposta. Ligue para o número no alto da conversa." },
   { id: "whatsapp-closed", title: "Entender por que o WhatsApp responde que está fechado", at: ["messaging", "cash"], any: ["messaging.view", "cash.operate", "cash.allShifts"], words: "horário aberto caixa atendente virtual não aceita pedido", steps: [
     "O atendente do **WhatsApp** só recebe pedidos com um caixa aberto e dentro do horário publicado da loja online.",
@@ -100,7 +100,7 @@ const list = [
   { id: "whatsapp-correct", title: "Corrigir ou registrar um pedido do WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "editar tirar remover item mudar trocar errado manual montar enviar cozinha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Corrigir pedido**. Sem nada anotado, o botão é **Montar pedido**.",
     "Mude, tire ou acrescente itens. Confira entrega, endereço e pagamento. As mensagens ficam ao lado ou em **Conversa**, e os endereços usados em **Endereços anteriores**.",
-    "Toque em **Conferir pedido**. Para continuar depois sem enviar nada, toque em **Salvar rascunho**.",
+    "Toque em **Conferir pedido** e leia os avisos do cliente, como uma alergia. Para continuar depois sem enviar nada, toque em **Salvar rascunho**.",
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
   ], wrong: "Depois de registrado, abra o pedido pelo botão com o número, no alto da conversa, para mudar ou cancelar." },
@@ -179,16 +179,16 @@ const list = [
     "Enquanto ele não paga, a conversa mostra **Esperando o pagamento de** e o valor. O pedido ainda não existe.",
     "Quando o Mercado Pago confirma, o pedido entra sozinho na cozinha, já pago. Não cobre de novo.",
     "Comprovante não vale como pagamento. Se o cliente mandar um, espere a confirmação.",
-    "Ao **Assumir atendimento**, o código aberto deixa de valer. Se já estava pago, o pedido segue.",
+    "Se você assumir ou responder antes, o Primos pergunta. Em **Interromper e assumir**, o código deixa de valer. Se já estava pago, o pedido segue.",
   ], wrong: "Se faltou um item ou o pagamento chegou tarde, o valor volta sozinho. O que precisar de alguém aparece em **Pagamentos para devolver**, em **Pedidos online**." },
   { id: "whatsapp-mute", title: "Impedir o atendente de responder um contato", at: ["messaging"], any: ["messaging.reply"], words: "fornecedor família amigo pessoal bloquear silenciar nunca atender ignorar", steps: [
     "Em **WhatsApp**, toque em **Todas** e abra a conversa.",
-    "Toque em **Fornecedor, família ou outro contato** e em **Nunca atender este contato**.",
+    "Toque em **Mais opções** e em **Nunca atender este contato**.",
     "Confirme em **Nunca atender**. As próximas mensagens ficam só no celular.",
     "Para desfazer, abra a conversa e toque em **Voltar a atender**.",
   ], wrong: "O contato só aparece depois da primeira mensagem. Se ele ainda não escreveu, mande uma mensagem para ele pelo celular do restaurante." },
   { id: "whatsapp-erase", title: "Apagar uma conversa do WhatsApp", at: ["messaging"], any: ["customers.consent"], words: "lgpd excluir dados privacidade mensagens", steps: [
-    "Em **WhatsApp**, abra a conversa e toque em **Registro de atendimento**.",
+    "Em **WhatsApp**, abra a conversa e toque em **Mais opções**.",
     "Toque em **Apagar conversa**. Os pedidos do cliente ficam.",
     "Confirme em **Apagar para sempre**. Não dá para desfazer.",
   ], wrong: "No celular do restaurante e na Action Connect a conversa continua. Apague lá também, se o cliente pediu." },

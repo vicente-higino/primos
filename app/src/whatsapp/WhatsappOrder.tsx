@@ -24,7 +24,8 @@ import { entryForm, modalActions, reviewContent } from "../styles"
 import { money } from "../ticketLabels"
 import { ChoiceGroup, Field, Modal } from "../ui"
 import { useReport } from "../useReport"
-import { newId, type ChatPlace, type ChatProfile, type ChatView, type OrderPlace, type WhatsappOrder as Sent } from "./model"
+import { ChatAlerts } from "./WhatsappMessages"
+import { newId, type ChatAlert, type ChatPlace, type ChatProfile, type ChatView, type OrderPlace, type WhatsappOrder as Sent } from "./model"
 import { deliveryPlace } from "./places"
 
 /** What the chat has, in the terms of the address editor of Entregas. Phone and payment stay in the chat. */
@@ -57,7 +58,7 @@ function startOf({ draft }: ChatView, previous?: RestaurantOrder, chosen?: ChatP
 }
 
 /** The order of a chat, corrected by the team. Then the customer confirms it, or it goes to the kitchen at once. */
-export default function WhatsappOrder({ chat, version, conversation, menu, previous, chosen, canSend, close, done }: { chat: ChatView; /** Moves with new messages while the draft stays the same. */ version: number; conversation: { content: ReactNode; count: number }; menu: Menu; previous?: RestaurantOrder; chosen?: ChatPlace; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; /** `discarded`: the version the draft was thrown away at. */ done: (message: string, discarded?: number) => void }) {
+export default function WhatsappOrder({ chat, version, alerts, conversation, menu, previous, chosen, canSend, close, done }: { chat: ChatView; /** Moves with new messages while the draft stays the same. */ version: number; /** As they are now, and not when it was opened. */ alerts: ChatAlert[]; conversation: { content: ReactNode; count: number }; menu: Menu; previous?: RestaurantOrder; chosen?: ChatPlace; /** May put the agent back in the chat. */ canSend: boolean; close: () => void; /** `discarded`: the version the draft was thrown away at. */ done: (message: string, discarded?: number) => void }) {
   const { online, plan } = useLive(), [items] = useState(() => channelItems(menu.items, "WhatsApp"))
   const [repeat] = useState(() => previous && repeatOrder(previous, "WhatsApp", menu, newId))
   const [lines, setLines] = useState<Draft[]>(() => repeat?.lines ?? chat.draft.lines.filter(line => {
@@ -120,7 +121,7 @@ export default function WhatsappOrder({ chat, version, conversation, menu, previ
             <Button type="button" variant="outlined" color="error" onClick={() => { setError(""); setDiscard(true) }}>Descartar rascunho</Button>
           </div>}
         summary={[form.name, form.type && (delivery ? "Entrega" : "Retirada"), method?.name].filter(Boolean).join(" · ")} issue={checking || (badTender ? "Confira o valor do troco." : "")} saving={false} blocked={!online} close={close}
-        notice={lost.length > 0 && <Notice severity="warning">Item ou opção indisponível · {lost.join(", ")}. Confira antes de continuar.</Notice>}>
+        notice={<><ChatAlerts alerts={alerts} className="mb-2 overflow-hidden rounded-md" />{lost.length > 0 && <Notice severity="warning">Item ou opção indisponível · {lost.join(", ")}. Confira antes de continuar.</Notice>}</>}>
         <Field label="Nome" value={form.name} input={{ maxLength: 40 }} onChange={event => set({ name: event.target.value })} />
         <ChoiceGroup label="Tipo" value={form.type ?? ""} change={type => set({ type: type as "Delivery" | "Pickup" })} options={[["Delivery", "Entrega"], ["Pickup", "Retirada"]]} />
         {delivery && <>
@@ -138,6 +139,7 @@ export default function WhatsappOrder({ chat, version, conversation, menu, previ
       </MenuPicker>
     </form> : <div className={reviewContent}>
       <div className="flex items-center justify-between gap-3"><Typography variant="h2" id="whatsapp-order-review" tabIndex={-1} ref={heading => heading?.focus()}>Conferir pedido</Typography><HelpButton guide="whatsapp-correct" /></div>
+      <ChatAlerts alerts={alerts} className="overflow-hidden rounded-md" />
       <ul className="my-0 p-0">{lines.map(line => <TicketLine demo={false} key={line.id} line={{ ...line, ...previewLine(line, items) }} />)}</ul>
       <strong>Itens · {money(total)}{feeCents !== null && <><br />Entrega · {feeCents ? money(feeCents / 100) : "grátis"}{found.area && " · " + found.area.name}</>}</strong>
       <p className="m-0 [overflow-wrap:anywhere]">{[form.name, form.type && (delivery ? "Entrega" : "Retirada"), address && delivery && [address.street, address.number, address.complement, address.district].filter(Boolean).join(", "), method && method.name + (method.cash ? form.tender ? ", troco para R$ " + form.tender : ", sem troco" : "")].filter(Boolean).join(" · ")}</p>
@@ -145,7 +147,7 @@ export default function WhatsappOrder({ chat, version, conversation, menu, previ
       {method?.ahead && <Notice severity="info">{method.name}: o cliente paga pela conversa depois de confirmar.</Notice>}
       {error && <Notice severity="error">{error}</Notice>}
       <div className={modalActions}>
-        <Button disabled={busy} onClick={() => { setError(""); setReview(false) }}>Voltar</Button>
+        <Button className="shrink-0" disabled={busy} onClick={() => { setError(""); setReview(false) }}>Voltar</Button>
         <Button variant="outlined" disabled={busy || !online} onClick={() => void send("draft")}>Salvar rascunho</Button>
         <Button variant="outlined" disabled={busy || !online || missing.length > 0 || !!method?.ahead} onClick={() => void send("kitchen")}>Registrar pedido</Button>
         {canSend && <Button variant="contained" color="primary" disabled={busy || !online} onClick={() => void send("customer")}>{busy ? "Enviando…" : "Enviar para o cliente confirmar"}</Button>}

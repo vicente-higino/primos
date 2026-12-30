@@ -21,10 +21,12 @@ const pending = () => sql`p AS (SELECT "chatId", count(*) FILTER (WHERE state = 
 const said = sql`EXISTS (SELECT FROM "WaMessage" m WHERE m."chatId" = c.id)`
 /** Erased, a chat of somebody who refused the agent keeps a bare row. It asks nothing of anybody. */
 const waiting = sql`(c."mutedAt" IS NULL AND c.state = 'waiting' AND ${said})`
+/** Somebody has the chat, and the customer wrote after their last answer. */
+const unanswered = sql`(c."mutedAt" IS NULL AND c.state = 'human' AND c."waitingSince" IS NOT NULL AND ${said})`
 const approval = sql`(c."mutedAt" IS NULL AND COALESCE(p.approvals, 0) > 0)`
 /** Also of a contact never answered: the message may have arrived, and somebody says so. */
 const problem = sql`(COALESCE(p.problems, 0) > 0)`
-const needs = sql`(${waiting} OR ${approval} OR ${problem})`
+const needs = sql`(${waiting} OR ${unanswered} OR ${approval} OR ${problem})`
 const mine = (actor: string) => sql`(c."mutedAt" IS NULL AND c.state = 'human' AND c.assignee = ${actor})`
 const visible = sql`(c."mutedAt" IS NOT NULL OR ${problem} OR ${approval} OR ${said})`
 const where = (filter: ChatFilter, actor: string) => ({ needs, approval, problems: problem, mine: mine(actor), all: visible })[filter]
@@ -92,11 +94,12 @@ export async function chatCounts(actor: string): Promise<ChatCounts> {
 /**
  * For the alert of every general screen, which also rings. The same words as the filters, but it only calls for customers
  * of the last 24 hours: later, WhatsApp takes no answer from Primos. The list keeps the others until somebody handles them.
+ * A chat answered on the phone has nobody here, and whoever holds the phone hears it ring, so it stays in the list only.
  */
 export async function alertCounts(): Promise<{ waiting: number; approvals: number; problems: number }> {
-  const [counts] = await db.$queryRaw<{ waiting: number; approvals: number; problems: number }[]>`WITH ${pending()} SELECT count(*) FILTER (WHERE ${waiting} AND c."inboundAt" > ${recent()})::int AS waiting,
+  const [counts] = await db.$queryRaw<{ waiting: number; approvals: number; problems: number }[]>`WITH ${pending()} SELECT count(*) FILTER (WHERE (${waiting} OR (${unanswered} AND c.assignee IS NOT NULL)) AND c."inboundAt" > ${recent()})::int AS waiting,
       count(*) FILTER (WHERE ${approval})::int AS approvals, count(*) FILTER (WHERE ${problem})::int AS problems
-    FROM "WaChat" c LEFT JOIN p ON p."chatId" = c.id WHERE c.state = 'waiting' OR p."chatId" IS NOT NULL`
+    FROM "WaChat" c LEFT JOIN p ON p."chatId" = c.id WHERE c.state = 'waiting' OR (c.state = 'human' AND c."waitingSince" IS NOT NULL) OR p."chatId" IS NOT NULL`
   return counts
 }
 

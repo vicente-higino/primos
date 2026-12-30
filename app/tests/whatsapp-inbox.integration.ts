@@ -75,6 +75,37 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
     } finally { w.values.WA_LIVE_MODE = "on" }
   })
 
+  await t.test("a customer who writes back to the team waits again, and a warning outlives whoever takes the chat", async () => {
+    await db.$transaction(tx => tx.waChat.findMany().then(rows => eraseChats(tx, rows.map(r => r.id))))
+    const chatOf = () => w.chat(ana), allergy = "Alergia ou restrição alimentar"
+    const act = async (action: "take" | "release" | "resume" | "settle") => { const { id, version } = await chatOf(); await command({ action, chatId: id, version }, staff, w.config) }
+    const answer = async (body = "Oi, sou da equipe") => command({ action: "reply", chatId: (await chatOf()).id, id: randomUUID(), body }, staff, w.config)
+    const needs = async () => (await list("needs")).chats.some(c => c.phone === ana), warned = async () => (await conversation((await chatOf()).id, true))!.alerts.map(a => [a.reason, ...a.messages.map(m => m.text)])
+    await w.say("quero falar com um atendente"); await act("take"); assert.ok(await needs(), "taken and not answered yet")
+    await answer(); assert.ok(!await needs()); assert.equal((await chatOf()).reason, "Cliente pediu atendimento humano")
+    await w.say("ok, muito obrigado!"); assert.equal((await chatOf()).waitingSince, null, "a goodbye asks for nothing")
+    const before = (await alertCounts()).waiting
+    await w.say("e dá pra trocar o refri?"); const since = (await chatOf()).waitingSince; assert.ok(since); assert.ok(await needs()); assert.equal((await alertCounts()).waiting, before + 1)
+    await w.say("alô?"); assert.deepEqual((await chatOf()).waitingSince, since, "the first message counts")
+    await act("settle"); assert.ok(!await needs()); await assert.rejects(act("settle"), /mudou/)
+    // Told to a person, it is kept like one that called the team.
+    await w.say("minha filha tem alergia a camarão"); assert.equal((await chatOf()).reason, allergy); assert.deepEqual(await warned(), [[allergy, "minha filha tem alergia a camarão"]])
+    await act("release"); assert.equal((await chatOf()).reason, allergy); await w.say("quero falar com um atendente"); assert.equal((await chatOf()).reason, allergy, "a lesser reason does not replace it")
+    await act("take"); assert.equal((await chatOf()).reason, allergy); assert.equal((await list("mine")).chats.find(c => c.phone === ana)!.reason, allergy)
+    // Hours later it is another conversation, with only its own warnings.
+    await answer("Combinado"); w.state.clock = 3 * hour
+    try { await w.say("tenho alergia a amendoim"); assert.equal((await chatOf()).state, "waiting"); assert.deepEqual(await warned(), [[allergy, "tenho alergia a amendoim"]]) } finally { w.state.clock = 0 }
+    // Back to the present, in the same order.
+    await db.waAudit.updateMany({ where: { createdAt: { gt: new Date() } }, data: { createdAt: new Date(Date.now() - 1000) } })
+    await db.waMessage.updateMany({ where: { createdAt: { gt: new Date() } }, data: { createdAt: new Date() } })
+    // Given back to the agent, it still counts for the order. With the order made, it is over.
+    await act("resume"); assert.equal((await chatOf()).reason, ""); assert.equal((await warned()).length, 1)
+    await w.say(codeOf(await w.say("um x-tudo pra retirar no pix"))); assert.equal((await w.orders()).length, 1); assert.deepEqual(await warned(), [])
+    // Answered on the phone: in the list, and no screen rings for whoever holds the phone.
+    await w.webhook(w.echo("Oi, pode falar")); const quiet = (await alertCounts()).waiting
+    await w.say("vocês têm guaraná?"); assert.ok(await needs()); assert.equal((await alertCounts()).waiting, quiet)
+  })
+
   await db.$transaction(tx => tx.waChat.findMany().then(rows => eraseChats(tx, rows.map(r => r.id))))
   const old = await chat("Esquecida Fictícia", 20 * hour, { state: "waiting", reason: "Cliente pediu atendimento humano", waitingSince: ago(20 * hour) })
   const older = await chat("Três Dias Fictício", 72 * hour, { state: "waiting", reason: "Reclamação", waitingSince: ago(72 * hour) })
@@ -175,6 +206,7 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
   })
 
   await t.test("the alert of the other screens counts as the filters do, without a name", async () => {
+    await db.waChat.update({ where: { id: old.id }, data: { state: "agent", assignee: null, waitingSince: null } })
     const { counts } = await list("needs"), alert = await alertCounts()
     assert.deepEqual([alert.approvals, alert.problems], [counts.approval, counts.problems])
     await db.waChat.update({ where: { id: old.id }, data: { state: "waiting", assignee: null } })

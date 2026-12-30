@@ -10,6 +10,7 @@ import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatFilte
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
+import { chatAlerts } from "./alerts.ts"
 import { drawerOpen, serviceHours } from "./agent.ts"
 import { cartOf, type LiveCart } from "./cart.ts"
 import { webhookStatus } from "./connect.ts"
@@ -74,7 +75,7 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
   const paying = await payingOf(id)
-  return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
+  return { ...summary, alerts: chat.mutedAt ? [] : await chatAlerts(id, summary.reason), draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,

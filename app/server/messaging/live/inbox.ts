@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type WaChat } from "../../../generated/prisma/client.ts"
 import { aiWithdrawal } from "../../../src/guide.ts"
 import { normalize } from "../../../src/search.ts"
-import { returnHours, type WhatsappCommand } from "../../../src/whatsapp/model.ts"
+import { returnHours, seriousReasons, type WhatsappCommand } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
 import { renewal, risk, takeover } from "../ai/recovery.ts"
 import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
-import { cancelPaying, endPaying } from "./payments.ts"
+import { cancelPaying, endPaying, payingOf } from "./payments.ts"
+import { isThanks } from "./speech.ts"
 import { words, type Choice } from "./words.ts"
 
 const minute = 60_000
@@ -22,6 +23,13 @@ export const reasons = {
   withdrawn: aiWithdrawal, renewed: renewal, takeover, refused: "Cliente não autorizou o uso de IA",
   cancel: "Cancelamento ou reembolso", payment: "Cliente falou de um pagamento", complaint: "Reclamação", file: "Cliente enviou um arquivo", stopped: "Atendente parado pela equipe", unapproved: "Resposta não aprovada a tempo",
 } as const
+
+/**
+ * How much a reason matters to whoever serves the customer. Who has the chat is `state` and `assignee`: `reason` is why a
+ * person was needed, so taking a chat never erases it, and a lesser one never takes the place of an allergy.
+ */
+const weight = (reason: string) => reason === reasons.withdrawn ? 4 : reason === reasons.allergy ? 3 : seriousReasons.includes(reason) ? 2 : !reason || reason === takeover || reason === corrected ? 0 : 1
+export const corrected = "Pedido corrigido pela equipe"
 
 export async function lockChat(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "WaChat" WHERE id = ${id} FOR UPDATE`
@@ -63,7 +71,7 @@ export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: 
   await dropAnswers(tx, chat.id)
   await voidQuotes(tx, chat.id)
   const paying = await endPaying(tx, chat.id)
-  await tx.waChat.update({ where: { id: chat.id }, data: { state: chat.state === "human" ? "human" : "waiting", reason, version: { increment: 1 }, misses: 0, leaseId: null, leaseUntil: null,
+  await tx.waChat.update({ where: { id: chat.id }, data: { state: chat.state === "human" ? "human" : "waiting", reason: weight(chat.reason) > weight(reason) ? chat.reason : reason, version: { increment: 1 }, misses: 0, leaseId: null, leaseUntil: null,
     // Whoever already waits keeps their place, whatever they write next.
     ...(chat.state === "human" ? {} : { waitingSince: chat.waitingSince ?? new Date(now) }) } })
   await tx.waMessage.updateMany({ where: { chatId: chat.id, handledAt: null }, data: { handledAt: new Date(now) } })
@@ -76,6 +84,8 @@ export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: 
 const hadMeal = /\b(veio|vieram|chegou|chegaram|recebi\w*|entreg(aram|ue)|reclam\w*|fri[oa]|gelad[oa]s?|estragad\w*|faltando|passei mal|intoxica\w*|cabelos?|bichos?|baratas?|insetos?|larvas?|mof\w+|azed\w*|ontem|comi|comemos)\b/
 /** "Não mandaram o guaraná", and not the menu or a code, which the agent sends itself. */
 const neverCame = (text: string) => /\bnao (?:me |nos )?(?:mandaram|entregaram|trouxeram|enviaram|colocaram|veio|vieram|recebi|recebemos)\b/.test(text) && !/\b(cardapio|menu|link|codigo|mensage(?:m|ns)|respostas?|confirmacao|avisos?|audio|foto)\b/.test(text)
+/** About something they already received, and not about what is being taken down now. */
+export const isComplaintOfMeal = (body: string) => hadMeal.test(normalize(body)) || neverCame(normalize(body))
 /** What a person must answer, whatever the model would make of it. */
 export function handoffReason(body: string): { reason: string; message?: string } | null {
   const text = normalize(body), found = risk(body)
@@ -118,7 +128,8 @@ async function comeBack(tx: Tx, chat: WaChat, messageKey: string, now: number): 
   const waiting = await tx.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: "text", key: { not: messageKey }, createdAt: { gt: new Date(last) } }, orderBy: { id: "asc" }, take: 50, select: { body: true, createdAt: true } })
   const asked = waiting.find(m => handoffReason(m.body)), open = asked && handoffReason(asked.body)
   await voidQuotes(tx, chat.id)
-  await note(tx, chat.id, "Atendente virtual", open ? "Voltou à fila · " + open.reason : `Voltou sozinho, ${returnHours} horas depois da equipe`)
+  // Just before the message that brought it back, which already belongs to the new conversation.
+  await tx.waAudit.create({ data: { chatId: chat.id, actor: "Atendente virtual", action: open ? "Voltou à fila · " + open.reason : `Voltou sozinho, ${returnHours} horas depois da equipe`, createdAt: new Date(now - 1) } })
   return tx.waChat.update({ where: { id: chat.id }, data: { state: open ? "waiting" : "agent", waitingSince: asked ? chat.waitingSince ?? asked.createdAt : null, reason: open?.reason ?? "", assignee: null, misses: 0, cart: Prisma.DbNull } })
 }
 
@@ -144,6 +155,8 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
   chat = await tx.waChat.update({ where: { id: chat.id }, data: { version: { increment: 1 }, ...(message.name ? { name: message.name } : {}),
     ...(!chat.inboundAt || at > chat.inboundAt ? { inboundAt: at } : {}) } })
   chat = await comeBack(tx, chat, message.key, now)
+  // They wrote to a person, who may be looking at something else. Only a goodbye asks for nothing.
+  if (chat.state === "human" && !chat.waitingSince && !(message.kind === "text" && isThanks(body))) chat = await tx.waChat.update({ where: { id: chat.id }, data: { waitingSince: at } })
   const done = () => tx.waMessage.updateMany({ where: { chatId: chat.id, handledAt: null }, data: { handledAt: new Date(now) } })
   if (message.kind === "text") {
     let found = handoffReason(body)
@@ -159,6 +172,10 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
         await note(tx, chat.id, "Cliente", "Autorizou o uso de IA de novo")
       }
       return done()
+    }
+    if (found && chat.state === "human" && weight(found.reason) > Math.max(1, weight(chat.reason))) {
+      chat = await tx.waChat.update({ where: { id: chat.id }, data: { reason: found.reason } })
+      await note(tx, chat.id, "Cliente", "Escreveu à equipe · " + found.reason)
     }
     if (found && chat.state !== "human") return pauseChat(tx, config, chat, found.reason, now - +at > lateAfter ? undefined : found.message, now)
   }
@@ -254,7 +271,10 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
     if (chat.mutedAt && !["unmute", "erase", "arrived"].includes(input.action)) conflict("O atendente nunca responde este contato. Toque antes em Voltar a atender.")
     if (chat.assignee && chat.assignee !== actor && !assign) conflict("Conversa com " + chat.assignee + ". Peça para devolver.")
     const set = (data: Prisma.WaChatUpdateInput, action: string) => tx.waChat.update({ where: { id: chat.id }, data: { ...data, version: { increment: 1 }, audit: { create: { actor, action } } } })
+    // Looked at here, with the chat held: the screen may have been opened before the customer chose to pay.
+    const mayEndPayment = async () => { if (!("endPayment" in input && input.endPayment) && (await payingOf(chat.id, tx))?.state === "paying") conflict("O cliente está pagando agora. Confira a conversa antes de interromper o pagamento.") }
     const take = async (login: string) => {
+      await mayEndPayment()
       if (login !== actor && !await tx.staff.count({ where: { ...eligible, login } })) conflict("Funcionário indisponível para atendimento.")
       await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, takeover, undefined, now)
       await set({ state: "human", assignee: login }, login === actor ? "Assumiu o atendimento" : "Atribuiu a " + login)
@@ -270,6 +290,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       case "take": return take(actor)
       case "assign": return take(input.login)
       case "mute":
+        await mayEndPayment()
         await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, takeover, undefined, now)
         return set({ state: "human", assignee: null, reason: "", cart: Prisma.DbNull, waitingSince: null, mutedAt: new Date(now) }, "Marcou para nunca atender")
       case "unmute":
@@ -277,7 +298,10 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         return set({ state: "agent", assignee: null, reason: "", misses: 0, cart: Prisma.DbNull, mutedAt: null }, "Voltou a atender o contato")
       case "release":
         if (chat.state !== "human") conflict()
-        return set({ state: "waiting", waitingSince: chat.waitingSince ?? new Date(now), assignee: null, reason: "Devolvida à fila" }, "Devolveu à fila")
+        return set({ state: "waiting", waitingSince: chat.waitingSince ?? new Date(now), assignee: null, reason: weight(chat.reason) ? chat.reason : "Devolvida à fila" }, "Devolveu à fila")
+      case "settle":
+        if (chat.state !== "human" || !chat.waitingSince) conflict()
+        return set({ waitingSince: null }, "Marcou que não precisa responder")
       case "resume":
         if (!config) conflict("O atendente virtual está desligado.")
         if ((await tx.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped) conflict("Retome o atendente antes.")
@@ -303,6 +327,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       case "approve": case "discard": {
         const row = await tx.waOutbound.findFirst({ where: { id: input.outboundId, chatId: chat.id, state: "approval" } }) ?? conflict("Esta resposta já foi decidida.")
         if (input.action === "approve" && (!config || +row.expiresAt < now)) conflict("Esta resposta venceu. Responda você ou assuma o atendimento.")
+        if (input.action === "discard") await mayEndPayment()
         await tx.waOutbound.update({ where: { id: row.id }, data: input.action === "approve" ? { state: "queued", actor, due: new Date(now) } : { state: "canceled", actor } })
         if (input.action === "discard") return pauseChat(tx, { mode: "on" }, chat, "Resposta descartada pela equipe", undefined, now)
         if (chat.state === "agent") await tx.waChat.update({ where: { id: chat.id }, data: { waitingSince: null } })

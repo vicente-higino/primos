@@ -7,13 +7,13 @@ import { InputError } from "../../http/context.ts"
 import { financialDate } from "../../../src/finance.ts"
 import type { Tx } from "../../stock.ts"
 import { cartOf, type LiveCart } from "./cart.ts"
-import { conflict, reasons } from "./inbox.ts"
+import { conflict, corrected, reasons } from "./inbox.ts"
 import { agentActor } from "./payments.ts"
 
 /** The day of the restaurant, which starts three hours after the one of UTC. */
 const range = (day: string) => ({ from: new Date(day + "T03:00:00.000Z"), to: new Date(shiftDay(day, 1) + "T03:00:00.000Z") })
 /** Somebody of the team stepped in by themselves, or the customer left. Nobody was handed over. */
-const notHanded: string[] = [reasons.takeover, "Pedido corrigido pela equipe", reasons.withdrawn, "Número fora dos atendidos"]
+const notHanded: string[] = [reasons.takeover, corrected, reasons.withdrawn, "Número fora dos atendidos"]
 /** What the team does without touching what the agent understood. */
 const harmless = ["Aprovou a resposta", "Conferiu no celular", "Enviou de novo"]
 

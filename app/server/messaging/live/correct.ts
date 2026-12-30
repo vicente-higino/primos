@@ -12,7 +12,7 @@ import { PaymentError } from "../../payments/config.ts"
 import { offer, openNow } from "./agent.ts"
 import { cartOf, nextStep, resolvePlace, sale, tenderOf, type Answer, type Asked, type LiveCart } from "./cart.ts"
 import type { LiveConfig } from "./config.ts"
-import { conflict, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
+import { conflict, corrected, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
 import { payingOf } from "./payments.ts"
 import { noteCorrection } from "./performance.ts"
 import { taps, words } from "./words.ts"
@@ -59,8 +59,8 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       const reaches = !!config && !stopped && (!config.phones || config.phones.has(chat.phone)) && now <= +(chat.inboundAt ?? 0) + windowMs
       const json = (value: LiveCart) => value as unknown as Prisma.InputJsonValue, learn = () => noteCorrection(tx, chat, cart, input.send, by.actor, now)
       const take = async (data: Prisma.WaChatUpdateInput) => {
-        await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, "Pedido corrigido pela equipe", undefined, now)
-        return tx.waChat.update({ where: { id: chat.id }, data: { ...data, reason: "", misses: 0, version: { increment: 1 } } })
+        await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, corrected, undefined, now)
+        return tx.waChat.update({ where: { id: chat.id }, data: { reason: "", ...data, misses: 0, version: { increment: 1 } } })
       }
       if (input.send === "draft") {
         if (chat.state !== "human" || chat.assignee !== by.actor) conflict()
@@ -72,7 +72,8 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
           try { previewLine(line, menu.items) } catch { conflict("O cardápio mudou. Confira as opções do pedido.") }
         }
         await learn()
-        await take({ cart: json(cart) })
+        // The order goes on being put together, with whatever the customer warned about.
+        await take({ cart: json(cart), reason: chat.reason })
         await note(tx, chat.id, by.actor, "Salvou o rascunho do pedido")
         return { number: null, told: false }
       }

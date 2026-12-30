@@ -13,6 +13,9 @@ export function newId(): string {
 }
 /** How long after the team's last answer the agent serves the customer again. */
 export const returnHours = 2
+export const allergyReason = "Alergia ou restrição alimentar"
+/** Why a person was needed, when it still matters after somebody takes the conversation. In the order they are shown. */
+export const seriousReasons: string[] = [allergyReason, "Reclamação", "Cancelamento ou reembolso", "Cliente falou de um pagamento"]
 export type ChatState = "agent" | "waiting" | "human"
 export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
 
@@ -55,7 +58,10 @@ export type ChatProfile = {
 }
 /** `ahead`: paid by the customer in the chat, before the order exists. */
 export type OrderMethod = { id: string; name: string; cash: boolean; ahead: boolean; types: ("Delivery" | "Pickup")[] }
+/** Something the customer wrote that matters to whoever serves them, by its reason and in their own words. */
+export type ChatAlert = { reason: string; messages: { text: string; at: string }[] }
 export type ChatView = ChatRow & {
+  alerts: ChatAlert[]
   draft: OrderDraft; methods: OrderMethod[]
   /** Until when free text may be sent, or null when it may not. */
   openUntil: string | null
@@ -137,10 +143,12 @@ export const sumFigures = (days: DayFigures[]): DayFigures => days.reduce((sum, 
   handoffs: Object.entries(d.handoffs).reduce((all, [reason, n]) => ({ ...all, [reason]: (all[reason] ?? 0) + n }), sum.handoffs), replies: sum.replies.map((n, i) => n + (d.replies[i] ?? 0)) }), noFigures)
 
 export type WhatsappCommand = { chatId: number } & (
-  | { action: "take" | "release" | "resume" | "mute" | "unmute"; version: number }
-  | { action: "assign"; version: number; login: string }
-  | { action: "reply"; id: string; body: string }
-  | { action: "approve" | "discard" | "arrived" | "resend"; outboundId: number }
+  | { action: "take" | "mute"; version: number; endPayment?: true }
+  | { action: "release" | "resume" | "unmute" | /** The customer wrote, and nothing has to be answered. */ "settle"; version: number }
+  | { action: "assign"; version: number; login: string; endPayment?: true }
+  | { action: "reply"; id: string; body: string; endPayment?: true }
+  | { action: "discard"; outboundId: number; /** The screen said that a payment is open and ends with this. Without it, the server refuses. */ endPayment?: true }
+  | { action: "approve" | "arrived" | "resend"; outboundId: number }
   | { action: "erase" | "discardDraft"; version: number })
 
 const accounts: Record<string, string> = { disconnected: "Número desconectado do WhatsApp", token: "O WhatsApp recusou o acesso ao número", restricted: "Número restrito pelo WhatsApp", alert: "Alerta do WhatsApp sobre a conta" }

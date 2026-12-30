@@ -57,7 +57,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
     if (url.pathname.endsWith("/chat")) {
       const chat = state.chats.find(r => r.id === Number(url.searchParams.get("id")))
       if (!chat) return route.fulfill({ status: 404, json: { error: "Conversa não encontrada." } })
-      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id] ?? [], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const view: ChatView = { ...chat, alerts: chat.id === 2 ? [{ reason: "Alergia ou restrição alimentar", messages: [{ text: "Tenho alergia a leite", at: at(-2) }] }] : [], draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id] ?? [], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
     const filter = (url.searchParams.get("filter") ?? "all") as ChatFilter, found = state.chats.filter(inFilter[filter])
@@ -120,7 +120,7 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await back()
   await tap(button(/^Todas/))
   await tap(button(/Um nome fictício/))
-  await tap(page.locator("summary", { hasText: "Com você" }))
+  await tap(page.locator("summary", { hasText: "Mais opções" }))
   await expect(page.getByText("O atendente virtual volta sozinho 2 horas depois da última resposta da equipe.")).toBeVisible()
   await back()
   await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })
@@ -177,7 +177,7 @@ test("a supplier is never answered, and can be served again", async ({ page, has
   const { calls } = await open(page)
   await tap(button(/^Todas/)); await tap(button(/Ana Fictícia/))
   await expect(button("Nunca atender este contato")).toHaveCount(0)
-  await tap(page.getByText("Fornecedor, família ou outro contato"))
+  await tap(page.getByText("Mais opções")); await expect(page.getByText("Fornecedor, família ou outro contato")).toBeVisible()
   await tap(button("Nunca atender este contato"))
   const dialog = page.getByRole("dialog", { name: "Nunca atender este contato?" })
   await expect(dialog).toContainText("não responde mais Ana Fictícia"); expect(calls).toHaveLength(0)
@@ -494,4 +494,63 @@ test("fits a tablet, a cashier screen and a phone on its side", async ({ page, h
     // With the on-screen keyboard only about half of the height is left.
     if (width < 800) { await page.setViewportSize({ width, height: Math.round(height * .55) }); await field.focus(); await field.scrollIntoViewIfNeeded(); await expect(field).toBeInViewport(); await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeInViewport() }
   }
+})
+
+test("the answer is at hand as soon as a conversation opens, and only the messages scroll", async ({ page, hasTouch }, info) => {
+  const said = (i: number): Entry => ({ id: "x" + i, at: at(i - 40), body: "Mensagem número " + i, from: i % 3 ? "customer" : "phone" })
+  for (const [width, height, room] of [[1366, 768, 200], [1024, 768, 200], [768, 1024, 300], [375, 720, 200], [812, 375, 90], [740, 360, 80], [320, 568, 60]] as const) {
+    await page.setViewportSize({ width, height }); const { state } = await open(page); state.more = Array.from({ length: 30 }, (_, i) => said(i))
+    // The alert of other screens is hidden on this one, except in this test page.
+    await page.addStyleTag({ content: '[role="alert"]:not(section[aria-label="WhatsApp"] *), section[aria-label="Outra tela"] { display: none !important }' })
+    const row = page.getByRole("button", { name: /Rui Fictício/ }), field = page.getByLabel("Resposta", { exact: true }), log = page.getByRole("log", { name: "Mensagens" })
+    await (hasTouch ? row.tap() : row.click())
+    const size = width + "x" + height
+    for (const target of [field, page.getByRole("button", { name: "Enviar", exact: true }), page.getByRole("button", { name: "Corrigir pedido" }), page.getByRole("status", { name: "Avisos do cliente" })]) await expect(target, size).toBeInViewport({ ratio: .95 })
+    await expect(log.getByText("Mensagem número 29", { exact: true })).toBeInViewport()
+    expect((await log.boundingBox())!.height, size).toBeGreaterThanOrEqual(room)
+    await page.screenshot({ path: info.outputPath("open-" + size + ".png") })
+    // Typing with the keyboard up: the warning, the last message and the field.
+    if (width < 800) {
+      await field.focus(); await page.setViewportSize({ width, height: Math.round(height * .55) })
+      await expect(field, size).toBeInViewport({ ratio: .95 }); await expect(page.getByRole("button", { name: "Enviar", exact: true }), size).toBeInViewport({ ratio: .95 })
+      await page.screenshot({ path: info.outputPath("typing-" + size + ".png") })
+    }
+  }
+})
+
+test("a payment is only interrupted by somebody who was told", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), dialog = page.getByRole("dialog", { name: "Interromper o pagamento?" }), field = page.getByLabel("Resposta", { exact: true })
+  await tap(button(/Bia Fictícia/)); await tap(button("Assumir atendimento"))
+  await expect(dialog).toContainText(/pagando R\$\s*21,00/); expect(calls).toHaveLength(0)
+  await page.screenshot({ path: info.outputPath("interrupt.png") })
+  await tap(dialog.getByRole("button", { name: "Voltar" })); await expect(dialog).toHaveCount(0); expect(calls).toHaveLength(0)
+  // Answering takes the chat too, and shows what will be sent.
+  await field.fill("Oi, sou da equipe"); await field.press("Enter")
+  await expect(dialog).toContainText("Oi, sou da equipe"); expect(calls).toHaveLength(0)
+  state.refuse = "A conversa mudou. Atualize e tente de novo."
+  await tap(dialog.getByRole("button", { name: "Interromper e enviar" })); await expect(dialog).toContainText(state.refuse); await expect(field).toHaveValue("Oi, sou da equipe")
+  state.refuse = ""
+  await tap(dialog.getByRole("button", { name: "Interromper e enviar" }))
+  await expect.poll(() => calls.at(-1)?.body).toMatchObject({ action: "reply", chatId: 3, body: "Oi, sou da equipe", endPayment: true }); await expect(dialog).toHaveCount(0); await expect(field).toHaveValue("")
+  await tap(button("Descartar e assumir")); await tap(dialog.getByRole("button", { name: "Interromper e assumir" }))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "discard", chatId: 3, outboundId: 5, endPayment: true })
+})
+
+test("a warning stays after taking the chat, in the order and in its review", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), dialog = page.getByRole("dialog"), told = (scope: Page | Locator) => scope.getByRole("status", { name: "Avisos do cliente" })
+  await tap(button(/Rui Fictício/)); await tap(button("Assumir atendimento")); await expect.poll(() => state.chats[1].state).toBe("human")
+  await expect(button("Assumir atendimento")).toHaveCount(0)
+  await expect(told(page)).toContainText("Alergia ou restrição alimentar"); await expect(told(page)).toContainText("Tenho alergia a leite")
+  await page.screenshot({ path: info.outputPath("taken.png") })
+  await tap(button("Corrigir pedido")); await expect(told(dialog)).toContainText("Tenho alergia a leite"); await page.screenshot({ path: info.outputPath("alert-edit.png") })
+  await tap(button("Conferir pedido", dialog)); await expect(told(dialog)).toContainText("Tenho alergia a leite"); await page.screenshot({ path: info.outputPath("alert-review.png") })
+  await tap(button("Voltar", dialog)); await tap(button("Fechar", dialog)); await expect(dialog).toHaveCount(0)
+  // Taken, it still waits for an answer, and the list says why.
+  if (hasTouch) await tap(button("Voltar"))
+  await tap(button(/^Minhas conversas/)); const row = page.getByRole("list", { name: "Lista de conversas" }).getByRole("button", { name: /Rui Fictício/ })
+  await expect(row).toContainText("Aguardando há 3 min"); await expect(row).toContainText("Alergia ou restrição alimentar")
+  await tap(row); await tap(page.getByText("Mais opções")); await tap(button("Não precisa responder"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "settle", chatId: 2, version: 4 })
 })

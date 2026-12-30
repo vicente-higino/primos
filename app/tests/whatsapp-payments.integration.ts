@@ -1,6 +1,7 @@
 // Pix and cards paid in a WhatsApp chat, against stand-ins of Action Connect, OpenAI and Mercado Pago. The order exists only
 // once the provider confirms the money, and money for what cannot be made goes back by itself.
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import test from "node:test"
 import { promotion, when } from "./crm-tools.ts"
 import { fakeMercadoPago, fakeSettings } from "./fake-mercado-pago.ts"
@@ -222,8 +223,17 @@ test("a WhatsApp customer pays by Pix or card before the kitchen starts", { skip
     button(await w.say(button(last(), "Pagar de outro jeito")), "Na retirada")
   })
 
+  await t.test("nobody ends a payment without being told, whatever their screen showed", async () => {
+    await ask("Pix agora")
+    const { id: chatId, version } = await w.chat(), staff = { actor: "gerente", assign: true }, reply = { action: "reply", chatId, id: randomUUID(), body: "Oi, sou da equipe" } as const
+    for (const input of [{ action: "take", chatId, version }, { action: "assign", chatId, version, login: "gerente" }, { action: "mute", chatId, version }, reply] as const) await assert.rejects(command(input, staff, w.config), /pagando agora/, input.action)
+    assert.equal((await row()).state, "paying"); assert.equal((await w.chat()).version, version); assert.equal(await db.waOutbound.count({ where: { key: "primos:staff:" + reply.id } }), 0)
+    await command({ ...reply, endPayment: true }, staff, w.config); await round()
+    assert.equal((await row()).state, "canceled"); assert.equal(await db.waOutbound.count({ where: { key: "primos:staff:" + reply.id } }), 1)
+  })
+
   await t.test("a chat that goes to the team, to silence or to a stop takes its code with it", async () => {
-    const take = async () => { const { id: chatId, version } = await w.chat(); await command({ action: "take", chatId, version }, { actor: "gerente", assign: true }, w.config) }
+    const take = async () => { const { id: chatId, version } = await w.chat(); await command({ action: "take", chatId, version, endPayment: true }, { actor: "gerente", assign: true }, w.config) }
     const stop = (on: boolean) => setStopped(on, { actor: "gerente", deviceId: "test" })
     const cases: [string, () => Promise<unknown>, RegExp | null, () => Promise<unknown>][] = [
       ["allergy", () => w.say("tenho alergia a amendoim"), /alergia[^]*deixou de valer/, async () => {}], ["takeover", take, null, async () => {}], ["phone", () => w.webhook(w.echo("Oi, aqui é a Bia")), null, async () => {}],
