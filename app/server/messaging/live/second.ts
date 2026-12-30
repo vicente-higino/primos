@@ -37,10 +37,10 @@ const instructions = [
   "A última mudança vale mesmo quando é curta, como \"esqueci o cheddar, coloca\": é um cheddar a mais.",
 ].join("\n")
 
-/** It thinks more than the first reading (owner decision, 2026-12-30). Thinking counts as output, so the answer still needs room after it. */
+/** `medium` was measured without gain, so it stays at `low` (owner decision, 2026-12-30). */
 export function secondBody(products: MenuItem[], conversation: Turn[]) {
   return JSON.stringify({
-    model: "gpt-6-luna", reasoning: { effort: "medium" }, store: false, max_output_tokens: 8000,
+    model: "gpt-6-luna", reasoning: { effort: "low" }, store: false, max_output_tokens: 3000,
     ...cachedInput(instructions, { menu: promptMenu(products) }, { conversation }, conversation.filter(t => t.from === "customer").map(t => t.text).join("\n")),
     text: { format: { type: "json_schema", name: "conferencia", strict: true, schema: z.toJSONSchema(reading, { target: "draft-7" }) } },
   })

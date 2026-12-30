@@ -4,8 +4,8 @@ const luna = { input: 100, cached: 10, write: 125, output: 500 }, terra = { inpu
 /** `first` reads each message and `second` reads the whole conversation again before the summary. */
 export const variants = {
   luna: { title: "Luna, without thinking", model: "gpt-6-luna", first: "none", second: "low", rates: luna },
-  "luna-low": { title: "Luna, thinking a little", model: "gpt-6-luna", first: "low", second: "low", rates: luna },
-  "luna-medium": { title: "Luna, as today", model: "gpt-6-luna", first: "low", second: "medium", rates: luna },
+  "luna-low": { title: "Luna, as today", model: "gpt-6-luna", first: "low", second: "low", rates: luna },
+  "luna-medium": { title: "Luna, second reading thinking more", model: "gpt-6-luna", first: "low", second: "medium", rates: luna },
   terra: { title: "Terra", model: "gpt-6.1-terra", first: "none", second: "low", rates: terra },
 } as const
 export type Variant = keyof typeof variants
