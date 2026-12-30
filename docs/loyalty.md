@@ -56,6 +56,12 @@ Reaching a level counts at once. Losing one waits for the grace period. A manage
 
 The same phone or address sends the case to **Conferência**, where a person decides. A refund takes the gifts back.
 
+## Results
+
+**Fidelidade → Resultados** shows points, cashback, stamps and rewards given, used, expired and still open, how long they waited, and how many customers came back within 30 days of using a reward. The price of what rewards gave is apart from its ingredients, which need permission to see costs. What is open is a promise, never an expense.
+
+It also compares who already took part **before** the period with the other buyers, from 10 customers on each side. They may already have been different before joining, so this does not prove that a program works. Nothing here changes a balance.
+
 ## Correcting by hand
 
 **Ajustar** adds or removes with a reason, and stays in the history. Ten adjustments by one person in a day appear in Conferência.

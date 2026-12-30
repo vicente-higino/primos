@@ -16,6 +16,14 @@ const cost = (value: number | null) => value === null ? "Sem permissão" : reais
 const change = (now: number, before: number | undefined) => before ? ` · ${now >= before ? "+" : "−"}${percent(Math.abs(now - before) / before, 0)}` : ""
 const isDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
+/** What customers did next, once each deadline was over for them. */
+function AfterUse({ row: { after: a, repeat } }: { row: OfferResult }) {
+  return <>{a.audience !== null && <Line label="No público da campanha hoje" value={a.audience} />}
+    {a.windows.filter(w => w.days < 30).map(w => <Line key={w.days} label={`Voltaram em ${w.days} dias`} value={w.customers >= 5 ? `${w.returned} de ${w.customers} · ${percent(w.returned / w.customers, 0)}` : "Poucos dados"} />)}
+    {repeat && <><Line label="Tempo médio até a próxima compra" value={a.nextDays === null ? "Poucos dados" : Math.round(a.nextDays) <= 1 ? "1 dia" : Math.round(a.nextDays) + " dias"} /><Line label="Voltaram em 30 dias sem outro benefício" value={`${a.plain} de ${repeat.returned}`} /></>}
+    <Line label="Só compram com benefício, em 3 compras ou mais" value={a.onlyWithDiscount} /></>
+}
+
 function Details({ row: r, close }: { row: OfferResult; close: () => void }) {
   return <Dialog title={r.name} close={close}><div>
     <Line label="Pedidos" value={r.orders} /><Line label="Clientes identificados" value={r.customers} /><Line label="Primeira compra" value={r.newCustomers} /><Line label="Já compravam" value={r.customers - r.newCustomers} />
@@ -23,7 +31,7 @@ function Details({ row: r, close }: { row: OfferResult; close: () => void }) {
     <Line label="Ingredientes e embalagens" value={cost(r.ingredientsCents)} /><Line label="Taxas de pagamento" value={cost(r.feesCents)} /><Line label="Entregadores" value={cost(r.couriersCents)} /><Line label="Contribuição" value={r.contributionCents === null ? "Sem permissão" : `${reais(r.contributionCents)}${r.margin === null ? "" : " · " + percent(r.margin)}`} strong />
     {!!r.freeCostCents && <Line label="Ingredientes do que saiu de graça" value={reais(r.freeCostCents)} />}{r.missingCosts > 0 && <Line label="Pedidos sem custo completo" value={r.missingCosts} tone="text-warning" />}
     <Line label="Pontos usados" value={r.pointsUsed.toLocaleString("pt-BR")} /><Line label="Pontos dados" value={r.pointsGiven.toLocaleString("pt-BR")} /><Line label="Cashback usado" value={reais(r.cashbackUsed)} /><Line label="Cashback dado" value={reais(r.cashbackGiven)} />
-    <Line label="Voltaram em 30 dias" value={r.repeat ? `${r.repeat.returned} de ${r.repeat.customers} · ${percent(r.repeat.returned / r.repeat.customers, 0)}` : "Poucos dados"} />{r.budgetCents !== null && <Line label="Orçamento usado neste período" value={`${reais(r.discountCents + r.deliveryCents)} de ${reais(r.budgetCents)}`} />}
+    <Line label="Voltaram em 30 dias" value={r.repeat ? `${r.repeat.returned} de ${r.repeat.customers} · ${percent(r.repeat.returned / r.repeat.customers, 0)}` : "Poucos dados"} /><AfterUse row={r} />{r.budgetCents !== null && <Line label="Orçamento usado neste período" value={`${reais(r.discountCents + r.deliveryCents)} de ${reais(r.budgetCents)}`} />}
   </div></Dialog>
 }
 

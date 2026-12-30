@@ -27,7 +27,7 @@ const list = [
     "Toque em **Novo pedido**.",
     "Toque nos produtos e escolha as opções. Para a cozinha, toque em uma frase ou escreva a observação.",
     "Em **Dados**, escolha o **Tipo** e toque no número da mesa, ou escreva o nome.",
-    "Confira os itens e o total em **Pedido**.",
+    "Confira os itens e o total em **Pedido**. Se aparecer **Combina com este pedido**, ofereça ao cliente e toque no que ele quiser.",
     "Toque em **Adicionar à fila** para cobrar depois. Se aparecer **Pagar**, ele salva o pedido e já abre o recebimento.",
   ], wrong: "Se aparecer **Completar item**, falta uma escolha. Se a conexão cair no envio, tente de novo: o pedido não será duplicado." },
   { id: "new-delivery", title: "Fazer um pedido de entrega", at: ["orders", "delivery"], any: ["orders.create"], words: "telefone endereço taxa", steps: [

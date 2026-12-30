@@ -8,7 +8,8 @@ import SearchField from "../SearchField"
 import { Notice } from "../Shell"
 import { ChoiceGroup, Field } from "../ui"
 import { useCrm } from "./context"
-import type { CustomerPage, CustomerRow, Tag } from "./model"
+import type { CustomerPage, CustomerRow, RhythmView, Tag } from "./model"
+import { rhythms, usualText, type Rhythm } from "./rhythm"
 
 export const when = (value: string) => new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })
 export const phoneText = (phone: string) => phone.replace(/^(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3")
@@ -50,6 +51,14 @@ export function Tags({ ids, tags }: { ids: number[]; tags: Tag[] }) {
   return shown.length ? <span className="flex flex-wrap gap-1.5">{shown.map(t => <TagMark key={t.id} name={t.name} tone={t.tone} />)}</span> : null
 }
 
+const rhythmTone: Partial<Record<Rhythm, string>> = { late: "text-warning", far: "text-danger", falling: "text-warning" }
+/** The customer's usual interval, and the status when it asks for attention. */
+export function RhythmMark({ value }: { value: RhythmView | null }) {
+  if (!value || value.status === "unknown") return <span className="text-muted">{value ? "Poucas compras" : "—"}</span>
+  const text = usualText(value.usual)!
+  return <span className="block">{text.charAt(0).toUpperCase() + text.slice(1)}{value.status !== "steady" && <span className={"block text-[.9rem] font-semibold " + rhythmTone[value.status]}>{rhythms[value.status]}</span>}</span>
+}
+
 /** Several options, each its own on and off button. */
 export function MultiChoice<T extends string | number>({ label, options, values, change }: { label: string; options: readonly (readonly [T, string])[]; values: T[]; change: (values: T[]) => void }) {
   return <div role="group" aria-label={label} className="grid gap-1.5">
@@ -76,7 +85,7 @@ export function CustomerPicker({ label, choose, except = [] }: { label: string; 
   </div>
 }
 
-const names: [PeriodName, string][] = [["today", "Hoje"], ["week", "7 dias"], ["month", "Este mês"], ["last", "Mês passado"], ["quarter", "Trimestre"], ["year", "Este ano"], ["custom", "Escolher"]]
+const names: [PeriodName, string][] = [["today", "Hoje"], ["week", "7 dias"], ["thirty", "30 dias"], ["month", "Este mês"], ["last", "Mês passado"], ["quarter", "Trimestre"], ["year", "Este ano"], ["custom", "Escolher"]]
 export function PeriodPicker({ value, change }: { value: Period; change: (value: Period) => void }) {
   const { lists: { today } } = useCrm()
   return <div className="grid gap-3">

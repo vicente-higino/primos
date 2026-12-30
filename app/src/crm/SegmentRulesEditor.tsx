@@ -7,6 +7,7 @@ import { useCrm, type Lists } from "./context"
 import { MultiChoice, plural, usePost } from "./customerParts"
 import { channelList, channels } from "./model"
 import type { Names } from "./offers"
+import { rhythmList, rhythms } from "./rhythm"
 import { complete, describeSegment, fields, type Field as FieldName, type SegmentRules, type Test } from "./segments"
 
 export const namesOf = (lists: Lists): Names => {
@@ -14,7 +15,7 @@ export const namesOf = (lists: Lists): Names => {
   return { product: find(lists.products), method: find(lists.methods), area: find(lists.areas), tag: find(lists.tags), segment: find(lists.segments), tier: find(lists.tiers), offer: find(lists.offers) }
 }
 const first: Record<FieldName, Test> = {
-  registered: { field: "registered", days: 30 }, purchases: { field: "purchases", min: 1 }, spent: { field: "spent", min: 10_000 }, ticket: { field: "ticket", min: 5_000 }, last: { field: "last", min: 30 }, recovered: { field: "recovered", gap: 60, days: 30 },
+  registered: { field: "registered", days: 30 }, purchases: { field: "purchases", min: 1 }, spent: { field: "spent", min: 10_000 }, ticket: { field: "ticket", min: 5_000 }, last: { field: "last", min: 30 }, recovered: { field: "recovered", gap: 60, days: 30 }, first: { field: "first", max: 90 }, visited: { field: "visited", max: 30 }, rhythm: { field: "rhythm", in: [] }, spendsLess: { field: "spendsLess" },
   product: { field: "product", in: [] }, category: { field: "category", in: [] }, source: { field: "source", in: [] }, type: { field: "type", in: [] }, method: { field: "method", in: [] }, area: { field: "area", in: [] },
   tier: { field: "tier", in: [] }, tag: { field: "tag", in: [] }, consent: { field: "consent", in: [] }, birthday: { field: "birthday" }, points: { field: "points", min: 1 }, cashback: { field: "cashback", min: 1 }, reward: { field: "reward" }, coupon: { field: "coupon" }, enrolled: { field: "enrolled" },
 }
@@ -43,7 +44,7 @@ function TestEditor({ test: t, change, remove }: { test: Test; change: (test: Te
   const options: Partial<Record<FieldName, readonly (readonly [string | number, string])[]>> = {
     product: lists.products.map(p => [p.id, p.name] as const), category: [...new Set(lists.products.map(p => p.category))].map(c => [c, c] as const), source: Object.entries(sourceLabels), type: Object.entries(typeLabels),
     method: lists.methods.map(m => [m.id, m.name] as const), area: lists.areas.map(a => [a.id, a.name] as const), tier: lists.tiers.map(x => [x.id, x.name] as const),
-    tag: lists.tags.filter(x => !x.archived).map(x => [x.id, x.name] as const), consent: channelList.map(c => [c, channels[c]] as const),
+    tag: lists.tags.filter(x => !x.archived).map(x => [x.id, x.name] as const), consent: channelList.map(c => [c, channels[c]] as const), rhythm: rhythmList.map(r => [r, rhythms[r]] as const),
   }
   const recent = ["purchases", "spent", "product", "category", "source", "type", "method", "area"].includes(t.field)
   return <div className="grid gap-3 rounded-md border border-solid border-rule p-3">
@@ -52,15 +53,16 @@ function TestEditor({ test: t, change, remove }: { test: Test; change: (test: Te
       <Button type="button" onClick={remove}>Retirar condição</Button>
     </div>
     {"in" in t && <MultiChoice label={fields[t.field]} options={options[t.field] ?? []} values={t.in as (string | number)[]} change={values => set({ in: values })} />}
-    {(t.field === "purchases" || t.field === "last") && <div className={pair}>
-      <Count optional label={t.field === "last" ? "Há pelo menos (dias)" : "De"} value={t.min} change={min => set({ min })} />
-      <Count optional label={t.field === "last" ? "Há no máximo (dias)" : "Até"} value={t.max} change={max => set({ max })} />
+    {(t.field === "purchases" || t.field === "last" || t.field === "first" || t.field === "visited") && <div className={pair}>
+      <Count optional label={t.field !== "purchases" ? "Há pelo menos (dias)" : "De"} value={t.min} change={min => set({ min })} />
+      <Count optional label={t.field !== "purchases" ? "Há no máximo (dias)" : "Até"} value={t.max} change={max => set({ max })} />
     </div>}
     {(t.field === "spent" || t.field === "ticket") && <div className={pair}><Reais label="De (R$)" value={t.min} change={min => set({ min })} /><Reais label="Até (R$)" value={t.max} change={max => set({ max })} /></div>}
     {t.field === "registered" && <Count label="Nos últimos (dias)" value={t.days} change={days => set({ days })} />}
     {t.field === "recovered" && <div className={pair}><Count label="Ficou sem comprar (dias)" value={t.gap} change={gap => set({ gap })} /><Count label="Voltou nos últimos (dias)" value={t.days} change={days => set({ days })} /></div>}
     {t.field === "points" && <div className={pair}><Count label="Pontos, pelo menos" value={t.min} change={min => set({ min })} /><Count optional label="Vencendo em até (dias)" value={t.expiring} change={expiring => set({ expiring })} /></div>}
     {t.field === "cashback" && <div className={pair}><Reais label="Cashback, pelo menos (R$)" value={t.min} change={min => set({ min })} /><Count optional label="Vencendo em até (dias)" value={t.expiring} change={expiring => set({ expiring })} /></div>}
+    {t.field === "reward" && <Count optional label="Vencendo em até (dias)" value={t.expiring} change={expiring => set({ expiring: expiring || undefined })} />}
     {recent && <Count optional label="Só nos últimos (dias)" value={"days" in t ? t.days : undefined} change={days => set({ days: days || undefined })} />}
     <ChoiceGroup label="O cliente" value={t.not ? "no" : "yes"} change={v => set({ not: v === "no" ? true : undefined })} options={[["yes", "Atende"], ["no", "Não atende"]]} />
   </div>

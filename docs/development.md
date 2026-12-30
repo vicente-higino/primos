@@ -193,6 +193,8 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `store-simulation` | 500 online orders with lost answers, restarts and shortages against separate accounts. About 45 seconds |
 | `store-performance` | 600 products with photos and many visitors at once |
 | `crm-simulation` | 184 simulated days against a separate model. About 75 seconds |
+| `crm-intelligence` | usual intervals, second purchase, value, products together, suggestions, loyalty results, audiences and who may see each |
+| `crm-intelligence-performance` | the same reports over 40,000 orders. About half a minute |
 | `crm-performance` | response times with 10,000 customers and 100,000 orders. About a minute |
 | `receipts` | Caixa receipt items and their shift scope |
 | `payments` | repeated and concurrent payments, lost answers, method corrections, reversals and closed shifts |

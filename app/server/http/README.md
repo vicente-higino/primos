@@ -208,6 +208,9 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST crm/customers; GET crm/customers/:id, :id/stats; POST :id/timeline | customers.view. Amounts need customers.insights, restricted notes customers.notes, Fiado credit.view | Fifty per page, searched on the server. Names and phones travel in the body |
 | GET crm/customers/:id/anonymize, :id/copy | customers.consent | What prevents it, and a file with one person's data |
 | GET crm/tags, segments, duplicates, merge, referrals; POST segments/preview | customers.view, customers.merge for the profiles to join | Lists and previews. Nothing is joined without `action: merge` |
+| GET crm/groups, second, value, loyalty, opportunities | customers.insights. Names in `value` need customers.view, contribution finance.results, product costs finance.costs. 409 while a drawer is counted blind | Counts and totals of customers, loyalty and products bought together. Writes nothing |
+| GET crm/audiences | campaigns.manage | Suggested groups, how many fit and how many permitted offers. No names |
+| GET crm/suggestions; POST crm/suggestions/avoid | orders.create, also on the Caixa and Delivery screens | Which products go together, empty while off; and what a customer's record rules out. No figures, costs or reasons |
 | GET crm/insights, rfm | customers.insights | Up to 366 days |
 | GET crm/offers, offers/:id/history, :id/image, coupons, campaigns, calendar; POST offers/check | promotions.view or customers.view. Uses of one coupon need coupons.manage. Costs only with finance.costs or finance.results | Terms, versions, codes and warnings |
 | PUT crm/offers/:id/image | loyalty.manage. PNG, JPG or WebP by content, up to 400 KB | Served sandboxed |

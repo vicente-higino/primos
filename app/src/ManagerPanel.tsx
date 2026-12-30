@@ -28,7 +28,7 @@ import type { Focus, Section } from "./financial/context"
 import { FinanceSummary } from "./financial/Overview"
 import { ProfitSummary } from "./financial/Profit"
 import CrmSummary from "./crm/CrmSummary"
-import type { CustomerSection, PromotionSection } from "./crm/context"
+import type { CustomerSection, Focus as CrmFocus, PromotionSection } from "./crm/context"
 import TimesPanel from "./TimesPanel"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
@@ -49,7 +49,7 @@ export type ManagerProps = {
   drawer: Drawer | null
   /** Opens Financeiro at a section. Missing where it is not offered. */
   finance?: (section: Section, focus?: Focus) => void
-  crm?: (section: CustomerSection | PromotionSection) => void
+  crm?: (section: CustomerSection | PromotionSection, focus?: CrmFocus) => void
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockStart, /** An order for Pedidos or Entregas, such as "#1248", or a station for Cozinha. */ find?: string) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })

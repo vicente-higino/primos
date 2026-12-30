@@ -13,6 +13,7 @@ export default function Overview() {
       <Figure label="Novos" value={o.newCustomers.toLocaleString("pt-BR")} open={() => open("people", { sort: "recent" })} />
       <Figure label="Voltaram" value={o.returning.toLocaleString("pt-BR")} open={() => open("people", { sort: "recent" })} />
       <Figure label="Sem comprar há 30 dias" value={o.inactive.toLocaleString("pt-BR")} detail={o.segments.inactive ? undefined : "Criar segmento"} open={() => o.segments.inactive ? open("people", { segment: o.segments.inactive }) : open("segments", { suggestion: "Clientes inativos há 30 dias" })} />
+      {o.moments && <><Figure label="Demorando para voltar" value={o.moments.late.toLocaleString("pt-BR")} open={() => open("insights")} /><Figure label="Aguardando a segunda compra" value={o.moments.waiting.toLocaleString("pt-BR")} open={() => open("people", { group: "waiting" })} /></>}
       <Figure label="Retenção" value={o.retention === null ? "Poucos dados" : percent(o.retention)} open={access["customers.insights"] ? () => open("insights") : undefined} />
       {access["crm.review"] && <Figure label="Casos a conferir" value={o.reviews} open={() => open("reviews")} />}
     </div></Panel>

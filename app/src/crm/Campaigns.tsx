@@ -6,16 +6,17 @@ import { addDays } from "../payments"
 import { Notice } from "../Shell"
 import { formRow, managementRow, rowActions } from "../styles"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, SelectField } from "../ui"
+import Audiences from "./Audiences"
 import { useCommand, useCrm, useData } from "./context"
 import { CountInput, DayInput, MoneyInput } from "./Inputs"
 import { objectives, type CampaignFields, type CampaignRow, type Objective, type OfferRow } from "./model"
 import { standingTone } from "./OfferForm"
 import { standings, type Promotion } from "./offers"
 
-function CampaignForm({ row, close }: { row?: CampaignRow; close: () => void }) {
+function CampaignForm({ row, start, close }: { row?: CampaignRow; start?: Partial<CampaignFields>; close: () => void }) {
   const { lists } = useCrm(), command = useCommand()
   const [f, setFields] = useState<CampaignFields>(row ? { name: row.name, description: row.description, objective: row.objective, segmentId: row.segmentId, startsOn: row.startsOn, endsOn: row.endsOn, budget: row.budget, maxUses: row.maxUses, perCustomer: row.perCustomer, owner: row.owner, notes: row.notes }
-    : { name: "", description: "", objective: "frequency", segmentId: null, startsOn: lists.today, endsOn: addDays(lists.today, 29), budget: null, maxUses: null, perCustomer: null, owner: lists.staff[0] ?? "", notes: "" })
+    : { name: "", description: "", objective: "frequency", segmentId: null, startsOn: lists.today, endsOn: addDays(lists.today, 29), budget: null, maxUses: null, perCustomer: null, owner: lists.staff[0] ?? "", notes: "", ...start })
   const set = (part: Partial<CampaignFields>) => setFields({ ...f, ...part })
   return <Dialog wide title={row ? "Alterar campanha" : "Nova campanha"} busy={command.busy} close={close}>
     <form className="grid min-w-0 gap-4" onSubmit={e => { e.preventDefault(); void command.send("saveCampaign", { fields: f, ...(row ? { id: row.id, revision: row.revision } : {}) }, close, row ? "Campanha alterada." : "Campanha criada. Falta incluir ofertas e ativar.") }}>
@@ -76,12 +77,12 @@ function CampaignCard({ row, offers, edit, copy }: { row: CampaignRow; offers: O
 }
 
 export default function Campaigns() {
-  const { access, focus } = useCrm(), [archived, setArchived] = useState(false), [form, setForm] = useState<{ row?: CampaignRow }>(), [copy, setCopy] = useState<CampaignRow>()
+  const { access, focus } = useCrm(), [archived, setArchived] = useState(false), [form, setForm] = useState<{ row?: CampaignRow; start?: Partial<CampaignFields> }>(), [copy, setCopy] = useState<CampaignRow>()
   const { data, failed, problem } = useData<CampaignRow[]>("campaigns" + (archived ? "?archived=1" : "")), offers = useData<OfferRow[]>("offers?kinds=promotion").data ?? [], only = typeof focus.campaign === "number" ? focus.campaign : undefined
-  return <Panel title="Campanhas" action={access["campaigns.manage"] && <Button variant="contained" color="primary" onClick={() => setForm({})}>Nova campanha</Button>}>
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{access["campaigns.manage"] && !archived && <Audiences plan={start => setForm({ start })} />}<Panel title="Campanhas" action={access["campaigns.manage"] && <Button variant="contained" color="primary" onClick={() => setForm({})}>Nova campanha</Button>}>
     <FilterGroup label="Situação" className="mb-4"><FilterButton pressed={!archived} onClick={() => setArchived(false)}>Atuais</FilterButton><FilterButton pressed={archived} onClick={() => setArchived(true)}>Encerradas</FilterButton></FilterGroup>
     <Loaded what="campanhas" data={data} failed={failed} problem={problem}>{rows => { const shown = only ? [...rows].sort((a, b) => Number(b.id === only) - Number(a.id === only)) : rows
       return shown.length ? <div>{shown.map(row => <CampaignCard key={row.id} row={row} offers={offers} edit={() => setForm({ row })} copy={() => setCopy(row)} />)}</div> : <Empty>Nenhuma campanha aqui.</Empty> }}</Loaded>
-    {form && <CampaignForm row={form.row} close={() => setForm(undefined)} />}{copy && <CampaignCopy row={copy} close={() => setCopy(undefined)} />}
-  </Panel>
+    {form && <CampaignForm row={form.row} start={form.start} close={() => setForm(undefined)} />}{copy && <CampaignCopy row={copy} close={() => setCopy(undefined)} />}
+  </Panel></div>
 }

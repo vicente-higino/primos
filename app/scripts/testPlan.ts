@@ -9,7 +9,7 @@ export type Suite = {
   seconds: number
 }
 /** Read the clock, so nothing else may run beside them. */
-export const alone = ["crm-performance", "financial-performance", "profitability-performance", "store-performance"]
+export const alone = ["crm-intelligence-performance", "crm-performance", "financial-performance", "profitability-performance", "store-performance"]
 /** Need the built Windows package. */
 export const packaged = ["package", "package-recovery", "update-recovery"]
 /** Each scenario needs an empty database of its own. */
@@ -19,9 +19,9 @@ export const never = ["whatsapp-eval"]
 
 const measured: Record<string, number> = {
   "update-recovery": 280, endurance: 130, "script:outage": 40, recovery: 20, crash: 30, "print-safety": 6, "package-recovery": 190, package: 125, "crm-simulation": 108, "financial-simulation": 89, data: 75, "store-simulation": 65, partial: 64,
-  "crm-performance": 58, network: 54, "crm-access": 32, shift: 32, "financial-access": 29, "print-agent": 28, health: 23, "financial-performance": 21, "crm-loyalty": 21, "crm-people": 21,
+  "crm-performance": 58, "crm-intelligence-performance": 25, "crm-intelligence": 10, network: 54, "crm-access": 32, shift: 32, "financial-access": 29, "print-agent": 28, health: 23, "financial-performance": 21, "crm-loyalty": 21, "crm-people": 21,
   "store-email": 21, http: 21, "store-tunnel": 20, "manager-tunnel": 20, "crm-orders": 19, halves: 18, tunnel: 18, access: 17, approval: 17, "crm-review": 17, links: 17, "menu-sheet": 17, "financial-backup": 17,
-  fixtures: 43, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
+  fixtures: 43, "script:crm-intelligence": 60, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
   "whatsapp-reliability": 8, "whatsapp-inbox": 8, "whatsapp-live": 9, "whatsapp-quality": 35, "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
   "live:financeiro": 29, "live:health": 33, "live:ifood": 10, "live:interface": 8, "live:keyboard": 9, "live:loading": 7, "live:messaging": 36, "live:order-entry": 12, "live:payment-methods": 14,
   "live:printers": 13, "live:promotions": 13, "live:roles": 49, "live:settings": 15, "store:customer": 26, "store:sizes": 17, "store:email": 11, "store:staff": 9,
@@ -62,7 +62,7 @@ export const subjects = {
   menu: "additions packaging live:packaging catalog extras flavours frequent guide halves links menu-sheet option-prices pizza-drinks shortcuts stations live:combinations live:menu-sheet live:option-prices script:editing script:flavours script:group-board script:ingredients script:quantities",
   stock: "catalog extras financial-purchases forecast packaging live:packaging production profit profitability live:profitability returns screen-production shortcuts stock-count stock-losses live:forecast live:production live:screen-production live:stock script:ingredients script:inventory",
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
-  crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
+  crm: "crm-intelligence script:crm-intelligence crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit profitability live:finance live:financeiro live:profitability",
   store: "store-cards store-charges store-copy whatsapp-payments store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-tunnel",
@@ -126,7 +126,8 @@ const shared: typeof areas = [
   { files: /^app\/tests\/operations\.ts$/, suites: need(["core"], "additions approval packing prepaid receipts") },
   { files: /^app\/tests\/payment-tools\.ts$/, suites: /^payment-/ },
   { files: /^app\/tests\/financial-tools\.ts$/, suites: /^financial-(?!performance)/ },
-  { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!performance)/ },
+  { files: /^app\/tests\/crm-tools\.ts$/, suites: /^crm-(?!(intelligence-)?performance)/ },
+  { files: /^app\/tests\/crm-history\.ts$/, suites: /crm-intelligence/ },
   { files: /^app\/tests\/(store-tools|fake-mercado-pago)\.ts$/, suites: /^(store-(?!performance).*|machine-charges|live:machine-charges)$/ },
   { files: /^app\/(scripts\/(test|testPlan|store-demo|whatsapp-demo|whatsapp-eval|whatsapp-quality|whatsapp-compare|whatsapp-model|whatsapp-words|chatWords|build-addresses|build-tiles|extract-map|maps|phone|local-db)\.\w+|tests\/(whatsapp-cases\.ts|whatsapp-eval\.integration\.ts|whatsapp-(stress|holdout|practice)(-cases(-\d+)?)?\.ts|whatsapp-variants(\.test)?\.ts|whatsapp-apart\.test\.ts)|src\/assets\/.*)$/, suites: /^unit$/ },
   { files: /^app\/scripts\/db-(backup|restore)\.ts$/, suites: /^(data|partial|package-recovery)$/ },
@@ -166,9 +167,11 @@ const shared: typeof areas = [
   // Deliveries and customers.
   { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|courierRoute|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
   { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },
+  // The suggestions of Novo pedido.
+  { files: /^app\/src\/(MenuPicker|App)\.tsx$/, suites: /^(crm-intelligence|script:crm-intelligence)$/ },
   // Clientes and Promoções.
   { files: /^app\/(server\/crm\/|server\/http\/crm\.ts$|src\/crm\/)/, suites: need(["core", "crm"], "store-security script:customers") },
-  { files: /^app\/(server\/crm\/|src\/crm\/(engine|model|offers|reports|segments)\.ts$)/, suites: /^(crm-.*|financial-ledger|print-events|profit|store-simulation)$/ },
+  { files: /^app\/(server\/crm\/|src\/crm\/(baskets|engine|groups|habits|model|offers|reports|rhythm|second|segments|suggest|value)\.ts$)/, suites: /^(crm-.*|financial-ledger|print-events|profit|store-simulation)$/ },
   // The online store in the restaurant's system.
   { files: /^app\/(server\/store\/|server\/http\/store\.ts$|src\/store\/)/, suites: need(["core", "store"], "crm-orders live:loading live:settings") },
   { files: /^app\/(server\/store\/|src\/store\/(config|hours|model|pix|status)\.ts$)/, suites: /^store-/ },

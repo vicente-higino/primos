@@ -63,7 +63,7 @@ const financeWords: Record<string, string> = {
   forecast: "futuro", sales: "faturamento relatório", closing: "fechar reabrir mensal", reports: "exportar csv excel", history: "auditoria", setup: "categoria centro de custo comissão ifood porcentagem",
 }
 const crmWords: Record<string, string> = {
-  people: "cadastro telefone endereço", duplicates: "juntar duplicado unir", sheets: "importar exportar csv", segments: "grupo público", tags: "marcador", insights: "rfm frequência recorrência",
+  people: "cadastro telefone endereço", duplicates: "juntar duplicado unir", sheets: "importar exportar csv", segments: "grupo público", tags: "marcador", insights: "rfm frequência recorrência retenção segunda compra valor ritmo inativos recuperados", opportunities: "vender mais comprados juntos combo sugestão adicional acompanhamento dias fracos ticket", loyaltyResults: "pontos cashback recompensas usadas vencidas retorno participantes",
   loyalty: "pontos cashback selos", rewards: "prêmio troca", referrals: "indicar amigo", contact: "consentimento lgpd autorização mensagem", reviews: "suspeita fraude", history: "auditoria",
   calendar: "data semana mês", coupons: "código desconto", simulator: "testar", results: "retorno", limits: "desconto máximo",
 }

@@ -255,8 +255,33 @@ export const officeGuides = [
     "**Novos** são os que fizeram a primeira compra no período.",
     "**Voltaram** já tinham comprado antes.",
     "**Retenção** é quantos dos que compraram no período anterior compraram de novo.",
-    "Em **Indicadores**, o **Ticket médio** é o gasto por compra.",
+    "**Recuperados** voltaram depois de muito tempo sem comprar. Toque em um número para ver os clientes.",
+    "Em **Indicadores**, o **Ticket médio** é o gasto por compra, e **Valor** mostra quem mais comprou.",
   ], wrong: "Pedidos sem cliente ficam de fora. Em **Poucos dados**, ainda não há compras suficientes para confiar." },
+  { id: "late-customers", title: "Ver quem está demorando para voltar", at: ["customers/insights", "customers/people"], any: ["customers.insights"], words: "sumiu parou inativo frequência ritmo habitual perdido", steps: [
+    "Em **Indicadores**, veja **Precisam de atenção hoje**.",
+    "Cada cliente é comparado com o próprio costume: quem vem toda semana aparece antes de quem vem todo mês.",
+    "Toque em **Ver clientes** e abra um cadastro para ver o que ele costuma pedir.",
+    "Em **Momentos**, use **Criar segmento** para guardar um grupo que se atualiza sozinho.",
+  ], wrong: "Demorar não quer dizer que o cliente não volta. Só fale com quem deu permissão de contato." },
+  { id: "second-purchase", title: "Ver quantos clientes novos voltaram", at: ["customers/insights"], any: ["customers.insights"], words: "segunda compra primeira conversão retorno novos", steps: [
+    "Em **Indicadores**, toque em **Segunda compra** e escolha o período da primeira compra.",
+    "Veja quantos voltaram em 7, 14, 30 e 60 dias.",
+    "**Prazo ainda correndo** são os que ainda têm tempo. Eles não contam como quem não voltou.",
+    "Veja com que produto e em que canal começaram os que mais voltam.",
+  ] },
+  { id: "sell-together", title: "Descobrir o que oferecer junto", at: ["customers/opportunities"], any: ["customers.insights"], words: "vender mais acompanhamento batata bebida combo adicional ticket sugestão", steps: [
+    "Em **Oportunidades**, veja o que costuma sair junto e quantos pedidos foram sem o segundo produto.",
+    "Em **E se aceitassem**, escolha quantos clientes diriam sim. O valor é uma simulação.",
+    "Em **Combos**, digite um preço e quantos pedidos novos espera. Veja se compensa o desconto de quem já compra tudo.",
+    "Em **Adicionais** e **Dias da semana**, veja onde há mais espaço para vender.",
+  ], wrong: "Nada muda no cardápio sozinho. Para criar um combo, use o Cardápio." },
+  { id: "cashier-suggestions", title: "Ligar as sugestões no Novo pedido", at: ["customers/opportunities"], any: ["promotions.override"], words: "caixa oferecer combina junto atendente", steps: [
+    "Em **Oportunidades**, abra **Vender junto** e vá até **Sugestões no Novo pedido**.",
+    "Toque em **Ligar sugestões**.",
+    "No pedido, até três produtos aparecem em **Combina com este pedido**. Um toque inclui, e ninguém precisa fechar nada.",
+    "Para parar, toque em **Desligar sugestões**.",
+  ], wrong: "Cliente com alergia informada não recebe sugestão nenhuma. Produto em falta também não aparece." },
   { id: "merge-customers", title: "Juntar cadastros repetidos", at: ["customers/duplicates"], words: "duplicado unir mesma pessoa", steps: [
     "Em **Repetidos**, toque em **Comparar**.",
     "Confirme que é a mesma pessoa. O mesmo telefone pode ser da família.",
@@ -288,6 +313,12 @@ export const officeGuides = [
     "Teste em **Simular ganho** e toque em **Conferir**.",
     "Leia o resumo e toque em **Publicar agora**. Vale para os próximos pedidos.",
   ], wrong: "Para parar, use **Pausar**. Os clientes mantêm o saldo que já têm." },
+  { id: "loyalty-results", title: "Ver se a fidelidade está sendo usada", at: ["customers/loyaltyResults"], words: "resultado pontos cashback recompensa vencidos retorno participantes", steps: [
+    "Em **Fidelidade**, toque em **Resultados** e escolha o período.",
+    "Compare o que foi dado, usado e vencido. **Em aberto hoje** é o que os clientes ainda podem usar.",
+    "Veja quantos voltaram depois de usar uma recompensa.",
+    "Compare quem já participava com quem não participava.",
+  ], wrong: "Quem participa já podia comprar mais antes. A diferença não prova que o programa funciona." },
   { id: "adjust-points", title: "Corrigir pontos ou cashback de um cliente", at: ["customers/people", "customers/loyalty"], any: ["loyalty.adjust", "cashback.adjust"], words: "saldo ajustar somar retirar selos", steps: [
     "Abra o cadastro do cliente e a parte **Fidelidade**.",
     "Toque em **Ajustar saldo**.",
@@ -334,7 +365,7 @@ export const officeGuides = [
     "Toque em **Criar cupom** ou em **Gerar cupons**.",
   ], wrong: "Se um código vazar, toque em **Pausar** no cupom." },
   { id: "campaign", title: "Criar uma campanha", at: ["promotions/campaigns"], any: ["campaigns.manage"], words: "orçamento período objetivo público", steps: [
-    "Em **Campanhas**, toque em **Nova campanha**.",
+    "Em **Campanhas**, toque em **Nova campanha**, ou em **Planejar campanha** em um dos **Públicos sugeridos** para calcular o custo antes.",
     "Escolha o objetivo, o público e as datas.",
     "Defina o **Orçamento em descontos**. Quando ele acaba, as ofertas param.",
     "Toque em **Criar campanha** e depois em **Incluir oferta**.",
@@ -350,7 +381,7 @@ export const officeGuides = [
     "Em **Resultados**, escolha o período.",
     "Veja **Por oferta**, **Por campanha** ou **Por cupom**.",
     "Compare os **Descontos** com a **Contribuição**, que é o que sobrou.",
-    "Veja também quantos eram clientes novos e quantos já compravam.",
+    "Toque em uma oferta para ver quantos eram novos, quantos voltaram depois e quantos só compram com benefício.",
   ], wrong: "Parte dessas vendas aconteceria sem o desconto. O número não prova venda extra." },
   { id: "discount-limits", title: "Limitar os descontos", at: ["promotions/limits"], words: "proteção margem mínima máximo equipe", steps: [
     "Em **Limites**, defina o **Desconto máximo por pedido** e o **Orçamento diário de promoções**.",

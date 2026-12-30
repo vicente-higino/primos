@@ -1,6 +1,8 @@
 import { Prisma } from "../../generated/prisma/client.ts"
 import { phoneKey, profileIssue, sameAddress, type Address } from "../../src/customers.ts"
-import { channelList, channels, type Channel, type ConsentSource, type ConsentState, type CustomerPage, type GrantView, type Loyalty, type Preference, type Profile, type ProfileFields, type Tag, type Tone } from "../../src/crm/model.ts"
+import { channelList, channels, type Channel, type ConsentSource, type ConsentState, type CustomerPage, type GrantView, type Loyalty, type Preference, type Profile, type ProfileFields, type RhythmView, type Tag, type Tone } from "../../src/crm/model.ts"
+import { lifeGroups, type GroupKey } from "../../src/crm/groups.ts"
+import { limitsOf, rhythmOf, rhythmText, type RhythmFacts } from "../../src/crm/rhythm.ts"
 import type { Access } from "../../src/permissions.ts"
 import { normalize, searchTerms } from "../../src/search.ts"
 import { db } from "../db.ts"
@@ -8,18 +10,25 @@ import { stored } from "../customers.ts"
 import { buys, check, config, CrmError, dayOf, family, liveOffers, lockCrm, plusDays, record, text, today, versionOf, type By, type Operator, type Tx } from "./common.ts"
 import { couponPage, randomCode } from "./coupons.ts"
 import { duplicatesOf } from "./merge.ts"
-import { segmentMembers } from "./segments.ts"
+import { rhythmFacts } from "./rhythm.ts"
+import { membersOf, segmentMembers } from "./segments.ts"
 import { checkCard, grantReward, welcome } from "./settle.ts"
 import { tierView } from "./tiers.ts"
 import { balance, give, take } from "./wallet.ts"
 
 export const pageSize = 50
-type Filter = { search?: string; tag?: number; segment?: number; status?: string; sort?: "name" | "recent" | "spent" }
+type Filter = { search?: string; tag?: number; segment?: number; group?: GroupKey; /** New in a period, or back in it after buying before. */ came?: { kind: "new" | "back"; from: string; to: string }; status?: string; sort?: "name" | "recent" | "spent" }
 const digits = (value: string) => value.replace(/\D/g, "")
 
+/** How often someone buys, without any amount. */
+export const rhythmView = (facts: RhythmFacts | undefined): RhythmView | null => facts ? { status: rhythmOf(facts), usual: limitsOf(facts) && Math.round(facts.usual!), text: rhythmText(facts) } : null
 export async function customerPage(f: Filter, offset: number, access: Access): Promise<CustomerPage> {
   const words = f.search ?? "", number = phoneKey(words), byPhone = number.length >= 4 && !/[a-z]/i.test(words), document = byPhone && access["customers.edit"] ? digits(words) : ""
-  const members = f.segment ? await segmentMembers(db, f.segment) : null
+  const lists: number[][] = f.segment ? [await segmentMembers(db, f.segment)] : [], group = f.group && lifeGroups(await config()).find(g => g.key === f.group), ago = (day: string) => Math.max(0, Math.round((Date.parse(today()) - Date.parse(day)) / 86_400_000))
+  check(!group?.money || access["customers.insights"], "Sua função não vê gastos dos clientes.")
+  if (group) lists.push(await membersOf(db, group.rules))
+  if (f.came) { const { kind, from, to } = f.came, span = { min: ago(to), max: ago(from) }; lists.push(await membersOf(db, { all: true, groups: [{ all: true, items: kind === "new" ? [{ field: "first", ...span }] : [{ field: "visited", ...span }, { field: "first", min: span.max + 1 }] }] })) }
+  const members = lists.length ? lists.reduce((a, b) => { const both = new Set(b); return a.filter(id => both.has(id)) }) : null
   const escaped = (t: string) => "%" + t.replace(/[\\%_]/g, "\\$&") + "%"
   const where = Prisma.join([Prisma.sql`c."mergedIntoId" IS NULL`, Prisma.sql`${f.status ? Prisma.sql`c.status::text = ${f.status}` : Prisma.sql`c.status <> 'archived'`}`,
     ...(words ? [byPhone ? Prisma.sql`(c.phone LIKE ${escaped(number)} OR EXISTS (SELECT FROM "CustomerPhone" p WHERE p."customerId" = c.id AND p.phone LIKE ${escaped(number)}) OR (${document} <> '' AND c.document = ${document}))`
@@ -36,7 +45,8 @@ export async function customerPage(f: Filter, offset: number, access: Access): P
     SELECT c.id, c.name, c.phone, c.status::text AS status, (SELECT array_agg(t."tagId" ORDER BY t."tagId") FROM "CustomerTag" t JOIN "Tag" g ON g.id = t."tagId" WHERE t."customerId" = c.id AND g."archivedAt" IS NULL) AS tags,
       coalesce(s.orders, 0) AS purchases, coalesce(s.net, 0) AS "spentCents", to_char(s.last, 'YYYY-MM-DD') AS "lastOn"
     FROM "Customer" c LEFT JOIN s ON s.customer = c.id WHERE ${page ? Prisma.sql`c.id = ANY(${page})` : where} ORDER BY ${order} LIMIT ${pageSize + 1} OFFSET ${page ? 0 : offset}`
-  return { total, more: rows.length > pageSize, rows: rows.slice(0, pageSize).map(r => ({ ...r, tags: r.tags ?? [], spentCents: access["customers.insights"] ? r.spentCents : null })) }
+  const shown = rows.slice(0, pageSize), known = shown.map(r => r.id), facts = new Map((await rhythmFacts(db, ids ?? (await db.customer.findMany({ where: { OR: [{ id: { in: known } }, { mergedIntoId: { in: known } }] }, select: { id: true } })).map(r => r.id))).map(r => [r.id, r]))
+  return { total, more: rows.length > pageSize, ...(group ? { group: { label: group.label, why: group.why } } : {}), rows: shown.map(r => ({ ...r, tags: r.tags ?? [], rhythm: rhythmView(facts.get(r.id)), spentCents: access["customers.insights"] ? r.spentCents : null })) }
 }
 
 export async function consentsOf(tx: Tx | typeof db, customerId: number): Promise<ConsentState[]> {

@@ -91,11 +91,11 @@ export function SupplierSelect({ value, change, empty = "Sem cadastro" }: { valu
 // ---- Periods
 
 export type Period = { choice: string; from: string; to: string }
-const names = { today: "Hoje", week: "7 dias", month: "Este mês", last: "Mês passado", quarter: "Trimestre", year: "Este ano", custom: "Escolher" } as const
+const names = { today: "Hoje", week: "7 dias", thirty: "30 dias", month: "Este mês", last: "Mês passado", quarter: "Trimestre", year: "Este ano", custom: "Escolher" } as const
 export type PeriodName = keyof typeof names
 export function periodOf(choice: PeriodName, today: string): Period {
   const month = monthStart(today), quarter = addMonths(month, -((Number(today.slice(5, 7)) - 1) % 3)), last = addMonths(month, -1)
-  const [from, to] = choice === "today" ? [today, today] : choice === "week" ? [addDays(today, -6), today] : choice === "last" ? [last, monthEnd(last)] : choice === "quarter" ? [quarter, today] : choice === "year" ? [today.slice(0, 4) + "-01-01", today] : [month, today]
+  const [from, to] = choice === "today" ? [today, today] : choice === "week" ? [addDays(today, -6), today] : choice === "thirty" ? [addDays(today, -29), today] : choice === "last" ? [last, monthEnd(last)] : choice === "quarter" ? [quarter, today] : choice === "year" ? [today.slice(0, 4) + "-01-01", today] : [month, today]
   return { choice, from, to }
 }
 /** The same stretch before: the previous month for a month, otherwise the same number of days. */

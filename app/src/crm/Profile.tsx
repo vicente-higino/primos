@@ -13,6 +13,8 @@ import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup } from "../ui"
 import { useCommand, useCrm, useData } from "./context"
 import { dayOrNone, Figure, figures, phoneText, plural, Tags, when } from "./customerParts"
 import { channelList, channels, consentSources, customerStatuses, preferenceKinds, type Balance, type Channel, type ConsentSource, type Counted, type CustomerStats, type Profile as ProfileData } from "./model"
+import { peakText } from "./habits"
+import { rhythms } from "./rhythm"
 import { AddressForm, AdjustForm, fieldsOf, PreferencesForm, ProfileForm, ReferrerForm, RewardForm, TierForm } from "./ProfileForms"
 import { HistoryTab, TimelinePanel } from "./ProfileHistory"
 
@@ -51,6 +53,7 @@ function Summary({ profile: p }: { profile: ProfileData }) {
   const edit = access["customers.edit"] && !p.anonymized && p.mergedInto === null
   const line = (label: string, value: string | null | undefined) => value ? <Line label={label} value={value} /> : null
   return <div className="grid items-start gap-4 min-[901px]:grid-cols-2">
+    <Purchases profile={p} />
     <Panel title="Contato" action={edit && <Button onClick={() => setForm("profile")}>Editar cadastro</Button>}>
       <Line label={p.shared ? "Telefone compartilhado" : "Telefone"} value={phoneText(p.phone)} />
       {p.phones.map(x => <Line key={x.phone} label={x.label || "Outro telefone"} value={phoneText(x.phone)} />)}
@@ -69,6 +72,21 @@ function Summary({ profile: p }: { profile: ProfileData }) {
     {form === "profile" && <ProfileForm profile={p} close={close} />}{form === "preferences" && <PreferencesForm profile={p} close={close} />}{form === "adjust" && <AdjustForm profile={p} close={close} />}
     {form === "tier" && <TierForm profile={p} close={close} />}{form === "reward" && <RewardForm profile={p} close={close} />}{form === "referrer" && <ReferrerForm profile={p} close={close} />}
   </div>
+}
+
+const typeNames = [["delivery", "Entrega"], ["pickup", "Levar"], ["dineIn", "Agora"]] as const
+/** What this customer usually buys, in a glance. Past choices are shown, never applied: Repetir in Novo pedido does that. */
+function Purchases({ profile: p }: { profile: ProfileData }) {
+  const { data, failed, problem } = useData<CustomerStats>(`customers/${p.id}/stats`), list = (rows: Counted[], least = 2) => rows.filter(r => r.count >= least).slice(0, 3).map(r => r.name).join(", ")
+  return <Panel title="Histórico de compras" className="min-[901px]:col-span-2"><Loaded what="compras" data={data} failed={failed} problem={problem}>{s => {
+    if (!s.orders) return <Empty>Nenhuma compra finalizada.</Empty>
+    const [[type]] = typeNames.map(([key, name]) => [name, s[key]] as const).sort((a, b) => b[1] - a[1]), late = s.rhythm && (s.rhythm.status === "late" || s.rhythm.status === "far" || s.rhythm.status === "falling"), row = (label: string, value: string | null | undefined) => value ? <Line label={label} value={<span className="font-normal whitespace-normal">{value}</span>} /> : null, t = s.trend
+    return <><p className="mt-0! mb-1! text-[1.15rem] text-inherit!"><b>{plural(s.orders, "compra", "compras")}{s.netCents !== null && ` · ${reais(s.netCents)} · ticket médio de ${reais(s.ticketCents ?? 0)}`}</b></p>
+      {s.rhythm && <p className="mt-0! mb-3! text-inherit!">{s.rhythm.text}{late && <b className="text-warning"> {rhythms[s.rhythm!.status]}.</b>}</p>}
+      <div className="grid gap-x-8 min-[761px]:grid-cols-2"><div>{row("Costuma pedir", list(s.products))}{row("Opções", list(s.options))}{row("Adicionais", list(s.extras))}{row("Horário mais comum", s.peak && peakText(s.peak))}</div>
+        <div>{row("Tipo e canal", s.orders >= 3 ? [type, s.sources[0]?.name].filter(Boolean).join(", ") : null)}{row("Primeira compra registrada", dayOrNone(s.firstOn))}{t && row("Dias com compra em 90 dias", `${t.recentDays}, antes ${t.earlierDays}`)}{t && t.recentCents !== null && row("Gasto em 90 dias", `${reais(t.recentCents)}, antes ${reais(t.earlierCents ?? 0)}`)}</div></div>
+      {p.preferences.some(x => x.kind === "allergy") && <Notice severity="error">Alergia informada: {p.preferences.filter(x => x.kind === "allergy").map(x => x.text).join(", ")}. Confirme com o cliente.</Notice>}</>
+  }}</Loaded></Panel>
 }
 
 function UndoJoin({ join, may }: { join: ProfileData["merged"][number]; may: boolean }) {
@@ -144,7 +162,8 @@ function Habits({ id }: { id: number }) {
       <Figure label="Compras finalizadas" value={s.orders} detail={s.canceled > 0 && plural(s.canceled, "cancelada", "canceladas")} />
       <Figure label="Última compra" value={dayOrNone(s.lastOn)} detail={s.daysSince !== null && `há ${plural(s.daysSince, "dia", "dias")}`} />
       <Figure label="Primeira compra" value={dayOrNone(s.firstOn)} />
-      <Figure label="Intervalo médio" value={s.daysBetween === null ? "Poucos dados" : plural(s.daysBetween, "dia", "dias")} />
+      <Figure label="Intervalo médio" value={s.daysBetween === null ? "Poucos dados" : plural(s.daysBetween, "dia", "dias")} detail={s.rhythm?.usual != null && "Mais comum " + plural(s.rhythm.usual, "dia", "dias")} />
+      {s.recentCents && <Figure label="Pago em 90 dias" value={reais(s.recentCents.last90)} detail={`30 dias ${reais(s.recentCents.last30)} · 365 dias ${reais(s.recentCents.last365)}`} />}
       {access["customers.insights"] && s.netCents !== null && <><Figure label="Total pago" value={reais(s.netCents)} detail={s.grossCents !== s.netCents && "Sem descontos " + reais(s.grossCents!)} /><Figure label="Ticket médio" value={reais(s.ticketCents ?? 0)} />
         <Figure label="Descontos recebidos" value={reais(s.discountCents ?? 0)} detail={s.cashbackCents ? "Cashback usado " + reais(s.cashbackCents) : undefined} /></>}
       {s.contributionCents !== null && <Figure label="Contribuição estimada" value={s.contributionMissing >= s.orders ? "Sem custos cadastrados" : reais(s.contributionCents)} detail={s.contributionMissing > 0 && s.contributionMissing < s.orders && plural(s.contributionMissing, "pedido sem custo", "pedidos sem custo")} />}
@@ -152,7 +171,7 @@ function Habits({ id }: { id: number }) {
       <Figure label="Entrega" value={percent(s.delivery / s.orders, 0)} detail={`Levar ${percent(s.pickup / s.orders, 0)} · Agora ${percent(s.dineIn / s.orders, 0)}`} />
     </div></Panel>
     <div className="grid items-start gap-4 min-[761px]:grid-cols-2">
-      <Ranking title="Produtos" rows={s.products} /><Ranking title="Pedidos juntos" rows={s.combinations} /><Ranking title="Personalizações" rows={s.changes} /><Ranking title="Pagamento" rows={s.methods} /><Ranking title="Canal" rows={s.sources} />
+      <Ranking title="Produtos" rows={s.products} /><Ranking title="Pedidos juntos" rows={s.combinations} /><Ranking title="Opções escolhidas" rows={s.options} /><Ranking title="Adicionais" rows={s.extras} /><Ranking title="Retira" rows={s.changes.filter(c => c.name.startsWith("Sem "))} /><Ranking title="Pagamento" rows={s.methods} /><Ranking title="Canal" rows={s.sources} />
       <Ranking title="Dia da semana" rows={s.weekdays} name={v => weekdays[v]} /><Ranking title="Horário" rows={s.hours} name={v => v.padStart(2, "0") + "h"} />
     </div>
   </div>}</Loaded>

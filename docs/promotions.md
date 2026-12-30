@@ -52,6 +52,8 @@ The **Simulador** uses the same calculation as a sale and records nothing.
 
 **Resultados** shows sales **associated** with each offer. A customer may have bought without it, so this is not proof of extra sales. An order with two offers appears in both lines and once in the total. In Financeiro, discounts are added to the gross and taken out below, so net revenue is what customers paid.
 
+A line opens what customers did next: how many came back in 7, 14 and 30 days, the average time, how many came back without another benefit, and who bought three times or more, always with one. Each deadline counts only customers for whom it is over, so a recent campaign shows **Poucos dados**. Once 30 days have passed, these figures only change if an order is corrected. **No público da campanha hoje** is read now, not as it was then.
+
 ## Online store
 
 Automatic promotions with a customer text appear in the store, unless they depend on who the customer is. Codes work at checkout. Offers that need a known customer work only for accounts linked at the counter. A coupon's last use goes to the first order accepted. To limit an offer to the store or keep it out, use the channel **Loja online**.

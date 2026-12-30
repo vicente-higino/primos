@@ -1,6 +1,8 @@
 import type { OrderSource } from "../domain.ts"
 import type { Guard, Priced } from "./engine.ts"
 import type { Definitions, OfferKind, Standing, Status } from "./offers.ts"
+import type { Changes, Peak } from "./habits.ts"
+import type { Rhythm } from "./rhythm.ts"
 import type { SegmentRules } from "./segments.ts"
 
 // Shapes the server sends to Clientes, Promoções and Novo pedido.
@@ -38,8 +40,10 @@ export type CardProgress = { offerId: number; name: string; stamps: number; need
 export type GrantView = { id: number; offerId: number; name: string; source: string; expiresOn: string | null; state: "available" | "reserved" | "used" | "canceled" | "expired" }
 export type TierView = { name: string; tone: string; id: string; benefits: string; next: { name: string; spentCents: number; orders: number } | null; spentCents: number; orders: number; heldUntil: string | null; lapsesOn: string | null } | null
 export type Loyalty = { enrolled: boolean; term: string | null; points: Balance; cashback: Balance; cards: CardProgress[]; grants: GrantView[]; tier: TierView; referralCode: string | null; programs: { points: boolean; cashback: boolean; cards: boolean; tiers: boolean; referral: boolean; enrollment: boolean } }
-export type CustomerRow = { id: number; name: string; phone: string; status: CustomerStatus; tags: number[]; purchases: number; spentCents: number | null; lastOn: string | null }
-export type CustomerPage = { rows: CustomerRow[]; total: number; more: boolean }
+export type CustomerRow = { id: number; name: string; phone: string; status: CustomerStatus; tags: number[]; purchases: number; spentCents: number | null; lastOn: string | null; /** Null without purchases. */ rhythm: RhythmView | null }
+/** Usual days between purchases, null while the history is short, and the sentence with the customer's own numbers. */
+export type RhythmView = { status: Rhythm; usual: number | null; text: string }
+export type CustomerPage = { rows: CustomerRow[]; total: number; more: boolean; /** The group asked for, and why each one is in it. */ group?: { label: string; why: string } }
 export type Profile = ProfileFields & {
   id: number; version: number; registeredOn: string | null; anonymized: boolean; mergedInto: number | null; merged: { id: number; name: string; mergeId: number; at: string }[]
   loyalty: Loyalty; consents: ConsentState[]; coupons: CouponRow[]; notes: { id: number; body: string; restricted: boolean; actor: string; at: string }[]
@@ -58,6 +62,9 @@ export type CustomerStats = {
   orders: number; canceled: number; firstOn: string | null; lastOn: string | null; daysSince: number | null; daysBetween: number | null
   grossCents: number | null; netCents: number | null; ticketCents: number | null; discountCents: number | null; cashbackCents: number | null; contributionCents: number | null; contributionMissing: number
   products: Counted[]; combinations: Counted[]; changes: Counted[]; sources: Counted[]; methods: Counted[]; weekdays: Counted[]; hours: Counted[]; delivery: number; pickup: number; dineIn: number; withBenefit: number
+  /** Taken with the items: chosen options and add-ons, apart. */
+  options: Counted[]; extras: Counted[]
+  rhythm: RhythmView | null; peak: Peak | null; trend: Changes; recentCents: { last30: number; last90: number; last365: number } | null
 }
 
 export type SegmentRow = { id: number; name: string; dynamic: boolean; rules: SegmentRules | null; archived: boolean; version: number; count: number }
@@ -94,9 +101,11 @@ export type CrmConfig = {
   activeDays: number; recoveredDays: number
   rfm: { days: number; recent: number; stale: number; often: number; spentCents: number; minimum: number }
   maxMessagesPerMonth: number
+  /** Suggestions while an order is keyed in. Off until a manager turns it on. */
+  suggest: boolean
 }
 export const defaultConfig: CrmConfig = { guard: {}, marginPercent: null, marginHard: false, dailyBudget: null, manualPercent: 1_000, cashbackPolicy: null, policy: "", printOffers: true, printPoints: false,
-  activeDays: 30, recoveredDays: 60, rfm: { days: 180, recent: 30, stale: 90, often: 4, spentCents: 30_000, minimum: 20 }, maxMessagesPerMonth: 4 }
+  activeDays: 30, recoveredDays: 60, rfm: { days: 180, recent: 30, stale: 90, often: 4, spentCents: 30_000, minimum: 20 }, maxMessagesPerMonth: 4, suggest: false }
 
 // ---- Novo pedido and the Caixa
 

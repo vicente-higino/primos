@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from "react"
+import { useHistoryState } from "../navigation"
 import Checkbox from "@mui/material/Checkbox"
 import { dateLabel } from "../finance"
 import { DataTable, Loaded, Panel, percent, periodOf, previousOf, reais, shortDate, type Period } from "../financial/parts"
@@ -8,24 +9,28 @@ import { ChoiceGroup, Empty } from "../ui"
 import { query, useCrm, useData } from "./context"
 import { Figure, figures, PeriodPicker, plural } from "./customerParts"
 import type { Cohort, Insights as Report, Totals } from "./reports"
+import { Attention, Moments } from "./Moments"
 import Rfm from "./Rfm"
+import SecondPurchase from "./SecondPurchase"
+import CustomerValue from "./CustomerValue"
 
 const few = "Poucos dados"
 const count = (n: number) => n.toLocaleString("pt-BR")
 const share = (v: number | null) => v === null ? few : percent(v)
 const amount = (v: number | null) => v === null ? few : reais(v)
 
-function Metrics({ t, before }: { t: Totals; before: Totals | null }) {
-  const figure = <K extends keyof Totals>(label: string, key: K, show: (value: Totals[K]) => string) =>
-    <Figure label={label} value={show(t[key])} detail={before && before[key] !== null && "Antes " + show(before[key])} />
+function Metrics({ t, before, period }: { t: Totals; before: Totals | null; period: Period }) {
+  const { open, lists } = useCrm(), ending = period.to === lists.today, came = (kind: "new" | "back") => () => open("people", { came: kind, from: period.from, to: period.to })
+  const figure = <K extends keyof Totals>(label: string, key: K, show: (value: Totals[K]) => string, go?: () => void) =>
+    <Figure open={go} label={label} value={show(t[key])} detail={before && before[key] !== null && "Antes " + show(before[key])} />
   return <div className="grid gap-4"><div className={figures}>
     <Figure label="Clientes cadastrados" value={count(t.identified)} />
-    {figure("Novos", "newCustomers", count)}{figure("Voltaram", "returning", count)}{figure("Recuperados", "recovered", count)}
-    <Figure label="Ativos no fim do período" value={count(t.active)} /><Figure label="Inativos no fim do período" value={count(t.inactive)} />
+    {figure("Novos", "newCustomers", count, came("new"))}{figure("Voltaram", "returning", count, came("back"))}{figure("Recuperados", "recovered", count, period.choice === "thirty" ? () => open("people", { group: "recovered" }) : undefined)}
+    <Figure label="Ativos no fim do período" value={count(t.active)} /><Figure label="Inativos no fim do período" value={count(t.inactive)} open={ending ? () => open("people", { group: "inactive" }) : undefined} />
     {figure("Pedidos", "orders", count)}{figure("Vendas a clientes", "netCents", reais)}{figure("Ticket médio", "ticketCents", amount)}
     {figure("Pedidos por cliente", "frequency", v => v === null ? few : v.toLocaleString("pt-BR", { maximumFractionDigits: 1 }))}
-    {figure("Dias entre pedidos", "daysBetween", v => v === null ? few : count(v))}{figure("Retenção", "retention", share)}{figure("Compraram mais de uma vez", "repeatRate", share)}
-    {figure("Novos com segunda compra", "secondRate", share)}{figure("Vendas dos 10% que mais gastam", "topShare", share)}{figure("Participaram da fidelidade", "participation", share)}
+    {figure("Intervalo médio, em dias", "daysBetween", v => v === null ? few : count(v))}{figure("Intervalo mais comum, em dias", "medianDays", v => v === null ? few : count(v))}{figure("Gasto por cliente em 30 dias", "monthlyCents", amount)}{figure("Retenção", "retention", share)}{figure("Compraram mais de uma vez", "repeatRate", share)}
+    {figure("Novos que já voltaram", "backAgain", count)}{figure("Vendas dos 10% que mais gastam", "topShare", share)}{figure("Participaram da fidelidade", "participation", share)}
   </div>
   <DataTable label="Vendas por tipo de cliente" columns={[{ title: "Vendas" }, { title: "Valor", end: true }]} rows={[
     { key: "new", cells: ["Novos clientes", reais(t.newCents)] }, { key: "back", cells: ["Clientes que voltaram", reais(t.returningCents)] },
@@ -90,13 +95,14 @@ function earlier(period: Period) {
   return { from: addDays(period.from, -days), to: addDays(period.from, -1) }
 }
 function PeriodReport() {
-  const { lists } = useCrm(), [period, setPeriod] = useState<Period>(() => periodOf("month", lists.today)), [compare, setCompare] = useState(true), before = earlier(period)
+  const { lists } = useCrm(), [period, setPeriod] = useState<Period>(() => periodOf("thirty", lists.today)), [compare, setCompare] = useState(true), before = earlier(period)
   const { data, failed, problem, current } = useData<Report>("insights?" + query({ from: period.from, to: period.to, ...(compare ? { compareFrom: before.from, compareTo: before.to } : {}) }))
   return <div className="grid gap-4">
     <Panel><PeriodPicker value={period} change={setPeriod} />
       <label className={checkLabel + " mt-3"}><Checkbox color="success" checked={compare} onChange={e => setCompare(e.target.checked)} />Comparar com {dateLabel(before.from)} a {dateLabel(before.to)}</label></Panel>
     <Loaded what="relatório" data={data} failed={failed} problem={problem}>{r => <div className={`grid gap-4 ${current ? "" : "opacity-60"}`} aria-busy={!current}>
-      <Panel title="Clientes"><Metrics t={r.current} before={r.previous} /></Panel>
+      <Panel title={`Clientes · ${dateLabel(r.from)} a ${dateLabel(r.to)}`}><Metrics t={r.current} before={r.previous} period={{ ...period, from: r.from, to: r.to }} /></Panel>
+      <Attention />
       <Panel title="Novos e que voltaram"><Buyers key={r.from + r.to} rows={r.series} /></Panel>
       <Panel title="Retorno por mês da primeira compra"><Cohorts rows={r.cohorts} /></Panel>
       <div className="grid items-start gap-4 min-[761px]:grid-cols-2">
@@ -114,10 +120,13 @@ function PeriodReport() {
   </div>
 }
 
+const views = { period: "Período", second: "Segunda compra", groups: "Momentos", rfm: "Grupos de clientes (RFM)", value: "Valor" } as const
+type View = keyof typeof views
 export default function Insights() {
-  const [view, setView] = useState<"period" | "rfm">("period")
-  return <div className="grid gap-4">
-    <ChoiceGroup label="Ver" value={view} change={setView} options={[["period", "Período"], ["rfm", "Grupos de clientes (RFM)"]]} />
-    {view === "rfm" ? <Rfm /> : <PeriodReport />}
+  const { focus } = useCrm(), asked = Object.keys(views).find((v): v is View => v === focus.view)
+  const [view, setView] = useHistoryState<View>("indicadores", asked ?? "period", (v): v is View => typeof v === "string" && Object.hasOwn(views, v))
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <ChoiceGroup label="Ver" value={view} change={setView} options={Object.entries(views) as [View, string][]} />
+    {view === "rfm" ? <Rfm /> : view === "second" ? <SecondPurchase /> : view === "groups" ? <Moments /> : view === "value" ? <CustomerValue /> : <PeriodReport />}
   </div>
 }

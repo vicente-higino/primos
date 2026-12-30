@@ -44,7 +44,9 @@ import KitchenBoard from "./KitchenBoard"
 import CourierScreen from "./CourierScreen"
 import { Fragment, lazy, Suspense, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react"
 import type { FormEvent, ReactNode } from "react"
-import { ApiError, request, frequentProducts, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
+import { noSuggestions, pickSuggestions } from "./crm/suggest"
+import { useAvoid } from "./crm/useAvoid"
+import { ApiError, request, frequentProducts, suggestionRules, logout, advanceOrder as advanceOrderRequest, createOrder as createOrderRequest, hasDeviceToken, watchDevice, resetDemoOrders } from "./api"
 import { MenuPicker } from "./MenuPicker"
 import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
 import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type ReadyShortcut } from "./shortcuts"
@@ -150,6 +152,7 @@ function Workspace() {
   const [proposal, setProposal] = useState<{ previous: RestaurantOrder; customer?: Customer; address?: Address }>()
   const repeat = proposal?.previous
   const [frequent, setFrequent] = useState<string[]>([])
+  const [suggestions, setSuggestions] = useState(noSuggestions)
   const [combinations, setCombinations] = useState<MenuShortcuts>({ shortcuts: [], canPin: false })
   const [pinning, setPinning] = useState<"pin" | "manage">()
   const submitting = useRef(false)
@@ -248,8 +251,11 @@ function Workspace() {
     })
       // Without the list the menu opens on its first category.
       .catch(() => undefined)
+    // Without them the order is keyed in as always.
+    void suggestionRules(controller.signal).then(rules => { if (!controller.signal.aborted) setSuggestions(rules) }).catch(() => undefined)
     return () => controller.abort()
   }, [takesOrders, online, lastCreated, showNewOrder])
+  const avoid = useAvoid(profile?.id, showNewOrder && online && suggestions.on)
 
   const activeOrders = useMemo(() => orders.filter((order) => !order.canceled && order.status !== "completed"), [orders])
 
@@ -344,7 +350,7 @@ function Workspace() {
   }
   const crmBoard = (view: "customers" | "promotions") => {
     const Shown = view === "customers" ? CustomersBoard : PromotionsBoard
-    return <ScreenGuard><Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense></ScreenGuard>
+    return <ScreenGuard><Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} menu={menu?.canEdit ? () => setActiveView("menu") : undefined} /></Suspense></ScreenGuard>
   }
   // Only the sections each role may open, for whoever has a part of Gestão.
   const searches = !terminal && canOpenManagement(access)
@@ -690,7 +696,7 @@ function Workspace() {
           : canOpenFinance(access) && activeView === "finance"
           ? finance
           : canOpenManagement(access) && activeView === "manager"
-          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} crm={(section) => { setCrmStart({ section }); setActiveView(["offers", "coupons", "campaigns", "calendar", "simulator", "results", "limits"].includes(section) ? "promotions" : "customers") }} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
+          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} crm={(section, focus) => { setCrmStart({ section, focus }); setActiveView(["offers", "coupons", "campaigns", "calendar", "simulator", "results", "limits"].includes(section) ? "promotions" : "customers") }} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
               stockAlert={stockAlert} open={(view, section, find) => { setStockStart(section); setFind(find); setActiveView(view) }} />
           : (activeView === "customers" && !terminal && canOpenCustomers(access)) || (activeView === "promotions" && !terminal && canOpenPromotions(access))
           ? crmBoard(activeView)
@@ -733,6 +739,7 @@ function Workspace() {
           frequent={frequent} flags={repeated?.flags}
           cartNotice={repeated && !repeated.dismissed && <RepeatNotice repeated={repeated} dismiss={() => updateSale({ repeated: { ...repeated, dismissed: true } })} />}
           suggestion={repeatRows}
+          together={avoid ? pickSuggestions(draft, suggestions, items, takesPackaging(orderType), avoid) : undefined}
           benefits={asksPrice && <OrderBenefits state={quoted} asked={benefits} change={benefits => updateSale({ benefits })} disabled={savingOrder} discount={access["orders.discount"] || access["orders.editOpen"]}
             method={shipping ? undefined : { value: payMethod, options: plansFor({ source, orderType }).map(m => [m.id, m.name] as const), change: method => updateSale({ method }) }} />}
           combinations={{ list: offered, add: addCombination, ...(combinations.canPin && online ? { pin: () => setPinning("pin"), manage: () => setPinning("manage") } : {}) }}

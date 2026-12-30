@@ -53,6 +53,25 @@ Computers with the print agent need their installer downloaded and run again. No
 
 Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
+## Customer retention, opportunities and suggestions
+
+Done on 2026-12-30 (owner request). Not released. No migration. Rules in [docs/crm.md](docs/crm.md#usual-interval-of-each-customer).
+
+- **Clientes → Indicadores:** 30 days by default, **Precisam de atenção hoje**, **Segunda compra**, **Momentos** and **Valor**. Figures open their customers, and the list shows how often each one buys.
+- **Oportunidades:** products bought together, orders without a common side, combos, add-ons and weak weekdays, with simulations.
+- **Novo pedido:** up to three suggestions, **off** until a manager turns them on.
+- **Profile:** a purchase summary. **Fidelidade → Resultados**, **Públicos sugeridos** in Campanhas, and what customers did after each offer.
+- **Gestão → Hoje:** customers and opportunities, for whoever sees customer figures.
+- Without permission to open customers, the preview of a segment no longer shows sample names.
+
+Nothing is sent, published, priced or given by itself. Defaults of mine: every threshold in the docs, the 180 days, the price limit of twice the first product, and who may turn suggestions on.
+
+Known limits: associations, not causes; the store keeps its simpler suggestions; whether customers accept what the cashier offers is not measured; suggestions do not use what a customer bought before.
+
+Next worth doing, not started: use the same rules in the store, and count how often a suggestion is accepted.
+
+Verified on 2026-12-30 with fictional data: the 98 suites `npm test -- changed` picked, and the financial, flavour, packaging and channel price suites. The new screens at 1366, 1024, 390 and 844 px, with mouse, keyboard and emulated touch (`script:crm-intelligence`). Not tried on physical devices or with the restaurant's data.
+
 ## WhatsApp agent: comparing models
 
 Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, part of it set aside for calls that were cut off. `app/scripts/whatsapp-compare.mjs` asked the same 663 written conversations of three setups on the same server code: sample 17 whole, and the 63 of samples 14 to 16 that went wrong then. The agent was not changed and still uses Luna.
@@ -70,6 +89,39 @@ Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, par
 
 **Found, and fixed below:** simultaneous model calls waited for each other.
 
+### Luna and Luna thinking a little, measured again
+
+Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent. The same 663 conversations, eight at once, with the calls side by side and the two setups taking turns. The agent was not changed.
+
+| Setup | Right | Wrong orders | First reading, median / 95% | Customer waits, median / 95% | US$ |
+| --- | --- | --- | --- | --- | --- |
+| Luna, as today | 658 | 1 | 1.3 / 2.1 s | 1.5 / 3.0 s | 0.094 |
+| Luna, thinking a little | 661 | 1 | 1.4 / 3.1 s | 1.7 / 3.5 s | 0.102 |
+
+- The wait counts only messages that needed the model, with WhatsApp simulated. No call failed or passed 10 s.
+- Both runs together: Luna went wrong 10 times in 1326, thinking a little 3. Not proven: 9 fixed and 2 broke happens by chance 7% of the time, the conversations are the same in both runs, and the 63 of samples 14 to 16 were chosen because Luna had gone wrong. On sample 17 alone it is 5 and 2, or 45%.
+- Luna's mistakes were mostly different ones in each run, so they come and go with the same words.
+- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
+- Recordings: this run is in `app/data/wa-compare-second`, the first in `app/data/wa-compare-first`.
+
+### Turned on in the agent
+
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), with room for 8,000 tokens instead of 3,000. In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the one measured above and `luna-medium` the agent of today. Not tried with real customers. Next: the owner decides between `medium` and `low` in the second reading, and the three mistakes the server let through, above.
+
+### The second reading at `medium`
+
+Third paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.23 spent. The same 663 conversations, the first reading at `low` in both, taking turns.
+
+| Second reading | Right | Wrong orders | Questions | The reading, median / 95% | Wait for a summary, median / 95% | US$ |
+| --- | --- | --- | --- | --- | --- | --- |
+| `low` | 661 | 0 | 1354 | 1.0 / 1.6 s | 1.1 / 2.7 s | 0.103 |
+| `medium` | 659 | 0 | 1372 | 1.5 / 3.1 s | 1.6 / 3.3 s | 0.127 |
+
+- No gain was seen: `medium` fixed 2 conversations and broke 4, which happens by chance 69% of the time. It costs 24% more and adds about half a second before a summary. A small gain could still be hidden, with so few mistakes left.
+- At `low` it thought in 3% of the calls, at `medium` in all of them, 571 tokens at most. Every call was answered, none above 6 s and none out of room.
+- With the first reading at `low`, the three runs got 662, 661 and 661 right with the second one at `low`.
+- Recordings in `app/data/wa-compare`.
+
 ## WhatsApp: model calls side by side
 
 Fixed on 2026-12-30 (owner request). Not released. No migration.
@@ -78,7 +130,7 @@ Fixed on 2026-12-30 (owner request). Not released. No migration.
 - Calls to the model now go through `callApart` (`live/apart.ts`): one HTTP/1.1 connection each, closed after the answer. A connection kept open could be closed by the other side just as a call goes out, and that call may be charged without an answer. The price is one new connection for each call.
 - Messages to customers were not affected: they already go out one at a time. The comparison tool uses the same calls as the agent.
 
-Verified with a local HTTP/2 server that answers in 1 s, on open connections: four calls took 1, 2, 3 and 4 s before, and all about 1 s now. Not tried with OpenAI or real customers, so the gain there is not measured. The 35 suites `npm test -- changed` picked passed; `live:settings` first failed because the worktree had no map files, and passed with them.
+Verified with a local HTTP/2 server that answers in 1 s, on open connections: four calls took 1, 2, 3 and 4 s before, and all about 1 s now. With OpenAI, eight conversations at once, Luna's first reading went from 8.6 s to 1.3 s (median, the two paid runs of the comparison). Not tried with real customers. The 35 suites `npm test -- changed` picked passed; `live:settings` first failed because the worktree had no map files, and passed with them.
 
 ## iFood commission
 

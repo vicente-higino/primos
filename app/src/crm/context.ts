@@ -12,12 +12,14 @@ export type Lists = {
   tags: Tag[]; segments: { id: number; name: string; dynamic: boolean }[]; offers: { id: number; kind: OfferKind; name: string; status: Status; version: number; trigger: "auto" | "code" | "choice" | null }[]
   tiers: { id: string; name: string; tone: string }[]; campaigns: Campaign[]; config: CrmConfig & { version: number }; staff: string[]
 }
-export type CustomerSection = "overview" | "people" | "segments" | "insights" | "loyalty" | "rewards" | "referrals" | "contact" | "tags" | "duplicates" | "reviews" | "sheets" | "history"
+export type CustomerSection = "overview" | "people" | "segments" | "insights" | "opportunities" | "loyalty" | "loyaltyResults" | "rewards" | "referrals" | "contact" | "tags" | "duplicates" | "reviews" | "sheets" | "history"
 export type PromotionSection = "offers" | "coupons" | "campaigns" | "calendar" | "simulator" | "results" | "limits"
 export type Focus = Record<string, string | number | undefined>
 export type CrmValue = { access: Access; lists: Lists; refresh: number; focus: Focus; changed: (message?: string) => void
   /** Opens a section of this board with a filter, or of the other board. */
-  open: (section: CustomerSection | PromotionSection, focus?: Focus) => void }
+  open: (section: CustomerSection | PromotionSection, focus?: Focus) => void
+  /** Opens Cardápio, for whoever may publish it on this computer. */
+  menu?: () => void }
 export const CrmContext = createContext<CrmValue | null>(null)
 export function useCrm() {
   const value = useContext(CrmContext)

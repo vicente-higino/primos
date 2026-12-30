@@ -7,7 +7,7 @@ import { openView } from "../management"
 // Every section of Clientes and Promoções, with programs in force and sales behind the figures, at five sizes.
 test.use({ actionTimeout: 6_000 })
 const boards = {
-  Clientes: { "Visão geral": [], Cadastro: ["Clientes", "Repetidos", "Planilhas"], Segmentos: ["Segmentos", "Etiquetas"], Indicadores: [], Fidelidade: ["Programas", "Recompensas", "Indicações"], Contato: [], Conferência: ["Casos", "Alterações"] },
+  Clientes: { "Visão geral": [], Cadastro: ["Clientes", "Repetidos", "Planilhas"], Segmentos: ["Segmentos", "Etiquetas"], Indicadores: ["Indicadores", "Oportunidades"], Fidelidade: ["Programas", "Recompensas", "Indicações", "Resultados"], Contato: [], Conferência: ["Casos", "Alterações"] },
   Promoções: { Promoções: ["Promoções", "Calendário"], Cupons: [], Campanhas: [], Simulador: [], Resultados: [], Limites: [] },
 } as Record<string, Record<string, string[]>>
 const earning = { rules: always, of: everyItem, minCents: 0, includeFee: false, includeDiscounted: true, includeCashback: false, whenRedeeming: true, methods: [], rounding: "down", holdDays: 0, enrolled: false }
