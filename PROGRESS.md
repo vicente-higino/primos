@@ -3,6 +3,23 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Product profitability, purchase prices and the price simulator
+
+Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculated: [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
+
+- **Rentabilidade** now has **Precisam de atenção**, **Produtos**, **Cardápio** and **Canais e pedidos**. A product opens with the ingredients behind its cost, each channel, and apart from them today's recipe.
+- **Simular preço** there and in **Estoque → Custos**. Nothing is saved.
+- **Custos e CMV** has **Preços de compra**, instead of **Aumentos**, and **Perdas**.
+- **Gestão → Hoje** and the Resumo show 30 days of profitability, for whoever sees costs and results.
+- Six more files in **Relatórios**.
+- **Fixed:** an ingredient with a cost of zero, or a product without a recipe, counted as free and showed a margin too high. A purchase delivered in two trips compared its price with itself. One product without a cost hid the margin of all of them.
+
+Defaults of mine: 30-day window, 5 points for a falling margin, 10 units, 60% of the category's average, 10% for packaging, 90 days for an old cost, and the rules of the menu groups. The 30% limit and the limit for increases are the ones that existed.
+
+Known limits: the iFood commission is not recorded; choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
+
+Next worth doing, not started: record the iFood commission as a fee of that channel, and let the owner set a target margin per category.
+
 ## WhatsApp: the open question after a discount answer
 
 Done on 2026-12-29 (owner request), after a review of the two changes below that found no wrong order.

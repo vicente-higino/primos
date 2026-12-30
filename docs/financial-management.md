@@ -90,6 +90,21 @@ Discounts, rewards and used cashback appear twice: as **Valor dado em descontos*
 
 Tap a line to see its records. **Caixa** shows what really entered and left instead.
 
+### Products and prices
+
+**Rentabilidade** has four views. The first three need both **Ver resultados e rentabilidade** and **Ver custos e CMV**.
+
+- **Precisam de atenção**: what happened in 30 days, why it matters, about how much money and which products. Tap one to open it.
+- **Produtos**: eight lists, such as **Menor margem** and **Margem em queda**, by channel, order type or category. **Baixar CSV** saves the list on screen. Tap a product to see which ingredients made its cost, each channel, and then today's recipe.
+- **Cardápio**: what sells and what each unit leaves, compared inside its category. Suggestions only.
+- **Canais e pedidos**: whole orders by channel, area, hour and more, after fees and couriers.
+
+**Contribuição bruta** is what is left after ingredients and packaging. It is not profit.
+
+**Simular preço**, in a product or in **Estoque → Custos**, tries another price, margin, volume, ingredient cost or quantity, and an extra expense. Nothing is saved, and it does not predict whether customers will buy less. **Abrir no Cardápio** appears for whoever may publish prices.
+
+**Custos e CMV → Preços de compra** compares what suppliers charged with the last purchase before the period, and shows the products each change reaches. **Perdas** adds up recorded losses by ingredient, reason and station.
+
 **Custos e CMV** shows two readings. *Pelas receitas* is what recipes consumed plus losses. *Pelo estoque* is opening plus purchases minus closing. A large gap means missing counts, losses or wrong recipes.
 
 **Ponto de equilíbrio** is fixed expenses divided by the contribution margin: the sales that pay for everything. **Simular** changes nothing real.
@@ -139,6 +154,8 @@ Attach PDFs, photos, CSV, OFX or text to bills, purchases and loans. They stay o
 | --- | --- |
 | Balances | Opening balances, and an account for each payment method |
 | CMV, margins, result | Stock control, costs and recipes. Missing ones are listed on screen |
+| Margin of a group of products | Only those with complete costs. The screen says how much of the sales they are |
+| Impact of a purchase price | The last 30 days of orders and today's recipes |
 | Fees | A fee set before the sale. Without one it is unknown, not zero |
 | Projections | At least three weeks of sales |
 | Bills marked *est.* | The invoice that has not arrived |

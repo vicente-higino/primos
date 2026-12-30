@@ -102,6 +102,77 @@ A bill split copies the category's name and classification. Later changes to a c
 
 Revenue comes from payments, so discounts already lower it. The DRE also shows them: `valor-descontos` in the gross, and one line per kind in the deductions, from `BenefitUse` on the day the order was settled. The two are equal, so net revenue does not change. Free products cost their ingredients in the CMV. Cashback counts when used, never when earned. What customers may still use is a promise, shown in Promoções → Resultados and never in the result.
 
+## Product profitability
+
+Two calculations, never mixed on a screen without a label:
+
+| | Past sales | Today |
+| --- | --- | --- |
+| Where | `readSales` in `server/profit.ts` | `estimateCost` in `src/stock.ts` |
+| Prices | The menu revision, iFood order or `OrderPricing` each order was accepted with | The published menu, by channel through `inChannel` |
+| Cost | The stock movement of the order, shared among its lines by recipe quantity | Average cost in stock now |
+| Used by | Produtos, product details, channels, alerts about the period, files | Estoque → Custos, options, the simulator, alerts about prices |
+
+| Figure | Formula |
+| --- | --- |
+| Net sales | gross − discounts − refunds, without delivery fees |
+| Cost | recorded + estimated, packaging included and also shown apart |
+| Gross contribution | net sales − cost. Not net profit: fees, commissions, couriers, staff, rent and taxes stay out |
+| Gross margin | gross contribution ÷ net sales. Null when a cost is missing or nothing was sold |
+| Per unit | each of these ÷ units sold. The cost of canceled food weighs on the units that were sold |
+| Contribution of orders (**Canais e pedidos**) | also takes off provider fees and couriers, and includes delivery fees |
+
+- **Estimated cost**: the order has no movement for that ingredient, so today's average is used and marked. An ingredient with a cost of zero, or a product without a recipe, has an unknown cost, never a free one.
+- **Margin of a group**: `knownMargin` uses only products with complete costs and says how much of the sales they are.
+- **Channels and order types**: every product row is the sum of its cells (`ProductCell`). Costs are rounded once per product and its cells share that total, so filters, details, channels and files add up exactly. Provider fees belong to whole orders (`OrderGroup`) and are shown beside the channels, never shared among products. The iFood commission is not recorded anywhere, and the screens say so.
+- **Reconciliation**: product net sales + fees kept + orders without item prices = receipts − refunds. Product cost + ingredients of removed items = ingredients in **Canais e pedidos** = consumption in the CMV for the same orders, up to one centavo of rounding. The CMV counts by the day of consumption and the products by the day of the last payment, so the ends of a period may differ.
+
+### Purchase prices
+
+`server/financial/prices.ts`. The latest purchase of the period against the last one before it or, without one, the first inside it. A first purchase is no increase. One purchase is one price, however many deliveries it took, with its share of freight and discounts. A purchase given back whole is ignored. Prices are always in the ingredient's own unit, so units never mix.
+
+Estimated impact = price difference × what accepted orders of the last 30 days of the period asked for. It assumes the same sales and today's production recipes. `boughtUse` opens dough and sauces into what was bought, and quantities come from the orders, so nothing counts at both levels. Batches have rows of their own, without an impact.
+
+### Alerts
+
+`attention` in `src/financial/profitability.ts`, over the last 30 days against the 30 before. One alert per kind, problems before opportunities, then by estimated money. A product may be in more than one, so amounts are never added up.
+
+| Alert | Rule |
+| --- | --- |
+| Price below cost | Today's price in any channel under today's cost of the usual recipe, packaging included |
+| Option below cost | It adds more cost than price. A free swap counts only when the whole product loses |
+| Low margin | Under 30% (`lowMargin`) or a loss in the period's sales |
+| Falling margin | 5 points or more, with 10 units or more in both periods |
+| Dearer product | Cost per unit up by the limit in Configurações (10%), same minimum |
+| Dearer ingredient | Purchase price up by the same limit |
+| Sells well, leaves little | High sales in its category and up to 60% of its average contribution |
+| Packaging | 10% or more of what pickups and deliveries brought in |
+| Without cost, old cost | Unknown cost on something sold; no purchase or correction for 90 days |
+
+### Menu groups
+
+`classifyMenu` compares a product with its own category. High sales: at least 70% of the category's average units per product. High contribution: a unit leaves at least the category's average, in money. It needs 14 days, three products and ten units per product. Left out: unknown costs, products first sold less than 28 days before the end, and those off the menu. Suggestions only.
+
+### Simulator
+
+`src/financial/simulator.ts`, in the browser only: no request, nothing stored. Price for a margin = (cost + fixed) ÷ (1 − percentage − margin), rounded up to the centavo. Break-even is the same with a margin of zero. Hypothetical expenses weigh on both sides. Units that may be lost = volume − ⌈today's contribution ÷ new contribution per unit⌉, shown only when both are positive. It takes the typed volume as given and says nothing about demand.
+
+### Losses
+
+`server/financial/losses.ts` reads waste and spoilage at the average cost of the moment, as the CMV does. Counts and corrections stand apart. A loss belongs to an ingredient: nobody records which product it was for. The station is the one the recording screen shows today.
+
+### Permissions
+
+| Screen | Needs |
+| --- | --- |
+| Alerts, products, details, menu groups, their files | `finance.results` and `finance.costs` |
+| Orders by channel, area, hour | `finance.results` |
+| Purchase prices, losses, today's costs | `finance.costs` |
+| Products in Gestão → Vendas | `reports.view`, with fees only for `payments.fees` |
+| Estoque → Custos | `stock.manage` |
+
+Files also need `finance.export`. The server checks all of it and refuses whoever is counting a drawer blind.
+
 ## Closed months
 
 Closing a month stores its totals and refuses new financial records dated in it. Sales, shifts and provider deposits are never blocked. A later correction uses an open date, or a manager reopens the month. Reversing a record from a closed month is dated today. If a late deposit or refund changes a closed month, the screen shows the closed total beside the current one.
@@ -116,6 +187,7 @@ Permissions named `finance.*` are checked by the server on every route. Only Ger
 
 ## Limits of the design
 
-- Orders paid online at iFood are outside revenue, as in the existing reports.
+- Orders paid online at iFood are outside revenue, as in the existing reports. Its commission is unknown, so the real margin of that channel is lower than shown.
+- Order lines keep no price. It is worked out from the accepted menu revision and checked against the total.
 - Per-shift drawer cash and accounts are in reais only.
 - The database keeps no views, triggers or functions, because restores recreate only tables, enums and indexes.

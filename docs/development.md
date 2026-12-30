@@ -109,7 +109,7 @@ The first runs everything: only once per release, on the final version before pu
 - `app/scripts/testPlan.ts` says which suites each file needs. Shared files, such as orders, payments, login, the database or shared components, get the suites of what uses them and a short check of orders, payments and login. The long simulations, the speed tests and the Windows package run only when their own area changes, so a defect elsewhere can show up first in the full set before a release. A new file needs a row there: check what imports it. Until then `changed` picks everything and a unit test fails.
 - New test files are found by themselves. `whatsapp-eval` (paid), `installer.ps1` and `updates.ps1` (administrator) are never included.
 - A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
-- The three `-performance` suites run last with nothing beside them, since they measure time.
+- The four `-performance` suites run last with nothing beside them, since they measure time.
 - Three browser parts, two programs and up to five light suites run at once, which suits 16 GB of memory. `PRIMOS_TEST_BROWSERS`, `PRIMOS_TEST_PROGRAMS` and `PRIMOS_TEST_LIGHT` change that. Nothing starts with less than `PRIMOS_TEST_SPARE_MB` (500) free.
 - `--low` works with any choice and keeps the computer usable meanwhile: one part at a time, preparation included, below normal priority. It takes much longer. The `-performance` suites measure time, so leave them for a run without it.
 
@@ -158,6 +158,8 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `times` | Tempos: queue, preparation and total per station, unusable samples, packing, reopened and canceled orders, the five-minute warning, periods and when the kitchen load turns on |
 | `history` | the live order list's service-day limit and day history |
 | `profit` | product contribution, sale prices and costs kept after later changes, estimates and gaps, refunds, iFood discounts, and peak hours against Financeiro |
+| `profitability` | products by channel, packaging, pizzas, combos, returns, purchase prices, batches, losses, alerts and files on a fictional menu, compared with the CMV, the orders and the DRE |
+| `profitability-performance` | the same reports over a year of 36,000 orders with real recipes. About 35 seconds |
 | `financial-ledger` | accounts, transfers, the drawer, bills, reversals, recurrence, loans, owners, reconciliation, cash flow, goals and closed months |
 | `financial-purchases` | orders, partial and refused deliveries, unit conversion, average cost, returns, credits, CMV, profitability and exports |
 | `financial-access` | every financial route against each permission, payroll privacy, documents, the blind count and role changes |
