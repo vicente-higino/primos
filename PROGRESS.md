@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: what ran out
+
+Fixed on 2026-12-30 (owner request), unreleased, no migration.
+
+- **Add-ons:** asking for one that ran out used to leave the burger out too, and a "não" then started the order again. Now the item stays without it, and the customer hears which one ran out and what else there is, also when the model leaves it out by itself. One already in the order that runs out is taken off and told, with a new summary to confirm. Before, asking to take it off repeated the same question.
+- **Flavours:** the customer hears which one ran out and which there are, also of a half. One that ran out is no longer offered in the question about two flavours.
+- **Ingredients:** the summary says "Hoje sem …, em falta" once, and not beside "Sem …".
+- `whatsapp-stock` covers these, a product that ran out, and an ingredient or add-on that runs out between the summary and the confirmation.
+
+The model was not asked: its answers in the tests are written by hand, including the ones where it forgets or mistakes the item.
+
+Checked with every suite of `npm test -- changed`. Not tried with real customers.
+
 ## WhatsApp: ready answers for common questions
 
 Done on 2026-12-30 (owner request), unreleased. Migration `202612300030_whatsapp_answers` only adds a table. Not in 0.9.39.

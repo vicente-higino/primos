@@ -212,6 +212,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `whatsapp-options` | the menu shapes only the restaurant has: a meat counted by burger, with dearer ones, and pizzas with several drinks, when the model forgets or invents one |
 | `whatsapp-holdout.ts`, by hand | the real model on a copy of the restaurant's menu, with sentences written beforehand. Replays the recording for free, and asks the model only with `WA_QUALITY_KEY` and the owner's approval. `WA_HOLDOUT_SET=treino` makes the forms from the expected orders instead, whole and damaged, to test the server alone |
 | `scripts/whatsapp-compare.mjs`, by hand | the same conversations with other models, side by side. Without `--pay` it only shows what was recorded. `--pay --limit 2` asks the models up to US$ 2 in all, and needs the owner's approval each time |
+| `whatsapp-stock` | products, flavours, add-ons and ingredients that ran out: what the customer hears, what stays in the order, and what happens between the summary and the confirmation |
 | `whatsapp-texts` | the messages the team may change: consent and greetings still recognised, rules, history, races and permissions |
 | `whatsapp-answers` | answers of the team for common questions: before, inside and after an order, closed, what is refused, races and permissions |
 | `whatsapp-performance` | the agent's daily figures and the corrections of the team: what counts, privacy, permissions, and days kept after the conversations are erased |

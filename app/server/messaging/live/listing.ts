@@ -468,8 +468,13 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
 
 /** Whether what was chosen already has it. */
 const contains = (product: MenuItem, changes: Record<string, string>, extra: MenuItem["extras"][number]) => [...product.parts, ...product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id]).flatMap(o => o.parts))].some(p => [extra.label, ...extra.parts.map(x => x.name)].some(n => { const [x, y] = [flat(p.name) + " ", flat(n) + " "]; return x.startsWith(y) || y.startsWith(x) }))
-/** The add-ons these words ask for by their whole name, right after "com", "mais" or "bota", and in the list that follows. */
-export function addedIn(product: MenuItem, text: string) {
+/** The flavours these words name, the longest names first in line: "calabresa com alho" is not also calabresa. */
+export function flavoursIn(group: MenuItem["groups"][number], text: string) {
+  const phrase = " " + flat(text).split(/\b(?:sem|menos|tira|extra|adicional)\b/)[0].trim() + " ", named = group.options.filter(o => phrase.includes(" " + flat(o.label) + " "))
+  return named.filter(o => !named.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " ")))
+}
+/** The add-ons these words ask for by their whole name, right after "com", "mais" or "bota", and in the list that follows. With `out`, those that ran out. */
+export function addedIn(product: MenuItem, text: string, out = false) {
   const said = wordsOf(text), gone = takenOff(text), found = new Set<MenuItem["extras"][number]>()
   let on = false
   for (let i = 0; i < said.length; i++) {
@@ -477,7 +482,7 @@ export function addedIn(product: MenuItem, text: string) {
     if (said[i] === "mais" && /^(um|uma|dois|duas|tres|\d+)$/.test(said[i + 1] ?? "") && !product.extras.some(e => like(said[i + 2] ?? "", wordsOf(e.label)[0]))) { on = false; continue }
     if (/^(com|mais|adicion\w*|acresc\w*|inclu\w*|bot\w+|coloc\w+|poe|pondo)$/.test(said[i])) { on = true; continue }
     if (!on || /^(e|o|a|um|uma|de|extra|adicional)$/.test(said[i])) continue
-    const match = product.extras.filter(e => !e.stockOut && wordsOf(e.label).every((w, k) => said[i + k] !== undefined && like(said[i + k], w))).sort((x, y) => wordsOf(y.label).length - wordsOf(x.label).length)[0]
+    const match = product.extras.filter(e => !!e.stockOut === out && wordsOf(e.label).every((w, k) => said[i + k] !== undefined && like(said[i + k], w))).sort((x, y) => wordsOf(y.label).length - wordsOf(x.label).length)[0]
     if (!match) { on = false; continue }
     if (!gone.some(w => like(w, wordsOf(match.label)[0]))) found.add(match)
     i += wordsOf(match.label).length - 1
@@ -525,7 +530,8 @@ export function lineMismatches(product: MenuItem, line: LiveLine, own: string): 
     const flavourText = topping && selected.some(name => phrase.includes(" " + name + " com " + flat(topping.label) + " "))
       ? phrase.slice(0, -("com " + flat(topping.label) + " ").length) : phrase
     // "Coloca bacon na pizza toda", of one that is not of bacon.
-    const named = group.options.filter(o => flavourText.includes(" " + flat(o.label) + " ") && !(changes["+" + o.label] && !halfKeys.some(key => changes[key] === o.label)))
+    // One that ran out was refused before, so it is never offered here.
+    const named = group.options.filter(o => !o.stockOut && flavourText.includes(" " + flat(o.label) + " ") && !(changes["+" + o.label] && !halfKeys.some(key => changes[key] === o.label)))
     const flavours = named.filter(o => !named.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " ")))
     if (flavours.some(o => !halfKeys.some(key => changes[key] === o.label)) ||
         (flavours.length === 1 && !/\b(meia|meio|metade|troca\w*)\b/.test(text) && halfKeys.some(key => changes[key] !== flavours[0].label)))
@@ -539,6 +545,8 @@ export function lineMismatches(product: MenuItem, line: LiveLine, own: string): 
   for (const label of omitted) if (!changes["-" + label]) issues.push({ kind: "ingredient", label })
   const value_ = (extra: MenuItem["extras"][number]) => changes["+" + extra.label]
   for (const extra of product.extras) {
+    // Told already, and never offered.
+    if (extra.stockOut) continue
     const label = flat(extra.label), phrase = " " + text + " "
     if (!phrase.includes(" " + label + " extra ") && !phrase.includes(" extra de " + label + " ") && !phrase.includes(" adicional de " + label + " ") && (value_(extra) || product.groups.some(g => counted(g) && [g.label, g.defaultLabel ?? ""].some(n => wordsOf(n)[0] === wordsOf(extra.label)[0])) || !spoken(product.name, extra.label, text).more)) continue
     if (heard(gone, extra.label).length) continue

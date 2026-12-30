@@ -26,7 +26,7 @@ import type { Doubt } from "./change.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { pizzaOf, accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
+import { pizzaOf, accounted, addedIn, flavoursIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra, spoken } from "./prices.ts"
 import { brief } from "./second.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
@@ -126,6 +126,19 @@ const recent_ = (heard: string, text: string) => heard.replace(text, "").slice(-
 /** "Dois x-burguer com ovo" is one egg in each, whatever the form multiplied. */
 const each = (product: MenuItem, label: string, quantity: number, text: string) => quantity > 1 && product.removable.some(n => wordsOf(n)[0] === wordsOf(label)[0]) && /\b(dobr\w+|duas vezes)\b/.test(flat(text)) ? 1 : quantity > 1 && !spoken(product.name, label, text).count && !/\b(dobr\w+|dupl[oa]|duas vezes)\b/.test(flat(text)) ? 1 : quantity
 
+/** Said of an add-on that ran out. One the recipe has is told in the summary, as any ingredient left out. */
+const ranOut = (product: MenuItem, extras: MenuItem["extras"]) => extras.filter(e => !product.removable.some(n => flat(n) === flat(e.label))).map(e => words.addonOut(e.label, product.name, product.extras.filter(x => !x.stockOut).map(x => x.label)))
+/** Takes add-ons that ran out since they were noted off the order, and says so. Otherwise the order could neither go on nor be put right. */
+export async function dropOut(tx: Tx, cart: LiveCart): Promise<string | undefined> {
+  if (!cart.lines.some(l => Object.keys(l.changes).some(k => k.startsWith("+")))) return
+  const { products } = await sale(tx), said = new Set<string>()
+  for (const line of cart.lines) {
+    const product = products.find(p => p.id === line.productId), gone = product?.extras.filter(e => e.stockOut && line.changes["+" + e.label]) ?? []
+    for (const extra of gone) delete line.changes["+" + extra.label]
+    for (const text of gone.length ? ranOut(product!, gone) : []) said.add(text)
+  }
+  return said.size ? [...said].join("\n") : undefined
+}
 /** `kept` is what the line already had, and `leads` gets what the customer should know. */
 function describe(edit: Decision["edits"][number], product: MenuItem, text: string, kept: Record<string, string>, leads: string[], /** All they wrote lately, and the add-ons of the same product in the order. */ heard: string, has: Set<string>, /** The words about this item alone, when they can be told apart. */ own: string, products: MenuItem[], /** Their answer to the question just asked, which settles what the first words left open. */ latest = "", /** What the form had and the words do not bear out. It is asked, never dropped. */ unsure: Detail[] = []): LiveLine | Answer {
   const changes: Record<string, string> = {}, units = new Map<string, number>()
@@ -153,6 +166,13 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     if (own && !kept["-" + name] && product.removable.includes(name) && !refused(name, own) && !namedOut(product, name, own)) { unsure.push({ kind: "ingredient", label: name }); continue }
     changes["-" + name] = "remove"
   }
+  const optionOut = (group: MenuItem["groups"][number], label: string): Answer => ({ body: group.halves ? words.optionOut(label, product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)) : words.refusedItem(`${label} está em falta hoje.`), asked: "choice" })
+  // A flavour they want and that ran out, whatever the form made of it. Their latest answer counts, and not what it answers. "Mussarela com calabresa" is an add-on.
+  const plusOut = own ? addedIn(product, own, true) : []
+  for (const group of product.groups.filter(g => g.halves)) {
+    const named = flavoursIn(group, latest || own), gone = named.filter(o => o.stockOut)
+    if (gone.length && !(named.length > gone.length && gone.every(o => plusOut.some(e => flat(e.label) === flat(o.label))))) return optionOut(group, gone[0].label)
+  }
   for (const pick of edit.choices) {
     const group = product.groups[pick.group - 1], picked = group?.options[pick.option - 1]
     // A wrong index must not replace the one whole flavour written with the pizza size.
@@ -167,7 +187,7 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
     // Sometimes the model invents a group for a plain item. Ignore it only when the item is all that was named.
     if (!group && !product.groups.length && plain(own).replace(/^(um|uma|1) /, "").replace(/ (para |pra )?retirar( no)?$/, "") === plain(product.name)) continue
     if (!option) return { body: words.items, asked: "items" }
-    if (option.stockOut) return { body: words.refusedItem(`${option.label} está em falta hoje.`), asked: "choice" }
+    if (option.stockOut) return optionOut(group, option.label)
     // "Uma lata de fanta" is not yet the orange one.
     if (!group.halves && (group.max ?? 1) === 1 && !group.defaultLabel && written.length !== 1) {
       const about = wordsOf(own || text), first = wordsOf(option.label)[0], kin = group.options.filter(o => !o.stockOut && wordsOf(o.label)[0] === first), tells = wordsOf(option.label).filter(w => !kin.every(o => wordsOf(o.label).includes(w)))
@@ -219,13 +239,16 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   const extras = explicit.length === 1 ? [{ extra: product.extras.indexOf(explicit[0]) + 1, quantity: edit.extras[0]?.quantity ?? 1, half: "both" as const }] : edit.extras
   // The form points at the ham where the words say egg. When they name only one thing to add, it is that.
   const plusSaid = own ? addedIn(product, own).filter(e => !extras.some(x => product.extras[x.extra - 1] === e)) : []
+  // Asked for and out today: told, and the item goes on without it. The form may have left it out by itself.
+  if (own) leads.push(...ranOut(product, plusOut))
   for (const pick of extras) {
     const pointed = product.extras[pick.extra - 1], extra = pointed && plusSaid.length === 1 && !kept["+" + pointed.label] && !mentioned(product, pointed.label, own) ? plusSaid[0] : pointed
     // Never on the bill without a word of the customer about it.
     if (extra && !kept["+" + extra.label] && !has.has("+" + extra.label) && !mentioned(product, extra.label, heard)) continue
     // A position that is not on the list, and nothing in the words to go by.
     if (!extra && !plusSaid.length) continue
-    if (!extra || extra.stockOut || changes["+" + extra.label]) return addons()
+    if (extra?.stockOut) { leads.push(...ranOut(product, [extra])); continue }
+    if (!extra || changes["+" + extra.label]) return addons()
     // One more of what the recipe has is charged only when asked for. What was accepted before stays.
     const { paid, own: has_ } = kept["+" + extra.label] ? { paid: pick.quantity, own: 0 } : paidExtra(product, extra, changes, text, each(product, extra.label, pick.quantity, own || text), pick.half)
     if (!paid) { leads.push(words.included(product.name, extra.label)); continue }
@@ -511,7 +534,10 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const extraNamed = d.doubt?.about === "addon" && d.doubt.text ? plain(d.doubt.text).replace(/ extra$/, "") : ""
   const allAdded = d.doubt?.about === "addon" && !!d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId), all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) && wordsOf(d.doubt!.text!).every(w => w.length < 3 || all.some(e => wordsOf(e.label).some(n => like(w, n)))) })
   const added = allAdded || extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
-  if (d.doubt && !idle && !found_ && plus.length !== 1 && !fed && !chosenNow && !pie && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+  // "Coloca cheddar", with none left, and the form can only doubt it.
+  const outToday = d.doubt?.text && ["addon", "missing"].includes(d.doubt.about) ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? ranOut(p, addedIn(p, "com " + d.doubt!.text!, true)) : [] }) : []
+  leads.push(...outToday)
+  if (d.doubt && !outToday.length && !idle && !found_ && plus.length !== 1 && !fed && !chosenNow && !pie && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && new Set(some).size > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
@@ -1161,7 +1187,7 @@ export async function nextStep(tx: Tx, chat: Pick<WaChat, "phone" | "name">, car
     // Left out by the restaurant, not by the customer. They must see it before agreeing.
     const gone = missingRemovals(item, out).filter(n => !said.changes["-" + n])
     return [`• ${line.quantity}× ${line.name} · ${reais(pricing.lines[i].units * pricing.lines[i].unitCents)}`,
-      ...details.map(d => "   " + d), ...(gone.length ? [`   Hoje sem ${gone.join(", ").toLowerCase()}, em falta`] : []), ...(line.notes ? ["   Obs.: " + line.notes] : [])].join("\n")
+      ...details.filter(d => !gone.some(n => plain(d!) === "sem " + plain(n))).map(d => "   " + d), ...(gone.length ? [`   Hoje sem ${gone.join(", ").toLowerCase()}, em falta`] : []), ...(line.notes ? ["   Obs.: " + line.notes] : [])].join("\n")
   })
   const pay = method.ahead ? `Pagamento: ${method.name}, pelo Mercado Pago` : `Pagamento na ${area ? "entrega" : "retirada"}: ${method.base}` + (cash ? change ? `, troco para ${reais(change)} (${reais(change - totalCents)} de troco)` : ", sem troco" : "")
   // The name of a registered customer is for the team. Whoever writes sees only the name they use.

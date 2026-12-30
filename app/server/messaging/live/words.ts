@@ -93,6 +93,9 @@ export const words = {
   get greetingAgain() { return said("greetingAgain") },
   choose: (product: string, group: string, options: string[]) => `No item ${product}, falta escolher ${group.toLowerCase()}. Temos: ${some(options, 40)}.`,
   addon: (product: string, options: string[]) => options.length ? `Em ${product} dá para acrescentar: ${some(options)}. Qual você quer?` : `Em ${product} não dá para acrescentar nada. Deixo como é?`,
+  optionOut: (option: string, product: string, group: string, options: string[]) => `${option} está em falta hoje. ` + words.choose(product, group, options),
+  /** The item goes in without it. They see it before the summary, and may still change their mind. */
+  addonOut: (addon: string, product: string, others: string[]) => `${addon} está em falta hoje, então anotei ${product} sem esse adicional.` + (others.length ? ` Se quiser outro, temos ${each(others.slice(0, 6))}.` : ""),
   clarify: (check: Check) => {
     const { name } = check
     const ask = (body: string, yes: string, no?: string) => ({

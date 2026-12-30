@@ -18,7 +18,7 @@ import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
-import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
+import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, dropOut, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
 import { change, numberOf } from "./change.ts"
 import type { LiveConfig } from "./config.ts"
 import { recentTurns, type Turn } from "./history.ts"
@@ -917,17 +917,17 @@ async function confirm(tx: Tx, config: LiveConfig, chat: WaChat, quoteId: string
   // Sent again after the order was made: the same number, and never a second order.
   if (quote?.order) { await say(tx, config, chat, { kind: "agent", body: words.status(quote.order.number, quote.order.canceledAt ? "foi cancelado" : quote.order.status === "new" ? "já está confirmado" : states[quote.order.status]), choices: [taps.human] }, now); return null }
   const cart = structuredClone(quote?.state === "open" ? quote.cart as unknown as LiveCart : cartOf(chat))
-  const step = await nextStep(tx, chat, cart, now)
+  const gone = await dropOut(tx, cart), step = await nextStep(tx, chat, cart, now)
   await tx.waChat.update({ where: { id: chat.id }, data: { cart: { ...cart, asked: "body" in step ? step.asked : undefined } as unknown as Prisma.InputJsonValue } })
   if ("body" in step) {
     await voidQuotes(tx, chat.id)
     if (step.hand) await pauseChat(tx, config, chat, step.hand, step.body, now)
-    else await say(tx, config, chat, { kind: "agent", body: (quote ? words.repriced : words.noQuote) + " " + step.body, choices: step.choices }, now)
+    else await say(tx, config, chat, { kind: "agent", body: (quote ? words.repriced : words.noQuote) + " " + (gone ? gone + "\n\n" : "") + step.body, choices: step.choices }, now)
     return null
   }
   const current = quote?.state === "open" && +quote.expiresAt > now
   if (!current || step.summary !== quote.summary || step.totalCents !== quote.totalCents) {
-    await offer(tx, config, chat, cart, step, now, current ? words.repriced : words.old)
+    await offer(tx, config, chat, cart, step, now, (current ? words.repriced : words.old) + (gone ? "\n" + gone : ""))
     return null
   }
   // The money first. The order is made when the provider says it arrived, by the same rules as the online store.
@@ -994,8 +994,9 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         return "answered"
       }
       case "order": {
-        const { cart, place, answer, lead } = outcome
+        const { cart, place, answer } = outcome
         await voidQuotes(tx, chat.id)
+        const lead = [outcome.lead, await dropOut(tx, cart)].filter(Boolean).join("\n") || undefined
         const step = answer ?? await nextStep(tx, chat, cart, now, place)
         if (!("body" in step)) {
           delete cart.asked
