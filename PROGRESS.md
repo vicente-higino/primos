@@ -65,11 +65,25 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 - Both runs together: Luna went wrong 10 times in 1326, thinking a little 3. Not proven: 9 fixed and 2 broke happens by chance 7% of the time, the conversations are the same in both runs, and the 63 of samples 14 to 16 were chosen because Luna had gone wrong. On sample 17 alone it is 5 and 2, or 45%.
 - Luna's mistakes were mostly different ones in each run, so they come and go with the same words.
 - Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
-- Recordings: this run is in `app/data/wa-compare`, the first in `app/data/wa-compare-first`.
+- Recordings: this run is in `app/data/wa-compare-second`, the first in `app/data/wa-compare-first`.
 
 ### Turned on in the agent
 
-The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), with room for 8,000 tokens instead of 3,000. **`medium` was not measured:** neither its answers nor its time, against the limit of 20 s. In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the one measured above and `luna-medium` the agent of today. Not tried with real customers. Next: a paid run of `luna-medium`, only with the owner's approval, and the three mistakes the server let through, above.
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), with room for 8,000 tokens instead of 3,000. In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the one measured above and `luna-medium` the agent of today. Not tried with real customers. Next: the owner decides between `medium` and `low` in the second reading, and the three mistakes the server let through, above.
+
+### The second reading at `medium`
+
+Third paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.23 spent. The same 663 conversations, the first reading at `low` in both, taking turns.
+
+| Second reading | Right | Wrong orders | Questions | The reading, median / 95% | Wait for a summary, median / 95% | US$ |
+| --- | --- | --- | --- | --- | --- | --- |
+| `low` | 661 | 0 | 1354 | 1.0 / 1.6 s | 1.1 / 2.7 s | 0.103 |
+| `medium` | 659 | 0 | 1372 | 1.5 / 3.1 s | 1.6 / 3.3 s | 0.127 |
+
+- No gain was seen: `medium` fixed 2 conversations and broke 4, which happens by chance 69% of the time. It costs 24% more and adds about half a second before a summary. A small gain could still be hidden, with so few mistakes left.
+- At `low` it thought in 3% of the calls, at `medium` in all of them, 571 tokens at most. Every call was answered, none above 6 s and none out of room.
+- With the first reading at `low`, the three runs got 662, 661 and 661 right with the second one at `low`.
+- Recordings in `app/data/wa-compare`.
 
 ## WhatsApp: model calls side by side
 
