@@ -44,7 +44,7 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
   await t.test("two pizzas with a flavour each, read as one item, are the order there is", async () => {
     const products = (await currentMenu()).items, pizza = products.find(p => p.name === "Pizza Média 30cm")!, g = pizza.groups.find(x => x.halves)!, line = (flavour: string) => ({ id: flavour, productId: pizza.id, name: pizza.name, quantity: 1, changes: { ...Object.fromEntries(halfKeys.map(k => [k, flavour])) } })
     const both = { product: pizza.name, quantity: 2, without: [], extras: [], choices: ["Presunto", "Portuguesa"].map(option => ({ group: g.label, option, quantity: 1, half: "both" as const })) }, said = [{ from: "customer" as const, text: "duas pizzas médias, uma de presunto e outra de portuguesa" }]
-    assert.equal(another([line("Presunto"), line("Portuguesa")], { items: [both] }, products, said), null)
+    assert.equal(another([line("Presunto"), line("Portuguesa")], { items: [both] }, products, said), "same")
     assert.equal(another([{ ...line("Presunto"), quantity: 2 }], { items: [both] }, products, said)?.length, 2)
   })
   await t.test("the choice may be written, and neither may be right", async () => {
@@ -75,6 +75,42 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     await fresh()
     state.second = () => ({ items: [] })
     assert.match(await w.say("hmmm sei lá"), /O que você vai querer|não entendi/i)
+  })
+  await t.test("a pizza the form only doubted is never dropped, whatever the second reading leaves out", async () => {
+    const said = "boa tarde, me vê uma pizza média de atum sem cebola e uma coca lata", products = (await currentMenu()).items, can = products.find(p => p.name === "Lata")!, g = can.groups.findIndex(x => x.options.some(o => o.label === "Coca"))
+    const coke = { group: g + 1, option: can.groups[g].options.findIndex(o => o.label === "Coca") + 1, quantity: 1, half: "both" as const }, cokeRead = { product: "Lata", quantity: 1, without: [], choices: [{ group: can.groups[g].label, option: "Coca", quantity: 1, half: "both" }], extras: [] }
+    const pizza = { product: "Pizza Média 30cm", quantity: 1, without: ["Cebola"], choices: [], extras: [] }
+    const ask = async (text: string, second: object | null, doubt = "pizza média de atum") => {
+      await fresh(); state.second = () => second
+      state.script = (_, at) => ({ edits: [item(at("Lata"), { choices: [coke] })], doubt: { about: "missing", products: [at("Pizza Média 30cm")], text: doubt } })
+      return w.say(text)
+    }
+    // The flavour the second reading left out is in the customer's own words. It enters only with a yes.
+    const guess = await ask(said, { items: [pizza, cokeRead] })
+    assert.match(guess, /Entendi assim:\n• 1× Pizza Média 30cm · Atum · Sem refrigerante\n• 1× Lata · Coca\n\nEstá certo\?/)
+    assert.equal((await lines()).length, 1)
+    await w.say(button(guess, "Isso mesmo")); assert.equal((await lines()).length, 2)
+    // Nothing tells the flavour, the reading cannot be used, or it forgot the pizza too: the question stays.
+    for (const [text, second] of [["uma pizza média e uma coca lata", { items: [pizza, cokeRead] }], [said, { items: [{ ...pizza, product: "Pizza de casa" }, cokeRead] }], [said, { items: [cokeRead] }], [said, null],
+      // This menu asks which soda comes with the larger ones, and neither reading said.
+      [said, { items: [{ ...pizza, product: "Pizza Família 40cm" }, cokeRead] }]] as const)
+      assert.match(await ask(text, second, text === said ? undefined : "pizza média"), /Não encontrei "pizza média/, JSON.stringify(second))
+    // Of something that is not sold, there is nothing to ask again.
+    assert.match(await ask("uma coca lata e aquele negócio lá", { items: [cokeRead] }, "aquele negócio lá"), /entrega ou retirada/)
+  })
+  await t.test("a pizza without its flavour in the second reading is compared by the customer's words", async () => {
+    const products = (await currentMenu()).items, pizza = products.find(p => p.name === "Pizza Média 30cm")!, line = (flavour: string) => ({ id: flavour, productId: pizza.id, name: pizza.name, quantity: 1, changes: Object.fromEntries(halfKeys.map(k => [k, flavour])) })
+    const items = [{ product: pizza.name, quantity: 1, without: [], extras: [], choices: [] }], said = (text: string) => [{ from: "customer" as const, text }]
+    assert.equal(another([line("Presunto")], { items }, products, said("uma pizza média de presunto")), "same")
+    assert.equal(another([], { items }, products, said("uma pizza média")), null, "nothing tells the flavour")
+    assert.equal(another([], { items: [...items, ...items] }, products, said("duas pizzas médias, uma de presunto e outra de portuguesa")), null, "which is which is not known")
+    const [found] = another([], { items }, products, said("uma pizza média de presunto")) as { changes: Record<string, string> }[]
+    assert.deepEqual(halfKeys.map(k => found.changes[k]), ["Presunto", "Presunto"])
+    // On the restaurant's menu the onion of a flavour may go, and it goes with the flavour found.
+    const own = structuredClone(products), tuna = own.find(p => p.name === pizza.name)!.groups.find(g => g.halves)!.options.find(o => o.label === "Atum")!
+    tuna.parts.find(p => p.name === "Cebola")!.removable = true
+    const [without] = another([], { items: [{ ...items[0], without: ["Cebola"] }] }, own, said("uma pizza média de atum sem cebola")) as { changes: Record<string, string> }[]
+    assert.deepEqual([without.changes["1ª metade"], without.changes["-Cebola"]], ["Atum", "remove"])
   })
   await t.test("the address and the name stay out of it, and a long order still fits in a message", async () => {
     await fresh()

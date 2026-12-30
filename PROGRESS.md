@@ -101,7 +101,7 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 - The wait counts only messages that needed the model, with WhatsApp simulated. No call failed or passed 10 s.
 - Both runs together: Luna went wrong 10 times in 1326, thinking a little 3. Not proven: 9 fixed and 2 broke happens by chance 7% of the time, the conversations are the same in both runs, and the 63 of samples 14 to 16 were chosen because Luna had gone wrong. On sample 17 alone it is 5 and 2, or 45%.
 - Luna's mistakes were mostly different ones in each run, so they come and go with the same words.
-- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
+- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little; fixed, below); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
 - Recordings: this run is in `app/data/wa-compare-second`, the first in `app/data/wa-compare-first`.
 
 ### Turned on in the agent
@@ -121,6 +121,12 @@ Third paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.23 spent.
 - At `low` it thought in 3% of the calls, at `medium` in all of them, 571 tokens at most. Every call was answered, none above 6 s and none out of room.
 - With the first reading at `low`, the three runs got 662, 661 and 661 right with the second one at `low`.
 - Recordings in `app/data/wa-compare`.
+
+### A doubt is no longer dropped
+
+Fixed on 2026-12-30 (owner request), not released, no migration. The form had only a doubt about the pizza, and the second reading named it without its flavour. `another` answered the same for "the same order" and "cannot be used", so the doubt went away. Now they are apart: a reading that cannot be used settles nothing, a forgotten flavour comes from the customer's own words when there is only one pizza, and a product of the menu that both readings left out is still asked. It enters only with the customer's yes. Of something not on the menu, the doubt still goes away when both readings agree, as before.
+
+- Replay of four recordings, 2652 conversations, no model asked: 2 changed, both from wrong to right (`17:nov-396` and `17:nov-93`), 2 more questions in all.
 
 ## WhatsApp: model calls side by side
 

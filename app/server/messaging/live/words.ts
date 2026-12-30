@@ -193,5 +193,7 @@ export const words = {
     `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\nPara mudar ou cancelar, fale com a equipe.`,
 }
 
+/** What "Não encontrei" is about, in the customer's words, or nothing. */
+export const missingName = (body: string) => /(?:^|\n)Não encontrei "(.+)" no cardápio/.exec(body)?.[1] ?? ""
 /** An answer that only asks for it to be said again. */
 export const vague = (body: string) => body.endsWith(words.items) || body.endsWith(words.line) || /(^|\n)(Não encontrei ".+" no cardápio|(Em|De) .+ (não )?dá para (acrescentar|tirar))/.test(body)

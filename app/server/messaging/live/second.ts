@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { z } from "zod"
 import type { MenuItem } from "../../../src/catalog.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
-import type { LiveLine } from "./cart.ts"
+import { pizzaOf, type LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
 import { counted, flat, like, wordsOf } from "./listing.ts"
 import { cachedInput, promptMenu } from "./model.ts"
@@ -61,8 +61,8 @@ const totals = (lines: LiveLine[]) => { const all = new Map<string, number>(); f
 /** What the order is, whatever the order of its lines. */
 export const signature = (lines: LiveLine[], products: MenuItem[]) => totals(lines.map(l => { const p = products.find(x => x.id === l.productId); return p ? { ...l, changes: whole(p, l.changes) } : l }))
 
-/** The lines of the second reading when it is another order, and null when it is the same or cannot be used. */
-export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[]): LiveLine[] | null {
+/** The lines of the second reading when it is another order. Null is a reading that cannot be used, which says nothing about the order and never settles a doubt. */
+export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[]): LiveLine[] | "same" | null {
   if (!read.items.length) return null
   const said = conversation.filter(t => t.from === "customer").map(t => t.text).join("\n"), words = wordsOf(said), named = (label: string) => words.some(w => like(w, wordsOf(label)[0]))
   const mine = lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [{ ...l, changes: whole(p, l.changes) }] : [] })
@@ -83,7 +83,13 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
     const known = mine.filter(l => l.productId === p.id)
     for (const g of p.groups) {
       const picks = item.choices.filter(c => called(p.groups, c.group) === g).map(c => ({ ...c, o: called(g.options, c.option)! }))
-      if (g.halves) { for (const c of picks) for (const key of c.half === "both" ? halfKeys : [halfKeys[c.half === "first" ? 0 : 1]]) changes[key] = c.o.label; if (!halfKeys.every(k => changes[k])) return null
+      if (g.halves) { for (const c of picks) for (const key of c.half === "both" ? halfKeys : [halfKeys[c.half === "first" ? 0 : 1]]) changes[key] = c.o.label
+        // It named the pizza and forgot the flavour. With only one pizza, it is the one in the order or in the customer's words.
+        if (!picks.length && items.filter(i => called(products, i.product)?.groups.some(x => x.halves)).length === 1) {
+          if (known.length === 1) for (const k of halfKeys) { if (known[0].changes[k]) changes[k] = known[0].changes[k] }
+          else for (const c of pizzaOf(products, products.indexOf(p) + 1, said)?.choices ?? []) for (const key of c.half === "both" ? halfKeys : [halfKeys[c.half === "first" ? 0 : 1]]) changes[key] = g.options[c.option - 1].label
+        }
+        if (!halfKeys.every(k => changes[k])) return null
         // It may still name a flavour nobody spoke of, where the one in the order was spoken of.
         const flat_ = (label: string) => wordsOf(label).filter(w => w.length > 2), spoke = (label: string) => flat_(label).every(w => words.some(s => like(s, w)))
         if (halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
@@ -118,7 +124,7 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
     }
     if (twin.notes) line.notes = twin.notes
   }
-  return totals(mine) === totals(theirs) ? null : theirs
+  return totals(mine) === totals(theirs) ? "same" : theirs
 }
 
 /** A line in a few words, without its price: "2× X-tudo · frango · sem cebola · com cheddar". */

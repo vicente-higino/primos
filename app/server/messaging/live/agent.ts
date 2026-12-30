@@ -30,7 +30,7 @@ import { clock } from "../../crm/common.ts"
 import { announced } from "../../store/catalog.ts"
 import { flat, onlyTakesOff, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
-import { priceOf, quoted } from "./prices.ts"
+import { namedIn, priceOf, quoted } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
@@ -38,7 +38,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
-import { taps, vague, words, type Choice } from "./words.ts"
+import { missingName, taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
@@ -257,8 +257,10 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation)
+    // A reading that cannot be used, or that left out the same product of the menu as the form did, answers no question.
+    const doubted = lost && outcome.do === "order" ? namedIn(missingName(outcome.answer!.body), products) : [], open = lost && (!other || (doubted.length > 0 && !doubted.some(p => cart.lines.some(l => l.productId === p.id))))
     // The same order twice. A doubt about nothing they can name goes away with it.
-    if (!other) return choice?.items.length && outcome.do === "order" && cart.lines.length && (!lost || outcome.answer!.asked === "items") ? { ...outcome, answer: undefined, cart: { ...cart, before: undefined, asked: undefined, seen: now } } : outcome
+    if (!other || other === "same") return !open && choice?.items.length && outcome.do === "order" && cart.lines.length && (!lost || outcome.answer!.asked === "items") ? { ...outcome, answer: undefined, cart: { ...cart, before: undefined, asked: undefined, seen: now } } : outcome
     const pair = { key: randomUUID().slice(0, 8), lines: other, ...(lost ? { guess: true as const } : {}) }
     if (lost) {
       delete cart.before
