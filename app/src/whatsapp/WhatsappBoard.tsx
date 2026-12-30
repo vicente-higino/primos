@@ -25,13 +25,15 @@ import { ChatAlerts, Messages, type SentEntry } from "./WhatsappMessages"
 import WhatsappOrder from "./WhatsappOrder"
 import WhatsappPerformance from "./WhatsappPerformance"
 import WhatsappTexts from "./WhatsappTexts"
-import { chatStates, newId, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type WhatsappCommand, type WhatsappHealth, type ChatFilter, type WhatsappView, type ChatPlace } from "./model"
+import { chatStates, newId, returnHours, rewriteLimit, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type WhatsappCommand, type WhatsappHealth, type ChatFilter, type WhatsappView, type ChatPlace } from "./model"
 import { chatPlace } from "./places"
 
 /** Shows an order opened from a conversation. `repeat` puts it in the draft of that conversation instead of a separate order. */
 type ShowOrder = (opened: { id: string; number: string }, close: () => void, repeat?: (order: RestaurantOrder) => void) => ReactNode
 /** What was typed and not sent yet, by conversation. The id goes with it, so a second try after a lost answer sends nothing twice. */
 type Typed = Map<number, { body: string; id: string }>
+/** Answers of the agent being changed before they are approved, by conversation. */
+type Edits = Map<number, { outboundId: number; body: string; limit: number }>
 /** Before a quote, only the current menu subtotal is known. Never price old choices that no longer fit. */
 function draftPrice(chat: ChatView, menu: Menu | null) {
   if (chat.quote) return money(chat.quote.totalCents / 100)
@@ -84,7 +86,7 @@ function Status({ health, access, call }: { health: WhatsappHealth; access: Acce
   </section>
 }
 
-function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside, typed, seen }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void; typed: Typed; /** Tells the list how the conversation is now. */ seen: (chat: ChatRow) => void }) {
+function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside, typed, edits, seen }: { id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void; typed: Typed; edits: Edits; /** Tells the list how the conversation is now. */ seen: (chat: ChatRow) => void }) {
   const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setText] = useState(() => typed.get(id)?.body ?? ""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | SentEntry>(), [interrupt, setInterrupt] = useState<Interrupt>()
   const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder; chosen?: ChatPlace }>()
   const [person, setPerson] = useState<{ customer?: Customer; shared: boolean; start?: "edit" }>()
@@ -115,6 +117,8 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
   }
   const toEnd = () => { atEnd.current = true; setEnded(true); if (log.current) log.current.scrollTop = log.current.scrollHeight }
   /** Kept while other conversations are opened. */
+  const [rewrite, keepRewrite] = useState(() => edits.get(id))
+  const setRewrite = (next: typeof rewrite) => { keepRewrite(next); if (next) edits.set(id, next); else edits.delete(id) }
   const setBody = (text: string) => { setText(text); if (text) typed.set(id, { body: text, id: "" }); else typed.delete(id) }
   if (gone) return <div className="grid justify-items-start gap-3 p-4"><Notice severity="info">Esta conversa não existe mais. Ela foi apagada ou passou do prazo de guarda.</Notice><Button variant="outlined" onClick={back}>Voltar às conversas</Button></div>
   if (!chat) return failed ? <div className="grid justify-items-start gap-3 p-4"><Notice severity="error" action={<Button onClick={call.refresh}>Tentar de novo</Button>}>Não foi possível abrir a conversa.</Notice><Button variant="outlined" onClick={back}>Voltar às conversas</Button></div> : <Loading>Abrindo a conversa…</Loading>
@@ -136,6 +140,12 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
       if (ok) { setBody(""); toEnd() }
       return ok
     }, body)
+  }
+  const replaced = !!rewrite && !before && !chat.entries.some(e => "outboundId" in e && e.outboundId === rewrite.outboundId && e.state === "approval")
+  function sendRewrite(event: FormEvent) {
+    event.preventDefault()
+    if (!rewrite?.body.trim() || replaced || call.blocked) return
+    void call.command({ action: "approve", chatId: id, outboundId: rewrite.outboundId, body: rewrite.body.trim() }).then(ok => { if (ok) { setRewrite(undefined); toEnd() } })
   }
   /** The agent leaves the chat first, or both would change the same order. */
   const canEdit = may && !chat.muted && !health.demo && !!menu && access["orders.create"]
@@ -227,7 +237,8 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
       <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
       <div ref={log} role="log" aria-label="Mensagens" tabIndex={0} onScroll={scrolled} className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain bg-canvas px-3 pb-3">
         {(chat.more || before) && <div className="flex flex-wrap justify-center gap-2">{chat.more && <Button onClick={() => setBefore(chat.entries[0].at)}>Mensagens anteriores</Button>}{before && <Button onClick={() => { atEnd.current = true; setEnded(true); setBefore("") }}>Voltar às recentes</Button>}</div>}
-        <Messages entries={chat.entries} actions={{ access, blocked: call.blocked, chatId: id, command: body => void call.command(body), resend: setAsk,
+        <Messages entries={chat.entries} actions={{ access, blocked: call.blocked, chatId: id, command: body => void call.command(body), resend: setAsk, editing: rewrite?.outboundId,
+          edit: entry => { call.setError(""); setBefore(""); setRewrite({ outboundId: entry.outboundId, body: entry.body, limit: Math.max(rewriteLimit, entry.body.length) }) },
           discard: outboundId => mind("Interromper e assumir", more => call.command({ action: "discard", chatId: id, outboundId, ...more })) }} />
         {!chat.entries.length && <Empty>As mensagens desta conversa já foram apagadas.</Empty>}
       </div>
@@ -244,7 +255,13 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
           </div>}
           {canEdit && <Button className="ml-auto shrink-0" variant="outlined" disabled={blocked} onClick={() => void edit()}>{chat.cart.length ? "Corrigir pedido" : "Montar pedido"}</Button>}
         </div>}
-      {may && (why ? <p className="m-0 shrink-0 border-0 border-t border-solid border-rule p-3">{why}</p> : <form onSubmit={reply} className="short:[&_label]:sr-only grid shrink-0 gap-1 border-0 border-t border-solid border-rule px-3 pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+      {may && (why ? <p className="m-0 shrink-0 border-0 border-t border-solid border-rule p-3">{why}</p> : rewrite ? <form key="edit" onSubmit={sendRewrite} className="short:[&_label]:sr-only grid shrink-0 gap-2 border-0 border-t border-solid border-rule bg-[#fff2d8] px-3 pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+        <Field label="Resposta do atendente" value={rewrite.body} autoFocus input={{ maxLength: rewrite.limit, enterKeyHint: "send", readOnly: call.busy }} multiline maxRows={6} onKeyDown={keys} onChange={event => setRewrite({ ...rewrite, body: event.target.value })} />
+        {replaced && <p role="alert" className="m-0 text-sm font-semibold text-danger">Esta resposta já saiu, venceu ou deu lugar a outra. Confira a conversa.</p>}
+        <div className="flex flex-wrap justify-end gap-3"><Button disabled={call.busy} onClick={() => setRewrite(undefined)}>Cancelar</Button>
+          {replaced ? <Button key="use" variant="outlined" onClick={() => { setBody(rewrite.body.trim().slice(0, 1000)); setRewrite(undefined) }}>Usar como minha resposta</Button>
+            : <Button key="send" type="submit" variant="contained" color="primary" disabled={call.blocked || !rewrite.body.trim()}>Enviar resposta</Button>}</div>
+      </form> : <form key="reply" onSubmit={reply} className="short:[&_label]:sr-only grid shrink-0 gap-1 border-0 border-t border-solid border-rule px-3 pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]">
         <Field label="Resposta" value={body} input={{ maxLength: 1000, enterKeyHint: "send", readOnly: call.busy }} multiline maxRows={3} onKeyDown={keys} onChange={event => setBody(event.target.value)}
           action={<Button type="submit" variant="contained" color="primary" disabled={call.blocked || !body.trim()}>Enviar</Button>} />
         {!(mine && chat.state === "human") && !paying && <small className={"short:hidden " + spare}>Ao enviar, você assume o atendimento{chat.quote ? ", e o cliente não pode mais confirmar o resumo." : "."}</small>}
@@ -306,7 +323,7 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
   const [beside, setBeside] = useState(storedProfile), [text, setText] = useState(""), [query, setQuery] = useState(""), [trail, setTrail] = useState<string[]>([])
   // Every page starts where the one before it ended, so a new message neither hides nor repeats a conversation.
   const after = trail.at(-1), { data, failed, current } = useReport<WhatsappView>(query ? "/api/whatsapp/search" : `/api/whatsapp?filter=${filter}${after ? "&after=" + after : ""}`, true, refresh, orders, query ? JSON.stringify({ text: query, after }) : undefined)
-  const call = useCommand(() => setRefresh(n => n + 1)), [typed] = useState<Typed>(() => new Map()), [open, setOpen] = useState<ChatRow>()
+  const call = useCommand(() => setRefresh(n => n + 1)), [typed] = useState<Typed>(() => new Map()), [edits] = useState<Edits>(() => new Map()), [open, setOpen] = useState<ChatRow>()
   const list = useRef<HTMLDivElement>(null), thread = useRef<HTMLDivElement>(null), panes = useRef<HTMLDivElement>(null), left = useRef<number>(undefined)
   useRoom(panes)
   const typing = text.trim(), waiting = typing !== query
@@ -350,7 +367,7 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
         <WhatsappList className={`border-0 border-solid border-rule split:border-r ${away}`} list={list} chats={chats} pinned={pinned} selected={selected} filter={filter} finding={!!typing} failed={failed} retry={() => setRefresh(n => n + 1)} clear={() => setText("")}
           open={show} page={trail.length} more={!!data.next} turn={turn} />
         {selected !== undefined ? <div ref={thread} tabIndex={-1} className="min-w-0 outline-none solo:h-[var(--visible,100dvh)] split:h-full">
-          <Thread key={selected} id={selected} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={back} order={order} typed={typed} seen={setOpen} beside={beside} setBeside={shown => { setBeside(shown); try { localStorage.setItem(profileKey, shown ? "shown" : "hidden") } catch { /* Only for this visit. */ } }} />
+          <Thread key={selected} id={selected} health={data.health} agents={data.agents} access={access} call={call} refresh={refresh} back={back} order={order} typed={typed} edits={edits} seen={setOpen} beside={beside} setBeside={shown => { setBeside(shown); try { localStorage.setItem(profileKey, shown ? "shown" : "hidden") } catch { /* Only for this visit. */ } }} />
         </div> : !!chats?.length && <p className="m-auto p-6 solo:hidden">Escolha uma conversa.</p>}
       </div>
       </>}

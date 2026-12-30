@@ -537,6 +537,35 @@ test("a payment is only interrupted by somebody who was told", async ({ page, ha
   await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "discard", chatId: 3, outboundId: 5, endPayment: true })
 })
 
+test("an answer is changed before it is approved, and nothing written is lost", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), field = page.getByLabel("Resposta do atendente"), reply = page.getByLabel("Resposta", { exact: true })
+  // A summary the customer confirms has no such button.
+  await tap(button(/Bia Fictícia/)); await expect(button("Enviar resposta")).toBeVisible(); await expect(button("Mudar resposta")).toHaveCount(0)
+  const first = sent(8, { state: "approval", body: "Você quer entrega ou retirada?", buttons: ["Entrega", "Retirada"], mayEdit: true })
+  state.more = [first]; if (hasTouch) await tap(button("Voltar"))
+  await tap(button(/Rui Fictício/)); await reply.fill("Um momento"); await tap(button("Mudar resposta"))
+  await expect(field).toBeFocused(); await expect(field).toHaveValue("Você quer entrega ou retirada?")
+  // The one it had cannot leave by mistake.
+  await expect(button("Enviar resposta")).toHaveCount(1); await expect(page.getByText("Em edição")).toBeVisible()
+  await expect(field).toBeInViewport(); await expect(button("Enviar resposta")).toBeInViewport(); await page.screenshot({ path: info.outputPath("change.png") })
+  for (const target of await page.locator("button:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
+  await field.fill("Rui, é entrega ou retirada?")
+  // Another conversation, and back.
+  if (hasTouch) await tap(button("Voltar"))
+  await tap(button(/Bia Fictícia/)); if (hasTouch) await tap(button("Voltar"))
+  await tap(button(/Rui Fictício/)); await expect(field).toHaveValue("Rui, é entrega ou retirada?")
+  state.refuse = "Não mude nem acrescente preços."; await tap(button("Enviar resposta")); await expect(page.getByText(state.refuse)).toBeVisible(); await expect(field).toHaveValue("Rui, é entrega ou retirada?")
+  state.refuse = ""; await tap(button("Enviar resposta"))
+  await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "approve", chatId: 2, outboundId: 8, body: "Rui, é entrega ou retirada?" })
+  await expect(field).toHaveCount(0); await expect(reply).toHaveValue("Um momento")
+  // The customer wrote meanwhile, and the agent has another answer.
+  await tap(button("Mudar resposta")); await field.fill("Entrega ou retirada, Rui?")
+  state.more = [{ ...first, state: "canceled" } as Entry]; await reload(page)
+  await expect(page.getByText(/já saiu, venceu ou deu lugar a outra/)).toBeVisible(); await expect(button("Enviar resposta")).toHaveCount(0); await page.screenshot({ path: info.outputPath("replaced.png") })
+  await tap(button("Usar como minha resposta")); await expect(reply).toHaveValue("Entrega ou retirada, Rui?")
+})
+
 test("a warning stays after taking the chat, in the order and in its review", async ({ page, hasTouch }, info) => {
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
   const { calls, state } = await open(page), dialog = page.getByRole("dialog"), told = (scope: Page | Locator) => scope.getByRole("status", { name: "Avisos do cliente" })

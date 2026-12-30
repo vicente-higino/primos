@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: changing an answer before approving it
+
+Done on 2026-12-30 (owner request), unreleased, no migration.
+
+- With **A equipe aprova cada resposta**, **Mudar resposta** opens the agent's text below the conversation. It goes out with the same buttons, and the agent stays in the chat.
+- Order summaries, the question and the notice about AI, and questions about a place or a reading of the order have no such button. A new or changed price is refused.
+- If the customer writes meanwhile and the answer is replaced, what was written stays and may be used as the team's own answer.
+
+Which answers are fixed and the 1,000 characters are defaults of mine. Checked in Chrome with a mouse and emulated touch. Not tried with real customers.
+
 ## WhatsApp: replies, warnings, payments and the size of the conversation
 
 Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude), unreleased, no migration.
@@ -14,7 +24,7 @@ Done on 2026-12-30 (owner request, joining a review by Codex and one by Claude),
 
 Defaults of mine: which reasons are warnings and when they end, chats answered on the phone ring nowhere, and a taken chat rings until answered.
 
-Not done, since they change how staff work: editing an answer before approving it, using the ready answers while replying, and a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
+Not done, since they change how staff work: using the ready answers while replying, and a button for the next conversation. Checked in Chrome with a mouse and emulated touch from 320 to 1366 px. Not tried on a physical phone, with the keyboard of an iPhone or with real customers.
 
 ## WhatsApp: what ran out
 

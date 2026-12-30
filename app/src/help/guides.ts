@@ -128,12 +128,13 @@ const list = [
     "Toque na conversa. Ao voltar, a busca continua como estava. **Limpar** mostra a lista de novo.",
     "Sem buscar, **Minhas conversas** mostra as que estão com você, e **Todas** mostra as mais recentes. **Próxima página** leva às mais antigas.",
   ], wrong: "Um número de mais de uma pessoa não aparece pelo nome do cadastro. Busque pelo telefone ou pelo nome do WhatsApp." },
-  { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
+  { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar editar mudar corrigir texto", steps: [
     "Em **WhatsApp**, toque em **Aguardando aprovação** e abra a conversa.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",
     "Se estiver certo, toque em **Enviar resposta**. Ela vence em 15 minutos.",
+    "Para acertar o texto, toque em **Mudar resposta**, escreva e toque em **Enviar resposta**. Os botões do cliente continuam os mesmos.",
     "Se estiver errado, toque em **Descartar e assumir** e responda você.",
-  ] },
+  ], wrong: "O resumo do pedido e os preços não mudam pelo texto. Para isso, toque em **Corrigir pedido**." },
   { id: "whatsapp-uncertain", title: "Resolver um envio sem confirmação no WhatsApp", at: ["messaging"], any: ["messaging.recover"], words: "não entregue falhou repetir duplicada", steps: [
     "Em **WhatsApp**, toque em **Envios para conferir** e abra a conversa.",
     "Procure a mensagem na mesma conversa, no celular do restaurante.",

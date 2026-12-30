@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { Prisma, type WaChat } from "../../../generated/prisma/client.ts"
 import { aiWithdrawal } from "../../../src/guide.ts"
 import { normalize } from "../../../src/search.ts"
-import { returnHours, seriousReasons, type WhatsappCommand } from "../../../src/whatsapp/model.ts"
+import { returnHours, rewriteLimit, seriousReasons, type WhatsappCommand } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { InputError } from "../../http/context.ts"
 import type { Tx } from "../../stock.ts"
@@ -11,7 +11,7 @@ import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
 import { cancelPaying, endPaying, payingOf } from "./payments.ts"
 import { isThanks } from "./speech.ts"
-import { words, type Choice } from "./words.ts"
+import { marks, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 /** Free text is allowed for this long after the customer's last message. A few minutes are kept in hand. */
@@ -65,6 +65,15 @@ export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<W
   return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(choices?.length ? { choices } : {}),
     state: held ? "approval" : "queued", due: held ? null : new Date(now), expiresAt: new Date(Math.min(window, now + life)), createdAt: new Date(now) } })
 }
+
+/** Buttons that mean the same whatever is written above them. The others point at a summary, a reading or a place told in the text. */
+const plainTap = /^(human$|(menu|type|change|pay|say):)/
+/** Whether whoever approves an answer may write it another way. What the customer agrees to, and who they are talking to, stay as the server wrote them. */
+export const mayRewrite = ({ kind, key, body, choices }: { kind: string; key: string; body: string; choices: Prisma.JsonValue }) => kind === "agent" && !key.startsWith("primos:quote:") && !key.startsWith("primos:" + marks.consent)
+  && !body.includes(words.notice) && ((choices ?? []) as Choice[]).every(c => plainTap.test(c.id))
+/** The prices in a text, in cents. "R$ 5", "5,00" and "5 reais" are the same one. */
+const prices = (text: string) => [...text.matchAll(/(R\$\s*)?(?<![\d.,])(\d[\d.]*)(?:,(\d{1,2}))?(?!\d)(\s*(?:reais|real|conto|contos|pila|pilas)\b)?/gi)]
+  .flatMap(([, sign, whole, cents = "", said]) => sign || said || cents.length === 2 ? [Number(whole.replace(/\D/g, "")) * 100 + Number(cents.padEnd(2, "0"))] : [])
 
 /** Stops the agent in this chat and leaves it for the team. Keeps the cart, so nobody has to ask everything again. */
 export async function pauseChat(tx: Tx, config: Pick<LiveConfig, "mode">, chat: WaChat, reason: string, message?: string, now = Date.now()) {
@@ -328,10 +337,19 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         const row = await tx.waOutbound.findFirst({ where: { id: input.outboundId, chatId: chat.id, state: "approval" } }) ?? conflict("Esta resposta já foi decidida.")
         if (input.action === "approve" && (!config || +row.expiresAt < now)) conflict("Esta resposta venceu. Responda você ou assuma o atendimento.")
         if (input.action === "discard") await mayEndPayment()
-        await tx.waOutbound.update({ where: { id: row.id }, data: input.action === "approve" ? { state: "queued", actor, due: new Date(now) } : { state: "canceled", actor } })
+        const written = input.action === "approve" && input.body !== undefined && input.body !== row.body ? input.body : undefined
+        if (written !== undefined) {
+          if (!mayRewrite(row)) conflict("Esta resposta não pode ser mudada. Corrija o pedido, ou descarte e responda você.")
+          if (written.length > Math.max(rewriteLimit, row.body.length)) conflict("A resposta ficou longa demais.")
+          // Every price comes from the server, so a person may leave one out and never write another.
+          const known = prices(row.body)
+          if (prices(written).some(p => !known.includes(p))) conflict("Não mude nem acrescente preços. Para outro valor, corrija o pedido, ou descarte e responda você.")
+        }
+        await tx.waOutbound.update({ where: { id: row.id }, data: input.action === "approve" ? { state: "queued", actor, due: new Date(now), ...(written === undefined ? {} : { body: written }) } : { state: "canceled", actor } })
         if (input.action === "discard") return pauseChat(tx, { mode: "on" }, chat, "Resposta descartada pela equipe", undefined, now)
         if (chat.state === "agent") await tx.waChat.update({ where: { id: chat.id }, data: { waitingSince: null } })
-        return note(tx, chat.id, actor, "Aprovou a resposta")
+        // Written by the team, the order that follows is not one the agent made alone.
+        return note(tx, chat.id, actor, written === undefined ? "Aprovou a resposta" : "Mudou e aprovou a resposta")
       }
       case "arrived": case "resend": {
         const row = await tx.waOutbound.findFirst({ where: { id: input.outboundId, chatId: chat.id, state: { in: ["uncertain", "failed"] } } }) ?? conflict("Este envio já foi resolvido.")

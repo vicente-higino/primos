@@ -5,6 +5,7 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { command, eraseChats, setStopped } from "../server/messaging/live/inbox.ts"
 import { alertCounts, listPage } from "../server/messaging/live/list.ts"
+import { words } from "../server/messaging/live/words.ts"
 import { conversation, inbox, whatsappSummary } from "../server/messaging/live/view.ts"
 import type { ChatFilter, ChatView, WhatsappView } from "../src/whatsapp/model.ts"
 import { enroll, isolated, manager } from "./operations.ts"
@@ -72,6 +73,33 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
       const row = await db.waOutbound.findFirstOrThrow({ where: { chatId: id, state: "approval" } })
       await command({ action: "approve", chatId: id, outboundId: row.id }, staff, w.config)
       assert.equal((await w.chat(rui)).waitingSince, null)
+    } finally { w.values.WA_LIVE_MODE = "on" }
+  })
+
+  await t.test("whoever approves an answer may rewrite it, but never a summary or a price", async () => {
+    w.values.WA_LIVE_MODE = "review"
+    try {
+      await db.$transaction(tx => tx.waChat.findMany().then(rows => eraseChats(tx, rows.map(r => r.id))))
+      const held = () => db.waOutbound.findFirstOrThrow({ where: { state: "approval" }, orderBy: { id: "desc" } }), chatId = async () => (await w.chat(rui)).id
+      const approve = async (outboundId: number, body?: string) => command({ action: "approve", chatId: await chatId(), outboundId, ...(body === undefined ? {} : { body }) }, staff, w.config)
+      const editable = async () => (await conversation(await chatId(), true))!.entries.filter(e => "mayEdit" in e && e.mayEdit).length
+      const put = async (body: string, choices?: { id: string; title: string }[], key = randomUUID()) => db.waOutbound.create({ data: { chatId: await chatId(), key: "primos:" + key, kind: "agent", body, state: "approval", due: null, expiresAt: new Date(Date.now() + 10 * minute), ...(choices ? { choices } : {}) } })
+      await w.say("um x-tudo pra retirar no pix", rui)
+      const summary = await held(); assert.match(summary.key, /quote:/); assert.equal(await editable(), 0)
+      await assert.rejects(approve(summary.id, "Confira: 1 x-tudo por R$ 1,00"), /não pode ser mudada/); assert.equal((await held()).body, summary.body)
+      await approve(summary.id, summary.body); assert.equal((await db.waAudit.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Aprovou a resposta", "sent as it was")
+      const buttons = [{ id: "type:Delivery", title: "Entrega" }, { id: "type:Pickup", title: "Retirada" }]
+      const asked = await put("A entrega custa R$ 7,00. É entrega ou retirada?", buttons); assert.equal(await editable(), 1)
+      for (const text of ["A entrega custa R$ 5. Pode ser?", "São 5,00 a mais", "São 5 reais a mais", "São R$5", "R$ 7,00 e mais R$ 1.007,00"]) await assert.rejects(approve(asked.id, text), /preços/, text)
+      await assert.rejects(approve(asked.id, "a".repeat(1001)), /longa/); assert.equal((await held()).body, asked.body)
+      await approve(asked.id, "Rui, com entrega são 7 reais a mais, em 40 minutos. Entrega ou retirada?")
+      const sent = await db.waOutbound.findUniqueOrThrow({ where: { id: asked.id } }); assert.equal(sent.body, "Rui, com entrega são 7 reais a mais, em 40 minutos. Entrega ou retirada?"); assert.deepEqual(sent.choices, buttons); assert.equal(sent.actor, "gerente")
+      assert.equal((await db.waAudit.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Mudou e aprovou a resposta"); assert.equal((await w.chat(rui)).state, "agent")
+      await assert.rejects(approve(asked.id, "De novo"), /já foi decidida/)
+      // What the customer agrees to, and that this is an AI, are not for editing.
+      const fixed = [await put("Pode ser?", undefined, "consent:" + randomUUID()), await put("Oi! " + words.notice), await put("É nessa rua?", [{ id: "near:1", title: "Sim, é nessa rua" }])]
+      assert.equal(await editable(), 0); for (const row of fixed) await assert.rejects(approve(row.id, "Outra coisa"), /não pode ser mudada/)
+      await db.waOutbound.updateMany({ where: { state: "approval" }, data: { state: "canceled" } })
     } finally { w.values.WA_LIVE_MODE = "on" }
   })
 

@@ -24,7 +24,8 @@ const input: z.ZodType<WhatsappCommand> = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("assign"), ...chat, version, login: z.string().regex(/^[a-z0-9._-]{2,32}$/), endPayment }),
   z.strictObject({ action: z.literal("reply"), ...chat, id: z.uuid(), body: z.string().trim().min(1).max(1000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s), endPayment }),
   z.strictObject({ action: z.literal("discard"), ...chat, outboundId, endPayment }),
-  z.strictObject({ action: z.enum(["approve", "arrived", "resend"]), ...chat, outboundId }),
+  z.strictObject({ action: z.literal("approve"), ...chat, outboundId, body: z.string().trim().min(1).max(4000).refine(s => !s.includes("\0") && Buffer.from(s).toString() === s).optional() }),
+  z.strictObject({ action: z.enum(["arrived", "resend"]), ...chat, outboundId }),
   z.strictObject({ action: z.literal("erase"), ...chat, version }),
   z.strictObject({ action: z.literal("discardDraft"), ...chat, version }),
 ])

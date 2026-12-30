@@ -17,7 +17,7 @@ import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
 import { payingOf, payOptions } from "./payments.ts"
 import type { Choice } from "./words.ts"
-import { eligible, windowMs } from "./inbox.ts"
+import { eligible, mayRewrite, windowMs } from "./inbox.ts"
 import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, type Cursor } from "./list.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
 
@@ -70,7 +70,7 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   const sent = await db.waOutbound.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
   const entries: Entry[] = [
     ...said.map(m => ({ id: "m" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.origin === "phone" ? "phone" as const : "customer" as const, ...(m.latitude !== null && m.longitude !== null ? { location: { lat: m.latitude, lng: m.longitude } } : {}) })),
-    ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null, ...(m.choices ? { buttons: (m.choices as Choice[]).map(c => c.title) } : {}) })),
+    ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null, ...(m.state === "approval" && mayRewrite(m) ? { mayEdit: true } : {}), ...(m.choices ? { buttons: (m.choices as Choice[]).map(c => c.title) } : {}) })),
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })

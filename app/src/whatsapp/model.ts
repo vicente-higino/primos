@@ -16,6 +16,8 @@ export const returnHours = 2
 export const allergyReason = "Alergia ou restrição alimentar"
 /** Why a person was needed, when it still matters after somebody takes the conversation. In the order they are shown. */
 export const seriousReasons: string[] = [allergyReason, "Reclamação", "Cancelamento ou reembolso", "Cliente falou de um pagamento"]
+/** Characters of an answer changed before it is approved, unless it was already longer. */
+export const rewriteLimit = 1000
 export type ChatState = "agent" | "waiting" | "human"
 export const chatStates: Record<ChatState, string> = { agent: "Atendente virtual", waiting: "Espera a equipe", human: "Com a equipe" }
 
@@ -41,7 +43,7 @@ export type ChatRow = {
 }
 export type Entry = { id: string; at: string; body: string } & (
   | { from: "customer" | "phone"; location?: { lat: number; lng: number } }
-  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
+  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Whoever approves it may write it another way. */ mayEdit?: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
 /** An order of a chat as the team edits it. Products and options are checked again on the server. */
 export type OrderLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string; city: string }
@@ -148,7 +150,8 @@ export type WhatsappCommand = { chatId: number } & (
   | { action: "assign"; version: number; login: string; endPayment?: true }
   | { action: "reply"; id: string; body: string; endPayment?: true }
   | { action: "discard"; outboundId: number; /** The screen said that a payment is open and ends with this. Without it, the server refuses. */ endPayment?: true }
-  | { action: "approve" | "arrived" | "resend"; outboundId: number }
+  | { action: "approve"; outboundId: number; /** Written another way by whoever approves it. */ body?: string }
+  | { action: "arrived" | "resend"; outboundId: number }
   | { action: "erase" | "discardDraft"; version: number })
 
 const accounts: Record<string, string> = { disconnected: "Número desconectado do WhatsApp", token: "O WhatsApp recusou o acesso ao número", restricted: "Número restrito pelo WhatsApp", alert: "Alerta do WhatsApp sobre a conta" }
