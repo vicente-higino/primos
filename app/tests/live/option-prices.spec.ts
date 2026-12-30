@@ -56,6 +56,8 @@ test("a flavour costs more in one channel, and the order follows its channel", a
     expect(saved.flatMap(o => o.prices ? [[o.label, o.price, o.prices]] : [])).toEqual([["Calabresa", 26, { iFood: 35.5 }], ["Portuguesa", 28.5, { iFood: 31.35 }], ["Atum", 26.5, { iFood: 29.15 }]])
     await expect(page.getByText(/Preços por canal/).first()).toBeVisible()
 
+    // On a slow computer the new prices could reach this screen with the order already open, which then asks to update it.
+    await page.reload()
     await openView(page, "Pedidos", tap)
     await tap(button(page, "Novo pedido"))
     const dialog = page.getByRole("dialog", { name: "Novo pedido" })

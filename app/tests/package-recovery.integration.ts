@@ -155,9 +155,10 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
     const home = copy(), started = await launch(home)
     assert.ok(started.ready, started.output())
     const address = `http://127.0.0.1:${config(home).apiPort}/api/health`
-    // Only the database of this test's own folder.
+    // Only the database of this test's own folder, and not its children: killed first, they make it start others, and one
+    // caught halfway stays frozen, holding the files.
     const pid = Number(readFileSync(join(home, "pg17", "postmaster.pid"), "utf8").split("\n")[0])
-    spawnSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
+    spawnSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(pid), "/F"], { stdio: "ignore" })
     for (let i = 0; i < 400 && !/base de dados parou/.test(started.output()); i++) await new Promise(done => setTimeout(done, 100))
     assert.match(started.output(), /A base de dados parou/, "the server stayed open without its database")
     await started.stop()

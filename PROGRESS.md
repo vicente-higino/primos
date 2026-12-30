@@ -7,6 +7,13 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2026-12-30 (owner request) with the reliability audit, customer retention and suggestions, and the WhatsApp fixes made after 0.9.37. No migration. Suggestions in Novo pedido stay off until a manager turns them on.
 
+The full set ran on the commit that raised the version (24 min). Two parts failed once and passed alone. Both causes were in the tests, which were corrected and ran again:
+
+- `option-prices` opened an order before the new prices had reached the screen. Primos asked to update the order, as it should.
+- `package-recovery` killed the database's children first, so it was starting others as it died, and one stayed frozen, holding its files. Now only the database's main program is killed.
+
+Known limit: a child frozen like that would keep the restaurant's database closed until the computer restarts. It needs the database to be killed just as it opens a connection, and did not happen in 25 tries.
+
 Next: update the restaurant's computer, run the installer again on each computer with the print agent, and do the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment).
 
 ## Reliability audit and recovery
