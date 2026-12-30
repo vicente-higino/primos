@@ -50,7 +50,17 @@ Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, par
 - Limits: the server's rules were written after Luna's mistakes on these same samples, which favours Luna. The conversations are written, not real customers'. The options lookup is off, as in the real agent.
 - **The response times of this run are not valid.** Eight conversations ran at once, and the calls waited for each other. Two calls of Terra passed the 20 s limit, but neither caused its mistakes.
 
-**Found, not fixed:** simultaneous model calls appear to queue. With Node 26.4.0 and a local HTTP/2 server that answers in 1 s, eight `fetch` POSTs on open connections took 1 to 8 s, one after another; over HTTP/1.1 all took 1 s. The recorded calls show the same staircase. The real agent uses the same `fetch` for up to four chats at once (`live/worker.ts`), so a customer may wait for the answers of the others, and a call may pass the 20 s limit. Not observed with real customers. Next: make these calls run side by side, with a test on a local HTTP/2 server, then measure the times again, which needs a new approval.
+**Found, and fixed below:** simultaneous model calls waited for each other.
+
+## WhatsApp: model calls side by side
+
+Fixed on 2026-12-30 (owner request). Not released. No migration.
+
+- With Node 26.4.0, simultaneous `fetch` POSTs on an open HTTP/2 connection go one after another. The agent answers up to four chats at once, so a customer could wait for the answers of the others, and a call could pass the 20 s limit.
+- Calls to the model now go through `callApart` (`live/apart.ts`): one HTTP/1.1 connection each, closed after the answer. A connection kept open could be closed by the other side just as a call goes out, and that call may be charged without an answer. The price is one new connection for each call.
+- Messages to customers were not affected: they already go out one at a time. The comparison tool uses the same calls as the agent.
+
+Verified with a local HTTP/2 server that answers in 1 s, on open connections: four calls took 1, 2, 3 and 4 s before, and all about 1 s now. Not tried with OpenAI or real customers, so the gain there is not measured. The 35 suites `npm test -- changed` picked passed; `live:settings` first failed because the worktree had no map files, and passed with them.
 
 ## iFood commission
 

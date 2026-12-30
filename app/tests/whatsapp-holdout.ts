@@ -8,6 +8,7 @@ import type { MenuItem, Option } from "../src/catalog.ts"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
+import { callApart } from "../server/messaging/live/apart.ts"
 import { cost, sellable, worstCost, type Decision } from "../server/messaging/live/model.ts"
 import { brief } from "../server/messaging/live/second.ts"
 import { audit, isolated } from "./operations.ts"
@@ -206,7 +207,7 @@ test("new conversations on the restaurant's menu", { timeout: 45 * 60_000 }, asy
     const most = worstCost(body)
     if (stop || spent + most > limit) { stop ||= "limite"; throw new Error(stop) }
     spent += most
-    const answer = await fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
+    const answer = await callApart()("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
     const said = await answer.clone().json().catch(() => null), usage = said?.usage
     // Whatever is not one plain form is kept as it came, so a failure never has to be guessed.
     if (said?.status !== "completed" || said.output?.length !== 1 || said.output[0].type !== "message") appendFileSync(dir + "raw.jsonl", JSON.stringify({ http: answer.status, form: JSON.parse(body).text.format.name, status: said?.status, error: said?.error, output: said?.output }) + "\n")
@@ -220,7 +221,7 @@ test("new conversations on the restaurant's menu", { timeout: 45 * 60_000 }, asy
     if (stop || spent + most > limit) { stop ||= "limite"; throw new Error(stop) }
     count(most)
     const start = performance.now()
-    const answer = await fetch("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: sent, signal: AbortSignal.timeout(20_000) })
+    const answer = await callApart()("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: sent, signal: AbortSignal.timeout(20_000) })
       .catch(error => { appendFileSync(out + "calls.jsonl", JSON.stringify({ form, ms: Math.round(performance.now() - start), http: 0 }) + "\n"); throw error })
     const said = await answer.clone().json().catch(() => null), ms = Math.round(performance.now() - start)
     // A refused call is not charged.

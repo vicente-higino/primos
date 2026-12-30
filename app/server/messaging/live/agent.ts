@@ -65,6 +65,7 @@ export const hourly = { calls: 40, answers: 40 }
 const patience = 3
 
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
+  /** Only for the calls to the model, which must not wait for each other. Without it they use `fetch`. */ ask?: typeof fetch
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
   /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
   /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true
@@ -203,7 +204,7 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
     const room = await reserveCall(chat.id, body, budget, deps.now())
     if ("full" in room) return { failed: room.full === "budget" ? "Limite mensal da OpenAI atingido" : "Conversa longa demais para o atendente" }
     try {
-      const { usage, choice, calls } = await askModel(config.modelKey, body, deps.signal, deps.fetch)
+      const { usage, choice, calls } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch)
       await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
       if (state.aiProblem) await aiProblem("", deps.now())
       if (choice) return choice
@@ -253,7 +254,7 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
   if ("full" in room) return outcome
   try {
-    const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.fetch, reading)
+    const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation)
     // The same order twice. A doubt about nothing they can name goes away with it.

@@ -3,6 +3,7 @@ import { settingValues } from "../../settings.ts"
 import { readState } from "../../store/state.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
 import { turn, waitingChats, type Deps } from "./agent.ts"
+import { callApart } from "./apart.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { keepWebhook } from "./connect.ts"
 import { forgetConversations } from "./inbox.ts"
@@ -45,7 +46,7 @@ export function startWhatsapp() {
   const begun = beginRun()
   if (!begun) return
   const signal: AbortSignal = begun
-  const deps: Deps = { read: readConfig, fetch, signal, now: Date.now, menuLink, second: true, noLookup: true }
+  const deps: Deps = { read: readConfig, fetch, ask: callApart(), signal, now: Date.now, menuLink, second: true, noLookup: true }
   function loop(every: number, work: () => Promise<unknown>) {
     let failures = 0
     const step = async () => {
