@@ -12,11 +12,12 @@ export const customerGroups: Group<CustomerSection>[] = [
     { key: "sheets", label: "Planilhas", any: ["customers.export"] },
   ] },
   { label: "Segmentos", sections: [{ key: "segments", label: "Segmentos", any: ["customers.view"] }, { key: "tags", label: "Etiquetas", any: ["customers.view"] }] },
-  { label: "Indicadores", sections: [{ key: "insights", label: "Indicadores", any: ["customers.insights"] }] },
+  { label: "Indicadores", sections: [{ key: "insights", label: "Indicadores", any: ["customers.insights"] }, { key: "opportunities", label: "Oportunidades", any: ["customers.insights"] }] },
   { label: "Fidelidade", sections: [
     { key: "loyalty", label: "Programas", any: ["customers.view"] },
     { key: "rewards", label: "Recompensas", any: ["customers.view"] },
     { key: "referrals", label: "Indicações", any: ["customers.view"] },
+    { key: "loyaltyResults", label: "Resultados", any: ["customers.insights"] },
   ] },
   { label: "Contato", sections: [{ key: "contact", label: "Contato", any: ["customers.consent", "campaigns.manage"] }] },
   { label: "Conferência", sections: [{ key: "reviews", label: "Casos", any: ["crm.review"] }, { key: "history", label: "Alterações", any: ["crm.audit"] }] },

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { menuVersion, session, signIn } from "./session"
 
 test.use({ actionTimeout: 8_000 })
-const areas: Record<string, string[]> = { "Visão geral": [], Cadastro: ["Clientes", "Repetidos", "Planilhas"], Segmentos: ["Segmentos", "Etiquetas"], Indicadores: [], Fidelidade: ["Programas", "Recompensas", "Indicações"], Contato: [], Conferência: ["Casos", "Alterações"] }
+const areas: Record<string, string[]> = { "Visão geral": [], Cadastro: ["Clientes", "Repetidos", "Planilhas"], Segmentos: ["Segmentos", "Etiquetas"], Indicadores: ["Indicadores", "Oportunidades"], Fidelidade: ["Programas", "Recompensas", "Indicações", "Resultados"], Contato: [], Conferência: ["Casos", "Alterações"] }
 const area = (page: Page, name: string) => page.getByRole("group", { name: "Áreas de Clientes" }).getByRole("button", { name, exact: true })
 const section = (page: Page, group: string, name: string) => page.getByRole("navigation", { name: group }).getByRole("button", { name, exact: true })
 const fits = async (page: Page, where: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + " scrolls sideways").toBe(true)

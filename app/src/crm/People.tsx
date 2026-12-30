@@ -6,7 +6,8 @@ import { useHistoryState } from "../navigation"
 import SearchField from "../SearchField"
 import { ChoiceGroup, Empty, Field } from "../ui"
 import { useCommand, useCrm } from "./context"
-import { dayOrNone, phoneText, plural, Tags, usePost } from "./customerParts"
+import { dateLabel } from "../finance"
+import { dayOrNone, phoneText, plural, RhythmMark, Tags, usePost } from "./customerParts"
 import { customerStatuses, type CustomerPage, type CustomerStatus, type ProfileFields } from "./model"
 import Profile, { isTab, type Tab } from "./Profile"
 
@@ -32,8 +33,8 @@ type Sort = "name" | "recent" | "spent"
 export default function People() {
   const { access, lists, focus } = useCrm()
   const [chosen, setChosen] = useHistoryState<Opened | null>("cliente", typeof focus.customer === "number" ? { id: focus.customer, tab: "summary" } : null, isOpened)
-  const [search, setSearch] = useState(""), [status, setStatus] = useState<CustomerStatus | "">(""), [tag, setTag] = useState(focus.tag ? String(focus.tag) : ""), [segment, setSegment] = useState(focus.segment ? String(focus.segment) : ""), [sort, setSort] = useState<Sort>((focus.sort as Sort) ?? "name"), [offset, setOffset] = useState(0), [adding, setAdding] = useState(false)
-  const { data, failed, problem } = usePost<CustomerPage>(chosen === null ? "customers" : null, { ...(search.trim() ? { search: search.trim() } : {}), ...(status ? { status } : {}), ...(tag ? { tag: Number(tag) } : {}), ...(segment ? { segment: Number(segment) } : {}), sort, offset })
+  const [search, setSearch] = useState(""), [status, setStatus] = useState<CustomerStatus | "">(""), [tag, setTag] = useState(focus.tag ? String(focus.tag) : ""), [segment, setSegment] = useState(focus.segment ? String(focus.segment) : ""), [sort, setSort] = useState<Sort>((focus.sort as Sort) ?? "name"), [given, setGiven] = useState<{ group?: string; came?: { kind: "new" | "back"; from: string; to: string } }>(() => ({ group: typeof focus.group === "string" ? focus.group : undefined, came: (focus.came === "new" || focus.came === "back") && focus.from && focus.to ? { kind: focus.came, from: String(focus.from), to: String(focus.to) } : undefined })), [offset, setOffset] = useState(0), [adding, setAdding] = useState(false)
+  const { data, failed, problem } = usePost<CustomerPage>(chosen === null ? "customers" : null, { ...(search.trim() ? { search: search.trim() } : {}), ...(status ? { status } : {}), ...(tag ? { tag: Number(tag) } : {}), ...(segment ? { segment: Number(segment) } : {}), ...given, sort, offset })
   const show = (id: number) => setChosen({ id, tab: "summary" })
   // Another section asked for a customer or a filtered list, whatever this entry remembered.
   const asked = useEffectEvent(() => {
@@ -45,6 +46,7 @@ export default function People() {
   if (chosen !== null) return <Profile key={chosen.id} id={chosen.id} tab={chosen.tab} setTab={tab => setChosen({ id: chosen.id, tab })} back={() => setChosen(null)} show={show} />
   const money = access["customers.insights"], tags = lists.tags.filter(t => !t.archived)
   return <Panel title="Clientes" action={access["customers.edit"] && <Button variant="contained" color="primary" onClick={() => setAdding(true)}>Novo cliente</Button>}>
+    {(given.group || given.came) && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-chip p-3"><div className="min-w-0 flex-[1_1_260px]"><b>{given.came ? `${given.came.kind === "new" ? "Primeira compra" : "Já compravam e voltaram"} de ${dateLabel(given.came.from)} a ${dateLabel(given.came.to)}` : data?.group?.label ?? "Grupo de clientes"}</b>{data?.group && <span className="block">{data.group.why}</span>}</div><Button onClick={() => { setGiven({}); setOffset(0) }}>Ver todos</Button></div>}
     <div className="grid gap-3">
       <SearchField label="Buscar por nome ou telefone" value={search} update={from(setSearch)} />
       <details open={!!(status || tag || segment)}><summary className="min-h-12 cursor-pointer py-3 font-semibold text-ok">Filtros{[status, tag, segment].some(Boolean) && " · " + [status, tag, segment].filter(Boolean).length}</summary><div className="grid gap-3 pb-3">
@@ -56,8 +58,8 @@ export default function People() {
     </div>
     <div className="mt-4"><Loaded what="clientes" data={data} failed={failed} problem={problem}>{page => <>
       <p role="status">{plural(page.total, "cliente", "clientes")}</p>
-      {page.rows.length ? <DataTable label="Clientes" open={id => show(Number(id))} columns={[{ title: "Cliente" }, { title: "Telefone" }, { title: "Etiquetas" }, { title: "Compras", end: true }, ...(money ? [{ title: "Gasto", end: true }] : []), { title: "Última compra", end: true }]}
-        rows={page.rows.map(r => ({ key: r.id, cells: [r.name + (r.status === "active" ? "" : " · " + customerStatuses[r.status]), phoneText(r.phone), <Tags key="t" ids={r.tags} tags={lists.tags} />, r.purchases, ...(money ? [reais(r.spentCents ?? 0)] : []), dayOrNone(r.lastOn, "Nunca")] }))} /> : <Empty>Nenhum cliente encontrado.</Empty>}
+      {page.rows.length ? <DataTable label="Clientes" open={id => show(Number(id))} columns={[{ title: "Cliente" }, { title: "Telefone" }, { title: "Etiquetas" }, { title: "Compras", end: true }, { title: "Ritmo" }, ...(money ? [{ title: "Gasto", end: true }] : []), { title: "Última compra", end: true }]}
+        rows={page.rows.map(r => ({ key: r.id, cells: [r.name + (r.status === "active" ? "" : " · " + customerStatuses[r.status]), phoneText(r.phone), <Tags key="t" ids={r.tags} tags={lists.tags} />, r.purchases, <RhythmMark key="r" value={r.rhythm} />, ...(money ? [reais(r.spentCents ?? 0)] : []), dayOrNone(r.lastOn, "Nunca")] }))} /> : <Empty>Nenhum cliente encontrado.</Empty>}
       <More offset={offset} more={page.more} step={50} change={setOffset} />
     </>}</Loaded></div>
     {adding && <NewCustomer close={() => setAdding(false)} created={show} />}

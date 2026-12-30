@@ -5,6 +5,7 @@ import { Dialog, Loaded, Panel, Submit } from "../financial/parts"
 import { managementRow, rowActions } from "../styles"
 import { ChoiceGroup, Empty, Field, SelectField } from "../ui"
 import { useCommand, useCrm, useData } from "./context"
+import { lifeGroups } from "./groups"
 import { CustomerPicker, plural, usePost } from "./customerParts"
 import type { CustomerPage, SegmentRow } from "./model"
 import RulesEditor, { namesOf, oneRule } from "./SegmentRulesEditor"
@@ -40,7 +41,7 @@ function Members({ segment, close }: { segment: SegmentRow; close: () => void })
 
 export default function Segments() {
   const { access, lists, open, focus } = useCrm(), { data, failed, problem } = useData<SegmentRow[]>("segments"), { blocked, error, send } = useCommand()
-  const suggested = suggestions.find(s => s.name === focus.suggestion), edit = access["customers.edit"] || access["campaigns.manage"]
+  const group = lifeGroups(lists.config).find(g => g.key === focus.group), suggested = group ? { name: group.label, rules: group.rules } : suggestions.find(s => s.name === focus.suggestion), edit = access["customers.edit"] || access["campaigns.manage"]
   const [form, setForm] = useState<Draft | undefined>(suggested && edit ? { name: suggested.name, rules: structuredClone(suggested.rules) } : undefined), [members, setMembers] = useState<SegmentRow>()
   const [archived, setArchived] = useState(false), [broken, setBroken] = useState("")
   const save = (s: SegmentRow) => { setBroken(""); void download(`/api/crm/export/customers?format=xlsx&segment=${s.id}`, s.name + ".xlsx").catch(() => setBroken("Não foi possível exportar.")) }
