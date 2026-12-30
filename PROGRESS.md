@@ -35,15 +35,22 @@ Computers with the print agent need their installer downloaded and run again. No
 
 Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
-## WhatsApp agent: comparing models, prepared and not run
+## WhatsApp agent: comparing models
 
-`app/scripts/whatsapp-compare.mjs` asks the same written conversations of Luna as today, Luna thinking a little (`low`) and GPT-6.1 Terra, on the same server code (owner request, 2026-12-30). Only test tools changed; the agent still uses Luna.
+Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, part of it set aside for calls that were cut off. `app/scripts/whatsapp-compare.mjs` asked the same 663 written conversations of three setups on the same server code: sample 17 whole, and the 63 of samples 14 to 16 that went wrong then. The agent was not changed and still uses Luna.
 
-- 663 conversations for each: sample 17 whole, and the 63 of samples 14 to 16 that went wrong then. All are asked again, Luna's too, since the server changed after they were recorded.
-- Estimate, from sample 17 and OpenAI's prices on 2026-12-30: about US$ 1.10 to 1.50 for the three. One limit covers them all, and it stops before passing it.
-- Rehearsed with a stand-in for OpenAI and a false key: the requests differ only in model, thinking and room for it, a second run asks nothing again, and the limit stops it. Terra itself was never asked.
-- Limits: the server's rules were written after Luna's mistakes on these same samples, which favours Luna. With so few mistakes left, only a large difference will show. The options lookup is off, as in samples 16 and 17, while the real agent still has it.
-- Next: a paid run, only with the owner's approval, starting with `--first 5`.
+| Setup | Right | Wrong orders | Questions | Fixed / broke | By chance | US$ for the 663 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Luna, as today | 658 | 1 | 1356 | | | 0.094 |
+| Luna, thinking a little (`low`) | 662 | 0 | 1351 | 4 / 0 | 13% | 0.101 |
+| GPT-6.1 Terra | 661 | 0 | 1346 | 5 / 2 | 45% | 0.812 |
+
+- No difference is proven: too few mistakes are left. Terra costs about nine times as much and shows no gain over Luna thinking a little.
+- Luna's five: `14:nov-204` (added a Família to the Gigante instead of changing it, shown in the summary), `15:sem-22` (a complaint not handed over), `17:nov-261` and `17:nov-438` ("pra beber ou acompanhar" with one named item), `17:nov-370` ("outro x-duplo"). Luna thinking a little missed only `17:nov-438`. Terra called the team when asked for the restaurant's address (`14:sem-30`, `17:nov-59`).
+- Limits: the server's rules were written after Luna's mistakes on these same samples, which favours Luna. The conversations are written, not real customers'. The options lookup is off, as in the real agent.
+- **The response times of this run are not valid.** Eight conversations ran at once, and the calls waited for each other. Two calls of Terra passed the 20 s limit, but neither caused its mistakes.
+
+**Found, not fixed:** simultaneous model calls appear to queue. With Node 26.4.0 and a local HTTP/2 server that answers in 1 s, eight `fetch` POSTs on open connections took 1 to 8 s, one after another; over HTTP/1.1 all took 1 s. The recorded calls show the same staircase. The real agent uses the same `fetch` for up to four chats at once (`live/worker.ts`), so a customer may wait for the answers of the others, and a call may pass the 20 s limit. Not observed with real customers. Next: make these calls run side by side, with a test on a local HTTP/2 server, then measure the times again, which needs a new approval.
 
 ## iFood commission
 
