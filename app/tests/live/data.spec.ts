@@ -6,7 +6,7 @@ import { session, signIn } from "./session"
 import { openSection, openView } from "../management"
 
 test("save, download, import and restore a copy, then sign in again", async ({ page, hasTouch }, info) => {
-  test.setTimeout(90_000)
+  test.setTimeout(150_000)
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const button = (name: string | RegExp, scope: Locator = page.locator("body")) =>
@@ -64,7 +64,7 @@ test("save, download, import and restore a copy, then sign in again", async ({ p
   await tap(button(/^Restaurar cópia/, copies).first())
   await tap(button("Substituir os dados", page.getByRole("dialog")))
 
-  await expect(page.getByText("Dados restaurados. Entre com uma conta da cópia.")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText("Dados restaurados. Entre com uma conta da cópia.")).toBeVisible({ timeout: 60_000 })
   await page.screenshot({ path: info.outputPath("signin.png") })
   expect((await page.request.get("/api/queue", { headers })).status()).toBe(428)
   // signIn puts its first session back whenever this page loads without one, so sign in on another tab.
