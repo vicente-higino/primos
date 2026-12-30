@@ -21,6 +21,16 @@ Computers with the print agent need their installer downloaded and run again. No
 
 Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
+## WhatsApp agent: comparing models, prepared and not run
+
+`app/scripts/whatsapp-compare.mjs` asks the same written conversations of Luna as today, Luna thinking a little (`low`) and GPT-6.1 Terra, on the same server code (owner request, 2026-12-30). Only test tools changed; the agent still uses Luna.
+
+- 663 conversations for each: sample 17 whole, and the 63 of samples 14 to 16 that went wrong then. All are asked again, Luna's too, since the server changed after they were recorded.
+- Estimate, from sample 17 and OpenAI's prices on 2026-12-30: about US$ 1.10 to 1.50 for the three. One limit covers them all, and it stops before passing it.
+- Rehearsed with a stand-in for OpenAI and a false key: the requests differ only in model, thinking and room for it, a second run asks nothing again, and the limit stops it. Terra itself was never asked.
+- Limits: the server's rules were written after Luna's mistakes on these same samples, which favours Luna. With so few mistakes left, only a large difference will show. The options lookup is off, as in samples 16 and 17, while the real agent still has it.
+- Next: a paid run, only with the owner's approval, starting with `--first 5`.
+
 ## iFood commission
 
 Done on 2026-12-30 (owner request), unreleased. Migration `202612300010_channel_fee` adds one empty table. Rules in [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
