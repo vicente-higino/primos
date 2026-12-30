@@ -63,7 +63,9 @@ test("a kitchen screen shows and changes only the stations a manager gave it", {
       assert.equal(response.status, 200)
       assert.equal((await response.json()).customer, "")
     }
-    assert.equal((await queue()).orders.length, 1, "Chapa is still open")
+    const { orders: [open] } = await queue()
+    // Chapa is the only one left on this screen, but Bebidas is not finished either. The screen is not told which.
+    assert.deepEqual([open.lastStation, open.stationTasks.map(t => [t.station, t.status])], [null, [["Grill", "pending"], ["Fryer", "ready"]]])
     const pick = (station: string) => db.ingredient.findFirstOrThrow().then(({ id }) => post("ingredients", screen, { action: "highlight", id, station, highlighted: true }))
     assert.equal((await pick("Fryer")).status, 200)
     assert.equal((await pick("Drinks")).status, 403)

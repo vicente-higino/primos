@@ -136,6 +136,9 @@ function Workspace() {
   const [menuProduct, setMenuProduct] = useState<string>()
   if (menuProduct && requestedView !== "menu") setMenuProduct(undefined)
   const [stockStart, setStockStart] = useState<StockStart>()
+  // The order or station a row of Gestão asked the next screen to show.
+  const [find, setFind] = useState<string>()
+  const forget = () => setFind(undefined)
   const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
   const [crmStart, setCrmStart] = useState<{ section: CustomerSection | PromotionSection; focus?: CrmFocus }>()
   // Someone else's login and PIN for a discount. Kept only until the order is sent.
@@ -360,9 +363,9 @@ function Workspace() {
       {updates()}
       <Fragment key={visit}>{activeView === "finance" && canOpenFinance(access) ? finance
         : (activeView === "customers" && canOpenCustomers(access)) || (activeView === "promotions" && canOpenPromotions(access)) ? crmBoard(activeView)
-        : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={setActiveView} />
+        : activeView === "manager" && canOpenManagement(access) ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} open={(view, _section, find) => { setFind(find); setActiveView(view) }} />
         : access["delivery.own"] ? <CourierScreen orders={activeOrders} />
-        : access["kitchen.view"] ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
+        : access["kitchen.view"] ? <KitchenBoard start={find} leave={forget} canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
         : <Notice severity="info">Sua função não inclui telas de operação.</Notice>}</Fragment>
     </Page>
     <PageFooter version={version} />
@@ -678,7 +681,7 @@ function Workspace() {
           : activeView === "delivery"
           ? <DeliveryBoard correct={correct} plan={plan} newId={createLocalId} orders={orders.filter(o => !o.canceled)} couriers={couriers} access={access} areas={!terminal && access["delivery.areas"]}
               receive={!cashier ? undefined : dispatch ? id => { setDoneMessage(""); setReceiving(id) } : id => { setSelectedOrder(id); setActiveView("cash") }}
-              here={dispatch} start={deliveryTabs.find(tab => found?.view === "delivery" && tab === found.tab)} />
+              here={dispatch} find={find} leave={forget} start={deliveryTabs.find(tab => found?.view === "delivery" && tab === found.tab)} />
           : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}
               access={access} edit={editProduct} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}/>
@@ -686,7 +689,7 @@ function Workspace() {
           ? finance
           : canOpenManagement(access) && activeView === "manager"
           ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} crm={(section) => { setCrmStart({ section }); setActiveView(["offers", "coupons", "campaigns", "calendar", "simulator", "results", "limits"].includes(section) ? "promotions" : "customers") }} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
-              stockAlert={stockAlert} open={(view, section) => { setStockStart(section); setActiveView(view) }} />
+              stockAlert={stockAlert} open={(view, section, find) => { setStockStart(section); setFind(find); setActiveView(view) }} />
           : (activeView === "customers" && !terminal && canOpenCustomers(access)) || (activeView === "promotions" && !terminal && canOpenPromotions(access))
           ? crmBoard(activeView)
           : (counter || cashier) && activeView === "cash"
@@ -694,8 +697,8 @@ function Workspace() {
               finished={orders.filter(o => o.status === "completed")} staff={staff} drawer={cash} initialOrder={selectedOrder}
               afterPay={afterPay?.id === selectedOrder ? afterPay : undefined} paid={returnAfterPay} />
           : access["kitchen.view"] && activeView === "kitchen"
-          ? <KitchenBoard canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
-          : <OrdersBoard {...orderActions} started={started}
+          ? <KitchenBoard start={find} leave={forget} canWaste={!terminal && (access["stock.waste"] || access["stock.manage"])} orders={activeOrders} canAdvance={access["kitchen.advance"]} canMark={access["ingredients.availability"]} canProduce={!terminal && (access["stock.produce"] || access["stock.manage"])} stockVersion={menu?.stockVersion} />
+          : <OrdersBoard {...orderActions} started={started} find={find} leave={forget}
               customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}

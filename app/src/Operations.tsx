@@ -1,15 +1,18 @@
+import { useMemo } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { atNextService, buySoon, withoutForecast, type ForecastView } from "./forecast"
 import { healthWarnings, type HealthView } from "./health"
+import { attention, kitchenTotals, needsHelp, readyWait, stationLoads } from "./kitchenFlow"
 import { useLive } from "./live"
 import type { ManagerProps } from "./ManagerPanel"
 import { Notice } from "./Shell"
 import { permissions } from "./staff"
 import { financialDate } from "./finance"
+import { packingStation } from "./stations"
 import { daysUntil, expirySoonDays, expiryText } from "./stock"
-import { managementPanel, managementRow, summaryClass } from "./styles"
-import { timeUntil, warningMinutes } from "./ticketLabels"
+import { managementPanel, managementRow } from "./styles"
+import { duration, lateLabel, soonLabel } from "./ticketLabels"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
@@ -45,11 +48,75 @@ function Expiring({ view, today, open }: { view?: ForecastView; today: string; o
   </div>
 }
 
+const line = "min-h-[52px] w-full justify-between gap-3 border-0 border-t border-solid border-rule rounded-none px-1 py-2 text-left leading-snug"
+const stacked = " max-[1000px]:flex-col max-[1000px]:items-start max-[1000px]:gap-0"
+/** Rows of what needs attention before the rest is only counted. */
+const listed = 6
+
+/** The kitchen and the finished orders as they are now, from the live list. Every row opens where it is solved. */
+function Now({ orders, open, kitchen, listed: sees }: Pick<ManagerProps, "orders" | "open"> & { /** May open Cozinha. */ kitchen: boolean; /** May open Pedidos and Entregas. */ listed: boolean }) {
+  const { clock, paper } = useLive()
+  const { stations, stationName } = useStations()
+  const totals = useMemo(() => kitchenTotals(orders, clock), [orders, clock])
+  // On paper nobody says what each station finished, so only orders are shown.
+  const loads = useMemo(() => paper ? [] : stationLoads(orders, stations, clock).filter(load => load.waiting + load.preparing + load.blocked), [paper, orders, stations, clock])
+  const help = needsHelp(loads)
+  const urgent = useMemo(() => attention(orders, clock, stationName, paper).filter(item => sees || item.order.status !== "ready"), [orders, clock, stationName, paper, sees])
+  const waits = sees ? orders.flatMap(order => readyWait(order, clock) ?? []) : []
+  const [free, assigned, pickups] = [waits.filter(w => w.step === "courier"), waits.filter(w => w.step === "leave" || w.step === "payment"), waits.filter(w => w.step === "pickup")].map(list => list.length)
+  const oldest = Math.max(0, ...waits.map(wait => wait.minutes ?? 0))
+  return <div className={`mt-4 grid items-start gap-x-8 gap-y-5 border-b border-rule pb-4 max-[760px]:grid-cols-1 ${paper ? "grid-cols-1" : "grid-cols-2"}`}>
+    <div>
+      <div className={managementRow}>
+        <div><b>Cozinha · {totals.active} {totals.active === 1 ? "pedido ativo" : "pedidos ativos"}</b>
+          {!paper && <small>{totals.preparing} em preparo{totals.single > 0 && ` · ${totals.single} ${totals.single === 1 ? "aguarda" : "aguardam"} só uma estação`}</small>}
+        </div>
+        <Button onClick={() => open(kitchen ? "kitchen" : "orders")}>{kitchen ? "Ver cozinha" : "Abrir pedidos"}</Button>
+      </div>
+      <div className="flex flex-wrap gap-x-5 pb-3 font-semibold">
+        <span className={totals.late ? "text-danger" : ""}>{lateLabel(totals.late)}</span>
+        <span className={totals.soon ? "text-warning" : ""}>{soonLabel(totals.soon)}</span>
+      </div>
+      {loads.length > 0 && <ul aria-label="Estações agora" className="p-0">
+        {loads.map(load => {
+          const content = <><span className="min-w-0"><b>{stationName(load.station)}</b>{" "}{load.station === help && <b className="ml-1 rounded bg-[#fbe3c4] px-1.5 py-0.5 text-[.86rem] text-[#6e3505]">Precisa de ajuda</b>}
+            <span className="block font-normal text-muted">{load.station === packingStation
+              ? [load.waiting && `${load.waiting} para embalar`, load.preparing && `${load.preparing} embalando`, load.blocked && `${load.blocked} aguardando outras estações`].filter(Boolean).join(" · ")
+              : [load.waiting && `${load.waiting} na fila`, load.preparing && `${load.preparing} em preparo`, load.only && `${load.only} ${load.only === 1 ? "aguarda" : "aguardam"} só ela`].filter(Boolean).join(" · ")}</span></span>
+            {load.late + load.soon > 0 && <span className="flex shrink-0 flex-col max-[1000px]:flex-row max-[1000px]:gap-x-3 min-[1001px]:text-right">{load.late > 0 && <b className="block text-danger">{lateLabel(load.late)}</b>}{load.soon > 0 && <span className="block text-warning">{soonLabel(load.soon)}</span>}</span>}</>
+          return <li key={load.station}>{kitchen ? <Button variant="text" className={line + stacked} onClick={() => open("kitchen", undefined, load.station)}>{content}</Button>
+            : <div className={line + stacked + " flex items-center"}>{content}</div>}</li>
+        })}
+      </ul>}
+    </div>
+    {/* On a phone the orders to look at come before the list of stations. */}
+    <div className="max-[760px]:order-first">
+      {sees && <div className={managementRow}>
+        <div><b>Prontos aguardando · {waits.length}</b>
+          <small className={free ? "font-semibold text-warning!" : ""}>{free} sem entregador</small>
+          <small>{assigned} aguardando saída · {pickups} para retirada</small>
+          {oldest > 0 && <small>Mais antigo há {duration(oldest)}</small>}
+        </div>
+        <Button onClick={() => open("delivery")}>Ver entregas</Button>
+      </div>}
+      {urgent.length > 0 && <section aria-label="Precisam de atenção" className="pt-3">
+        <Typography variant="h3" className="pb-2 text-[1.05rem] font-bold">Precisam de atenção · {urgent.length}</Typography>
+        <ul className="p-0">{urgent.slice(0, listed).map(({ order, tone, title, detail, place }) => {
+          const content = <span className="min-w-0"><b className="mr-1">#{order.number}</b>{" "}<b className={tone === "danger" ? "text-danger" : "text-warning"}>{title}</b>
+            {detail && <span className="block font-normal text-ink">{detail}</span>}</span>
+          return <li key={order.id}>{sees ? <Button variant="text" className={line} onClick={() => open(place, undefined, "#" + order.number)}>{content}<span aria-hidden="true">›</span></Button>
+            : <div className={line + " flex items-center"}>{content}</div>}</li>
+        })}</ul>
+        {urgent.length > listed && <small>Mais {urgent.length - listed} com atraso, prazo próximo ou espera longa</small>}
+      </section>}
+    </div>
+  </div>
+}
+
 type Props = ManagerProps & { refresh: number; section: (page: "Impressoras" | "Dados" | "Diagnóstico") => void }
 
 export default function Operations({ staff, orders, open, refresh, section }: Props) {
-  const { clock, online, lowStock, paper } = useLive()
-  const { stations, stationName } = useStations()
+  const { clock, online, lowStock, seenAt } = useLive()
   const access = permissions(staff)
   const canHealth = access["devices.manage"] || access["printers.manage"] || access["data.manage"]
   // One read for screens, printers and copies.
@@ -61,56 +128,11 @@ export default function Operations({ staff, orders, open, refresh, section }: Pr
   const problems = printing ? printing.failed + printing.uncertain + printing.retry : undefined
   const copy = health.data?.data?.backups
   const canKitchen = access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"])
-  const kitchen = orders.filter(order => !order.heldUntil && (order.status === "new" || order.status === "preparing"))
-  const urgent = kitchen.map(order => ({ order, minutes: timeUntil(order.promisedAt, clock) }))
-    .filter(item => item.minutes <= warningMinutes).sort((a, b) => a.minutes - b.minutes)
-  const late = urgent.filter(item => item.minutes < 0).length
-  const waiting = orders.filter(order => order.status === "ready" && order.delivery?.state === "waiting")
-  const assigned = orders.filter(order => order.status === "ready" && order.delivery?.state === "assigned")
   if (!canKitchen && !access["orders.view"] && !canHealth) return null
   return <section aria-label="Operação agora" className={managementPanel + " mb-5"}>
     <Typography variant="h2">Operação agora</Typography>
-    {!online && <Notice severity="warning">Sem conexão. Os números podem estar desatualizados.</Notice>}
-    {(canKitchen || access["orders.view"]) && <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 border-b border-rule pb-3 max-[760px]:grid-cols-1">
-      <div>
-        <div className={managementRow}>
-          <div><b>Cozinha · {kitchen.length} na fila</b>
-            {!paper && <small>{kitchen.filter(order => order.status === "preparing").length} em preparo</small>}
-          </div>
-          <Button onClick={() => open(canKitchen ? "kitchen" : "orders")}>{canKitchen ? "Ver cozinha" : "Abrir pedidos"}</Button>
-        </div>
-        <div className="flex flex-wrap gap-x-5 font-semibold">
-          <span className={late ? "text-danger" : ""}>Em atraso · {late}</span>
-          <span className={urgent.length > late ? "text-warning" : ""}>Prazo em até {warningMinutes} min · {urgent.length - late}</span>
-        </div>
-        {urgent.slice(0, 3).map(({ order, minutes }) => <div key={order.id} className={managementRow}>
-          <span>#{order.number}{!paper && " · " + order.stationTasks.filter(task => task.status !== "ready").map(task => stationName(task.station)).join(", ")}</span>
-          <b className={minutes < 0 ? "text-danger" : "text-warning"}>{minutes < 0 ? -minutes + " min de atraso" : minutes ? "Em " + minutes + " min" : "Prazo agora"}</b>
-        </div>)}
-        {urgent.length > 3 && <small>Mais {urgent.length - 3} com prazo próximo ou vencido</small>}
-        {late > 0 && !paper && <details>
-          <summary className={summaryClass}>Tarefas em atraso por estação</summary>
-          {stations.map(station => {
-            const tasks = urgent.filter(({ minutes, order }) => minutes < 0 &&
-              order.stationTasks.some(task => task.station === station && task.status !== "ready"))
-            return tasks.length > 0 && <div className={managementRow} key={station}>
-              <span>{stationName(station)} ({tasks.length})</span>
-              <b>#{tasks[0].order.number} · {-tasks[0].minutes} min</b>
-            </div>
-          })}
-        </details>}
-      </div>
-      {access["orders.view"] && <div>
-        <div className={managementRow}>
-          <div><b>Entregas prontas · {waiting.length + assigned.length}</b>
-            <small>{assigned.length} com entregador</small>
-          </div>
-          <Button onClick={() => open("delivery")}>Ver entregas</Button>
-        </div>
-        <b className={waiting.length ? "text-warning" : ""}>Sem entregador · {waiting.length}</b>
-        {waiting.length > 0 && <small>{waiting.slice(0, 5).map(order => "#" + order.number).join(", ")}{waiting.length > 5 && "…"}</small>}
-      </div>}
-    </div>}
+    {!online && <Notice severity="warning">Sem conexão. Números{!!seenAt && " das " + new Date(seenAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, podem estar desatualizados.</Notice>}
+    {(canKitchen || access["orders.view"]) && <Now orders={orders} open={open} kitchen={canKitchen} listed={access["orders.view"]} />}
     {access["orders.view"] && <div className={managementRow}>
       <span className={lowStock ? "font-semibold text-warning" : ""}>Estoque no mínimo ou abaixo · {lowStock} {lowStock === 1 ? "ingrediente" : "ingredientes"}</span>
       {access["stock.manage"] && <Button onClick={() => open("stock")}>Ver estoque</Button>}

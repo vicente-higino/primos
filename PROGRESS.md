@@ -18,7 +18,45 @@ Defaults of mine: 30-day window, 5 points for a falling margin, 10 units, 60% of
 
 Known limits: the iFood commission is not recorded; choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
 
+Verified on 2026-12-29 with fictional data: every suite `npm test -- changed` picked, on its own server and database, with emulated touch and mouse. Over a year of 36,000 orders a compared month takes 0.4 s, the alerts 0.5 s and the whole year 2.1 s (`profitability-performance`). `live desktop 1` failed once under load, in `option-prices`, and passed alone. Not tried on physical devices or with the restaurant's data.
+
 Next worth doing, not started: record the iFood commission as a fee of that channel, and let the owner set a target margin per category.
+
+## Kitchen: what holds orders, warnings and ready orders
+
+Done on 2026-12-29 (owner request), unreleased. No migration, no new request to the server. Rules and limits in [docs/kitchen-flow.md](docs/kitchen-flow.md).
+
+- **One calculation** (`kitchenFlow.ts`) for Cozinha, KDS, Pedidos, Entregas and Gestão. Before, each counted in its own way: "na fila" on a KDS included started and blocked tickets, and an order late at three stations counted three times.
+- **Levels:** 5 minutes, the minute itself, late, and critical from 10 minutes, the same on every screen. "Prazo agora" used to last an instant, and one second late already said "1 min de atraso". **Tempos** follows the same limits, so the share after the deadline drops slightly.
+- **Embalagem:** what can be packed comes first, also on a screen of its own. Blocked tickets lose the late colours and count apart.
+- **Tickets:** **Última estação · Libera o pedido**, and how long finished food has waited. Tickets keep their places while the list is touched, and ignore taps for a moment after moving.
+- **Entregas and Pedidos:** how long a packed order has waited, and Pedidos warns before the deadline.
+- **Operação agora:** stations, **Precisa de ajuda**, **Precisam de atenção** and ready orders waiting. Rows open the order or the station.
+- **On paper:** only the orders, never the stations.
+
+The preparation trial is untouched: both buttons, when editing locks and **Cozinha cheia no prazo** stay as they were.
+
+Defaults of mine: 5 minutes without a courier, a delivery flagged from its trip plus 5 minutes, the order of the reasons for **Precisa de ajuda**, and the 2.5 and 0.4 seconds of the queue.
+
+Known limits: **Há N min** on a ticket still counts from the order's creation, also for one that was scheduled. On paper an unpaid table shows as late after it was served. The seconds of the queue were chosen without a cook trying them. [Checks in the restaurant](ON-SITE-CHECKS.md#kitchen-queue-and-warnings).
+
+Verified on 2026-12-29 with fictional data: unit tests and all 106 suites `npm test -- changed` picked, with emulated touch and mouse. With 100 open orders, 180 tickets on one screen, new data was drawn in 23 ms on this computer and in about 290 ms with its processor slowed six times. No physical tablet was used.
+
+## WhatsApp: the list of conversations
+
+Done on 2026-12-29 (owner request). Not released. Migration `202612290020_whatsapp_waiting_since` adds one column.
+
+- **Fixed:** the screen read only the latest 150 conversations, so an older one could ring in the alert and be nowhere. The review of corrections could not open one either. Any conversation now opens by its id, and an erased one says so.
+- **Waiting time:** **Aguardando há 3 min**, the longest first, marked from 5 and 15 minutes. More messages never start it again.
+- **Filters:** **Precisam da equipe**, **Minhas conversas**, **Aguardando aprovação**, **Envios para conferir** and **Todas**, with the count of all conversations and pages of 50.
+- **Search:** name, phone or order number, in every conversation.
+- **While it refreshes:** the open conversation, what was typed and the place in the messages stay. A typed answer also waits while another conversation is opened, until the page is reloaded.
+
+Defaults of mine: 5 and 15 minutes, 50 for each page, and customers silent for more than 24 hours stay in the list without ringing. See [the runbook](docs/whatsapp-production.md#the-list-of-conversations).
+
+Verified on 2026-12-29: the 87 suites `npm test -- changed` picked, including the WhatsApp ones and the new `whatsapp-inbox`, with emulated touch and mouse from 320 to 1366 px. Not tried with a real conversation or on a physical device.
+
+Next: review the two limits after a week of real use, and decide whether waits of days should leave the list by themselves.
 
 ## WhatsApp: the open question after a discount answer
 

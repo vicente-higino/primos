@@ -32,7 +32,7 @@ import { lockDraft } from "./drafts.ts"
 import { kitchenLoad } from "./load.ts"
 import { markReady } from "./ready.ts"
 import { paperKitchen } from "./stations.ts"
-import { kitchenLines, ticketStations } from "../src/kitchen.ts"
+import { kitchenLines, lastStation, ticketStations } from "../src/kitchen.ts"
 import { kitchenDelay } from "../src/times.ts"
 import type { Access } from "../src/permissions.ts"
 import type { Terminal } from "../src/terminals.ts"
@@ -51,7 +51,7 @@ type Tx = Prisma.TransactionClient
 const include = {
   marketplace: { select: { displayId: true, state: true } },
   lines: { orderBy: { position: "asc" } },
-  stationTasks: { where: { active: true }, select: { station: true, status: true }, orderBy: { stationInfo: { position: "asc" } } },
+  stationTasks: { where: { active: true }, select: { station: true, status: true, updatedAt: true }, orderBy: { stationInfo: { position: "asc" } } },
   benefits: benefitShape,
   online: { select: { code: true, payBy: true, pixSaidAt: true } },
 } satisfies Prisma.OrderInclude
@@ -100,7 +100,10 @@ function present(row: Prisma.OrderGetPayload<{ include: typeof include }>, paid 
     ...(row.marketplace ? { marketplace: { displayId: row.marketplace.displayId, ...(row.marketplace.state === "canceled" ? { canceled: true } : {}) } } : {}), ...(row.onlinePaid ? { onlinePaid: true } : {}),
     ...(row.heldUntil && !row.canceledAt ? { heldUntil: row.heldUntil.toISOString() } : {}),
     ...(row.awaitingPix && !row.canceledAt && row.online?.payBy ? { pix: { code: row.online.code, payBy: row.online.payBy.toISOString(), ...(row.online.pixSaidAt ? { saidAt: row.online.pixSaidAt.toISOString() } : {}) } } : {}),
-    id, number, source, orderType, customer: customerName(customer), status, stationTasks, paid, customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
+    id, number, source, orderType, customer: customerName(customer), status, paid,
+    // A task is written only when its state changes, so a ready one keeps the moment it was finished.
+    stationTasks: stationTasks.map(task => ({ station: task.station, status: task.status, ...(task.status === "ready" ? { readyAt: task.updatedAt.toISOString() } : {}) })),
+    customerId: row.customerId ?? undefined, revision: row.revision, canceled: !!row.canceledAt, menuVersion: row.menuVersion ?? undefined,
     contactPhone: row.contactPhone ?? undefined, preferredMethod: row.preferredMethod ?? undefined, ...(row.notes ? { notes: row.notes } : {}),
     ...presentBenefits(row),
     total: row.total.toNumber(), createdAt: row.createdAt.toISOString(), promisedAt: row.promisedAt.toISOString(),
@@ -219,10 +222,14 @@ function listed(rows: Prisma.OrderGetPayload<{ include: typeof detailed }>[]) {
   })
 }
 
-/** What a kitchen screen receives: the open work of its stations, without customer or payment data. */
+/**
+ * What a kitchen screen receives: the open work of its stations, without customer or payment data. Of the stations it
+ * does not show it learns only that all of them finished, never which they are or when.
+ */
 export function stationView(order: RestaurantOrder, stations: Station[]): RestaurantOrder {
+  const last = lastStation(order)
   return {
-    ...order, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, benefits: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
+    ...order, lastStation: last && stations.includes(last) ? last : null, contactPhone: undefined, preferredMethod: undefined, customerId: undefined, corrections: undefined, receipt: undefined, courtesy: undefined, benefits: undefined, customer: "", total: 0, paid: undefined, onlinePaid: undefined, delivery: undefined,
     // With several stations each line keeps what every one of them finished, and the screen splits it into tickets.
     lines: stations.length === 1 ? kitchenLines(order.lines, stations[0])
       : order.lines.filter(line => stations.some(station => kitchenLines([line], station).length)),

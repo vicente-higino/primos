@@ -55,6 +55,14 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 - [ ] On each kitchen tablet, tap the sound button, send a test order from the cashier and check that the sound is loud enough during service. Reload the page and check that one tap brings the sound back.
 
+## Kitchen queue and warnings
+
+- [ ] On the real kitchen tablet, from where the cook stands: read the number, the minutes late, **Última estação** and the red strip, also in the kitchen's light.
+- [ ] With wet or greasy hands during a busy hour, tap **Iniciar preparo** and **Marcar como pronto** while orders arrive. No tap may reach another ticket, and a tap that was ignored should not annoy.
+- [ ] Finish two of three stations of one order. The third shows **Última estação**, and Embalagem moves the order to the front with its sound.
+- [ ] Unplug the network cable of a kitchen tablet for a minute. It pauses, says the time of its data and comes back by itself.
+- [ ] After a busy night, ask whether **Precisa de ajuda** pointed at the right station, and whether 5 and 10 minutes are right for ready orders.
+
 ## HTTPS and couriers (Milestones 14, 55)
 
 - [ ] On the router, reserve the PC's address and add the local DNS entry.

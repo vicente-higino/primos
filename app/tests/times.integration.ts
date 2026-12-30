@@ -129,9 +129,9 @@ test("reopened and canceled orders are left out and counted", options, async () 
   await clear()
 })
 
-test("late and last-minute tickets match the kitchen's five-minute warning", options, async () => {
+test("late and last-minute tickets match the kitchen's deadline levels", options, async () => {
   // Ready 10 minutes after creation, against deadlines around the warning's edges.
-  const deadlines = [9.99, 10, 12, 15, 15.01, 30]
+  const deadlines = [9, 9.01, 10, 15, 15.01, 30]
   const ready = Date.now()
   for (const [i, promised] of deadlines.entries()) await shift(1, ago(100 + i * 10), 4, 6, promised)
   const row = (await times())!

@@ -78,12 +78,36 @@ export function dependencies(order: RestaurantOrder, station: Station) {
     : []
 }
 
+/** The kitchen has it and has not finished it. Scheduled orders and those waiting for a Pix are not there yet. */
+export function inKitchen(order: RestaurantOrder) {
+  return !order.canceled && !order.heldUntil && !order.pix && (order.status === "new" || order.status === "preparing")
+}
+
+/**
+ * The station holding a whole order: every other preparation is ready and only this one is not. Orders with a single
+ * preparation station have none, since nothing else is waiting for it. Embalagem never holds the others.
+ */
+export function lastStation(order: Pick<RestaurantOrder, "stationTasks" | "lastStation">): Station | undefined {
+  if (order.lastStation !== undefined) return order.lastStation ?? undefined
+  const prep = order.stationTasks.filter(task => task.station !== packingStation)
+  const open = prep.filter(task => task.status !== "ready")
+  return open.length === 1 && prep.length > 1 ? open[0].station : undefined
+}
+
+const dueMinute = (order: RestaurantOrder) => Math.floor(Date.parse(order.promisedAt) / 60_000)
+
+/**
+ * Tickets in the order to work on them: what can be done now before what waits for other stations, then the earliest
+ * deadline, which puts the latest first. Within the same minute, the ticket that frees a whole order, then the oldest.
+ * Nothing here depends on the time, so tickets never change places only because minutes pass.
+ */
 export function kitchenQueue(orders: RestaurantOrder[]) {
-  return orders.flatMap(order => order.heldUntil || order.status === "ready" || order.status === "completed" ? [] :
+  return orders.flatMap(order => !inKitchen(order) ? [] :
     order.stationTasks.filter(task => task.status !== "ready").map(task => ({
-      order, ...task, blocked: dependencies(order, task.station).length > 0,
+      order, ...task, blocked: dependencies(order, task.station).length > 0, last: lastStation(order) === task.station,
     })))
     .sort((a, b) => Number(a.blocked) - Number(b.blocked)
+      || dueMinute(a.order) - dueMinute(b.order) || Number(b.last) - Number(a.last)
       || Date.parse(a.order.promisedAt) - Date.parse(b.order.promisedAt)
       || Date.parse(a.order.createdAt) - Date.parse(b.order.createdAt))
 }

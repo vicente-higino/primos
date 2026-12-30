@@ -3,10 +3,10 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import type { RestaurantOrder } from "./domain"
 import { healthWarnings, type HealthView } from "./health"
+import { kitchenTotals, readyWait } from "./kitchenFlow"
 import { useLive } from "./live"
 import { managementAreas, openPages, openStoreTabs, storeGroups, storeLabel, type ManagementPage, type Place } from "./management"
 import type { ManagerData } from "./manager"
-import { isLate } from "./orderQueue"
 import type { Access } from "./permissions"
 import { managementPanel } from "./styles"
 import { money } from "./ticketLabels"
@@ -39,13 +39,12 @@ function Figure({ label, value, note, tone = "" }: { label: string; value: strin
 /** The day in one line. Hoje has the details. */
 function Day({ data, orders, access, open }: { data?: ManagerData; orders: RestaurantOrder[]; access: Access; open: () => void }) {
   const { clock } = useLive()
-  const kitchen = orders.filter(o => !o.heldUntil && (o.status === "new" || o.status === "preparing"))
-  const late = kitchen.filter(o => isLate(o, clock)).length
-  const waiting = orders.filter(o => o.status === "ready" && o.delivery?.state === "waiting").length
+  const { active, late } = kitchenTotals(orders, clock)
+  const waiting = orders.filter(o => readyWait(o, clock)?.step === "courier").length
   return <section aria-label="Resumo do dia" className={`${managementPanel} mb-5 grid grid-cols-4 items-center gap-4 max-[760px]:grid-cols-2`}>
     <Figure label="Vendas do dia" value={data?.report ? money(data.report.total) : data?.blind ? "Após fechar o caixa" : "…"} tone={data?.report ? "text-ok" : ""} />
     {access["orders.view"] && <>
-      <Figure label="Na cozinha" value={kitchen.length + (kitchen.length === 1 ? " pedido" : " pedidos")} note={late ? late + " em atraso" : undefined} />
+      <Figure label="Na cozinha" value={active + (active === 1 ? " pedido" : " pedidos")} note={late ? late + " em atraso" : undefined} />
       <Figure label="Sem entregador" value={waiting + (waiting === 1 ? " entrega" : " entregas")} tone={waiting ? "text-warning" : ""} />
     </>}
     <div><Button onClick={open}>Ver o dia</Button></div>

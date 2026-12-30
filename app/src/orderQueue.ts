@@ -1,14 +1,15 @@
 import type { RestaurantOrder } from "./domain.ts"
+import { inKitchen } from "./kitchen.ts"
 import { elapsedMinutes, timeUntil } from "./ticketLabels.ts"
 
-/** Open orders past their deadline that the kitchen has not finished. Ready orders wait for handoff instead. */
+/** Orders in the kitchen past their deadline. Ready ones wait for handoff instead, and scheduled ones are not there yet. */
 export function isLate(order: RestaurantOrder, clock: number) {
-  return !order.canceled && order.status !== "completed" && order.status !== "ready" && timeUntil(order.promisedAt, clock) < 0
+  return inKitchen(order) && timeUntil(order.promisedAt, clock) < 0
 }
 
 /** In a kitchen that works on paper, an order it already has: Pronto, the handoff or the departure may finish it. */
 export function cookingOnPaper(order: RestaurantOrder, paper?: boolean) {
-  return !!paper && !order.canceled && !order.heldUntil && (order.status === "new" || order.status === "preparing")
+  return !!paper && inKitchen(order)
 }
 
 /** Orders whose next step happens in Pedidos or the Caixa, not in Entregas: ready ones and, on paper, any the kitchen has. */
@@ -30,6 +31,8 @@ export function readyMinutes(order: RestaurantOrder, clock: number) {
 
 /** From this many minutes waiting, a ready order is flagged: the food is getting cold. */
 export const readyWaitAlert = 10
+/** Sooner for a delivery nobody was chosen for, since the courier still has to come. */
+export const noCourierAlert = 5
 
 /**
  * Queue order for Pedidos: ready first, longest wait first, then late, then by deadline.

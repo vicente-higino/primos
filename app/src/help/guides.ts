@@ -84,7 +84,7 @@ const list = [
 
   // Pedidos online
   { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir", steps: [
-    "Em **WhatsApp**, comece por **Precisam da equipe**. A linha em vermelho diz o que falta.",
+    "Em **WhatsApp**, comece por **Precisam da equipe**. Quem espera há mais tempo vem primeiro. A linha em vermelho diz o que falta, e o tempo fica vermelho depois de 15 minutos.",
     "Abra a conversa e toque em **Assumir atendimento**. O atendente virtual para de responder nela.",
     "Escreva em **Resposta** e toque em **Enviar** ou aperte Enter. Para pular uma linha, use Shift+Enter. Se responder pelo celular, ele também para sozinho.",
     "Se o cliente pedir para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. O atendente virtual não faz a alteração.",
@@ -122,14 +122,20 @@ const list = [
     "Confira e toque em **Sim, descartar**. A conversa e os pedidos registrados ficam no histórico.",
     "Se foi por engano, toque em **Desfazer** antes de a conversa mudar. Confira o pedido de novo, pois o resumo antigo perdeu a validade.",
   ], wrong: "Com pagamento em andamento, não é possível descartar. Para cancelar um pedido registrado, abra o pedido pelo número." },
+  { id: "whatsapp-find", title: "Encontrar uma conversa no WhatsApp", at: ["messaging"], any: ["messaging.view"], words: "buscar procurar pesquisar antiga nome telefone número pedido filtro minhas", steps: [
+    "Em **WhatsApp**, escreva o nome, o telefone ou o número do pedido em **Buscar conversa**. A busca olha todas as conversas, também as antigas.",
+    "Para ver só o pedido, e não telefones parecidos, escreva com #, como #1057.",
+    "Toque na conversa. Ao voltar, a busca continua como estava. **Limpar** mostra a lista de novo.",
+    "Sem buscar, **Minhas conversas** mostra as que estão com você, e **Todas** mostra as mais recentes. **Próxima página** leva às mais antigas.",
+  ], wrong: "Um número de mais de uma pessoa não aparece pelo nome do cadastro. Busque pelo telefone ou pelo nome do WhatsApp." },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar", steps: [
-    "Em **WhatsApp**, abra a conversa com **Resposta para aprovar**.",
+    "Em **WhatsApp**, toque em **Aguardando aprovação** e abra a conversa.",
     "Leia o que o cliente escreveu e confira itens, endereço e total.",
     "Se estiver certo, toque em **Enviar resposta**. Ela vence em 15 minutos.",
     "Se estiver errado, toque em **Descartar e assumir** e responda você.",
   ] },
   { id: "whatsapp-uncertain", title: "Resolver um envio sem confirmação no WhatsApp", at: ["messaging"], any: ["messaging.recover"], words: "não entregue falhou repetir duplicada", steps: [
-    "Em **WhatsApp**, abra a conversa com **Envio para conferir**.",
+    "Em **WhatsApp**, toque em **Envios para conferir** e abra a conversa.",
     "Procure a mensagem na mesma conversa, no celular do restaurante.",
     "Se ela estiver lá, toque em **Chegou no celular**.",
     "Se não estiver, toque em **Enviar de novo** e confirme.",
@@ -206,10 +212,11 @@ const list = [
 
   // Cozinha
   { id: "prepare", title: "Preparar os pedidos", at: ["kitchen"], any: ["kitchen.advance"], words: "iniciar pronto fila comanda som", steps: [
-    "Comece pelo primeiro da fila: é o de prazo mais próximo.",
+    "Comece pelo primeiro da fila: é o de prazo mais próximo. Faixa vermelha cheia é atraso de 10 minutos ou mais.",
     "Toque em **Iniciar preparo**.",
+    "Em **Última estação · Libera o pedido**, as outras estações já terminaram e a comida delas está esperando.",
     "Quando terminar, toque em **Marcar como pronto**.",
-    "Na embalagem, o pedido só libera quando as outras estações terminam.",
+    "Na embalagem, comece por **Disponível para embalar**. Os que aguardam outras estações ficam no fim, com o nome de quem falta.",
   ], wrong: "Se a tela ficar sem conexão, a fila pausa e volta sozinha. Se não houver aviso sonoro, toque em **Tocar para ativar o som** ou **Som desligado**." },
   { id: "out-of-ingredient", title: "Avisar que um ingrediente acabou", at: ["kitchen"], any: ["ingredients.availability"], words: "falta esgotado sem", steps: [
     "Toque na faixa **Ingredientes**, acima da fila.",
@@ -289,7 +296,8 @@ const list = [
   ], wrong: "Tocou no entregador errado? Toque em **Desfazer**, no alto da lista. Mais tarde, use **Mais** e depois **Reatribuir** ou **Tirar entregador**. Em **Aguardam pagamento**, receba o pedido no caixa antes da saída." },
   { id: "delivery-late", title: "Ver as entregas atrasadas", at: ["delivery"], any: ["delivery.dispatch"], words: "atraso prazo tempo telefone cliente ligar", steps: [
     "Cada pedido mostra quanto falta para o prazo. Faltando 5 minutos ou menos fica amarelo, e atrasado fica vermelho.",
-    "Toque em **fora do prazo**, no alto da tela, para ver só os atrasados.",
+    "**Pronto há** mostra quanto a comida já esperou. Fica em destaque com 5 minutos sem entregador ou 10 aguardando a saída.",
+    "Toque em **atrasados**, no alto da tela, para ver só os atrasados.",
     "Para ligar ao cliente, toque em **Mais** no pedido e depois no telefone.",
     "Toque em **Limpar filtros** para voltar à lista toda.",
   ] },

@@ -10,6 +10,6 @@ export default function WhatsappAlert({ open, hidden }: { open: () => void; hidd
   if (!whatsapp || (!people && !whatsapp.problems && !whatsapp.alert)) return null
   if (hidden) return <div className="mb-3 flex justify-end"><SoundButton sound={sound} /></div>
   const parts = [whatsapp.waiting > 0 && `${whatsapp.waiting} ${whatsapp.waiting === 1 ? "cliente espera" : "clientes esperam"} a equipe`, whatsapp.approvals > 0 && `${whatsapp.approvals} ${whatsapp.approvals === 1 ? "resposta para aprovar" : "respostas para aprovar"}`,
-    whatsapp.problems > 0 && `${whatsapp.problems} ${whatsapp.problems === 1 ? "envio para conferir" : "envios para conferir"}`, whatsapp.alert].filter(Boolean)
+    whatsapp.problems > 0 && `${whatsapp.problems} ${whatsapp.problems === 1 ? "conversa com envio para conferir" : "conversas com envio para conferir"}`, whatsapp.alert].filter(Boolean)
   return <Notice severity={people ? "error" : "warning"} role="alert" action={<Button onClick={open}>Ver conversas</Button>}>WhatsApp · {parts.join(" · ")}</Notice>
 }

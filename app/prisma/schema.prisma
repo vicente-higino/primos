@@ -3047,6 +3047,8 @@ model WaChat {
   leaseUntil  DateTime?    @db.Timestamptz(3)
   /// Last message of the customer. Free text may only be sent for 24 hours after it.
   inboundAt   DateTime?    @db.Timestamptz(3)
+  /// Since when they wait for the team, also while an answer waits for approval. Kept until somebody answers, whatever they write meanwhile.
+  waitingSince DateTime?   @db.Timestamptz(3)
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   messages    WaMessage[]
   quotes      WaQuote[]

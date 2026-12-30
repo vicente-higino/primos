@@ -361,7 +361,9 @@ export const officeGuides = [
     "Volte ao diagnóstico e toque em **Atualizar** ou aguarde 15 segundos.",
   ] },
   { id: "today", title: "Acompanhar o dia", at: ["manager/Hoje"], words: "painel resumo atraso alerta", steps: [
-    "Em **Operação agora**, veja pedidos, atrasos e avisos.",
+    "Em **Operação agora**, veja a cozinha, os pedidos prontos que ainda esperam e os avisos.",
+    "**Precisa de ajuda** marca a estação com mais atrasos. Toque nela para abrir a fila.",
+    "Em **Precisam de atenção**, os piores vêm primeiro. Toque no pedido para abri-lo em Pedidos ou Entregas.",
     "Toque no botão de um aviso para ir direto ao que precisa de atenção. **Ver validades** mostra o que vence em até 3 dias.",
     "Mais abaixo ficam as vendas do dia por forma de pagamento.",
     "Os números mudam sozinhos. Se houver falha, toque em **Atualizar**.",

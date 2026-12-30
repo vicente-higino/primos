@@ -49,7 +49,7 @@ export type ManagerProps = {
   /** Opens Financeiro at a section. Missing where it is not offered. */
   finance?: (section: Section, focus?: Focus) => void
   crm?: (section: CustomerSection | PromotionSection) => void
-  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockStart) => void
+  open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockStart, /** An order for Pedidos or Entregas, such as "#1248", or a station for Cozinha. */ find?: string) => void
 }
 const businessDay = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" })
 function Overview({ data, orders, drawer, open, staff }: ManagerProps & { data: NonNullable<ManagerData["report"]> }) {

@@ -32,6 +32,7 @@ test("ready, completed and canceled orders are never late", () => {
   assert.equal(isLate(order("b", { promisedAt: due, status: "ready" }), clock), false)
   assert.equal(isLate(order("c", { promisedAt: due, status: "completed" }), clock), false)
   assert.equal(isLate(order("d", { promisedAt: due, canceled: true }), clock), false)
+  assert.equal(isLate(order("e", { promisedAt: due, heldUntil: "2026-01-01T13:00Z" }), clock), false, "not in the kitchen yet")
 })
 
 test("only ready counter orders are handed off in Pedidos", () => {

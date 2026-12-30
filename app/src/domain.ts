@@ -10,6 +10,8 @@ export type StationTaskStatus = "pending" | "preparing" | "ready"
 export interface StationTask {
   station: Station
   status: StationTaskStatus
+  /** When the station finished, while it is ready. Missing when nobody recorded it. */
+  readyAt?: string
 }
 
 export interface OrderLine {
@@ -81,9 +83,14 @@ export interface RestaurantOrder {
   preparingAt?: string
   total: number
   stationTasks: StationTask[]
+  /**
+   * Only on a kitchen screen, which does not receive the other stations: its own station when that is the last one
+   * unfinished, or null. Elsewhere it is worked out from stationTasks. Read it through `lastStation`.
+   */
+  lastStation?: Station | null
 }
 
-export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "paid" | "delivery" | "courtesy" | "benefits"> & {
+export type NewRestaurantOrder = Omit<RestaurantOrder, "number" | "stationTasks" | "lastStation" | "paid" | "delivery" | "courtesy" | "benefits"> & {
   /** What to apply. The server works it out again and refuses another total. */
   benefits?: import("./crm/model.ts").BenefitRequest
   /** Checked by the route: who approved a staff discount beyond the actor's own permission. */

@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { ProfileInput } from "../../src/customers"
-import type { ChatPlace, Performance, ChatRow, ChatView, Entry, OrderDraft, OrderMethod, WhatsappCommand, WhatsappHealth, WhatsappOrder } from "../../src/whatsapp/model"
+import { chatFilters, type ChatFilter, type ChatPlace, type Performance, type ChatRow, type ChatView, type Entry, type OrderDraft, type OrderMethod, type WhatsappCommand, type WhatsappHealth, type WhatsappOrder } from "../../src/whatsapp/model"
 
 const now = Date.now(), at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
-const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", customer: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
-const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar" }), row(3, { name: "Bia Fictícia", approvals: 1 }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta" }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" }), row(6, { name: "Fornecedor Fictício", state: "human", muted: true })]
+const row = (id: number, extra: Partial<ChatRow>): ChatRow => ({ id, phone: "+551190000020" + id, name: "", customer: "", state: "agent", reason: "", assignee: null, version: 3, withdrawn: false, muted: false, since: null, last: { text: "Oi", mine: false, at: at(-id) }, problems: 0, approvals: 0, ...extra })
+const rows = [row(1, { name: "Ana Fictícia" }), row(2, { name: "Rui Fictício", state: "waiting", reason: "Alergia ou restrição alimentar", since: at(-3) }), row(3, { name: "Bia Fictícia", approvals: 1, since: at(-7) }), row(4, { problems: 1, state: "waiting", reason: "O cliente não recebeu a resposta", since: at(-18) }), row(5, { name: "Um nome fictício bem comprido para caber na tela pequena", state: "human", assignee: "gerente" }), row(6, { name: "Fornecedor Fictício", state: "human", muted: true })]
 const sent = (id: number, extra: Partial<Extract<Entry, { from: "agent" | "staff" }>>): Entry => ({ id: "s" + id, at: at(-1), body: "Confira o seu pedido:\n• 1× X-tudo · R$ 21,00\n\n*Total: R$ 21,00*", from: "agent", outboundId: id, state: "accepted", problem: "", actor: "", canResolve: false, ...extra })
 const entries: Record<number, Entry[]> = {
   1: [{ id: "m1", at: at(-3), body: "Um x-tudo pra retirar", from: "customer" }, sent(1, { state: "accepted" }), sent(2, { state: "read" })],
@@ -19,11 +19,27 @@ const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"
   place: { street: "Rua Fictícia", number: String(i + 1), complement: "", district: "Centro", city: "Nova Iguaçu", reference: i ? "" : "Portão azul" } }))
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
 const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false, ahead: true, types: both }, { id: "cash", name: "Dinheiro ao receber", cash: true, ahead: false, types: both }, { id: "pix", name: "Pix ao receber", cash: false, ahead: false, types: both }]
+/** As the server does it, in small. */
+const inFilter: Record<ChatFilter, (c: ChatRow) => boolean> = { needs: c => inFilter.approval(c) || inFilter.problems(c) || (!c.muted && c.state === "waiting"), mine: c => !c.muted && c.state === "human" && c.assignee === "gerente", approval: c => c.approvals > 0, problems: c => c.problems > 0, all: () => true }
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
   const chats = structuredClone(rows)
-  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats }
+  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats, searches: [] as string[], slow: 0, broken: false }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
+    /** The last chat of a page says where the next one starts. */
+    const listed = (found: ChatRow[], after: string | null | undefined) => {
+      const from = after ? found.findIndex(c => c.id === Number(after.split(".")[1])) + 1 : 0, chats = found.slice(from, from + 50)
+      return route.fulfill({ json: { chats, next: found.length > from + 50 ? "1." + chats.at(-1)!.id : null, counts: Object.fromEntries(Object.keys(chatFilters).map(f => [f, state.chats.filter(inFilter[f as ChatFilter]).length])), agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+    }
+    if (url.pathname.endsWith("/search")) {
+      const { text, after } = route.request().postDataJSON() as { text: string; after?: string }
+      state.searches.push(text)
+      if (state.broken) return route.fulfill({ status: 500, json: { error: "" } })
+      // The first letters answer last, as on a busy network.
+      if (state.slow && text.length < 3) await new Promise(done => setTimeout(done, state.slow))
+      return listed(state.chats.filter(c => plain(c.name + c.phone).includes(plain(text))), after).catch(() => {})
+    }
     if (route.request().method() === "POST") {
       if (state.refuse) return route.fulfill({ status: 409, json: { error: state.refuse } })
       const body = route.request().postDataJSON()
@@ -39,11 +55,13 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
     if (url.pathname.endsWith("/performance")) return route.fulfill({ json: figures })
     if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], places, more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
-      const chat = chats.find(r => r.id === Number(url.searchParams.get("id")))!
-      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const chat = state.chats.find(r => r.id === Number(url.searchParams.get("id")))
+      if (!chat) return route.fulfill({ status: 404, json: { error: "Conversa não encontrada." } })
+      const view: ChatView = { ...chat, draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id] ?? [], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
-    return route.fulfill({ json: { chats, agents: ["ana", "gerente"], health: { mode: "on", everyone: false, demo: false, problem: null, link: { phase: "ready", problem: "" }, heardAt: at(0), sendProblem: "", aiProblem: "", account: "active", quality: "GREEN", spentMicroUsd: 0, budgetMicroUsd: 10_000_000, sends: 3, sendLimit: 500, stopped: state.stopped, ...health } satisfies WhatsappHealth } })
+    const filter = (url.searchParams.get("filter") ?? "all") as ChatFilter, found = state.chats.filter(inFilter[filter])
+    return listed(["needs", "approval", "problems"].includes(filter) ? found.toSorted((a, b) => (a.since ?? "").localeCompare(b.since ?? "")) : found, url.searchParams.get("after"))
   })
   await page.goto("/tests/browser/whatsapp.html" + "?" + (only && "only=" + only) + more)
   return { calls, state }
@@ -102,7 +120,7 @@ test("the team finds who waits, answers, approves, resolves and stops", async ({
   await back()
   await tap(button(/^Todas/))
   await tap(button(/Um nome fictício/))
-  await tap(page.getByText("Com você", { exact: true }))
+  await tap(page.locator("summary", { hasText: "Com você" }))
   await expect(page.getByText("O atendente virtual volta sozinho 2 horas depois da última resposta da equipe.")).toBeVisible()
   await back()
   await page.screenshot({ path: info.outputPath("list.png"), fullPage: true })
@@ -363,4 +381,117 @@ test("the figures are only for whoever controls the agent", async ({ page }) => 
   await open(page, {}, "messaging.view,messaging.reply,orders.view")
   await expect(page.getByRole("button", { name: /^Precisam da equipe/ })).toBeVisible()
   await expect(page.getByRole("button", { name: "Desempenho", exact: true })).toHaveCount(0)
+})
+
+const wide = (page: Page) => page.viewportSize()!.width >= 800
+const reload = (page: Page) => page.evaluate(() => (window as unknown as { reload: () => void }).reload())
+const fits = async (page: Page) => {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const target of await page.locator("button:visible, summary:visible").all()) expect((await target.boundingBox())!.height, await target.innerText()).toBeGreaterThanOrEqual(47.5)
+}
+const crowd = (count: number) => Array.from({ length: count }, (_, i) => row(100 + i, { name: "Cliente " + (i + 1), phone: "+55119100" + String(i).padStart(5, "0") }))
+
+test("who waits longest comes first, with the reason, the time and who has the chat", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), list = page.getByRole("list", { name: "Lista de conversas" }), lines = list.getByRole("button")
+  await expect(lines).toHaveCount(3)
+  for (const [i, words] of [["(11) 90000-0204", "Aguardando há 18 min", "Envio para conferir · O cliente não recebeu a resposta", "Ninguém assumiu"], ["Bia Fictícia", "Aguardando há 7 min", "Resposta para aprovar", "Atendente virtual"], ["Rui Fictício", "Aguardando há 3 min", "Alergia ou restrição alimentar"]].entries())
+    for (const word of words) await expect(lines.nth(i)).toContainText(word)
+  expect(await list.locator("[data-wait]").evaluateAll(all => all.map(e => (e as HTMLElement).dataset.wait))).toEqual(["late", "long", "new"])
+  const filter = (name: string) => page.getByRole("group", { name: "Conversas", exact: true }).getByRole("button", { name })
+  for (const [name, count] of [["Precisam da equipe", 3], ["Minhas conversas", 1], ["Aguardando aprovação", 1], ["Envios para conferir", 1], ["Todas", 6]] as const) await expect(filter(name)).toHaveText(name + count)
+  await fits(page); await page.screenshot({ path: info.outputPath("needs.png"), fullPage: true })
+  await tap(filter("Minhas conversas")); await expect(lines).toHaveCount(1); await expect(lines.first()).toContainText("Com você")
+  await tap(filter("Aguardando aprovação")); await expect(lines).toHaveCount(1); await expect(lines.first()).toContainText("Bia")
+  await tap(filter("Envios para conferir")); await expect(lines.first()).toContainText("Envio para conferir")
+  state.chats.splice(0); await tap(filter("Precisam da equipe")); await expect(page.getByText("Ninguém espera a equipe agora.")).toBeVisible()
+})
+
+test("search looks everywhere, ignores answers that come late and stays when coming back", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), lines = page.getByRole("list", { name: "Lista de conversas" }).getByRole("button"), field = page.getByRole("searchbox", { name: "Buscar conversa" }), button = (name: string) => page.getByRole("button", { name, exact: true })
+  state.chats.push(...crowd(200), row(400, { name: "Conceição Antiga", phone: "+5511933334444" })); state.slow = 900
+  await field.fill("co"); await expect.poll(() => state.searches).toContain("co")
+  await field.fill("conceicao")
+  await expect(lines).toHaveCount(1); await expect(lines).toContainText("Conceição Antiga"); await expect(page.getByText("1 conversa encontrada")).toBeVisible()
+  await page.waitForTimeout(1100); await expect(lines).toHaveCount(1)
+  await expect(page.getByRole("group", { name: "Conversas", exact: true }).locator("[aria-pressed=true]")).toHaveCount(0)
+  // One request for each pause, not for each letter.
+  await field.fill(""); await expect(lines).toHaveCount(3); state.searches.splice(0); await field.pressSequentially("conceicao", { delay: 30 }); await expect(lines).toHaveCount(1); await expect.poll(() => state.searches).toEqual(["conceicao"])
+  await page.screenshot({ path: info.outputPath("search.png"), fullPage: true })
+  await tap(lines.first()); await expect(page.getByRole("log", { name: "Mensagens" })).toBeVisible()
+  if (!wide(page)) await tap(button("Voltar"))
+  await expect(field).toHaveValue("conceicao"); await expect(lines).toHaveCount(1)
+  await field.fill("ninguém assim"); await expect(page.getByText("Nenhuma conversa encontrada.")).toBeVisible(); await fits(page)
+  await page.screenshot({ path: info.outputPath("search-empty.png"), fullPage: true })
+  await tap(button("Limpar busca")); await expect(field).toHaveValue(""); await expect(page.getByRole("button", { name: /^Precisam da equipe/ })).toHaveAttribute("aria-pressed", "true"); await expect(lines.filter({ hasText: "Bia Fictícia" })).toBeVisible()
+  state.broken = true; await field.fill("ana"); await expect(page.getByText("Não foi possível buscar.")).toBeVisible()
+  state.broken = false; await tap(button("Tentar de novo")); await expect(lines.filter({ hasText: "Ana Fictícia" })).toBeVisible()
+})
+
+test("older conversations are pages away, and each stays open while others arrive", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), lines = page.getByRole("list", { name: "Lista de conversas" }).getByRole("button"), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  state.chats.push(...crowd(200)); await tap(button(/^Todas/)); await expect(lines).toHaveCount(50); await expect(button("Página anterior")).toHaveCount(0)
+  await tap(button("Próxima página")); await expect(lines.first()).toContainText("Cliente 45"); await expect(lines).toHaveCount(50)
+  await page.screenshot({ path: info.outputPath("page.png") })
+  await tap(lines.filter({ hasText: /^Cliente 60/ })); await expect(page.getByRole("log", { name: "Mensagens" })).toBeVisible()
+  await page.getByLabel("Resposta", { exact: true }).fill("Já vou ver")
+  // It leaves the page, and stays open with what was typed.
+  state.chats.unshift(...state.chats.splice(state.chats.findIndex(c => c.name === "Cliente 60"), 1), row(900, { name: "Chegou agora" })); await reload(page)
+  await expect(page.getByLabel("Resposta", { exact: true })).toHaveValue("Já vou ver"); await expect(button(/Cliente 60 \(11\)/)).toBeVisible()
+  if (!wide(page)) { await tap(button("Voltar")); await expect(page.getByLabel("Resposta", { exact: true })).toHaveCount(0) }
+  else await expect(lines.first()).toContainText("Cliente 60")
+  await tap(button("Página anterior")); await expect(lines.filter({ hasText: "Chegou agora" })).toBeVisible()
+  // Another conversation, and back: the answer is still there.
+  await tap(lines.filter({ hasText: "Ana Fictícia" })); await expect(page.getByLabel("Resposta", { exact: true })).toHaveValue("")
+  if (!wide(page)) await tap(button("Voltar"))
+  await tap(lines.filter({ hasText: /^Cliente 60/ }).first()); await expect(page.getByLabel("Resposta", { exact: true })).toHaveValue("Já vou ver")
+})
+
+test("reading further up is not interrupted by a new message", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), log = page.getByRole("log", { name: "Mensagens" }), fresh = page.getByRole("button", { name: "Novas mensagens" })
+  const said = (i: number): Entry => ({ id: "x" + i, at: at(i), body: "Mensagem número " + i, from: "customer" }), top = () => log.evaluate(e => e.scrollTop), atEnd = (i: number) => expect.poll(async () => await log.getByText("Mensagem número " + i, { exact: true }).count() && await log.evaluate(e => e.scrollHeight - e.scrollTop - e.clientHeight < 2)).toBe(true)
+  state.more = Array.from({ length: 30 }, (_, i) => said(i)); await tap(page.getByRole("button", { name: /Rui Fictício/ }))
+  await atEnd(29)
+  // On a phone the conversation takes the screen, not what is above it.
+  if (!wide(page)) await expect.poll(async () => (await page.getByRole("button", { name: "Voltar", exact: true }).boundingBox())!.y).toBeLessThan(80)
+  state.more.push(said(30)); await reload(page); await atEnd(30); await expect(fresh).toHaveCount(0)
+  await log.evaluate(e => { e.scrollTop = 200 }); await page.waitForTimeout(100); await expect(fresh).toHaveCount(0)
+  state.more.push(said(31)); await reload(page); await expect(fresh).toBeVisible(); expect(await top()).toBe(200)
+  await page.screenshot({ path: info.outputPath("new-messages.png") })
+  await tap(fresh); await atEnd(31); await expect(fresh).toHaveCount(0)
+})
+
+test("a review opens a conversation that is in no list, and one that was erased says so", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), button = (name: string) => page.getByRole("button", { name, exact: true })
+  // Ana, of the correction, is not among those who need the team.
+  await tap(button("Desempenho")); await tap(button("Abrir conversa")); await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+  if (wide(page)) await expect(page.getByRole("list", { name: "Lista de conversas" }).getByRole("button", { name: /Ana Fictícia/ })).toHaveAttribute("aria-pressed", "true")
+  // Erased on another screen meanwhile.
+  state.chats.splice(0, 1); await reload(page)
+  await expect(page.getByText(/Esta conversa não existe mais/)).toBeVisible(); await fits(page); await page.screenshot({ path: info.outputPath("gone.png"), fullPage: true })
+  await tap(button("Voltar às conversas")); await expect(page.getByRole("button", { name: /Rui Fictício/ })).toBeVisible()
+})
+
+test("the keyboard follows what is opened and comes back to the row", async ({ page, hasTouch }) => {
+  test.skip(hasTouch, "Keyboard on the cashier screen and on narrow windows")
+  await page.setViewportSize({ width: 700, height: 800 }); await open(page)
+  const line = page.getByRole("button", { name: /Bia Fictícia/ })
+  await page.getByRole("searchbox", { name: "Buscar conversa" }).focus()
+  for (let i = 0; i < 12 && !await line.evaluate(e => e === document.activeElement); i++) await page.keyboard.press("Tab")
+  await expect(line).toBeFocused(); expect(await line.evaluate(e => getComputedStyle(e).outlineStyle)).not.toBe("none")
+  await page.keyboard.press("Enter"); await expect(page.getByRole("log", { name: "Mensagens" })).toBeVisible()
+  await page.keyboard.press("Tab"); await expect(page.getByRole("button", { name: "Voltar", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter"); await expect(line).toBeFocused()
+})
+
+test("fits a tablet, a cashier screen and a phone on its side", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  for (const [name, width, height] of [["tablet", 768, 1024], ["tablet-side", 1024, 768], ["phone-side", 812, 375], ["small", 320, 568], ["cashier", 1366, 768]] as const) {
+    await page.setViewportSize({ width, height }); const { state } = await open(page); state.chats.push(...crowd(60))
+    await expect(page.getByRole("button", { name: /Rui Fictício/ })).toBeVisible(); await fits(page); await page.screenshot({ path: info.outputPath(name + "-list.png") })
+    await tap(page.getByRole("button", { name: /Rui Fictício/ })); const field = page.getByLabel("Resposta", { exact: true })
+    await expect(field).toBeVisible(); await fits(page)
+    await page.screenshot({ path: info.outputPath(name + "-chat.png") })
+    // With the on-screen keyboard only about half of the height is left.
+    if (width < 800) { await page.setViewportSize({ width, height: Math.round(height * .55) }); await field.focus(); await field.scrollIntoViewIfNeeded(); await expect(field).toBeInViewport(); await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeInViewport() }
+  }
 })

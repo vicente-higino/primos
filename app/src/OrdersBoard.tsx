@@ -15,10 +15,11 @@ import { ordersOnDay, searchOrders } from "./api"
 import ReadyButton from "./ReadyButton"
 import SlipAlerts from "./SlipAlerts"
 import { useHistoryState } from "./navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
+import { holdUp, notable } from "./kitchenFlow"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
-import { elapsedMinutes, money, sourceLabels, timeUntil, typeLabels } from "./ticketLabels"
+import { deadlineText, elapsedMinutes, money, sourceLabels, timeUntil, typeLabels, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
 import { BenefitLines } from "./crm/OrderBenefits"
 import Button from "@mui/material/Button"
@@ -121,9 +122,10 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
       {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
     </span>
   // Nobody taps the stations on paper, so their states would say nothing.
-  const stations = paper ? [] : order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
+  const holding = !paper && notable(order) ? holdUp(order, clock, stationName) : ""
+  const stations = paper ? [] : [holding && <strong key="hold" className="block pb-1 text-ink">{holding}</strong>, ...order.stationTasks.map(item => <div key={item.station} className={`flex items-center justify-between gap-3 py-1 ${stateTone[item.status] ?? ""}`}>
     {stationName(item.station)} <span>{taskStatusLabels[item.status]}</span>
-  </div>)
+  </div>)]
   // A table usually pays when it leaves; whoever takes the food away often pays before it is ready.
   const collectOnly = cooking && order.orderType !== "Dine in"
   const paymentActions = <>
@@ -226,6 +228,9 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const view = useOrderView({ order, online, clock, finish, receive, access }, close)
   const { title, channel, status, paymentLabel, stations, paymentActions, closed, ready, late, cold, cooking } = view
   const due = new Date(order.promisedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  const remaining = timeUntil(order.promisedAt, clock)
+  // A scheduled order is not in the kitchen, so its deadline asks for nothing yet.
+  const urgency = !ready && !closed && !order.heldUntil ? urgencyLevel(remaining) : null
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
     data-new={order.status === "new" && !cooking && !closed && !late || undefined}
@@ -243,8 +248,8 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
     </div>
     <div className={`max-[1000px]:text-right max-[420px]:text-sm ${ready ? "min-[1000px]:col-span-2" : ""}`}>
       {status}
-      {!ready && !closed && <small className={late ? "block text-[.92rem] font-bold text-danger" : detail}>
-        {late ? `${-timeUntil(order.promisedAt, clock)} min de atraso` : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
+      {!ready && !closed && <small className={late ? "block text-[.92rem] font-bold text-danger" : urgency ? "block text-[.92rem] font-bold text-warning" : detail}>
+        {late || urgency ? deadlineText(remaining) : `${order.delivery ? "Preparo" : "Prazo"} ${due}`}
       </small>}
       {order.delivery && <small className={detail}>Entrega até {new Date(order.delivery.arrival).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</small>}
     </div>
@@ -317,7 +322,9 @@ const isFilters = (value: unknown): value is Filters => !!value && typeof value 
   && "closed" in value && typeof value.closed === "boolean" && "status" in value && statusFilters.some(s => s === value.status)
   && "day" in value && (value.day === everyDay || isDate(value.day)) && "field" in value && isDate(value.field)
 
-export default function OrdersBoard({ customers, orders, history, create, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void }) {
+export default function OrdersBoard({ customers, orders, history, create, find = "", leave, ...actions }: Actions & { customers: () => void; history: RestaurantOrder[]; orders: RestaurantOrder[]; create: () => void
+  /** What another screen asked to find; `leave` forgets it, so the next visit shows the whole queue. */
+  find?: string; leave?: () => void }) {
   const { online, clock, paper } = useLive()
   // Histórico, status and day are history steps (Back undoes them); the search text stays out of history.
   // An empty day follows the current service day; the live list already holds it. field is the date picked in Outro dia.
@@ -325,7 +332,9 @@ export default function OrdersBoard({ customers, orders, history, create, ...act
   const { closed, day } = filters
   // On paper an order is only in the kitchen or ready, so both earlier filters are one.
   const status = paper && filters.status === "new" ? "preparing" : filters.status
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(find)
+  const left = useEffectEvent(() => leave?.())
+  useEffect(() => () => left(), [])
   // What the date field shows, kept apart from the day so a date still being typed is never reset.
   // Back and Forward bring the field back to the date of their step.
   const [typed, setTyped] = useState(filters.field)

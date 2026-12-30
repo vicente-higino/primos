@@ -30,7 +30,8 @@ const tickets = [-7, 4, 6, -10, -20, -30].map((minutes, i) => ({
   id: String(i), number: 100 + i, promisedAt: new Date(clock + minutes * 60000).toISOString(),
   status: i >= 4 ? "ready" : i ? "new" : "preparing", heldUntil: i === 3 ? "later" : undefined,
   stationTasks: ["Pizza", "Packing"].map(station => ({ station, status: "pending" })),
-  delivery: i >= 4 ? { state: i === 4 ? "waiting" : "assigned" } : undefined,
+  lines: [], readyAt: i >= 4 ? new Date(clock - 7 * 60000).toISOString() : undefined, orderType: i >= 4 ? "Delivery" : "Pickup",
+  delivery: i >= 4 ? { state: i === 4 ? "waiting" : "assigned", arrival: new Date(clock + 40 * 60000).toISOString(), events: [] } : undefined,
 }))
 
 function Fixture() {
