@@ -480,6 +480,21 @@ model PaymentFee {
   @@index([terminalId])
 }
 
+/// What a sales channel keeps of each order, only iFood today. Rows are added, never changed: of those in force on the order's
+/// day the latest applies. Without one the commission is unknown, not zero.
+model ChannelFee {
+  id Int @id @default(autoincrement())
+  source Source
+  percent Decimal @db.Decimal(7, 4)
+  /// Whether it is also charged on the delivery fee.
+  delivery Boolean
+  effectiveFrom DateTime @db.Date
+  actor String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([source, effectiveFrom])
+}
+
 /// One row. The version grows with every change to methods, terminals, accounts, fees or this row.
 model PaymentPolicy {
   id Int @id

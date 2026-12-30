@@ -4,7 +4,7 @@ import { activeHours, averageTicket, changeOf, channelRows, grossContribution, k
   type OrderGroup, type ProductCell, type ProductSales } from "../src/analysis.ts"
 
 const row = (name: string, change: Partial<ProductSales>): ProductSales => ({ id: name, name, category: "Lanches", packaging: 0, units: 1, canceled: 0, gross: 1000, discounts: 0, reversals: 0,
-  recorded: 0, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, ...change })
+  recorded: 0, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, commission: 0, unchargedUnits: 0, ...change })
 
 test("shared amounts keep every centavo", () => {
   assert.deepEqual(share(100, [1, 1, 1]), [33, 34, 33])

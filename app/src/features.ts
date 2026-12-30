@@ -60,7 +60,7 @@ const financeWords: Record<string, string> = {
   pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário entregador motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",
   deposits: "cartão operadora", credit: "dívida", accounts: "banco saldo transferência", movements: "extrato lançamento", flow: "previsão entradas saídas", reconcile: "extrato banco ofx",
   orders: "compra mercadoria lista recebimento", suppliers: "preço", result: "resultado lucro prejuízo", cmv: "custo mercadoria ingrediente aumento preço compra fornecedor perda desperdício", margins: "lucro margem produto atenção alerta simular preço canal cardápio engenharia", budget: "orçamento limite",
-  forecast: "futuro", sales: "faturamento relatório", closing: "fechar reabrir mensal", reports: "exportar csv excel", history: "auditoria", setup: "categoria centro de custo",
+  forecast: "futuro", sales: "faturamento relatório", closing: "fechar reabrir mensal", reports: "exportar csv excel", history: "auditoria", setup: "categoria centro de custo comissão ifood porcentagem",
 }
 const crmWords: Record<string, string> = {
   people: "cadastro telefone endereço", duplicates: "juntar duplicado unir", sheets: "importar exportar csv", segments: "grupo público", tags: "marcador", insights: "rfm frequência recorrência",

@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## iFood commission
+
+Done on 2026-12-30 (owner request), unreleased. Migration `202612300010_channel_fee` adds one empty table. Rules in [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
+
+- **Financeiro → Configurações → Comissão do iFood**: percentage, the day it starts, and whether the delivery fee counts. Older sales keep the rate of their time.
+- It comes off iFood sales in **Canais e pedidos**, in each product and in the files, after the gross contribution. The price-below-cost alert and **Simular preço** use it too, there only for whoever sees results.
+- It never enters the DRE. The real iFood bill goes in Contas, category Comissão de aplicativos.
+
+Until the owner registers the percentage, the screens say that it is missing. Not covered: the fee iFood charges for payments in its app, which can be the fee of a payment method, its monthly fee, and orders paid online, which are outside revenue. What iFood charges the commission on was not confirmed in public sources, so the manager chooses it.
+
 ## Product profitability, purchase prices and the price simulator
 
 Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculated: [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
@@ -16,11 +26,11 @@ Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculat
 
 Defaults of mine: 30-day window, 5 points for a falling margin, 10 units, 60% of the category's average, 10% for packaging, 90 days for an old cost, and the rules of the menu groups. The 30% limit and the limit for increases are the ones that existed.
 
-Known limits: the iFood commission is not recorded; choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
+Known limits: choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
 
 Verified on 2026-12-29 with fictional data: every suite `npm test -- changed` picked, on its own server and database, with emulated touch and mouse. Over a year of 36,000 orders a compared month takes 0.4 s, the alerts 0.5 s and the whole year 2.1 s (`profitability-performance`). `live desktop 1` failed once under load, in `option-prices`, and passed alone. Not tried on physical devices or with the restaurant's data.
 
-Next worth doing, not started: record the iFood commission as a fee of that channel, and let the owner set a target margin per category.
+Next worth doing, not started: let the owner set a target margin per category.
 
 ## Kitchen: what holds orders, warnings and ready orders
 

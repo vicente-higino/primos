@@ -25,8 +25,8 @@ type Typed = { price: string; target: string; volume: string; percent: string; f
  * Tries a price against today's recipe. Everything typed lives here and goes nowhere: no request, nothing kept in the browser.
  * `price` in centavos. `volume` is a month of sales when the screen knows it.
  */
-export default function PriceSimulator({ name, price, rows, volume, edit }: { name: string; price: number; rows: RecipeRow[]; volume?: number; /** Opens the product in Cardápio. */ edit?: () => void }) {
-  const start: Typed = { price: typed(price), target: "", volume: volume ? String(volume) : "", percent: "", fixed: "", rows: {} }
+export default function PriceSimulator({ name, price, rows, volume, percent: charged, edit }: { name: string; price: number; rows: RecipeRow[]; volume?: number; /** Share of the price the channel keeps, to start with. */ percent?: number; /** Opens the product in Cardápio. */ edit?: () => void }) {
+  const start: Typed = { price: typed(price), target: "", volume: volume ? String(volume) : "", percent: charged ? amountText(Math.round(charged * 10_000) / 100) : "", fixed: "", rows: {} }
   const [form, setForm] = useState(start), set = (part: Partial<Typed>) => setForm({ ...form, ...part })
   const change = (row: RecipeRow, part: { quantity?: string; cost?: string }) => set({ rows: { ...form.rows, [row.key]: { ...form.rows[row.key], ...part } } })
   const quantityOf = (row: RecipeRow) => form.rows[row.key]?.quantity ?? amountText(row.quantity), costOf = (row: RecipeRow) => form.rows[row.key]?.cost ?? (row.unitCost === null ? "" : amountText(row.unitCost * scale(row)))
@@ -56,7 +56,7 @@ export default function PriceSimulator({ name, price, rows, volume, edit }: { na
         <label className="grid gap-1 text-[.9rem]"><span>Custo (R$ por {larger[row.unit] ?? row.unit})</span><PlainInput label={`Custo de ${row.name} por ${larger[row.unit] ?? row.unit}`} value={costOf(row)} error={each === null} input={{ inputMode: "decimal", maxLength: 12, autoComplete: "off" }} onChange={e => change(row, { cost: e.target.value })} /></label>
       </div>)}</div></details>
     <details><summary className={summaryClass}>Outras despesas{extras && " · incluídas"}</summary><div className="grid grid-cols-2 gap-3 pb-2">
-      <Field label="Parte do preço (%)" value={form.percent} error={rate === null} hint="Hipótese: taxa ou comissão" input={{ inputMode: "decimal", maxLength: 6, autoComplete: "off" }} onChange={e => set({ percent: e.target.value })} />
+      <Field label="Parte do preço (%)" value={form.percent} error={rate === null} hint={charged ? "Comissão do iFood" : "Hipótese: taxa ou comissão"} input={{ inputMode: "decimal", maxLength: 6, autoComplete: "off" }} onChange={e => set({ percent: e.target.value })} />
       <Field label="Por unidade (R$)" value={form.fixed} error={fixed === null} hint="Hipótese: entrega ou brinde" input={{ inputMode: "decimal", maxLength: 12, autoComplete: "off" }} onChange={e => set({ fixed: e.target.value })} />
     </div></details>
     <div aria-live="polite">{!r ? <Notice severity="warning">{missing.length ? `Falta o custo de ${missing.slice(0, 3).map(t => t.row.name).join(", ")}${missing.length > 3 ? ` e mais ${missing.length - 3}` : ""}. Informe em Mudar ingredientes.` : !rows.length ? "Este produto não tem receita. Cadastre os ingredientes para simular." : "Confira os valores marcados."}</Notice> : <>

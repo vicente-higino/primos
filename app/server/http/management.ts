@@ -140,8 +140,9 @@ export function registerManagement(app: Api, demo: boolean) {
     await refuseWhileCounting(staff, compareTo && compareTo > to ? compareTo : to)
     const report = await productReport(from, to, compareFrom && compareTo ? { from: compareFrom, to: compareTo } : null)
     if (access["payments.fees"]) return c.json(report)
-    const groups = <T extends { groups: ProductReport["groups"] }>(period: T): T => ({ ...period, groups: period.groups.map(group => ({ ...group, processing: null })) })
-    return c.json({ ...groups(report), processing: null, previous: report.previous && groups(report.previous) })
+    const bare = <T extends { commission: number; unchargedUnits: number }>(row: T): T => ({ ...row, commission: 0, unchargedUnits: 0 })
+    const groups = <T extends Pick<ProductReport, "groups" | "products" | "cells">>(period: T): T => ({ ...period, groups: period.groups.map(group => ({ ...group, processing: null, commission: null })), products: period.products.map(bare), cells: period.cells.map(bare) })
+    return c.json({ ...groups(report), processing: null, commission: null, previous: report.previous && groups(report.previous) })
   })
   app.get("/api/manager/peaks", async c => {
     const { staff } = operator(c, "reports.view", true)

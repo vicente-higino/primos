@@ -1,5 +1,5 @@
 import writeExcelFile from "write-excel-file/node"
-import { changeOf, channelRows, grossContribution, ingredientCost, lowMargin, margin, netSales, perUnit, scopedProducts, type ProductPeriod, type ProductSales, type ProductScope } from "../../src/analysis.ts"
+import { afterCommission, changeOf, channelRows, grossContribution, ingredientCost, lowMargin, margin, netSales, perUnit, scopedProducts, type ProductAmounts, type ProductPeriod, type ProductSales, type ProductScope } from "../../src/analysis.ts"
 import { toCsv } from "../../src/csv.ts"
 import { billStates, movementKinds, monthEnd, monthName, monthStart, resultLines } from "../../src/financial/model.ts"
 import { dimensions, reportNames, targetKinds, type Dimension, type ReportCell, type ReportColumn, type ReportName, type ReportTable, type ResultRow } from "../../src/financial/reports.ts"
@@ -37,17 +37,19 @@ type Built = { columns: ReportColumn[]; rows: ReportCell[][]; notes?: string[]; 
 export type Narrowed = ProductScope & { compare?: { from: string; to: string } }
 const tenth = (value: number | null | undefined) => value == null ? null : Math.round(value * 1000) / 10
 const productColumns = [col("Produto"), col("Categoria"), col("Quantidade", "number"), col("Vendas brutas", "money"), col("Descontos", "money"), col("Devoluções", "money"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Embalagens", "money"), col("Custo estimado, dentro dos anteriores", "money"), col("Contribuição bruta", "money"),
-  col("Margem %", "percent"), col("Preço médio", "money"), col("Custo médio", "money"), col("Contribuição por unidade", "money"), col("Mudança da margem (p.p.)", "percent"), col("Unidades com custo estimado", "number"), col("Unidades sem custo completo", "number")]
+  col("Margem %", "percent"), col("Preço médio", "money"), col("Custo médio", "money"), col("Contribuição por unidade", "money"), col("Mudança da margem (p.p.)", "percent"), col("Unidades com custo estimado", "number"), col("Unidades sem custo completo", "number"), col("Comissão do iFood", "money"), col("Contribuição após comissão", "money")]
 function productRow(p: ProductSales, before: ProductSales | undefined): ReportCell[] {
   const unit = perUnit(p), cents = (value: number | null | undefined) => value == null ? null : Math.round(value)
-  return [p.name, p.category, p.units, p.gross, p.discounts, p.reversals, netSales(p), ingredientCost(p) - p.packaging, p.packaging, p.estimated, grossContribution(p), tenth(margin(p)), cents(unit?.price), cents(unit?.cost), cents(unit?.contribution), tenth(changeOf(p, before)?.margin), p.estimatedUnits, p.missingUnits]
+  return [p.name, p.category, p.units, p.gross, p.discounts, p.reversals, netSales(p), ingredientCost(p) - p.packaging, p.packaging, p.estimated, grossContribution(p), tenth(margin(p)), cents(unit?.price), cents(unit?.cost), cents(unit?.contribution), tenth(changeOf(p, before)?.margin), p.estimatedUnits, p.missingUnits, ...commissionCells(p)]
 }
-const scopeNotes = ["Contribuição bruta: vendas líquidas menos ingredientes e embalagens. Não é lucro líquido: taxas, entregadores, equipe, aluguel e impostos ficam de fora.", "Pedidos pela data do último pagamento. Descontos e devoluções são divididos pelo valor dos itens. Taxas de entrega ficam no pedido.",
-  "Custo registrado na data do consumo. O estimado usa o custo de hoje, porque a venda não tem o dela. Sem custo completo, a margem fica em branco e a contribuição é o máximo possível."]
+/** Blank while the commission of these sales is unknown. */
+const commissionCells = (p: ProductAmounts) => p.unchargedUnits ? [null, null] : [p.commission, afterCommission(p)]
+const scopeNotes = ["Contribuição bruta: vendas líquidas menos ingredientes e embalagens. Não é lucro líquido: taxas, comissões, entregadores, equipe, aluguel e impostos ficam de fora.", "Pedidos pela data do último pagamento. Descontos e devoluções são divididos pelo valor dos itens. Taxas de entrega ficam no pedido.",
+  "Custo registrado na data do consumo. O estimado usa o custo de hoje, porque a venda não tem o dela. Sem custo completo, a margem fica em branco e a contribuição é o máximo possível.", "Comissão do iFood estimada pela porcentagem cadastrada no Financeiro, sobre as vendas líquidas. Em branco: vendas sem comissão cadastrada."]
 async function products(from: string, to: string, { compare, ...scope }: Narrowed, keep: (row: ProductSales) => boolean = () => true): Promise<Built> {
   const report = await productReport(from, to, compare ?? null), before = new Map(report.previous ? scopedProducts(report.previous as ProductPeriod, scope).map(row => [row.id, row]) : [])
   const filters = [scope.source && "Canal: " + sourceLabels[scope.source], scope.type && "Tipo: " + typeLabels[scope.type], scope.category && "Categoria: " + scope.category, compare && `Comparado com ${dateLabel(compare.from)} a ${dateLabel(compare.to)}`].filter(f => typeof f === "string")
-  return { columns: productColumns, rows: scopedProducts(report, scope).filter(keep).map(p => productRow(p, before.get(p.id))), sum: [2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17], filters,
+  return { columns: productColumns, rows: scopedProducts(report, scope).filter(keep).map(p => productRow(p, before.get(p.id))), sum: [2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17, 18], filters,
     notes: [...scopeNotes, ...(report.unpriced.orders ? [`${report.unpriced.orders} pedidos sem preço por produto ficaram de fora: ${br(report.unpriced.total)}.`] : []), ...(report.online.orders ? [`${report.online.orders} pedidos pagos no iFood ficaram de fora: ${br(report.online.total)}.`] : [])] }
 }
 
@@ -102,8 +104,8 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   },
   async margins(from, to, _who, by) {
     const r = await inSnapshot(tx => marginReport(from, to, null, by, tx))
-    return { columns: [col(dimensions[by]), col("Pedidos", "number"), col("Vendas", "money"), col("Devoluções", "money"), col("Ingredientes", "money"), col("Taxas", "money"), col("Entregadores", "money"), col("Contribuição", "money"), col("Contribuição %", "percent"), col("Pedidos sem custo completo", "number")],
-      rows: r.rows.map(m => [m.name, m.orders, m.gross, m.refunds, m.ingredients, m.fees, m.couriers, m.contribution, m.gross - m.refunds > 0 ? Math.round(m.contribution / (m.gross - m.refunds) * 1000) / 10 : null, m.missing]), sum: [1, 2, 3, 4, 5, 6, 7, 9], notes: ["Despesas fixas não são rateadas entre pedidos.", ...(r.more ? ["Só as 500 primeiras linhas."] : [])] }
+    return { columns: [col(dimensions[by]), col("Pedidos", "number"), col("Vendas", "money"), col("Devoluções", "money"), col("Ingredientes", "money"), col("Taxas", "money"), col("Entregadores", "money"), col("Comissão do iFood", "money"), col("Contribuição", "money"), col("Contribuição %", "percent"), col("Pedidos sem custo completo", "number")],
+      rows: r.rows.map(m => [m.name, m.orders, m.gross, m.refunds, m.ingredients, m.fees, m.couriers, m.commission, m.contribution, m.gross - m.refunds > 0 ? Math.round(m.contribution / (m.gross - m.refunds) * 1000) / 10 : null, m.missing]), sum: [1, 2, 3, 4, 5, 6, 7, 8, 10], notes: ["Despesas fixas não são rateadas entre pedidos.", ...(r.total.uncharged ? [`${r.total.uncharged} pedidos do iFood sem comissão cadastrada: a contribuição deles é maior do que a real.`] : []), ...(r.more ? ["Só as 500 primeiras linhas."] : [])] }
   },
   products: (from, to, _who, _by, _account, narrowed = {}) => products(from, to, narrowed),
   async lowMargin(from, to, _who, _by, _account, narrowed = {}) {
@@ -112,9 +114,9 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
   },
   async channels(from, to, _who, _by, _account, narrowed = {}) {
     const report = await productReport(from, to), { source: _s, compare: _c, ...scope } = narrowed, whole = !scope.category && !scope.product
-    return { columns: [col("Canal"), col("Pedidos", "number"), col("Unidades", "number"), col("Vendas brutas", "money"), col("Descontos", "money"), col("Devoluções", "money"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Embalagens", "money"), col("Contribuição bruta", "money"), col("Margem dos produtos com custo completo %", "percent"), col("Preço médio", "money"), col("Taxas de pagamento conhecidas", "money"), col("Recebimentos sem taxa cadastrada", "number"), col("Unidades sem custo completo", "number")],
-      rows: channelRows(report, scope).map(({ source, amounts: a, known, figures: f }) => [sourceLabels[source], f.orders, a.units, a.gross, a.discounts, a.reversals, netSales(a), ingredientCost(a) - a.packaging, a.packaging, grossContribution(a), tenth(known.margin), a.units ? Math.round(netSales(a) / a.units) : null, whole ? f.processing?.total ?? null : null, whole ? f.processing?.unknown ?? null : null, a.missingUnits]),
-      sum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14], notes: [...scopeNotes, "Taxas de pagamento são do pedido e ficam fora da contribuição. A comissão do iFood não é registrada no Primos, por isso não aparece."] }
+    return { columns: [col("Canal"), col("Pedidos", "number"), col("Unidades", "number"), col("Vendas brutas", "money"), col("Descontos", "money"), col("Devoluções", "money"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Embalagens", "money"), col("Contribuição bruta", "money"), col("Margem dos produtos com custo completo %", "percent"), col("Preço médio", "money"), col("Taxas de pagamento conhecidas", "money"), col("Recebimentos sem taxa cadastrada", "number"), col("Unidades sem custo completo", "number"), col("Comissão do iFood", "money"), col("Contribuição após comissão", "money")],
+      rows: channelRows(report, scope).map(({ source, amounts: a, known, figures: f }) => [sourceLabels[source], f.orders, a.units, a.gross, a.discounts, a.reversals, netSales(a), ingredientCost(a) - a.packaging, a.packaging, grossContribution(a), tenth(known.margin), a.units ? Math.round(netSales(a) / a.units) : null, whole ? f.processing?.total ?? null : null, whole ? f.processing?.unknown ?? null : null, a.missingUnits, ...commissionCells(a)]),
+      sum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15], notes: [...scopeNotes, "Taxas de pagamento são do pedido e ficam fora da contribuição."] }
   },
   async composition(from, to) {
     const { stock, items } = await inSnapshot(async tx => ({ ...await costItems(tx), items: (await currentMenu(tx)).items }))

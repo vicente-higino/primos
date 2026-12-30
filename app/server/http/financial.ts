@@ -16,6 +16,7 @@ import * as entries from "../financial/entries.ts"
 import { reportFile, reportTable } from "../financial/exports.ts"
 import { addFile, hardLimit, readFile, removeFile, storage } from "../financial/files.ts"
 import * as lending from "../financial/loans.ts"
+import { commissionRates, saveCommission } from "../financial/commission.ts"
 import { marginReport } from "../financial/margins.ts"
 import { attentionReport } from "../financial/attention.ts"
 import { lossReport } from "../financial/losses.ts"
@@ -87,6 +88,7 @@ const commands: Record<string, Command> = {
   archiveItem: command("finance.accounts", z.object({ type: z.enum(["category", "center"]), id, version, archived: z.boolean() }), setup.archiveItem),
   orderItems: command("finance.accounts", z.object({ type: z.enum(["category", "center"]), ids: list(id, 400) }), (tx, _who, b) => setup.orderItems(tx, b.type, b.ids)),
   ingredientCategory: command("finance.costs", z.object({ ids: list(key, 1000), categoryId: id.nullable() }), (tx, who, b) => setup.setIngredientCategory(tx, who, b.ids, b.categoryId)),
+  commission: command("finance.accounts", z.object({ basis: z.int().min(0).max(6000), delivery: z.boolean(), from: day }), saveCommission),
   settings: command("finance.budgets", z.object({ historyWeeks: z.int().min(4).max(26), low: z.int().min(0).max(80), high: z.int().min(0).max(200), closedWeekdays: z.array(z.int().min(0).max(6)).max(6), closedDays: z.array(day).max(60), marginTarget: z.int().min(1).max(95), fileMb: z.int().min(1).max(15), storageMb: z.int().min(50).max(1000), alertDays: z.int().min(1).max(60), costRise: z.int().min(1).max(200) }), setup.saveSettings),
 
   bill: command("finance.record", z.object({ bill, sure: z.boolean().optional(), pay: z.object({ account: id, on: day, method: words(40), ...cash }).optional() }), async (tx, who, b) => {
@@ -247,6 +249,7 @@ export function registerFinancial(app: Api) {
     return found(c, await productDetail(id, q, before(q)))
   })
   app.get("/api/financial/attention", async c => { await priced(c); return c.json(await inSnapshot(attentionReport)) })
+  app.get("/api/financial/commission", async c => { await reader(c, ["finance.results", "finance.accounts"]); return c.json(await commissionRates()) })
   app.get("/api/financial/costs", async c => { await reader(c, "finance.costs"); return c.json((await inSnapshot(costItems)).stock) })
   app.get("/api/financial/purchase-prices", async c => { await reader(c, "finance.costs"); const { from, to } = parse(ranged, c.req.query(), range); return c.json(await inSnapshot(tx => priceReport(tx, from, to))) })
   app.get("/api/financial/losses", async c => {

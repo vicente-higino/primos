@@ -8,10 +8,11 @@ import { requirements } from "../src/stock.ts"
 import { share, sumFigures, sumProducts, type IngredientShare, type OrderGroup, type ProductAmounts, type ProductCell, type ProductDetail, type ProductPeriod, type ProductReport } from "../src/analysis.ts"
 import { countChoices } from "../src/financial/profitability.ts"
 import { currentMenu } from "./menu.ts"
+import { commissionOf, rateJoin, uncharged } from "./financial/commission.ts"
 import { read, type Pricing } from "./crm/pricing.ts"
 
 type Tx = Prisma.TransactionClient
-type Sale = { id: string; source: Row["source"]; type: OrderGroup["type"]; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number }
+type Sale = { id: string; source: Row["source"]; type: OrderGroup["type"]; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number; commission: number; uncharged: boolean; onDelivery: boolean }
 type Used = { orderId: string; ingredientId: number; cost: number; uncosted: boolean }
 const cents = (value: Prisma.Decimal) => Math.round(value.toNumber() * 100)
 const batchSize = 300
@@ -143,6 +144,7 @@ function settled(values: number[]) {
   return values.map(value => { before += value; const part = Math.round(before) - given; given += part; return part })
 }
 export type Sales = { period: ProductPeriod; ingredients: IngredientShare[]; /** Units of each choice, by product and key of optionMargins. */ picks: Map<string, Map<string, number>> }
+type Known = Record<"processing" | "commission", { total: number; unknown: number }>
 type Use = Omit<IngredientShare, "id" | "name" | "unit">
 
 /** Sales of a period by product, channel and order type. With `product`, only its orders, and the ingredients of its cost. */
@@ -163,8 +165,8 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
       GROUP BY p."orderId"
     ), gifts AS (SELECT "orderId", sum(amount) AS amount FROM "Courtesy" WHERE "revokedAt" IS NULL GROUP BY 1)
     SELECT o.id, o.source::text AS source, o."orderType" AS type, round(coalesce(g.amount, 0) * 100)::float8 AS courtesy, round(r.processing * 100)::float8 AS processing, r.unknown::int AS "unknownFees", round(r.paid * 100)::float8 AS paid, round(r.refunded * 100)::float8 AS refunded, r.paid + coalesce(g.amount, 0) >= o.total AS complete,
-      o."canceledAt" IS NOT NULL AS canceled
-    FROM receipts r JOIN "Order" o ON o.id = r."orderId" LEFT JOIN gifts g ON g."orderId" = o.id, bounds
+      o."canceledAt" IS NOT NULL AS canceled, ${commissionOf(Prisma.sql`r.paid`, Prisma.sql`r.refunded`)}::float8 AS commission, ${uncharged(Prisma.sql`r.paid`, Prisma.sql`r.refunded`)} AS uncharged, coalesce(h.delivery, false) AS "onDelivery"
+    FROM receipts r JOIN "Order" o ON o.id = r."orderId" LEFT JOIN gifts g ON g."orderId" = o.id LEFT JOIN "Delivery" d ON d."orderId" = o.id ${rateJoin} CROSS JOIN bounds
     WHERE r.at >= lo AND r.at < hi ${having} ORDER BY r.at, o.id`
   type Outside = Pick<OrderGroup, "source" | "type"> & { orders: number; total: number }
   const online = product !== undefined ? [] : await tx.$queryRaw<Outside[]>`
@@ -179,11 +181,11 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
       AND c."createdAt" >= ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo'
       AND c."createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1, 2`
   const sales = found.filter(sale => sale.complete)
-  const groups = new Map<string, OrderGroup & { processing: { total: number; unknown: number } }>()
+  const groups = new Map<string, OrderGroup & Known>()
   const groupOf = ({ source, type }: Pick<OrderGroup, "source" | "type">) => {
     const key = source + "|" + type, old = groups.get(key)
     if (old) return old
-    const group = { source, type, ...sumFigures([]), processing: { total: 0, unknown: 0 } }
+    const group = { source, type, ...sumFigures([]), processing: { total: 0, unknown: 0 }, commission: { total: 0, unknown: 0 } }
     groups.set(key, group)
     return group
   }
@@ -224,11 +226,13 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
     const usedBy = new Map<string, Used[]>()
     for (const row of movements) usedBy.set(row.orderId, [...usedBy.get(row.orderId) ?? [], row])
 
-    for (const { id, paid, refunded, courtesy, processing, unknownFees } of batch) {
+    for (const { id, paid, refunded, courtesy, processing, unknownFees, commission, uncharged, onDelivery } of batch) {
       const order = orders.get(id)!, place = { source: order.source, type: order.orderType as OrderGroup["type"] }, report = groupOf(place)
       report.orders++
       report.processing.total += processing
       report.processing.unknown += unknownFees
+      report.commission.total += commission
+      report.commission.unknown += Number(uncharged)
       const total = cents(order.total)
       const canceled = !!order.canceledAt
       report.received += paid
@@ -253,6 +257,8 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
       // A refund names no item, so it is shared by value, the fee included.
       const reversals = share(reversal, [...values.map((value, i) => Math.max(0, value - discounts[i])), fees])
       report.fees -= reversals.at(-1)!
+      // The part on the delivery fee stays with the order, as the fee does.
+      const kept = share(commission, [...values.map((value, i) => Math.max(0, value - discounts[i] - reversals[i])), onDelivery ? Math.max(0, fees - (courtesy - gift) - reversals.at(-1)!) : 0])
 
       const targets = order.lines.map((line, i) => {
         const key = productKey(line), cell = [key, place.source, place.type].join("|")
@@ -269,6 +275,8 @@ export async function readSales(tx: Tx, { from, to }: Range, product?: string): 
         row.gross += values[i]
         row.discounts += discounts[i]
         row.reversals += reversals[i]
+        row.commission += kept[i]
+        if (uncharged && !canceled) row.unchargedUnits += line.quantity
         if (approximate) row.approximateUnits += line.quantity
         return row
       })

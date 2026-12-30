@@ -167,12 +167,14 @@ export type AttentionInput = {
   /** Units taken of each choice in the period, by product and key of optionMargins. */
   picks: ReadonlyMap<string, ReadonlyMap<string, number>>
   menu: MenuItem[]; stock: readonly CostItem[]; prices: PriceChange[]; costRise: number
+  /** Share of the price iFood keeps today. Missing while nobody registered it. */
+  commission?: number
   /** Ingredients on the menu whose cost nobody updated, with the day it was. */
   stale: { id: number; name: string; on: string }[]
 }
 /** One alert for each kind of problem, with everything it is about inside, the largest amount first. */
 export function attention(input: AttentionInput): AttentionAlert[] {
-  const { products, cells, menu, stock, prices, costRise, picks } = input, before = new Map(input.before.map(row => [row.id, row])), alerts: AttentionAlert[] = []
+  const { products, cells, menu, stock, prices, costRise, picks, commission = 0 } = input, before = new Map(input.before.map(row => [row.id, row])), alerts: AttentionAlert[] = []
   const byMoney = (items: AttentionItem[]) => items.sort((a, b) => (b.cents ?? -1) - (a.cents ?? -1) || a.name.localeCompare(b.name, "pt-BR"))
   const total = (items: AttentionItem[]) => items.some(i => i.cents !== null) ? Math.round(items.reduce((sum, i) => sum + (i.cents ?? 0), 0)) : null
   const add = (kind: AttentionKind, tone: AttentionAlert["tone"], items: AttentionItem[], title: string, why: string, measure = "") => { if (items.length) alerts.push({ kind, tone, title, why, measure, cents: total(items), items: byMoney(items) }) }
@@ -188,13 +190,14 @@ export function attention(input: AttentionInput): AttentionAlert[] {
     try { normal = estimateCost(item, menu, stock) } catch { continue }
     const found = channels.flatMap(source => {
       const items = priced.get(source)!, own = items.find(i => i.id === item.id)!
-      return { source, own, items, price: estimateCost(own, items, stock).price }
+      const { price } = estimateCost(own, items, stock)
+      return { source, own, items, price, kept: source === "iFood" ? price * (1 - commission) : price }
     })
     if (!normal.missing.length) {
-      const losing = found.filter(c => normal.cost - c.price >= .005)
+      const losing = found.filter(c => normal.cost - c.kept >= .005)
       if (losing.length) {
-        const usual = normal.cost - normal.price >= .005, cents = losing.reduce((sum, c) => sum + sold(item.id, c.source) * (normal.cost - c.price) * 100, 0)
-        now.set(item.id, { cents, detail: [usual ? `Preço ${reais(normal.price * 100)}, custo ${reais(normal.cost * 100)}` : "", ...losing.filter(c => !usual || c.price !== normal.price).map(c => `${sourceLabels[c.source]}: preço ${reais(c.price * 100)}, custo ${reais(normal.cost * 100)}`)].filter(Boolean) })
+        const usual = normal.cost - normal.price >= .005, cents = losing.reduce((sum, c) => sum + sold(item.id, c.source) * (normal.cost - c.kept) * 100, 0)
+        now.set(item.id, { cents, detail: [usual ? `Preço ${reais(normal.price * 100)}, custo ${reais(normal.cost * 100)}` : "", ...losing.filter(c => !usual || c.kept !== normal.price).map(c => `${sourceLabels[c.source]}: preço ${reais(c.price * 100)}${c.kept < c.price ? `, ${reais(c.kept * 100)} após a comissão` : ""}, custo ${reais(normal.cost * 100)}`)].filter(Boolean) })
       }
     }
     const seen = new Set<string>()
@@ -214,7 +217,7 @@ export function attention(input: AttentionInput): AttentionAlert[] {
   }
   const names = (list: Set<string>) => list.size > 1 ? some(list.size, "produto", "produtos") : [...list][0]
   const selling = [...now].map(([id, { detail, cents }]) => product({ id, name: menu.find(i => i.id === id)!.name }, detail.join(". "), cents || null))
-  add("loss", "danger", selling, some(selling.length, "produto está com preço abaixo do custo", "produtos estão com preço abaixo do custo"), "Cada venda tira dinheiro, antes de qualquer outra despesa. Preço e custo de hoje, com embalagem.", "perdidos nas vendas do período, com o preço e o custo de hoje")
+  add("loss", "danger", selling, some(selling.length, "produto está com preço abaixo do custo", "produtos estão com preço abaixo do custo"), "Cada venda tira dinheiro, antes de qualquer outra despesa. Preço e custo de hoje, com embalagem e, no iFood, a comissão cadastrada.", "perdidos nas vendas do período, com o preço e o custo de hoje")
   const options = [...choices.values()].map(o => product({ id: o.id, name: o.name }, `${o.detail} · ${names(o.products)}`, o.cents || null))
   add("option", "danger", options, some(options.length, "opção ou adicional custa mais do que cobra", "opções ou adicionais custam mais do que cobram"), "Quanto mais essa escolha sai, menos o pedido deixa.", "perdidos nas escolhas do período")
 

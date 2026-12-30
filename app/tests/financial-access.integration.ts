@@ -11,7 +11,7 @@ import type { ReportTable, ResultReport } from "../src/financial/reports.ts"
 const month = today.slice(0, 7) + "-01", span = `from=${today}&to=${today}`
 /** Every reading route with the permissions that open it. */
 const routes: [string, Permission[]][] = [["overview", ["finance.view"]], ["accounts", ["finance.balances"]], ["movements", ["finance.balances"]], ["bills?side=pay", ["finance.view"]], ["bills/1", ["finance.view"]], ["series", ["finance.view"]], ["suppliers", ["finance.suppliers"]], ["suppliers/1", ["finance.suppliers"]], ["prices", ["finance.suppliers"]], ["orders", ["finance.purchases"]], ["orders/1", ["finance.purchases"]],
-  ["ingredients", ["finance.purchases"]], ["loans", ["finance.loans"]], ["owners?" + span, ["finance.owners"]], ["couriers", ["finance.personnel"]], ["reconcile?account=drawer", ["finance.reconcile"]], ["reconciliations", ["finance.reconcile"]], ["flow?" + span, ["finance.view", "finance.balances"]], ["result?" + span, ["finance.results"]], ["cmv?" + span, ["finance.costs"]], ["costs", ["finance.costs"]], ["purchase-prices?" + span, ["finance.costs"]], [`losses?${span}&compareFrom=${today}&compareTo=${today}`, ["finance.costs"]], ["products?" + span, ["finance.results", "finance.costs"]], ["product?id=x&" + span, ["finance.results", "finance.costs"]], ["attention", ["finance.results", "finance.costs"]], ["margins?" + span, ["finance.results"]],
+  ["ingredients", ["finance.purchases"]], ["loans", ["finance.loans"]], ["owners?" + span, ["finance.owners"]], ["couriers", ["finance.personnel"]], ["reconcile?account=drawer", ["finance.reconcile"]], ["reconciliations", ["finance.reconcile"]], ["flow?" + span, ["finance.view", "finance.balances"]], ["result?" + span, ["finance.results"]], ["cmv?" + span, ["finance.costs"]], ["costs", ["finance.costs"]], ["purchase-prices?" + span, ["finance.costs"]], [`losses?${span}&compareFrom=${today}&compareTo=${today}`, ["finance.costs"]], ["products?" + span, ["finance.results", "finance.costs"]], ["product?id=x&" + span, ["finance.results", "finance.costs"]], ["commission", ["finance.results", "finance.accounts"]], ["attention", ["finance.results", "finance.costs"]], ["margins?" + span, ["finance.results"]],
   ["breakeven?" + span, ["finance.results"]], ["budget?month=" + month, ["finance.budgets"]], ["forecast?until=2099-01-01", ["finance.results", "finance.balances"]], ["closing?month=" + month, ["finance.close"]], ["events", ["finance.audit"]], [`report?name=expenses&format=json&${span}`, ["finance.export"]]]
 
 test("financial permissions, payroll privacy, blind counts and documents", { skip: !isolated }, async t => {
@@ -35,7 +35,7 @@ test("financial permissions, payroll privacy, blind counts and documents", { ski
         for (const [path, needs] of routes) {
           const { status } = await call("GET", "financial/" + path, one), open = needs.length === 1 && needs[0] === permission
           if (open) assert.notEqual(status, 403, permission + " " + path)
-          else if (!["suppliers", "suppliers/1", "prices", "ingredients", "closing?month=" + month].includes(path)) assert.equal(status, path.startsWith("report") && permission === "finance.export" ? 409 : 403, permission + " " + path)
+          else if (!["commission", "suppliers", "suppliers/1", "prices", "ingredients", "closing?month=" + month].includes(path)) assert.equal(status, path.startsWith("report") && permission === "finance.export" ? 409 : 403, permission + " " + path)
         }
       }
     })

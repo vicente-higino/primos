@@ -26,6 +26,10 @@ export type ProductAmounts = {
   approximateUnits: number
   /** The part of `recorded` and `estimated` that is packaging. */
   packaging: number
+  /** What iFood keeps of these sales, by the rate registered in Financeiro. Outside the gross contribution. */
+  commission: number
+  /** Units sold through iFood before any rate was registered. */
+  unchargedUnits: number
 }
 export type ProductSales = ProductAmounts & { id: string; name: string; /** Of today's menu, or empty when the product left it. */ category: string }
 /** One product in one channel and order type. The cells of a product add up to its row, centavo by centavo. */
@@ -64,6 +68,8 @@ export type OrderFigures = {
   free: { orders: number; total: number }
   /** Provider fees of these receipts, apart from ingredient costs and never shared among products. Null without permission. */
   processing: { total: number; unknown: number } | null
+  /** Commission of these orders, the part on delivery fees included, and the orders without a rate. Null without permission. */
+  commission: { total: number; unknown: number } | null
 }
 export type OrderGroup = OrderFigures & { source: OrderSource; type: RestaurantOrder["orderType"] }
 
@@ -72,6 +78,8 @@ export const netSales = (row: Amounts) => row.gross - row.discounts - row.revers
 /** Ingredients and packaging. */
 export const ingredientCost = (row: Amounts) => row.recorded + row.estimated
 export const grossContribution = (row: Amounts) => netSales(row) - ingredientCost(row)
+/** What is left after the channel's commission too. */
+export const afterCommission = (row: Amounts & Pick<ProductAmounts, "commission">) => grossContribution(row) - row.commission
 /** Null when a cost is missing, since the margin would look better than it is, or without sales. */
 export const margin = (row: Amounts) => row.missingUnits || netSales(row) <= 0 ? null : grossContribution(row) / netSales(row)
 
@@ -128,7 +136,7 @@ export function productView<T extends ProductSales>(rows: T[], view: ProductView
   }
 }
 
-const noAmounts: ProductAmounts = { units: 0, canceled: 0, gross: 0, discounts: 0, reversals: 0, recorded: 0, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, packaging: 0 }
+const noAmounts: ProductAmounts = { units: 0, canceled: 0, gross: 0, discounts: 0, reversals: 0, recorded: 0, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, packaging: 0, commission: 0, unchargedUnits: 0 }
 export const amountKeys = Object.keys(noAmounts) as (keyof ProductAmounts)[]
 export function sumProducts(rows: ProductAmounts[]) {
   const total = { ...noAmounts }
@@ -149,11 +157,11 @@ export function scopedProducts(period: Pick<ProductPeriod, "products" | "cells">
 }
 export function sumFigures(groups: OrderFigures[]): OrderFigures {
   const total: OrderFigures = { orders: 0, received: 0, refunded: 0, fees: 0, unpriced: { orders: 0, total: 0 }, looseCost: 0, partial: 0, online: { orders: 0, total: 0 }, free: { orders: 0, total: 0 },
-    processing: groups.some(g => !g.processing) ? null : { total: 0, unknown: 0 } }
+    processing: groups.some(g => !g.processing) ? null : { total: 0, unknown: 0 }, commission: groups.some(g => !g.commission) ? null : { total: 0, unknown: 0 } }
   for (const g of groups) {
     for (const key of ["orders", "received", "refunded", "fees", "looseCost", "partial"] as const) total[key] += g[key]
     for (const key of ["unpriced", "online", "free"] as const) { total[key].orders += g[key].orders; total[key].total += g[key].total }
-    if (total.processing && g.processing) { total.processing.total += g.processing.total; total.processing.unknown += g.processing.unknown }
+    for (const key of ["processing", "commission"] as const) { const [sum, own] = [total[key], g[key]]; if (sum && own) { sum.total += own.total; sum.unknown += own.unknown } }
   }
   return total
 }
@@ -177,12 +185,14 @@ export const unitCostOf = (row: Pick<IngredientShare, "cost" | "quantity" | "mis
 export function productCsv(rows: ProductSales[], before: ReadonlyMap<string, ProductAmounts> = new Map(), about: string[] = []) {
   const share = (row: ProductAmounts) => { const value = margin(row); return value === null ? "" : Math.round(value * 1000) / 10 }
   const points = (row: ProductSales) => { const value = changeOf(row, before.get(row.id))?.margin; return value == null ? "" : Math.round(value * 1000) / 10 }
+  // Only for whoever sees it, and only when there is some.
+  const kept = rows.some(row => row.commission || row.unchargedUnits)
   return toCsv([["Produto", "Quantidade vendida", "Quantidade cancelada", "Vendas brutas", "Descontos", "Devoluções", "Vendas líquidas",
     "Custo registrado", "Custo estimado (preço atual)", "Contribuição bruta", "Margem bruta %", "Unidades com custo estimado", "Unidades sem custo completo", "Unidades com preço rateado",
-    "Categoria", "Embalagens (dentro do custo)", "Preço médio", "Custo médio", "Contribuição por unidade", "Mudança da margem (p.p.)"],
+    "Categoria", "Embalagens (dentro do custo)", "Preço médio", "Custo médio", "Contribuição por unidade", "Mudança da margem (p.p.)", ...(kept ? ["Comissão do iFood", "Contribuição após comissão"] : [])],
   ...rows.map(row => [row.name, row.units, row.canceled, ...[row.gross, row.discounts, row.reversals, netSales(row), row.recorded, row.estimated,
     grossContribution(row)].map(value => value / 100), share(row), row.estimatedUnits, row.missingUnits, row.approximateUnits, row.category, row.packaging / 100,
-    ...unitCells(row), points(row)]), ...about.map(line => [line])])
+    ...unitCells(row), points(row), ...(!kept ? [] : row.unchargedUnits ? ["", ""] : [row.commission / 100, afterCommission(row) / 100])]), ...about.map(line => [line])])
 }
 
 const unitCells = (row: ProductAmounts) => { const unit = perUnit(row); return [unit?.price, unit?.cost, unit?.contribution].map(value => value == null ? "" : Math.round(value) / 100) }

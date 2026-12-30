@@ -186,6 +186,13 @@ export const officeGuides = [
     "O impacto por mês é uma estimativa pelas vendas dos últimos 30 dias do período.",
     "Em **Perdas**, veja o que foi registrado por ingrediente e por motivo. Contagens e ajustes ficam separados.",
   ], wrong: "O último preço não é o custo do estoque, que mistura várias compras e sobe aos poucos." },
+  { id: "ifood-commission", title: "Informar a comissão do iFood", at: ["finance/setup", "finance/margins"], any: ["finance.accounts"], words: "porcentagem plano taxa marketplace", steps: [
+    "Em **Configurações**, abra **Comissão do iFood**.",
+    "Digite a **Comissão do iFood (%)** e o dia em **Vale desde**. Para incluir vendas antigas, use a data em que ela começou.",
+    "Em **Cobrada sobre**, confira no extrato do iFood se a taxa de entrega entra na conta.",
+    "Toque em **Salvar comissão**. **Rentabilidade** e **Simular preço** passam a descontar essa parte.",
+    "Mudou de plano? Salve outra, com a data nova. As vendas anteriores ficam com a comissão da época.",
+  ], wrong: "Esta comissão é uma estimativa e não entra no DRE. Registre a cobrança do iFood em **Contas**, na categoria Comissão de aplicativos." },
   { id: "profitability", title: "Ver o que mais dá retorno", at: ["finance/margins"], words: "rentabilidade contribuição margem canal", steps: [
     "Em **Rentabilidade**, comece por **Precisam de atenção**: os problemas que mais custam vêm primeiro. Toque em um para abrir.",
     "Em **Produtos**, ordene por **Menor margem** ou **Margem em queda** e use **Filtros** para ver um canal ou uma categoria.",
