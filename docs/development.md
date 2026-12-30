@@ -248,7 +248,7 @@ These scripts drive several connected screens, or change the menu and areas dire
 | `ingredients` | removals and add-ons without layout movement at six sizes, in orders, corrections, costs, the Totem and combos |
 | `inventory` | stock, purchases, counts and sold-out products |
 | `maps` | offline address lookup, area quotes and reopening on another screen. Needs the map bundle |
-| `outage` | the server stopped and back, answers lost in the kitchen, Wi-Fi drops, a slip in doubt settled from Pedidos, a tab from before an update, and Dados and Diagnóstico at four sizes, with every address outside refused |
+| `outage` | the server stopped and back, answers lost in the kitchen, Wi-Fi drops, lost slips settled from Pedidos, a tab from before an update, and Dados and Diagnóstico at four sizes, with every address outside refused |
 | `quantities` | quantity rules of linked groups, from Cardápio to the saved order |
 
 `maps` and `entrances` use sample OSM street and house data from the December 2026 extract. Recheck them after a map refresh. `ingredients` and `quantities` each assert one known layout problem (see Known issues in [PROGRESS.md](../PROGRESS.md)). They fail once it is fixed, and a comment there says what to remove.
