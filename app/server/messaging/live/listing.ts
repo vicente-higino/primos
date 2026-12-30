@@ -2,6 +2,7 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { spelled } from "./speech.ts"
 import { halfKeys } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
+import type { Decision } from "./model.ts"
 import { spoken } from "./prices.ts"
 
 /**
@@ -575,4 +576,15 @@ export function onlyTakesOff(lines: { id: string; productId: string; quantity: n
     return line.quantity === 1 && gone.every(w => w.length > 3 && names.some(n => like(w, n))) ? [{ line: line.id }] : []
   })
   return found.length === 1 ? found[0] : null
+}
+
+/** A pizza with its one flavour, or its two halves, by their whole names. */
+export function pizzaOf(products: MenuItem[], at: number, text: string): Decision["edits"][number] | null {
+  const product = products[at - 1], g = product?.groups.findIndex(x => x.halves) ?? -1
+  if (g < 0) return null
+  const said = " " + flat(text) + " ", named = product.groups[g].options.filter(o => !o.stockOut && said.includes(" " + flat(o.label) + " ")), whole = named.filter(o => !named.some(x => x !== o && flat(x.label).includes(flat(o.label)))), halved = /\b(meia|meio|metade)\b/.test(said)
+  if (whole.length !== (halved ? 2 : 1)) return null
+  const gone = takenOff(text), without = [...new Set(whole.flatMap(o => o.parts.filter(p => p.removable && gone.some(w => like(w, wordsOf(p.name)[0]))).map(p => p.name)))]
+  whole.sort((x, y) => said.indexOf(flat(x.label)) - said.indexOf(flat(y.label)))
+  return { op: "add", line: null, product: at, quantity: quantitySaid(text), without, extras: [], note: null, choices: whole.map((o, i) => ({ group: g + 1, option: product.groups[g].options.indexOf(o) + 1, quantity: 1, half: !halved ? "both" as const : i ? "second" as const : "first" as const })) }
 }

@@ -26,7 +26,7 @@ import type { Doubt } from "./change.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
+import { pizzaOf, accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra, spoken } from "./prices.ts"
 import { brief } from "./second.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
@@ -699,16 +699,6 @@ function eachItsOwn(cart: LiveCart, edits: Decision["edits"], products: MenuItem
     if (mine.some((e, i) => e.quantity !== parts_[best[i]].quantity)) continue
     for (const [i, e] of mine.entries()) { const kept = had(e); e.without = e.without.filter(n => kept.includes(n) || !told.has(n) || parts_[best[i]].off.includes(n)) }
   }
-}
-/** A pizza with its one flavour, or its two halves, by their whole names. */
-export function pizzaOf(products: MenuItem[], at: number, text: string): Decision["edits"][number] | null {
-  const product = products[at - 1], g = product?.groups.findIndex(x => x.halves) ?? -1
-  if (g < 0) return null
-  const said = " " + flat(text) + " ", named = product.groups[g].options.filter(o => !o.stockOut && said.includes(" " + flat(o.label) + " ")), whole = named.filter(o => !named.some(x => x !== o && flat(x.label).includes(flat(o.label)))), halved = /\b(meia|meio|metade)\b/.test(said)
-  if (whole.length !== (halved ? 2 : 1)) return null
-  const gone = takenOff(text), without = [...new Set(whole.flatMap(o => o.parts.filter(p => p.removable && gone.some(w => like(w, wordsOf(p.name)[0]))).map(p => p.name)))]
-  whole.sort((x, y) => said.indexOf(flat(x.label)) - said.indexOf(flat(y.label)))
-  return { op: "add", line: null, product: at, quantity: countSaid(text), without, extras: [], note: null, choices: whole.map((o, i) => ({ group: g + 1, option: product.groups[g].options.indexOf(o) + 1, quantity: 1, half: !halved ? "both" as const : i ? "second" as const : "first" as const })) }
 }
 /** "X-tudo de picanha, x-tudo de frango": the same thing, named as often as the form has it. */
 function timesNamed(text: string, edits: Decision["edits"], products: MenuItem[]) {
