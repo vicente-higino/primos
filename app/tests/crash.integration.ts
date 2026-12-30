@@ -64,7 +64,9 @@ async function run(t: TestContext, only: Part) {
     const ana = await enter("ana", rider), phone = (await server.call<{ device: string }>("GET", "queue", ana)).data.device
     const courier = await db.courier.findUniqueOrThrow({ where: { login: "ana" } })
 
-    const waiting = async () => Number((await query("SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted"))[0].n)
+    // The scenarios may share one PostgreSQL, and pg_locks lists the locks of every database in it.
+    const here = "database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    const waiting = async () => Number((await query(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted AND ${here}`))[0].n)
     /**
      * Sends the request and ends the server while the operation is about to commit, or as soon as it has. In a power cut
      * PostgreSQL loses the connection too, so an operation that had not committed is dropped there.
@@ -78,7 +80,7 @@ async function run(t: TestContext, only: Part) {
         for (const limit = Date.now() + 15_000; !await waiting(); await new Promise(done => setTimeout(done, 20))) assert.ok(Date.now() < limit && !early, `${step.name} never reached its commit. ${early} ${server.log.slice(-600)}`)
         if (!committed) {
           await server.kill()
-          await query("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted")
+          await query(`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND objid = 4242 AND NOT granted AND ${here}`)
         }
       } finally { await query("SELECT pg_advisory_unlock(4242)") }
       if (committed) { await settled(); await server.kill() }
