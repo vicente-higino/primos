@@ -108,7 +108,7 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 
 ### Turned on in the agent
 
-The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), with room for 8,000 tokens instead of 3,000. In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the one measured above and `luna-medium` the agent of today. Not tried with real customers. Next: the owner decides between `medium` and `low` in the second reading, and the three mistakes the server let through, above.
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), was measured without gain, below, and went back to `low` with room for 3,000 tokens (owner decision). In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the agent of today and `luna-medium` the second reading at `medium`. Not tried with real customers. Next: the three mistakes the server let through, above.
 
 ### The second reading at `medium`
 
