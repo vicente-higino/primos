@@ -102,7 +102,7 @@ test("agents enroll once, print each slip once, report failures and lose access 
     const { job } = await waiting
     assert.match(job, /^[0-9a-f-]{36}$/)
     const takes = await Promise.all([call("jobs/" + job + "/take"), call("jobs/" + job + "/take")])
-    assert.deepEqual(takes.filter(t => t.payload).map(t => JSON.parse(t.payload)), [{ queue: "Térmica", slips: ["Feijão"], large: false }])
+    assert.deepEqual(takes.filter(t => t.payload).map(t => JSON.parse(t.payload)), [{ queue: "Térmica", slips: ["Feijão"], styles: ["n"], large: false }])
     assert.equal(await status(printed), "sending")
     assert.deepEqual(await call("jobs/" + job + "/result", { result: "sent" }), { ok: true })
     await working
@@ -153,7 +153,7 @@ test("agents enroll once, print each slip once, report failures and lose access 
       const real = await slip()
       await processOne()
       assert.equal(await status(real), "sent")
-      assert.deepEqual(JSON.parse(readFileSync(join(folder, "saida.json"), "utf8")), { queue: "Térmica", slips: ["Feijão"], large: false })
+      assert.deepEqual(JSON.parse(readFileSync(join(folder, "saida.json"), "utf8")), { queue: "Térmica", slips: ["Feijão"], styles: ["n"], large: false })
       // The server goes away and returns, as after an update or a power cut. The agent finds it again by itself.
       const { port } = address
       server.closeAllConnections()

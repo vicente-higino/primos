@@ -15,6 +15,7 @@ import type { Terminal } from "../src/terminals.ts"
 import { db } from "./db.ts"
 import { financialDate } from "../src/finance.ts"
 import { orderReceipt, printableOrder } from "./orders.ts"
+import { pair, rule, strong } from "./printing/layout.ts"
 import { enqueue, receiptTicket, repaymentTicket, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { totalWith } from "./crm/pricing.ts"
@@ -187,10 +188,10 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
         } })
         const brl = (n: Prisma.Decimal) => money(n.toNumber())
         await enqueue(tx, [{ kind: "closing", number: String(id), token: id,
-          lines: [timestamp(closed.closedAt!), "Fundo " + brl(shift.opening),
-            ...summary.map(line => line.name + " " + money(line.amount)), "Suprimentos " + brl(deposits),
-            "Sangrias " + brl(withdrawals), "Esperado " + brl(expected), "Contado " + brl(closed.counted!),
-            "Diferença " + brl(closed.counted!.minus(expected))] }])
+          lines: [timestamp(closed.closedAt!), rule, pair("Fundo", brl(shift.opening)),
+            ...summary.map(line => pair(line.name, money(line.amount))), pair("Suprimentos", brl(deposits)),
+            pair("Sangrias", brl(withdrawals)), rule, pair("Esperado", brl(expected)), pair("Contado", brl(closed.counted!)),
+            strong(pair("Diferença", brl(closed.counted!.minus(expected))))] }])
         return
       }
       if (!permissions(staff)["cash.correct"]) throw new CashError("Sua função não permite corrigir o caixa.")
@@ -231,7 +232,7 @@ export async function recordCash(body: CashRequest, staff: Employee, deviceId: s
         return
       }
       const undone = async (orderId?: string, number = "F" + receipt.id) => enqueue(tx, [{ kind: "refund", token: "reverse-" + receipt.id, orderId, number,
-        lines: ["ESTORNO · Recebimento " + receipt.id, money(receipt.amount.toNumber())] }])
+        lines: [strong("ESTORNO"), pair("Recebimento " + receipt.id, money(receipt.amount.toNumber()))] }])
       if (!receipt.orderId) {
         await reversePayment(tx, receipt, reason, { actor: staff.login, deviceId })
         return void await undone()

@@ -4,6 +4,7 @@ import { tellMarketplace } from "./ifood/outbox.ts"
 import { Prisma, type DispatchState } from "../generated/prisma/client.ts"
 import { fullyPaid } from "./receipts.ts"
 import { areaIssue, initialPlan, quote, type DeliveryPlan } from "../src/areas.ts"
+import { pair, rule, strong } from "./printing/layout.ts"
 import { enqueue, timestamp } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { cents } from "../src/cash.ts"
@@ -317,11 +318,11 @@ async function dispatchStep(tx: Tx, body: Record<string, unknown>, audit: Actor,
     const courier = courierId && await tx.courier.findUnique({ where: { id: courierId } })
     const planned = prepaid ? null : await tx.paymentMethod.findUnique({ where: { id: job.collection }, select: { receiptName: true } })
     await enqueue(tx, [{ kind: "delivery", number: order.number, orderId, token: job.version,
-      lines: [...(customerName(order.customer) ? [order.customer] : []), job.phone, ...(job.localizer ? ["Localizador iFood " + job.localizer] : []), job.address, job.reference, "Até " + timestamp(job.arrival),
-        "Taxa inclusa " + money(job.fee.toNumber()), "Total " + money(order.total.toNumber()),
-        prepaid ? "PAGO" : "Cobrar · " + (planned?.receiptName ?? job.collection),
-        ...(job.collection === "cash" && tendered ? ["Dinheiro " + money(tendered.toNumber()),
-          "Troco " + money(tendered.minus(order.total).toNumber())] : []),
-        ...(courier ? ["Entregador · " + courier.name] : [])] }])
+      lines: [...(customerName(order.customer) ? [strong(order.customer)] : []), job.phone, ...(job.localizer ? ["Localizador iFood " + job.localizer] : []), strong(job.address), job.reference, strong("Até " + timestamp(job.arrival)), rule,
+        pair("Taxa inclusa", money(job.fee.toNumber())), strong(pair("Total", money(order.total.toNumber()))),
+        strong(prepaid ? "PAGO" : "Cobrar · " + (planned?.receiptName ?? job.collection)),
+        ...(job.collection === "cash" && tendered ? [pair("Dinheiro", money(tendered.toNumber())),
+          strong(pair("Troco", money(tendered.minus(order.total).toNumber())))] : []),
+        ...(courier ? [rule, "Entregador · " + courier.name] : [])] }])
   }
 }

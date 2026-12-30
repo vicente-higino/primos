@@ -1,5 +1,6 @@
 import { agentTarget, privateIPv4 } from "../../src/printing.ts"
 import { sendToAgent } from "./agents.ts"
+import { formatSlip, plain, type Slip } from "./layout.ts"
 import { qrImage, qrRows } from "./qr.ts"
 import { spawn } from "node:child_process"
 import { createConnection } from "node:net"
@@ -18,44 +19,16 @@ export function validTarget(value: string): boolean {
     (/^windows:[^\p{Cc}]{1,150}$/u.test(value) && !/pdf|xps|onenote|\bfax\b/i.test(value))
 }
 
-/** Letters every ESC/POS printer has, whatever its code page. */
-export function plain(text: string) {
-  return text.replace(/(\d)(?=[¼-¾⅐-⅞])/g, "$1 ").normalize("NFKD").replace(/\p{M}/gu, "").replace(/⁄/g, "/")
-    .replace(/[·•−‐-―]/g, "-").replace(/×/g, "x").replace(/°/g, "o").replace(/[‘’‚′]/g, "'").replace(/[“”„″«»]/g, '"').replace(/€/g, "EUR")
-    .replace(/[^ -~\n]/g, "?")
-}
-
-export function formatSlip(content: string, printer: Pick<Printer, "width" | "large" | "spacing" | "copies"> & { target?: string }) {
-  const columns = (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)
-  const lines: string[] = []
-  // Keep LF for our layout. Strip ESC/POS commands, control characters and bidirectional overrides from free text.
-  for (const raw of content.normalize("NFC").split("\n")) {
-    const clean = raw.replace(/[\p{Cc}\p{Cf}\p{Zs}]/gu, " ").trimEnd()
-    // Before wrapping: "½" takes three columns as "1/2".
-    let line = printer.target?.startsWith("tcp:") ? plain(clean) : clean
-    while (line.length > columns) {
-      const end = line.lastIndexOf(" ", columns)
-      const cut = end < columns / 2 ? columns : end
-      lines.push(line.slice(0, cut))
-      line = line.slice(cut).trimStart()
-    }
-    if (line) lines.push(line)
-  }
-  const body = lines.join("\n".repeat(1 + printer.spacing))
-  return Array.from({ length: printer.copies }, (_, i) => printer.copies > 1 ? "VIA " + (i + 1) + "/" + printer.copies + "\n" + body : body)
-}
-
-/** The order number, alone on its line. windows.ps1 has the same rule. Short enough for three times the size on 58 mm. */
-const bigLine = /^#[\w-]{1,9}$/
-
 // Basic ESC/POS profile. Use the invariant character set across firmware code pages.
-export function escpos(slips: string[], large: boolean, cut: boolean, qr?: string | null) {
-  const code = qr ? qrImage(qr) : Buffer.alloc(0)
-  const size = (n: number) => Buffer.from([29, 33, n]), usual = large ? 17 : 0
-  return Buffer.concat(slips.flatMap(text => [
-    Buffer.from([27, 64]), size(usual),
-    ...plain(text).split("\n").flatMap(line => bigLine.test(line)
-      ? [size(usual + 17), Buffer.from(line + "\n", "ascii"), size(usual)] : [Buffer.from(line + "\n", "ascii")]),
+export function escpos(slips: Slip[], large: boolean, cut: boolean, qr?: string | null) {
+  const code = qr ? qrImage(qr) : Buffer.alloc(0), usual = large ? 17 : 0
+  const size = (n: number) => [29, 33, n], bold = (on: number) => [27, 69, on]
+  const line = (text: string, style: string) => {
+    const bytes = [...Buffer.from(plain(text) + "\n", "ascii")]
+    return style === "B" ? [...size(usual + 17), ...bold(1), ...bytes, ...bold(0), ...size(usual)] : style === "b" ? [...bold(1), ...bytes, ...bold(0)] : bytes
+  }
+  return Buffer.concat(slips.flatMap(({ text, styles }) => [
+    Buffer.from([27, 64, ...size(usual), ...text.split("\n").flatMap((row, i) => line(row, styles[i]))]),
     code, Buffer.from("\n\n\n"),
     Buffer.from(cut ? [29, 86, 1] : []),
   ]))
@@ -87,7 +60,10 @@ export function windowsOutcome(code: number | null, output: string): Outcome {
     : code === 4 ? "Impressora pausada, sem papel, aberta ou com erro." : "O Windows não conseguiu começar a impressão.")
 }
 
-function windows(queue: string, slips: string[], large: boolean, qr?: string[]): Promise<Outcome> {
+/** What windows.ps1 reads. An agent installed before the styles existed prints the same lines without them. */
+const forWindows = (slips: Slip[]) => ({ slips: slips.map(s => s.text), styles: slips.map(s => s.styles) })
+
+function windows(queue: string, slips: Slip[], large: boolean, qr?: string[]): Promise<Outcome> {
   return new Promise(resolve => {
     const script = fileURLToPath(new URL("./windows.ps1", import.meta.url))
     // Windows blocks every script unless told otherwise, so the policy cannot be left to the computer.
@@ -102,12 +78,12 @@ function windows(queue: string, slips: string[], large: boolean, qr?: string[]):
       resolve(windowsOutcome(code, output))
     })
     child.stdin.on("error", () => { /* use the process result */ })
-    child.stdin.end(JSON.stringify({ queue, slips, large, qr }))
+    child.stdin.end(JSON.stringify({ queue, ...forWindows(slips), large, qr }))
   })
 }
 
 /** What the screen shows of a slip. */
-export const slipText = (slips: string[], qr?: string | null) => slips.map(slip => slip + (qr ? "\n[QR code] " + qr : "")).join("\n---\n")
+export const slipText = (slips: Slip[], qr?: string | null) => slips.map(slip => slip.text + (qr ? "\n[QR code] " + qr : "")).join("\n---\n")
 
 export async function sendToPrinter(printer: Printer, content: string, qr?: string | null): Promise<Outcome> {
   const remote = agentTarget(printer.target)
@@ -123,7 +99,7 @@ export async function sendToPrinter(printer: Printer, content: string, qr?: stri
     }
   }
   const code = qr ? qrRows(qr) : undefined
-  if (remote) return sendToAgent(remote.id, { queue: remote.queue, slips, large: printer.large, qr: code })
+  if (remote) return sendToAgent(remote.id, { queue: remote.queue, ...forWindows(slips), large: printer.large, qr: code })
   if (printer.target.startsWith("windows:")) {
     if (process.platform !== "win32") return failed("A fila exige um servidor Windows.")
     return windows(printer.target.slice(8), slips, printer.large, code)

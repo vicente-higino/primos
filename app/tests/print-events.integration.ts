@@ -59,7 +59,7 @@ test("order changes commit their station slips and receipts exactly once", { ski
       ] }] }))
     const combo = await db.printJob.findFirstOrThrow({ where: { orderId: real.id }, orderBy: { id: "desc" } })
     assert.ok(combo.content.includes(["1x Combo casal", "  1× X-duplo", "    Sem maionese", "    Sem milho",
-      "  1× Hambúrguer", "    Sem maionese", "  Molho: Barbecue", "  OBS: Cortar ao meio"].join("\n")), combo.content)
+      "  1× Hambúrguer", "    Sem maionese", "  Molho: Barbecue", "\u0002  OBS: Cortar ao meio"].join("\n")), combo.content)
 
     const revised = await saveOrder(await sale(3), audit, false)
     await correctOrder({ ...edit, orderId: revised.id, paymentId: null }, audit, true, await sale(1))

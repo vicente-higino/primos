@@ -86,7 +86,7 @@ test("pizza drinks follow their stations on screens and slips", { skip: !isolate
     // One more pizza prints only its own drink.
     const more = await draft([large, 1, 3], [small, 3], [small, 0])
     await correctOrder({ action: "edit", orderId: order.id, revision: 0, status: "new", reason: "Mais uma", paymentId: null, deliveryVersion: null }, audit, true, more)
-    assert.ok((await slip(order.id, bar, "addition")).includes(`ACRESCENTAR SOMENTE\n1x ${guarana}\n  Com ${large}`))
+    assert.ok((await slip(order.id, bar, "addition")).includes(`ACRESCENTAR SOMENTE\n\u00021x ${guarana}\n  Com ${large}`))
 
     // The earlier order keeps its accepted stations and its label.
     const before = await get(old.id)

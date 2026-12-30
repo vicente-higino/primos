@@ -101,7 +101,7 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
         .map(job => [job.station, job.content.replaceAll(/#\d+|(Entrada|Prazo) .*/g, "")])
       assert.deepEqual(await slips(saved.id), await slips(byHand.id))
       const grill = await db.printJob.findFirstOrThrow({ where: { orderId: saved.id, station: burger.station } })
-      assert.match(grill.content, /2x X-duplo\n(?: {2}.*\n)*? {2}Sem cebola\n(?:.*\n)*? {2}\+ 1× Bacon\n(?:.*\n)*? {2}OBS: Bem passado/)
+      assert.match(grill.content, /2x X-duplo\n(?: {2}.*\n)*? {2}Sem cebola\n(?:.*\n)*? {2}\+ 1× Bacon\n(?:.*\n)*?\u0002 {2}OBS: Bem passado/)
       assert.doesNotMatch(grill.content, /Lata|Batata pequena/)
     })
 

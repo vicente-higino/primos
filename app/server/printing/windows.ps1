@@ -19,7 +19,8 @@ $area = $document.DefaultPageSettings.PrintableArea
 if ($area.Width -lt 120 -or $area.Height -lt 60) { exit 2 }
 $size = if ($job.large) { 14 } else { 7 }
 $font = [System.Drawing.Font]::new('Consolas', [single]$size)
-# The order number, alone on its line, as bigLine in adapters.ts.
+# Styles come from layout.ts: a letter for each line, b for bold and B for the largest.
+$bold = [System.Drawing.Font]::new('Consolas', [single]$size, [System.Drawing.FontStyle]::Bold)
 $big = [System.Drawing.Font]::new('Consolas', [single]($size + 7), [System.Drawing.FontStyle]::Bold)
 $document.add_PrintPage({
   param($sender, $page)
@@ -28,7 +29,7 @@ $document.add_PrintPage({
   $y = 0
   while ($script:offset -lt $script:lines.Count) {
     $line = $script:lines[$script:offset]
-    $face = if ($line -match '^#[\w-]{1,9}$') { $big } else { $font }
+    $face = switch -CaseSensitive ("$($script:style)"[$script:offset]) { 'B' { $big } 'b' { $bold } default { $font } }
     $height = [Math]::Ceiling($face.GetHeight([single]100))
     if ($y + $height -gt $area.Height) { break }
     $g.DrawString($line, $face, [System.Drawing.Brushes]::Black, [single]0, [single]$y)
@@ -55,14 +56,16 @@ $document.add_PrintPage({
 $script:qr = @($job.qr | Where-Object { $_ })
 try {
   [Console]::Out.WriteLine('printing')
-  foreach ($slip in $job.slips) {
-    $script:lines = $slip.Split([char]10)
+  for ($i = 0; $i -lt @($job.slips).Count; $i++) {
+    $script:lines = @($job.slips)[$i].Split([char]10)
+    $script:style = @($job.styles)[$i]
     $script:offset = 0
     $script:drawn = $script:qr.Count -eq 0
     $document.Print()
   }
 } finally {
   $font.Dispose()
+  $bold.Dispose()
   $big.Dispose()
   $document.Dispose()
 }

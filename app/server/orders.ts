@@ -39,6 +39,7 @@ import type { Terminal } from "../src/terminals.ts"
 
 import { queueNotice } from "./messaging/notices.ts"
 import { tellMarketplace } from "./ifood/outbox.ts"
+import { pair, strong } from "./printing/layout.ts"
 import { enqueue, kitchenTickets, packingTicket, receiptTicket } from "./printing/tickets.ts"
 import { money } from "../src/ticketLabels.ts"
 import { lockCrm, rootOf } from "./crm/common.ts"
@@ -916,6 +917,6 @@ export function correctOrder(body: Record<string, unknown> & { details?: OrderDe
       if (replacement) await receiptTicket(tx, current, replacement)
     }
     if (refund.gt(0)) await enqueue(tx, [{ kind: "refund", orderId, number: row.number, token: revision,
-      lines: ["Devolvido " + money(refund.toNumber()), ...allocations.map(p => money(p.amount) + " · " + p.name)] }])
+      lines: [strong(pair("Devolvido", money(refund.toNumber()))), ...allocations.map(p => pair(p.name, money(p.amount)))] }])
   })
 }

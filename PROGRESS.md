@@ -19,6 +19,8 @@ Computers with the print agent need their installer downloaded and run again. No
 
 **Larger order number** (owner request, same day): on every slip the number has its own line, twice the size of normal letters, or half as large again with **Grande**. A computer with an older print agent prints that line in the usual size until its installer is run again.
 
+**Layout of every slip** (owner request, same day), in `app/server/printing/layout.ts`: sections with lines between them, short times without seconds, values at the right edge, and long lines that continue under their own text. Items, notes, the deadline and totals are bold; the number, the table and CANCELADO use the largest letters. Station slips no longer say PRIMOS. A computer with an older print agent prints the same lines without bold or large letters. The choices are mine.
+
 Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
 ## WhatsApp agent: comparing models, prepared and not run

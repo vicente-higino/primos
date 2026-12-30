@@ -8,11 +8,17 @@ import { config, rootOf } from "../crm/common.ts"
 import { expected, read } from "../crm/pricing.ts"
 import { balance } from "../crm/wallet.ts"
 import { slipAddress } from "../store/slips.ts"
+import { big, pair, rule, strong } from "./layout.ts"
 import { isDeepStrictEqual } from "node:util"
 
 type Tx = Prisma.TransactionClient
 type Ticket = { kind: Trigger; number: string; orderId?: string; token: string | number; station?: Station; lines: string[]; qr?: string | null }
-export const timestamp = (date: Date | string) => new Date(date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+export const timestamp = (date: Date | string) => new Date(date).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).replace(",", "")
+/** "30/12 20:10", or only "20:10" on the same day as `from`. */
+function clock(date: string, from?: string) {
+  const [day, time] = timestamp(date).split(" ")
+  return from && timestamp(from).startsWith(day) ? time : day.slice(0, 5) + " " + time
+}
 
 // The route and immutable text are recorded with the sale. The worker never reads a later order to build a slip.
 export async function enqueue(tx: Tx, tickets: Ticket[]) {
@@ -25,9 +31,8 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
     const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
     const dedicated = matches.filter(p => p.id !== 1)
     const label = [printLabels[kind], station && nameOf(station), "#" + number].filter(Boolean).join(" · ")
-    // The number has a line of its own, which the printers make larger: see bigLine in adapters.ts.
     const title = [printLabels[kind], station && nameOf(station)].filter(Boolean).join(" · ").toUpperCase()
-    const content = ["PRIMOS", title, "#" + number, ...lines, footer].join("\n")
+    const content = [...(station ? [] : ["PRIMOS"]), strong(title), big("#" + number), ...lines, rule, footer].join("\n")
     return (dedicated.length ? dedicated : matches).map(p => ({
       event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content, qr,
     }))
@@ -35,14 +40,15 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
   if (jobs.length) await tx.printJob.createMany({ data: jobs, skipDuplicates: true })
 }
 
-function itemLines(lines: OrderLine[], station?: Station) {
+/** The kitchen reads items and notes first, so they are bold there. */
+function itemLines(lines: OrderLine[], station?: Station, mark = strong) {
   return lines.flatMap(line => {
     const side = pizzaSide(line, station)
     // Changes sit one step further in than the combo item they belong to.
     const details = side ? ["Com " + line.name, ...side.changes].map(text => "  " + text) : itemBlocks(line, station).flatMap(({ name, changes }) =>
       [...(name ? ["  " + name] : []), ...changes.map(text => (name ? "    " : "  ") + text)])
-    return [line.quantity * (side?.amount ?? 1) + "x " + (side?.name ?? menuLabel(line.name)),
-      ...details, ...(line.notes ? ["  OBS: " + line.notes] : [])]
+    return [mark(line.quantity * (side?.amount ?? 1) + "x " + (side?.name ?? menuLabel(line.name))),
+      ...details, ...(line.notes ? [mark("  OBS: " + line.notes)] : [])]
   })
 }
 
@@ -51,8 +57,9 @@ const whoOf = (order: RestaurantOrder) => order.orderType === "Delivery" ? "" : 
 
 function header(order: RestaurantOrder, station: Station) {
   const who = station === "Packing" && whoOf(order)
-  return [typeLabels[order.orderType], ...(who ? [who] : []), ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
-    ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? ["OBS: " + order.notes] : [])]
+  return [strong(typeLabels[order.orderType]), ...(who ? [big(who)] : []), ...(order.marketplace ? [strong("iFood #" + order.marketplace.displayId)] : []),
+    "Entrada " + clock(order.createdAt), strong("Prazo " + clock(order.promisedAt, order.createdAt)),
+    ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? [strong("OBS: " + order.notes)] : []), rule]
 }
 
 function sameItem(a: OrderLine, b: OrderLine) {
@@ -85,7 +92,7 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   for (const station of stations) {
     const base = { station, number, orderId, token: revision }
     if (order.canceled) {
-      tickets.push({ ...base, kind: "cancel", lines: ["CANCELADO · NÃO PREPARAR", "Revisão " + revision] })
+      tickets.push({ ...base, kind: "cancel", lines: [big("CANCELADO"), strong("NÃO PREPARAR"), "Revisão " + revision] })
       continue
     }
     // Lines keep Embalagem in their route even when the order has no packing ticket.
@@ -100,10 +107,10 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
     const added = difference(next, old)
     const removed = difference(old, next)
     if (!removed.length && added.length && order.notes === before.notes) {
-      tickets.push({ ...base, kind: "addition", lines: [...header(order, station), "ACRESCENTAR SOMENTE", ...itemLines(added, station)] })
+      tickets.push({ ...base, kind: "addition", lines: [...header(order, station), strong("ACRESCENTAR SOMENTE"), ...itemLines(added, station)] })
     } else if (removed.length || added.length || order.notes !== before.notes || station === "Packing") {
       const remaining = kitchenLines(next, station)
-      tickets.push({ ...base, kind: "correction", lines: [...header(order, station), "SUBSTITUI A COMANDA ANTERIOR",
+      tickets.push({ ...base, kind: "correction", lines: [...header(order, station), strong("SUBSTITUI A COMANDA ANTERIOR"),
         ...(!next.length ? ["SEM ITENS NESTA ESTAÇÃO"] : remaining.length ? itemLines(remaining, station) : ["Sem novos itens. Conferir."])] })
     }
   }
@@ -133,15 +140,15 @@ async function storeCode(tx: Tx, order: RestaurantOrder, kind: "receipt" | "pack
 export async function packingTicket(tx: Tx, order: RestaurantOrder, replaces = false) {
   const { qr, line } = await storeCode(tx, order, "packing")
   return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing", qr,
-    lines: [...header(order, "Packing"), ...(replaces ? ["SUBSTITUI A CONFERÊNCIA ANTERIOR"] : []), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
+    lines: [...header(order, "Packing"), ...(replaces ? [strong("SUBSTITUI A CONFERÊNCIA ANTERIOR")] : []), strong("CONFERIR · NÃO PREPARAR"), ...itemLines(order.lines), rule, ...line] }])
 }
 
 /** What was taken off, by name. Points and rewards are named without any note about the customer. */
 export function benefitLines(order: RestaurantOrder, names = true) {
   const b = order.benefits
   if (!b) return []
-  return ["Valor sem descontos " + money((Math.round(order.total * 100) + Math.round((b.discount + b.fee + b.cashback) * 100)) / 100),
-    ...b.items.filter(i => i.amount > 0).map(i => (i.kind === "cashback" ? "Cashback usado" : names ? i.name : "Desconto") + " -" + money(i.amount))]
+  return [pair("Valor sem descontos", money((Math.round(order.total * 100) + Math.round((b.discount + b.fee + b.cashback) * 100)) / 100)),
+    ...b.items.filter(i => i.amount > 0).map(i => pair(i.kind === "cashback" ? "Cashback usado" : names ? i.name : "Desconto", "-" + money(i.amount)))]
 }
 
 /** Points of this order and the balance, when the owner turned them on in Promoções → Limites. */
@@ -149,23 +156,24 @@ async function pointLines(tx: Tx, order: RestaurantOrder) {
   const settings = await config(tx), row = settings.printPoints && order.customerId !== undefined ? await tx.orderPricing.findUnique({ where: { orderId: order.id } }) : null
   if (!row) return { names: settings.printOffers, lines: [] }
   const { points } = await expected(tx, read(row.data)), { available } = await balance(tx, (await rootOf(tx, order.customerId!))!, "points")
-  return { names: settings.printOffers, lines: points || available ? [`Pontos deste pedido ${points}`, `Saldo de pontos ${available}`] : [] }
+  return { names: settings.printOffers, lines: points || available ? [rule, pair("Pontos deste pedido", String(points)), pair("Saldo de pontos", String(available))] : [] }
 }
+
+const cashLines = (payment: Payment) => payment.method !== "cash" ? [] : [pair("Dinheiro", money(payment.tendered.toNumber())),
+  strong(pair("Troco", money(payment.tendered.minus(payment.amount).toNumber())))]
 
 export async function receiptTicket(tx: Tx, order: RestaurantOrder, payment: Payment) {
   const extra = await pointLines(tx, order), { qr, line } = await storeCode(tx, order, "receipt")
   const label = payment.methodName + (payment.terminalName ? " · " + payment.terminalName : "")
   return enqueue(tx, [{ kind: "receipt", orderId: order.id, number: order.number, token: payment.id, qr,
-    lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), ...itemLines(order.lines),
-      ...benefitLines(order, extra.names), "Total do pedido " + money(order.total), ...(order.courtesy ? ["Cortesia " + money(order.courtesy)] : []), "Nesta via · " + label + " " + money(payment.amount.toNumber()),
-      ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()),
-        "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []), ...extra.lines, ...line] }])
+    lines: ["Recebimento " + payment.id, timestamp(payment.paidAt), rule, ...itemLines(order.lines, undefined, text => text), rule,
+      ...benefitLines(order, extra.names), strong(pair("Total do pedido", money(order.total))), ...(order.courtesy ? [pair("Cortesia", money(order.courtesy))] : []),
+      pair("Nesta via · " + label, money(payment.amount.toNumber())), ...cashLines(payment), ...extra.lines, rule, ...line] }])
 }
 
 /** Money for a Fiado debt, with what is left of it. */
 export function repaymentTicket(tx: Tx, payment: Payment, customer: string, debt: Prisma.Decimal) {
   return enqueue(tx, [{ kind: "receipt", number: "F" + payment.id, token: payment.id,
-    lines: ["PAGAMENTO DE FIADO", timestamp(payment.paidAt), customer, payment.methodName + " " + money(payment.amount.toNumber()),
-      ...(payment.method === "cash" ? ["Dinheiro " + money(payment.tendered.toNumber()), "Troco " + money(payment.tendered.minus(payment.amount).toNumber())] : []),
-      "Dívida restante " + money(debt.toNumber())] }])
+    lines: [strong("PAGAMENTO DE FIADO"), timestamp(payment.paidAt), customer, rule, pair(payment.methodName, money(payment.amount.toNumber())),
+      ...cashLines(payment), strong(pair("Dívida restante", money(debt.toNumber())))] }])
 }

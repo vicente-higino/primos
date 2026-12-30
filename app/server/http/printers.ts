@@ -2,7 +2,8 @@ import { z } from "zod"
 import { db } from "../db.ts"
 import { installedPrinters } from "../printing/discovery.ts"
 import { agentTarget, privateIPv4, simulations, triggers } from "../../src/printing.ts"
-import { sendTcp, slipText, validTarget, formatSlip } from "../printing/adapters.ts"
+import { sendTcp, slipText, validTarget } from "../printing/adapters.ts"
+import { big, formatSlip, pair, rule, strong } from "../printing/layout.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { stationList } from "../stations.ts"
 import { networkStatus } from "../network.ts"
@@ -133,7 +134,7 @@ export function registerPrinters(app: Api) {
         if (!printer) throw conflict()
         const label = "Teste · " + printer.name
         await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label, qr: await slipAddress(tx, "any"),
-          content: ["PRIMOS · TESTE", "#1234", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
+          content: ["PRIMOS · TESTE", big("#1234"), printer.name, printer.width + " mm", rule, strong("1x Ação · pão de queijo"), "  Sem manteiga", pair("Total", "R$ 1,00"), rule, "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
         await audit("Impressora " + printerId, label)
         return { ok: true }
       }

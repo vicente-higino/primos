@@ -24,7 +24,7 @@ test("slips end with a QR code of the store only when asked to", { skip: !isolat
     })
     await t.test("each kind of slip by itself, with the link that counts visits", async () => {
       await s.set({ slips: { receipt: true, packing: false, link: code } })
-      const job = await receipt(); assert.equal(job.qr, `https://loja.exemplo.test/?tipo=retirada&m=${code}`); assert.match(job.content, /Peça online · loja\.exemplo\.test\nDEMO|Peça online · loja\.exemplo\.test\nSEM VALOR/)
+      const job = await receipt(); assert.equal(job.qr, `https://loja.exemplo.test/?tipo=retirada&m=${code}`); assert.match(job.content, /Peça online · loja\.exemplo\.test\n\u0003\n(DEMO|SEM VALOR)/)
       assert.equal((await packing()).qr, null)
       await s.set({ slips: { receipt: false, packing: true, link: "" } })
       assert.equal((await receipt()).qr, null); assert.equal((await packing()).qr, "https://loja.exemplo.test/")

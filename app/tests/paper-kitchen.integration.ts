@@ -133,14 +133,14 @@ test("a kitchen on paper finishes orders with one Pronto or none", { skip: !isol
 
     // Only whoever packs reads the table, or a pickup's name, and a new table brings a new slip.
     const table = await saveOrder(await order({ orderType: "Dine in", customer: "Mesa 4" }), audit, false)
-    assert.match((await slips(table.id, "packing"))[0].content, /\nCONFERÊNCIA · EMBALAGEM\n#\d+\nAgora\nMesa 4\n/)
+    assert.match((await slips(table.id, "packing"))[0].content, /^\u0002CONFERÊNCIA · EMBALAGEM\n\u0001#\d+\n\u0002Agora\n\u0001Mesa 4\n/)
     assert.ok((await slips(table.id, "kitchen")).every(j => j.station === "Packing" || !j.content.includes("Mesa 4")))
     await correctOrder({ requestId: crypto.randomUUID(), orderId: table.id, revision: 0, status: "new", deliveryVersion: null, paymentId: null, reason: "Mudou de mesa",
       action: "edit", total: table.total, details: { customer: "Mesa 7", phone: "", method: null } } as never, { ...audit }, true)
     const [oldTable, newTable] = await slips(table.id, "packing")
     assert.equal(oldTable.status, "obsolete")
-    assert.match(newTable.content, /\nMesa 7\n[^]*SUBSTITUI A CONFERÊNCIA ANTERIOR/)
-    assert.ok((await slips(counter.id, "packing")).every(j => /\nLevar\nTeste\n/.test(j.content)))
+    assert.match(newTable.content, /\u0001Mesa 7\n[^]*SUBSTITUI A CONFERÊNCIA ANTERIOR/)
+    assert.ok((await slips(counter.id, "packing")).every(j => /\u0002Levar\n\u0001Teste\n/.test(j.content)))
     for (const { id } of [counter, trips[0]]) assert.ok((await slips(id, "kitchen")).every(j => j.station === "Packing" || !/Teste|Cliente Fictício/.test(j.content)))
     assert.ok((await slips(trips[0].id, "packing")).every(j => !j.content.includes("Cliente Fictício")), "the courier's slip has it")
 

@@ -6,7 +6,7 @@ import type { Outcome } from "./adapters.ts"
 // After the slip was taken, silence means the paper has to be checked.
 export type AgentResult = "sent" | "incompatible" | "offline" | "attention" | "unavailable" | "uncertain"
 /** `qr`: rows of 0 and 1. An agent installed before it existed prints the slip without the code. */
-type Slip = { queue: string; slips: string[]; large: boolean; qr?: string[] }
+type Slip = { queue: string; slips: string[]; /** As in layout.ts, one text for each slip. */ styles?: string[]; large: boolean; qr?: string[] }
 type Job = { id: string; slip: Slip; taken: boolean; finish: (outcome: Outcome) => void }
 type Line = { seen: number; freed: number; jobs: Job[]; wake?: (job: string | null) => void }
 
