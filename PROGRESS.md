@@ -15,7 +15,9 @@ Fixed on 2026-12-30 (owner request, after a review). Unreleased. No migration.
 
 Computers with the print agent need their installer downloaded and run again. No physical printer was used.
 
-Open, for the owner: kitchen and packing slips show no table or customer name, and the order number has the same size as everything else.
+**Table on the packing slip** (owner request, same day): for orders eaten in, the packing slip shows the table or name typed in the order. With **Só comandas**, changing the table prints a new packing slip. Showing it only to whoever packs, and leaving pickup names off, are mine.
+
+Open, for the owner: whether pickups should show the name too, and the order number, which has the same size as everything else.
 
 ## WhatsApp: one sandwich's removals on another
 

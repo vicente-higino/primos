@@ -44,8 +44,12 @@ function itemLines(lines: OrderLine[], station?: Station) {
   })
 }
 
-function header(order: RestaurantOrder) {
-  return [typeLabels[order.orderType], ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
+/** What was typed to find who ordered in the restaurant, usually "Mesa 4". Only whoever packs needs it, never a pickup's name. */
+const tableOf = (order: RestaurantOrder) => order.orderType === "Dine in" ? order.customer.trim() : ""
+
+function header(order: RestaurantOrder, station: Station) {
+  const table = station === "Packing" && tableOf(order)
+  return [typeLabels[order.orderType], ...(table ? [table] : []), ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
     ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? ["OBS: " + order.notes] : [])]
 }
 
@@ -87,17 +91,17 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
       ? from.lines.filter(l => l.stations.includes(station)) : []
     const next = items(order)
     if (!before) {
-      tickets.push({ ...base, kind: "kitchen", lines: [...header(order), ...itemLines(next, station)] })
+      tickets.push({ ...base, kind: "kitchen", lines: [...header(order, station), ...itemLines(next, station)] })
       continue
     }
     const old = items(before)
     const added = difference(next, old)
     const removed = difference(old, next)
     if (!removed.length && added.length && order.notes === before.notes) {
-      tickets.push({ ...base, kind: "addition", lines: [...header(order), "ACRESCENTAR SOMENTE", ...itemLines(added, station)] })
+      tickets.push({ ...base, kind: "addition", lines: [...header(order, station), "ACRESCENTAR SOMENTE", ...itemLines(added, station)] })
     } else if (removed.length || added.length || order.notes !== before.notes || station === "Packing") {
       const remaining = kitchenLines(next, station)
-      tickets.push({ ...base, kind: "correction", lines: [...header(order), "SUBSTITUI A COMANDA ANTERIOR",
+      tickets.push({ ...base, kind: "correction", lines: [...header(order, station), "SUBSTITUI A COMANDA ANTERIOR",
         ...(!next.length ? ["SEM ITENS NESTA ESTAÇÃO"] : remaining.length ? itemLines(remaining, station) : ["Sem novos itens. Conferir."])] })
     }
   }
@@ -111,7 +115,7 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   await enqueue(tx, tickets)
   // With screens this slip comes out when the order is ready. On paper it goes with the others, to pack by.
   if (!paper || order.canceled) return
-  const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes)
+  const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes || tableOf(order) !== tableOf(before))
   if (before && !revised) return
   if (before) await tx.printJob.updateMany({ where: { orderId, kind: "packing", status: { in: ["pending", "retry", "failed"] } },
     data: { status: "obsolete", note: "Substituído pela revisão " + revision } })
@@ -127,7 +131,7 @@ async function storeCode(tx: Tx, order: RestaurantOrder, kind: "receipt" | "pack
 export async function packingTicket(tx: Tx, order: RestaurantOrder, replaces = false) {
   const { qr, line } = await storeCode(tx, order, "packing")
   return enqueue(tx, [{ kind: "packing", orderId: order.id, number: order.number, token: order.revision ?? 0, station: "Packing", qr,
-    lines: [...header(order), ...(replaces ? ["SUBSTITUI A CONFERÊNCIA ANTERIOR"] : []), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
+    lines: [...header(order, "Packing"), ...(replaces ? ["SUBSTITUI A CONFERÊNCIA ANTERIOR"] : []), "CONFERIR · NÃO PREPARAR", ...itemLines(order.lines), ...line] }])
 }
 
 /** What was taken off, by name. Points and rewards are named without any note about the customer. */
