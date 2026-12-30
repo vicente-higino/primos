@@ -1,6 +1,6 @@
 # Reliability audit
 
-Done on 2026-12-30 on version 0.9.37, with fictional data, disposable databases and simulated printers, providers and power cuts. The fixes are not in a release yet. Nothing here was tried on the restaurant's computer, a real printer, a physical tablet or a real network.
+Done on 2026-12-30 on version 0.9.37, with fictional data, disposable databases and simulated printers, providers and power cuts. The fixes are in 0.9.38. Nothing here was tried on the restaurant's computer, a real printer, a physical tablet or a real network.
 
 ## Summary
 

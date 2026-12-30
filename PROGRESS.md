@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.38
+
+Prepared on 2026-12-30 (owner request) with the reliability audit, customer retention and suggestions, and the WhatsApp fixes made after 0.9.37. No migration. Suggestions in Novo pedido stay off until a manager turns them on.
+
+Next: update the restaurant's computer, run the installer again on each computer with the print agent, and do the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment).
+
 ## Reliability audit and recovery
 
-Done on 2026-12-30 (owner request). Not released. No migration. Findings, measurements and what is still open: [docs/reliability-audit.md](docs/reliability-audit.md).
+Done on 2026-12-30 (owner request). In 0.9.38. No migration. Findings, measurements and what is still open: [docs/reliability-audit.md](docs/reliability-audit.md).
 
 - **Start:** Primos notices when its database ends and opens again, survives a damaged `config.json`, and takes another port when its own is lost meanwhile. The package tests no longer share ports with each other or with the installed Primos.
 - **Updates:** one starts only with room to return to the previous version, and a failed start of the service is tried again by Windows.
@@ -57,7 +63,7 @@ Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
 ## Customer retention, opportunities and suggestions
 
-Done on 2026-12-30 (owner request). Not released. No migration. Rules in [docs/crm.md](docs/crm.md#usual-interval-of-each-customer).
+Done on 2026-12-30 (owner request). In 0.9.38. No migration. Rules in [docs/crm.md](docs/crm.md#usual-interval-of-each-customer).
 
 - **Clientes → Indicadores:** 30 days by default, **Precisam de atenção hoje**, **Segunda compra**, **Momentos** and **Valor**. Figures open their customers, and the list shows how often each one buys.
 - **Oportunidades:** products bought together, orders without a common side, combos, add-ons and weak weekdays, with simulations.
@@ -108,7 +114,7 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 
 ### Turned on in the agent
 
-The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), was measured without gain, below, and went back to `low` with room for 3,000 tokens (owner decision). In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the agent of today and `luna-medium` the second reading at `medium`. Not tried with real customers. The three mistakes the server let through, above, are fixed.
+The agent's first reading now thinks a little (owner decision, 2026-12-30). In 0.9.38. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), was measured without gain, below, and went back to `low` with room for 3,000 tokens (owner decision). In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the agent of today and `luna-medium` the second reading at `medium`. Not tried with real customers. The three mistakes the server let through, above, are fixed.
 
 ### The second reading at `medium`
 
@@ -126,25 +132,25 @@ Third paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.23 spent.
 
 ### A doubt is no longer dropped
 
-Fixed on 2026-12-30 (owner request), not released, no migration. The form had only a doubt about the pizza, and the second reading named it without its flavour. `another` answered the same for "the same order" and "cannot be used", so the doubt went away. Now they are apart: a reading that cannot be used settles nothing, a forgotten flavour comes from the customer's own words when there is only one pizza, and a product of the menu that both readings left out is still asked. It enters only with the customer's yes. Of something not on the menu, the doubt still goes away when both readings agree, as before.
+Fixed on 2026-12-30 (owner request), in 0.9.38, no migration. The form had only a doubt about the pizza, and the second reading named it without its flavour. `another` answered the same for "the same order" and "cannot be used", so the doubt went away. Now they are apart: a reading that cannot be used settles nothing, a forgotten flavour comes from the customer's own words when there is only one pizza, and a product of the menu that both readings left out is still asked. It enters only with the customer's yes. Of something not on the menu, the doubt still goes away when both readings agree, as before.
 
 - Replay of four recordings, 2652 conversations, no model asked: 2 changed, both from wrong to right (`17:nov-396` and `17:nov-93`), 2 more questions in all.
 
 ### Corrections after a summary
 
-Fixed on 2026-12-30 (owner request), not released, no migration. `change.ts` already read "aumenta pra três" without the model, but not right after a price, since "mais um" may then be of what was asked about. The prices of the summary counted as that, so such corrections went to the model, which once put the three in the meats. Only what comes before the summary counts now (`beforeSummary`). When the message does reach the model, such as "aumenta o x-tudo pra três", and its form leaves the item as it was, the customer is asked how many they want in all.
+Fixed on 2026-12-30 (owner request), in 0.9.38, no migration. `change.ts` already read "aumenta pra três" without the model, but not right after a price, since "mais um" may then be of what was asked about. The prices of the summary counted as that, so such corrections went to the model, which once put the three in the meats. Only what comes before the summary counts now (`beforeSummary`). When the message does reach the model, such as "aumenta o x-tudo pra três", and its form leaves the item as it was, the customer is asked how many they want in all.
 
 - Replay of the same 2652 conversations, no model asked: `17:nov-523` went from wrong to right and none got worse. 35 fewer questions, since "não precisa mais do ovo" after a summary is no longer asked again, and 1352 calls of the model instead of 1504.
 
 ### What never came goes to the team
 
-Fixed on 2026-12-30 (owner request), not released, no migration. "Não mandaram", "não veio", "não trouxeram" and the like now go to the team before the model is asked (`neverCame` in `inbox.ts`), except about what the agent sends itself, such as the menu or a code. Before, a form that read an item in it would have made an order. When the form takes a whole complaint for a product nobody sells, and nothing is in the draft, it goes to the team too. With a draft open, "não mandaram" is still read by the model, and "faltou a guaravita" is still one more item.
+Fixed on 2026-12-30 (owner request), in 0.9.38, no migration. "Não mandaram", "não veio", "não trouxeram" and the like now go to the team before the model is asked (`neverCame` in `inbox.ts`), except about what the agent sends itself, such as the menu or a code. Before, a form that read an item in it would have made an order. When the form takes a whole complaint for a product nobody sells, and nothing is in the draft, it goes to the team too. With a draft open, "não mandaram" is still read by the model, and "faltou a guaravita" is still one more item.
 
 - Replay of the same 2652 conversations, no model asked: only `15:sem-9` changed, from wrong to right. With the three fixes, Luna without thinking goes from 658 to 660 right of 663, and each of the two recordings of the agent's present settings that had 661 goes to 662; the third stays at 662. These rules were written from mistakes in these samples, so this is no measure of new conversations.
 
 ## WhatsApp: model calls side by side
 
-Fixed on 2026-12-30 (owner request). Not released. No migration.
+Fixed on 2026-12-30 (owner request). In 0.9.38. No migration.
 
 - With Node 26.4.0, simultaneous `fetch` POSTs on an open HTTP/2 connection go one after another. The agent answers up to four chats at once, so a customer could wait for the answers of the others, and a call could pass the 20 s limit.
 - Calls to the model now go through `callApart` (`live/apart.ts`): one HTTP/1.1 connection each, closed after the answer. A connection kept open could be closed by the other side just as a call goes out, and that call may be charged without an answer. The price is one new connection for each call.
