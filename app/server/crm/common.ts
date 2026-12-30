@@ -29,6 +29,9 @@ export function clock(at = Date.now()) {
   return { day: local.toISOString().slice(0, 10), weekday: local.getUTCDay() || 7, minute: local.getUTCHours() * 60 + local.getUTCMinutes() }
 }
 
+/** One report over one state of the data. */
+export const inSnapshot = <T>(work: (tx: Tx) => Promise<T>) => db.$transaction(work, { isolationLevel: "RepeatableRead", timeout: 60_000 })
+
 const crmLock = 7_301_960
 /**
  * Balances, coupon limits and budgets change one transaction at a time. Take it after the stock, shift and order locks

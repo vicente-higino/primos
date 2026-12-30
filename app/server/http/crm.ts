@@ -3,20 +3,27 @@ import { z } from "zod"
 import { channelList, consentSources, customerStatuses, defaultConfig, objectives, preferenceKinds, timelineKinds, tones, type CrmConfig } from "../../src/crm/model.ts"
 import { type Definitions, type OfferKind } from "../../src/crm/offers.ts"
 import { sheetFields } from "../../src/crm/sheets.ts"
+import { rhythmList } from "../../src/crm/rhythm.ts"
+import { groupKeys } from "../../src/crm/groups.ts"
+import { valueBands } from "../../src/crm/value.ts"
 import { toCsv } from "../../src/csv.ts"
 import { validPeriod } from "../../src/finance.ts"
 import { resolvePermissions, type Permission } from "../../src/permissions.ts"
 import { approve } from "../approval.ts"
 import { check, config, record, today, type Operator, type Tx } from "../crm/common.ts"
+import { audiences } from "../crm/audiences.ts"
+import { avoidFor, opportunities, suggestionRules } from "../crm/baskets.ts"
 import { changeCoupon, couponPage, couponUses, createCoupons } from "../crm/coupons.ts"
 import { customerStats, timeline } from "../crm/history.ts"
 import { insights, overview, promise, results, rfm } from "../crm/insights.ts"
+import { loyaltyResults } from "../crm/loyalty.ts"
 import { duplicates, mergeCustomers, mergePreview, undoMerge } from "../crm/merge.ts"
 import * as offers from "../crm/offers.ts"
 import { anonymize, anonymizeCheck, closeReview, customerCopy, reviewRows } from "../crm/privacy.ts"
 import * as profiles from "../crm/profiles.ts"
 import { askedOf, changeBenefits, previewEdit, quote, simulate, totemQuote } from "../crm/quote.ts"
 import { archiveSegment, membersOf, saveSegment, segmentList, segmentMembers, setMembers } from "../crm/segments.ts"
+import { customerValue, lifeCounts, second } from "../crm/retention.ts"
 import { decideReferral } from "../crm/settle.ts"
 import { customerSheet, exportRows } from "../crm/sheets.ts"
 import { setTier } from "../crm/tiers.ts"
@@ -69,10 +76,10 @@ const definitions = {
 const offerShape = z.discriminatedUnion("kind", keysOf(definitions).map(kind => z.object({ kind: z.literal(kind), name: words(80), campaignId: key.nullable(), id: key.optional(), revision: version.optional(), definition: definitions[kind] })) as never) as unknown as z.ZodType<Parameters<typeof offers.saveOffer>[2]>
 
 const reach = { min: z.int().min(0).max(99_999_999).optional(), max: z.int().min(0).max(99_999_999).optional() }, lately = { days: z.int().min(1).max(3650).optional() }
-const segmentTest = z.discriminatedUnion("field", [z.strictObject({ ...no, field: z.literal("registered"), days: z.int().min(1).max(3650) }), z.strictObject({ ...no, field: z.literal("purchases"), ...reach, ...lately }), z.strictObject({ ...no, field: z.literal("spent"), ...reach, ...lately }), z.strictObject({ ...no, field: z.literal("ticket"), ...reach }), z.strictObject({ ...no, field: z.literal("last"), ...reach }),
+const segmentTest = z.discriminatedUnion("field", [z.strictObject({ ...no, field: z.literal("registered"), days: z.int().min(1).max(3650) }), z.strictObject({ ...no, field: z.literal("purchases"), ...reach, ...lately }), z.strictObject({ ...no, field: z.literal("spent"), ...reach, ...lately }), z.strictObject({ ...no, field: z.literal("ticket"), ...reach }), z.strictObject({ ...no, field: z.literal("last"), ...reach }), z.strictObject({ ...no, field: z.literal("first"), ...reach }), z.strictObject({ ...no, field: z.literal("visited"), ...reach }), z.strictObject({ ...no, field: z.literal("rhythm"), in: list(z.enum(rhythmList), 5) }), z.strictObject({ ...no, field: z.literal("spendsLess") }),
   z.strictObject({ ...no, field: z.literal("recovered"), gap: z.int().min(1).max(3650), days: z.int().min(1).max(3650) }), z.strictObject({ ...no, field: z.literal("product"), in: list(id), ...lately }), z.strictObject({ ...no, field: z.literal("category"), in: list(words(80)), ...lately }), z.strictObject({ ...no, field: z.literal("source"), in: list(source), ...lately }), z.strictObject({ ...no, field: z.literal("type"), in: list(orderType), ...lately }),
   z.strictObject({ ...no, field: z.literal("method"), in: list(method), ...lately }), z.strictObject({ ...no, field: z.literal("area"), in: list(id), ...lately }), z.strictObject({ ...no, field: z.literal("tier"), in: list(id) }), z.strictObject({ ...no, field: z.literal("tag"), in: list(key) }), z.strictObject({ ...no, field: z.literal("consent"), in: list(z.enum(channelList)) }), z.strictObject({ ...no, field: z.literal("birthday") }),
-  z.strictObject({ ...no, field: z.literal("points"), min: z.int().min(1).optional(), expiring: z.int().min(1).max(365).optional() }), z.strictObject({ ...no, field: z.literal("cashback"), min: z.int().min(1).optional(), expiring: z.int().min(1).max(365).optional() }), z.strictObject({ ...no, field: z.literal("reward") }), z.strictObject({ ...no, field: z.literal("coupon") }), z.strictObject({ ...no, field: z.literal("enrolled") })])
+  z.strictObject({ ...no, field: z.literal("points"), min: z.int().min(1).optional(), expiring: z.int().min(1).max(365).optional() }), z.strictObject({ ...no, field: z.literal("cashback"), min: z.int().min(1).optional(), expiring: z.int().min(1).max(365).optional() }), z.strictObject({ ...no, field: z.literal("reward"), expiring: z.int().min(1).max(365).optional() }), z.strictObject({ ...no, field: z.literal("coupon") }), z.strictObject({ ...no, field: z.literal("enrolled") })])
 const segmentRules = z.strictObject({ all: z.boolean(), groups: list(z.strictObject({ all: z.boolean(), items: list(segmentTest, 20) }), 10) })
 
 const address = z.object({ label: words(40), address: words(240), reference: words(160), point: point.optional(), instructions: words().optional(), archived: z.boolean().optional(), areaId: id.optional(), street: words().optional(), number: words(20).optional(), complement: words().optional(), district: words().optional(), city: words().optional(), state: words(2).optional(), cep: words(9).optional() })
@@ -107,11 +114,16 @@ const commands: Record<string, Command> = {
   saveCampaign: command("campaigns.manage", z.object({ id: key.optional(), revision: version.optional(), fields: campaign }), offers.saveCampaign), setCampaign: command("campaigns.manage", live.extend({ status: z.enum(["active", "paused", "archived"]) }), offers.setCampaignStatus, true), duplicateCampaign: command("campaigns.manage", z.object({ id: key, name: words(60), startsOn: day, endsOn: day }), offers.duplicateCampaign),
   decideReferral: command("crm.review", z.object({ id: key, approve: z.boolean(), reason: words() }), decideReferral), closeReview: command("crm.review", z.object({ id: key, note: words(500) }), closeReview),
   settings: command("promotions.override", settings, async (tx, who, { version, ...values }) => {
-    const now = await config(tx), { count } = await tx.crmSettings.updateMany({ where: { id: 1, version }, data: { version: { increment: 1 }, values: JSON.parse(JSON.stringify({ ...values, cashbackPolicy: now.cashbackPolicy } satisfies CrmConfig)) } })
+    const now = await config(tx), { count } = await tx.crmSettings.updateMany({ where: { id: 1, version }, data: { version: { increment: 1 }, values: JSON.parse(JSON.stringify({ ...values, suggest: now.suggest, cashbackPolicy: now.cashbackPolicy } satisfies CrmConfig)) } })
     check(count, "As configurações mudaram em outra tela. Reabra.")
     const changed = (Object.keys(values) as (keyof typeof values)[]).filter(k => JSON.stringify(values[k]) !== JSON.stringify(now[k] ?? defaultConfig[k]))
     await record(tx, who, "Limites e preferências alterados", "Promoções", changed.join(", "))
   }, true),
+  suggestions: command("promotions.override", z.object({ version, on: z.boolean() }), async (tx, who, b) => {
+    const { version: _, ...now } = await config(tx)
+    check((await tx.crmSettings.updateMany({ where: { id: 1, version: b.version }, data: { version: { increment: 1 }, values: JSON.parse(JSON.stringify({ ...now, suggest: b.on } satisfies CrmConfig)) } })).count, "As configurações mudaram em outra tela. Reabra.")
+    await record(tx, who, b.on ? "Sugestões no pedido ligadas" : "Sugestões no pedido desligadas", "Novo pedido")
+  }),
   policyText: command("customers.consent", z.object({ version, policy: words(500).min(1) }), async (tx, who, b) => {
     const { version: _, ...now } = await config(tx)
     check((await tx.crmSettings.updateMany({ where: { id: 1, version: b.version }, data: { version: { increment: 1 }, values: JSON.parse(JSON.stringify({ ...now, policy: b.policy.trim() })) } })).count, "As configurações mudaram em outra tela. Reabra.")
@@ -203,6 +215,9 @@ export function registerCrm(app: Api) {
     ordersChanged()
     return c.json({ ok: true })
   })
+  // Read before an order starts, so keying it in never waits. Which products go together, and nothing about anyone.
+  app.get("/api/crm/suggestions", async c => { operator(c, "orders.create"); return c.json(await suggestionRules()) })
+  app.post("/api/crm/suggestions/avoid", async c => { operator(c, "orders.create"); return c.json(await avoidFor(parse(person, await readJson(c)).customerId)) })
   app.get("/api/crm/orders/:id", async c => { operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny"]); return found(c, await askedOf(parse(z.object({ id: z.string().min(1).max(100) }), c.req.param()).id)) })
   app.post("/api/crm/preview-edit", async c => {
     operator(c, ["orders.editOpen", "orders.editAny"])
@@ -221,10 +236,10 @@ export function registerCrm(app: Api) {
   })
   // Sales figures wait until a drawer counted without its expected cash is closed, here as in the other reports.
   const blind = (c: RequestContext, to: string) => refuseWhileCounting(c.var.staff!, to)
-  app.get("/api/crm/overview", async c => { const { access } = who(c, ["customers.view", "promotions.view"]); return c.json(await overview(await counting(c.var.staff!) ? { ...access, "promotions.results": false } : access)) })
+  app.get("/api/crm/overview", async c => { const { access } = who(c, ["customers.view", "promotions.view"]); return c.json(await overview(await counting(c.var.staff!) ? { ...access, "promotions.results": false, "customers.insights": false } : access)) })
   // Names and numbers travel in the body, never in an address.
   app.post("/api/crm/customers", async c => {
-    const { access } = who(c, "customers.view"), q = parse(z.object({ search: words(120).optional(), tag: key.optional(), segment: key.optional(), status: z.enum(keysOf(customerStatuses)).optional(), sort: z.enum(["name", "recent", "spent"]).optional(), offset: z.int().min(0).max(1_000_000).default(0) }), await readJson(c))
+    const { access } = who(c, "customers.view"), q = parse(z.object({ search: words(120).optional(), tag: key.optional(), segment: key.optional(), group: z.enum(groupKeys).optional(), came: z.object({ kind: z.enum(["new", "back"]), from: day, to: day }).refine(p => validPeriod(p.from, p.to, today())).optional(), status: z.enum(keysOf(customerStatuses)).optional(), sort: z.enum(["name", "recent", "spent"]).optional(), offset: z.int().min(0).max(1_000_000).default(0) }), await readJson(c))
     return c.json(await profiles.customerPage(q, q.offset, access))
   })
   app.get("/api/crm/customers/:id", async c => found(c, await profiles.profile(number(c), who(c, "customers.view").access)))
@@ -237,13 +252,23 @@ export function registerCrm(app: Api) {
   app.get("/api/crm/customers/:id/copy", async c => { const operator = who(c, "customers.consent"), id = number(c); return c.body(JSON.stringify(await db.$transaction(tx => customerCopy(tx, operator, id), { timeout: 30_000 }), null, 2), 200, { "content-type": "application/json; charset=utf-8" }) })
   app.get("/api/crm/tags", async c => { who(c, "customers.view"); return c.json(await profiles.tagList()) })
   app.get("/api/crm/segments", async c => { who(c, ["customers.view", "campaigns.manage"]); return c.json(await segmentList()) })
-  app.post("/api/crm/segments/preview", async c => { who(c, ["customers.view", "campaigns.manage"]); const ids = await membersOf(db, parse(segmentRules, await readJson(c))); return c.json({ count: ids.length, sample: (await db.customer.findMany({ where: { id: { in: ids.slice(0, 5) } }, select: { name: true } })).map(r => r.name) }) })
+  app.post("/api/crm/segments/preview", async c => { const { access } = who(c, ["customers.view", "campaigns.manage"]), ids = await membersOf(db, parse(segmentRules, await readJson(c))); return c.json({ count: ids.length, sample: !access["customers.view"] ? [] : (await db.customer.findMany({ where: { id: { in: ids.slice(0, 5) } }, select: { name: true } })).map(r => r.name) }) })
   app.get("/api/crm/duplicates", async c => { who(c, "customers.merge"); return c.json(await duplicates()) })
   app.get("/api/crm/merge", async c => { who(c, "customers.merge"); const q = parse(z.object({ target: z.string().transform(Number).pipe(key), source: z.string().transform(Number).pipe(key) }), c.req.query()); return found(c, await mergePreview(q.target, q.source)) })
   const range = z.object({ from: day, to: day, compareFrom: day.optional(), compareTo: day.optional(), by: z.enum(["offer", "campaign", "coupon"]).default("offer") }).refine(p => validPeriod(p.from, p.to, today()) && (p.compareFrom && p.compareTo ? validPeriod(p.compareFrom, p.compareTo, today()) : p.compareFrom === p.compareTo))
   const compared = (q: z.infer<typeof range>) => q.compareFrom ? { from: q.compareFrom, to: q.compareTo! } : null
   app.get("/api/crm/insights", async c => { who(c, "customers.insights"); const q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); await blind(c, q.to); return c.json(await insights(q.from, q.to, compared(q))) })
-  app.get("/api/crm/rfm", async c => { who(c, "customers.insights"); await blind(c, today()); return c.json(await rfm()) })
+  // How many are at each moment now. The names behind a number need customers.view, in the list of customers.
+  app.get("/api/crm/groups", async c => { who(c, "customers.insights"); await blind(c, today()); return c.json(await lifeCounts(db)) })
+  app.get("/api/crm/second", async c => { who(c, "customers.insights"); const q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); await blind(c, q.to); return c.json(await second(q.from, q.to)) })
+  app.get("/api/crm/value", async c => {
+    const { access } = who(c, "customers.insights"), q = parse(range.and(z.object({ band: z.enum(valueBands).optional(), offset })), c.req.query(), "Escolha um período de até 366 dias.")
+    await blind(c, q.to)
+    return c.json(await customerValue(q.from, q.to, q.band ?? null, q.offset, access))
+  })
+  app.get("/api/crm/loyalty", async c => { const { access } = who(c, "customers.insights"), q = parse(range, c.req.query(), "Escolha um período de até 366 dias."); await blind(c, q.to); return c.json(await loyaltyResults(q.from, q.to, access)) })
+  app.get("/api/crm/opportunities", async c => { const { access } = who(c, "customers.insights"); await blind(c, today()); return c.json(await opportunities(access)) })
+  app.get("/api/crm/rfm", async c => { const { access } = who(c, "customers.insights"); await blind(c, today()); const report = await rfm(); return c.json(access["customers.view"] ? report : { ...report, rows: [] }) })
   app.get("/api/crm/referrals", async c => {
     who(c, "customers.view")
     const rows = await db.referral.findMany({ orderBy: { id: "desc" }, take: 200, include: { referrer: { select: { name: true } }, referred: { select: { name: true } } } }), state = await db.referral.groupBy({ by: ["state"], _count: true })
@@ -265,6 +290,7 @@ export function registerCrm(app: Api) {
   })
   app.get("/api/crm/coupons", async c => { who(c, ["coupons.manage", "promotions.view"]); const q = parse(z.object({ search: words(40).optional(), offer: optional, batch: words(80).optional(), status: words(20).optional(), offset }), c.req.query()); return c.json(await couponPage({ ...q, offerId: q.offer }, q.offset)) })
   app.get("/api/crm/coupons/:id/uses", async c => { who(c, "coupons.manage"); return c.json(await couponUses(number(c))) })
+  app.get("/api/crm/audiences", async c => { const { access } = who(c, "campaigns.manage"); return c.json(await audiences(access)) })
   app.get("/api/crm/campaigns", async c => { who(c, ["promotions.view", "campaigns.manage"]); return c.json(await offers.campaignRows(c.req.query("archived") === "1")) })
   app.get("/api/crm/calendar", async c => {
     who(c, "promotions.view")

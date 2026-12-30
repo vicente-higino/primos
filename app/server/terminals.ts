@@ -21,13 +21,13 @@ export function terminalAllows(terminal: Terminal, method: string | undefined, p
   // Where the Pix is looked for: what to do when it did not come.
   if (method === "POST" && path === "/api/online/charge-later") return true
   // Prices with offers and balances, for the order being keyed in or corrected there.
-  if (method === "POST" && (path === "/api/crm/quote" || path === "/api/crm/preview-edit")) return true
+  if (method === "POST" && (path === "/api/crm/quote" || path === "/api/crm/preview-edit" || path === "/api/crm/suggestions/avoid")) return true
   // Pedidos: the queue, past days and the search. The routes keep the Delivery screen to delivery orders.
   if (method === "GET" && (path === "/api/orders" || path === "/api/orders/history")) return true
   if (method === "POST" && path === "/api/orders/search") return true
   if (method === "GET" && /^\/api\/cash\/requests\/[^/]+$/.test(path)) return true
   if (method === "GET" && path === "/api/drafts") return true
-  if (method === "GET" && path === "/api/menu/frequent") return true
+  if (method === "GET" && (path === "/api/menu/frequent" || path === "/api/crm/suggestions")) return true
   if ((method === "PUT" || method === "DELETE") && /^\/api\/drafts\/[^/]+$/.test(path)) return true
   if (method === "POST" && /^\/api\/drafts\/[^/]+\/open$/.test(path)) return true
   // Delivery also receives payments; the /api/cash route refuses opening, closing and corrections there.

@@ -4,6 +4,10 @@ import type { Counted } from "./model.ts"
 export type Totals = {
   identified: number; newCustomers: number; returning: number; active: number; inactive: number; recovered: number
   orders: number; netCents: number; ticketCents: number | null; frequency: number | null; daysBetween: number | null
+  /** Median days between purchases, and what a buyer left per 30 days, from 28 days on. */
+  medianDays: number | null; monthlyCents: number | null
+  /** New customers of the period who already bought again. */
+  backAgain: number
   newCents: number; returningCents: number; anonymousOrders: number; anonymousCents: number
   repeatRate: number | null; secondRate: number | null; retention: number | null
   topShare: number | null; participation: number | null
@@ -48,7 +52,20 @@ export type OfferResult = {
   pointsUsed: number; pointsGiven: number; cashbackGiven: number; cashbackUsed: number
   /** Customers who bought again within 30 days, of those whose 30 days are over. */
   repeat: { returned: number; customers: number } | null
+  after: AfterUse
   budgetCents: number | null; missingCosts: number
+}
+/** What customers did after using an offer. Each deadline counts only those for whom it is over. Observed, never caused by it. */
+export type AfterUse = {
+  windows: { days: 7 | 14 | 30; customers: number; returned: number }[]
+  /** Average days until the next purchase, of those who came back within 30. Null with fewer than five. */
+  nextDays: number | null
+  /** Of them, whose next purchase had no benefit at all. */
+  plain: number
+  /** Three purchases or more until the end of the period, every one with a benefit. */
+  onlyWithDiscount: number
+  /** Customers in the campaign's segment today, which is not who was in it then. */
+  audience: number | null
 }
 export type Results = {
   from: string; to: string; rows: OfferResult[]
@@ -61,4 +78,19 @@ export type Results = {
 export type Overview = {
   identified: number; newCustomers: number; returning: number; inactive: number; nearReward: number; expiringCents: number; campaigns: number; couponsToday: number; spentMonthCents: number | null; salesMonthCents: number | null; retention: number | null; reviews: number
   segments: { inactive: number | null }
+  /** Null without permission to see customer figures, or while a drawer is counted blind. */
+  moments: { active: number; recovered: number; late: number; waiting: number; pairs: number; combos: number; results: number } | null
+}
+/** One currency of the ledger. Cashback in centavos. `days` is the median between receiving and using. */
+export type Flow = { currency: "points" | "cashback" | "stamps"; earned: number; redeemed: number; expired: number; open: number; days: number | null }
+export type Side = { customers: number; ticketCents: number | null; frequency: number | null; repeatRate: number | null; medianDays: number | null }
+export type LoyaltyResults = {
+  from: string; to: string; participants: number; using: number; flows: Flow[]
+  rewards: { given: number; used: number; expired: number; open: number; days: number | null; /** Price of what the rewards gave. */ cents: number; /** Its ingredients, for whoever sees costs. */ costCents: number | null; missingCosts: number }
+  /** Customers who used a reward and had 30 days to come back. */
+  after: { customers: number; returned: number; rate: number | null }
+  /** Who already took part before the period, and who did not. */
+  inside: Side; outside: Side
+  /** Every reward used in the period had its 30 days. */
+  closed: boolean
 }
