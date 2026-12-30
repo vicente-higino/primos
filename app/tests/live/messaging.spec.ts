@@ -79,6 +79,59 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test("WhatsApp messages are read, changed and put back", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string) => page.getByRole("button", { name, exact: true })
+  type Change = { id: number; text: string; actor: string; at: string }
+  const changes: Record<string, Change[]> = {}, sent: { key: string; text: string; seen: number }[] = []
+  let refuse = false
+  await page.route("**/api/whatsapp/texts", async route => {
+    const request = route.request()
+    if (request.method() === "POST") {
+      const body = request.postDataJSON()
+      sent.push(body)
+      if (refuse) return route.fulfill({ status: 409, json: { error: "Outra pessoa mudou este texto. Confira o atual e tente de novo." } })
+      changes[body.key] = [{ id: sent.length, text: body.text, actor: session.login, at: new Date().toISOString() }, ...changes[body.key] ?? []]
+    }
+    // The list is the real one of the server. Only the changes, refused on a demonstration, are kept here.
+    const view = await (await route.fetch({ method: "GET", postData: undefined })).json()
+    return route.fulfill({ json: { ...view, canEdit: true, changes, rows: view.rows.map((r: { key: string; sample: string }) => changes[r.key]?.[0].text ? { ...r, sample: changes[r.key][0].text.replace("{numero}", "1234") } : r) } })
+  })
+  await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
+  await page.route("**/api/queue", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), whatsapp: { on: true } } }) })
+  await signIn(page)
+  await openView(page, "WhatsApp", tap)
+  await tap(button("Mensagens"))
+  await expect(page.getByText("Texto fixo")).toBeVisible()
+  await expect(page.getByText(/ajuda de uma inteligência artificial, da OpenAI/).first()).toBeVisible()
+  await tap(page.getByRole("button", { name: /^Avisos/ }))
+  await page.screenshot({ path: info.outputPath("whatsapp-texts.png"), fullPage: true })
+  await tap(button("Mudar texto: Pedido pronto para retirar"))
+  const field = page.getByRole("textbox", { name: "Mensagem" })
+  await field.fill("Está pronto!")
+  await expect(page.getByText("Mantenha {numero} no texto.")).toBeVisible()
+  await expect(button("Salvar")).toBeDisabled()
+  await field.fill("Oba! O #{numero} já pode ser retirado.")
+  await expect(page.getByText("Oba! O #1234 já pode ser retirado.")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("whatsapp-text-edit.png") })
+  await tap(button("Salvar"))
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(page.getByText("Oba! O #1234 já pode ser retirado.")).toBeVisible()
+  await tap(button("Mudar texto: Pedido pronto para retirar"))
+  await tap(button("Usar o original"))
+  refuse = true
+  await tap(button("Salvar"))
+  await expect(page.getByRole("alert").filter({ hasText: "Outra pessoa mudou" })).toBeVisible()
+  refuse = false
+  await tap(button("Salvar"))
+  await expect(page.getByText("Seu pedido #1234 está pronto para retirar!")).toBeVisible()
+  await tap(button("Mudar nome do atendente"))
+  await page.getByRole("textbox", { name: "Nome" }).fill("Nina")
+  await tap(button("Salvar"))
+  await expect(page.getByText("Nina", { exact: true })).toBeVisible()
+  expect(sent.map(s => [s.key, s.seen])).toEqual([["ready", 0], ["ready", 1], ["ready", 1], ["agentName", 0]])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("WhatsApp demo matches a customer and mirrors staff and phone replies", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()

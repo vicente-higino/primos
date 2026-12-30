@@ -38,7 +38,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
-import { beforeSummary, missingName, taps, vague, words, type Choice } from "./words.ts"
+import { beforeSummary, marks, missingName, taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
@@ -296,6 +296,9 @@ async function infoText({ where, pay, hours, fee }: Info, open: Claim["open"], s
 /** Said before whatever else the same message gets. */
 const after = (note: string | null, next: Outcome): Outcome => !note ? next : next.do === "order" ? { ...next, lead: [note, next.lead].filter(Boolean).join("\n\n") } : next.do === "answer" || next.do === "hand" ? { ...next, body: note + "\n\n" + next.body } : next
 
+/** The question about AI, by its key: the names in it may have changed since. The text finds one that was sent again. */
+const asksAi = () => ({ OR: [{ key: { startsWith: "primos:" + marks.consent } }, { body: { in: [words.consent, words.consentAgain] } }] }) satisfies Prisma.WaOutboundWhereInput
+
 /** What to do with everything the customer wrote since the last answer. Nothing is written here. */
 async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<Outcome> {
   const { chat, messages, order, open } = claimed, last = messages.at(-1)!, now = deps.now()
@@ -327,19 +330,19 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && (asksOpen(text) || asksDelivery(text)) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: asksDelivery(text) ? words.feeRange(feeSpan(await deliveryPlan())) : words.open(open.until), choices: [taps.menu], keepQuote: true, key: side() }
   if (config.askConsent && !chat.consentAt) {
     const prompt = await db.waOutbound.findFirst({
-      where: { chatId: chat.id, kind: "agent", state: left, body: { in: [words.consent, words.consentAgain] },
+      where: { chatId: chat.id, kind: "agent", state: left, ...asksAi(),
         createdAt: { gt: new Date(Math.max(now - 30 * minute, +(chat.withdrawnAt ?? 0))) } },
       orderBy: { id: "desc" }, select: { id: true },
     })
     const ask = [taps.agree, taps.human]
     // Closed, there is no order to write down, so nothing is asked. What needs no model is still answered.
-    if (!prompt) return open.open ? { do: "answer", body: words.consent, choices: ask } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
+    if (!prompt) return open.open ? { do: "answer", body: words.consent, choices: ask, key: marks.consent + randomUUID() } : whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
     // A tap identifies the consent question even after a menu link. Free text must answer it directly.
     const direct = !question(last.body) && !last.choice && messages.length === 1 && /^(sim(,? pode( anotar)?)?|autorizo( o uso de ia)?|aceito)$/.test(simple(last.body))
       && (await lastPrompt(chat.id, last.at))?.id === prompt.id
     if (last.choice === taps.agree.id || direct) {
       // The order they had already written is not asked for again.
-      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, NOT: { key: { startsWith: "primos:info:" } }, body: { notIn: [words.consent, words.consentAgain, ...link ? [words.store(link)] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+      const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, NOT: { OR: [{ key: { startsWith: "primos:info:" } }, asksAi(), ...link ? [{ body: words.store(link) }] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
       text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !asksOpen(body) && !asksDelivery(body) && infoAsk(body)?.rest !== "" && !(link && isMenuAsk(body))).join("\n")
@@ -352,7 +355,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     }
     if (/^(nao|n|nunca|prefiro nao)\b/.test(simple(last.body))) return { do: "hand", reason: reasons.refused, body: words.refused }
     if (!open.open) return whileClosed(deps, config, claimed, text, link, undefined, false, last.choice ?? undefined)
-    return { do: "answer", body: words.consentAgain, choices: ask, miss: true }
+    return { do: "answer", body: words.consentAgain, choices: ask, miss: true, key: marks.consent + randomUUID() }
   }
   const paying = await payingOf(chat.id)
   if (paying) return whilePaying(paying, claimed)
@@ -437,9 +440,9 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (!pin && (wantsEdit || (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? ""))) && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
   if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
-  const greeted = !pin && isGreeting(text) && !cartOf(chat).lines.length && await db.waOutbound.count({ where: { chatId: chat.id, body: { startsWith: words.greeting }, state: left, createdAt: { gt: new Date(now - 30 * minute) } } }) > 0
+  const greeted = !pin && isGreeting(text) && !cartOf(chat).lines.length && await db.waOutbound.count({ where: { chatId: chat.id, OR: [{ key: { startsWith: "primos:" + marks.greeting } }, { body: { startsWith: words.greeting } }], state: left, createdAt: { gt: new Date(now - 30 * minute) } } }) > 0
   if (greeted) return { do: "answer", choices: [taps.menu, taps.human], body: words.greetingAgain, keepQuote: true }
-  if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
+  if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", key: marks.greeting + randomUUID(), choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
   return after(besides, await takeOrder(deps, config, claimed, other.length && !said.length ? "" : text, pin ?? undefined, other.map(m => m.choice!)))
 }
 

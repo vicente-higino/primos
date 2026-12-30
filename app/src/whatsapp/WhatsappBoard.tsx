@@ -22,6 +22,7 @@ import { at, nameOf, phoneText } from "./labels"
 import WhatsappList, { Filters, Wait } from "./WhatsappList"
 import WhatsappOrder from "./WhatsappOrder"
 import WhatsappPerformance from "./WhatsappPerformance"
+import WhatsappTexts from "./WhatsappTexts"
 import { chatStates, newId, outboundStates, returnHours, whatsappWarnings, type WhatsappOrder as Sent, type ChatRow, type ChatView, type Entry, type OutboundState, type WhatsappCommand, type WhatsappHealth, type ChatFilter, type WhatsappView, type ChatPlace } from "./model"
 import { chatPlace } from "./places"
 
@@ -297,7 +298,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
 const typingPause = 250
 /** Conversations with real customers. The simulation of the demonstration is Messaging.tsx. */
 export default function WhatsappBoard({ access, openCash, order }: { access: Access; openCash?: () => void; order: ShowOrder }) {
-  const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<ChatFilter>("needs")
+  const { orders } = useLive(), [tab, setTab] = useState<"chats" | "performance" | "texts">("chats"), [refresh, setRefresh] = useState(0), [selected, select] = useState<number>(), [filter, setFilter] = useState<ChatFilter>("needs")
   const [beside, setBeside] = useState(storedProfile), [text, setText] = useState(""), [query, setQuery] = useState(""), [trail, setTrail] = useState<string[]>([])
   // Every page starts where the one before it ended, so a new message neither hides nor repeats a conversation.
   const after = trail.at(-1), { data, failed, current } = useReport<WhatsappView>(query ? "/api/whatsapp/search" : `/api/whatsapp?filter=${filter}${after ? "&after=" + after : ""}`, true, refresh, orders, query ? JSON.stringify({ text: query, after }) : undefined)
@@ -333,8 +334,8 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
     {data && <>
       <Status health={data.health} access={access} call={call} />
       {data.health.mode !== "off" && !data.health.stopped && <AgentClosed openCash={openCash} />}
-      {access["messaging.automate"] && <ChoiceGroup label="Mostrar" className={"mb-4 " + (tab === "chats" ? away : "")} options={[["chats", "Conversas"], ["performance", "Desempenho"]]} value={tab} change={setTab} />}
-      {tab === "performance" ? <WhatsappPerformance open={id => { show(id); setTab("chats") }} /> : <>
+      {access["messaging.automate"] && <ChoiceGroup label="Mostrar" className={"mb-4 " + (tab === "chats" ? away : "")} options={[["chats", "Conversas"], ["performance", "Desempenho"], ["texts", "Mensagens"]]} value={tab} change={setTab} />}
+      {tab === "texts" ? <WhatsappTexts /> : tab === "performance" ? <WhatsappPerformance open={id => { show(id); setTab("chats") }} /> : <>
       {call.error && selected === undefined && <Notice severity="error">{call.error}</Notice>}
       <Filters className={away} filter={filter} counts={data.counts} text={text} search={setText} choose={next => { setText(""); setQuery(""); setTrail([]); setFilter(next) }} />
       <div className="grid overflow-hidden rounded-lg border border-solid border-rule bg-white min-[800px]:grid-cols-[minmax(17rem,27%)_minmax(0,1fr)]">

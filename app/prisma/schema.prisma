@@ -3196,6 +3196,17 @@ model WaCorrection {
   @@index([sentAt])
 }
 
+/// What the team wrote in place of a sentence of the agent. The last row of a key is in use, and an empty text is the original.
+model WaText {
+  id        Int      @id @default(autoincrement())
+  key       String
+  text      String
+  actor     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([key, id])
+}
+
 model WaAudit {
   id        Int      @id @default(autoincrement())
   chatId    Int

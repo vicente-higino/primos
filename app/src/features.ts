@@ -39,7 +39,7 @@ export type Feature = {
 const viewWords: Partial<Record<View, string>> = {
   orders: "comandas fila venda", online: "loja site", kitchen: "kds preparo produção", delivery: "entregador motoboy despacho",
   cash: "receber pagamento sangria suprimento abrir fechar turno", menu: "preço produto pizza sabor adicional combo", stock: "ingrediente inventário",
-  messaging: "conversas mensagens atendente virtual robô ia clientes", finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
+  messaging: "conversas mensagens textos frases saudação atendente virtual robô ia clientes", finance: "dinheiro despesa", customers: "crm cadastro", promotions: "oferta desconto", manager: "configurações administração painel gerente",
 }
 const pageWords: Record<ManagementPage, string> = {
   Hoje: "resumo do dia painel", Vendas: "relatório faturamento produtos mais vendidos pico horário", Turnos: "caixa fechamento histórico sangria", Tempos: "atraso prazo preparo demora",

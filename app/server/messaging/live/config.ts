@@ -1,6 +1,7 @@
 import { connectedFields, settingField, settingGroups, type SettingName } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import type { LiveKeys } from "./events.ts"
+import { loadTexts } from "./texts.ts"
 
 type Values = Partial<Record<SettingName, string>>
 export type LiveConfig = LiveKeys & {
@@ -47,4 +48,5 @@ export function liveConfig(values: Values): LiveConfig | null {
     dailySends: Number(setting(values, "WA_LIVE_DAILY_SENDS")) || 0,
   }
 }
-export const readConfig = async () => liveConfig(await settingValues())
+/** Also what the team wrote for the agent to say, so both always hold from the same step on. */
+export const readConfig = async () => { await loadTexts(); return liveConfig(await settingValues()) }

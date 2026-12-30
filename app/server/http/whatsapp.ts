@@ -1,11 +1,14 @@
 import { z } from "zod"
 import { chatFilters, type ChatFilter, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
+import { textKeys } from "../../src/whatsapp/messages.ts"
 import { ordersChanged } from "../live.ts"
 import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
 import { correct } from "../messaging/live/correct.ts"
+import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
 import { examples, performance, reviewCorrection } from "../messaging/live/performance.ts"
+import { loadTexts, saveText } from "../messaging/live/texts.ts"
 import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
 import { forbidden, parse, readJson, type Api } from "./context.ts"
@@ -68,6 +71,19 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     if (demo || !access["messaging.automate"]) forbidden()
     await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
     return c.json({ ok: true })
+  })
+  // What the agent says, for whoever controls it. A demonstration only shows it.
+  app.get("/api/whatsapp/texts", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    await loadTexts()
+    return c.json(await textsView(!demo))
+  })
+  app.post("/api/whatsapp/texts", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (demo || !access["messaging.automate"]) forbidden()
+    // The rules of each text are said by the server, in words for whoever wrote it.
+    await saveText(parse(z.strictObject({ key: z.enum(textKeys), text: z.string().max(2000).refine(s => Buffer.from(s).toString() === s), seen: z.number().int().min(0).max(2_147_483_647) }), await readJson(c), "Confira o texto."), { actor, deviceId: c.var.device.id })
+    return c.json(await textsView(true))
   })
   app.post("/api/whatsapp", async c => {
     const { actor, access } = inboxAccess(c)

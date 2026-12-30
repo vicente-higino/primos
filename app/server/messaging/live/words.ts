@@ -1,4 +1,5 @@
 import type { Check } from "./cart.ts"
+import { nameOf, said } from "./texts.ts"
 import { timeText } from "../../../src/store/hours.ts"
 import { money } from "../../../src/ticketLabels.ts"
 
@@ -32,27 +33,30 @@ export const taps = {
   category: (names: string[]): Choice[] | undefined => names.length <= 10 ? names.map(title => ({ id: "menu:" + title.slice(0, 190), title })) : undefined,
 } satisfies Record<string, Choice | ((...args: never[]) => Choice | Choice[] | undefined)>
 
-/** Everything the agent can say. The model never writes a word of it. */
+/** Everything the agent can say. The model never writes a word of it. What `said` gives may have been changed by the team, so nothing may recognise a message by its text: see `marks`. */
+/** Starts the key of messages the agent looks for later. */
+export const marks = { consent: "consent:", greeting: "greeting:" }
+const whoIs = () => { const agent = nameOf("agentName"), place = nameOf("restaurantName"); return `Aqui é ${agent ? agent + ", atendente virtual" : "o atendente virtual"} do restaurante${place ? " " + place : ""}.` }
 const reviewTitle = "Confira o seu pedido:"
 export const words = {
   reais,
-  notice: "Aqui é o atendente virtual do restaurante. Se preferir, chame uma pessoa da equipe quando quiser.",
-  consent: "Oi! Aqui é o atendente virtual do restaurante. Anoto o seu pedido com a ajuda de uma inteligência artificial, da OpenAI, que lê o que você escreve aqui. Pode ser?",
+  get notice() { return whoIs() + " Se preferir, chame uma pessoa da equipe quando quiser." },
+  get consent() { return "Oi! " + whoIs() + " Anoto o seu pedido com a ajuda de uma inteligência artificial, da OpenAI, que lê o que você escreve aqui. Pode ser?" },
   consentAgain: "Só preciso saber se posso anotar o pedido por aqui, com a ajuda da inteligência artificial.",
-  consentThanks: "Obrigado! O que vai ser hoje?",
-  refused: "Sem problema. Alguém da equipe responde por aqui.",
-  greeting: "Oi! O que vai ser hoje? Pode escrever tudo de uma vez: os itens, se é entrega ou retirada e a forma de pagamento.",
-  handoff: "Certo, vou chamar alguém da equipe. A resposta vem por aqui mesmo.",
+  get consentThanks() { return said("consentThanks") },
+  get refused() { return said("refused") },
+  get greeting() { return said("greeting") },
+  get handoff() { return said("handoff") },
   allergy: "Para a sua segurança, quem responde sobre alergia ou restrição alimentar é a equipe. Já estou chamando.",
   payment: "Quem confere pagamento é a equipe. Já estou chamando.",
-  file: "Recebi o arquivo, mas não consigo abrir por aqui. Vou chamar alguém da equipe.",
-  audio: "Ainda não consigo ouvir áudio. Pode escrever o pedido, por favor?",
-  trouble: "Não consegui continuar por aqui. Vou chamar alguém da equipe.",
-  lost: "Para não errar o seu pedido, vou chamar alguém da equipe.",
+  get file() { return said("file") },
+  get audio() { return said("audio") },
+  get trouble() { return said("trouble") },
+  get lost() { return said("lost") },
   onlyOrders: "Por aqui só consigo ajudar com o pedido. O que você quer pedir?",
   onlyThis: "Por aqui só consigo ajudar com o pedido.",
   items: "O que você vai querer? Escreva os itens e as quantidades.",
-  discarded: "Tudo bem, descartei o que tinha anotado. Nenhum pedido foi feito.",
+  get discarded() { return said("discarded") },
   noQuote: "Ainda não há um resumo para confirmar.",
   type: "É para entrega ou retirada?",
   street: "Qual é o endereço da entrega? Preciso da rua, do número e do bairro.",
@@ -70,7 +74,7 @@ export const words = {
   },
   outsideNow: "Ainda não entregamos nesse endereço.",
   outside: "Ainda não entregamos nesse endereço. Quer retirar aqui? Se for outro endereço, é só escrever.",
-  borderline: "Esse endereço fica no limite entre duas áreas de entrega. Vou chamar alguém da equipe para confirmar a taxa.",
+  get borderline() { return said("borderline") },
   method: (names: string[]) => `Como vai pagar: ${list(names)}?`,
   methodAt: (where: string, names: string[]) => `Como vai pagar ${where}: ${list(names)}?`,
   card: (names: string[]) => `O cartão é ${list(names)}?`,
@@ -84,9 +88,9 @@ export const words = {
   soldOut: (name: string, near: string[]) => `${name} está em falta hoje. ` + (near.length ? `Temos ${each(near, false)}. Quer trocar?` : "Quer escolher outra opção?"),
   /** A change that fits several items. */
   whichItem: (names: string[]) => `Em qual item: ${list(names)}?`,
-  nothingNoted: "Tudo bem! Não tenho nenhum pedido anotado por aqui. Se você já pediu de outro jeito, a equipe pode ajudar.",
+  get nothingNoted() { return said("nothingNoted") },
   again: "Tive um problema para ler a sua última mensagem. Pode mandar de novo, por favor?",
-  greetingAgain: "Pode mandar o seu pedido quando quiser.",
+  get greetingAgain() { return said("greetingAgain") },
   choose: (product: string, group: string, options: string[]) => `No item ${product}, falta escolher ${group.toLowerCase()}. Temos: ${some(options, 40)}.`,
   addon: (product: string, options: string[]) => options.length ? `Em ${product} dá para acrescentar: ${some(options)}. Qual você quer?` : `Em ${product} não dá para acrescentar nada. Deixo como é?`,
   clarify: (check: Check) => {
@@ -125,7 +129,7 @@ export const words = {
   quantity: "Quantas unidades?",
   changed: (name: string) => `${name} não está mais disponível. O que coloco no lugar?`,
   refusedItem: (reason: string) => `${reason} O que prefere mudar?`,
-  large: "Para um pedido desse tamanho, quem combina é a equipe. Já estou chamando.",
+  get large() { return said("large") },
   menu: (groups: { name: string; items: string[] }[]) => "Hoje temos:\n" + groups.map(g => `*${g.name}*: ${some(g.items, 14)}`).join("\n") + "\n\nO que você vai querer?",
   /** Before any offer: the summary shows what is left of it. */
   fee: (cents: number, where = "") => cents ? `A entrega${where} custa ${reais(cents)}.` : `A entrega${where} é grátis.`,
@@ -142,7 +146,7 @@ export const words = {
   /** They asked it without something it never has. */
   never: (product: string, name: string) => `${product} já vem sem ${name.toLowerCase()}.`,
   already: (product: string, parts: string[]) => `Anotei ${product}, que já vem com ${each(parts)}.`,
-  noPromo: "Não temos promoção no momento.",
+  get noPromo() { return said("noPromo") },
   promotions: (descriptions: string[]) => descriptions.length
     ? "Promoções no WhatsApp:\n" + descriptions.map(text => "• " + text).join("\n") + "\nSe o pedido atender às condições, o desconto aparece no resumo."
     : "Não tenho promoção para anunciar aqui. Se houver desconto automático para o seu pedido, ele aparece no resumo.",
@@ -153,13 +157,13 @@ export const words = {
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,
   prices: (name: string, items: { name: string; cents: number; from: boolean }[]) => `*${name}*\n` + items.map(i => `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n") + "\n\nO que você vai querer?",
-  closed: (when: string | null) => "Estamos fechados agora." + (when ? ` Abrimos ${when}.` : " Mande a mensagem de novo quando abrirmos."),
+  closed: (when: string | null) => when ? said("closedUntil", { quando: when }) : said("closedLater"),
   openUntil: (until: number | null) => "Estamos abertos" + (until ? " até " + timeText(until) : "") + ".",
   open: (until: number | null) => "Estamos abertos" + (until ? " até " + timeText(until) : "") + ". O que você vai querer?",
   estimate: (when: number, delivery: boolean) => `Se confirmar agora, a previsão ${delivery ? "de entrega" : "para retirar"} é ${timeText(when)}. O pedido ainda não foi confirmado.`,
   status: (number: string, state: string, when?: number) => `O pedido #${number} ${state}.` + (when ? ` Previsão: ${timeText(when)}.` : ""),
   noOrderNow: "Não encontrei pedido em andamento feito por aqui.",
-  noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
+  get noOrder() { return said("noOrder") },
   review: (summary: string) => `${reviewTitle}\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
   /** To "o entregador traz troco?". It is asked for once they choose cash. */
@@ -171,7 +175,7 @@ export const words = {
   noPlace: "Não tenho mais o endereço do seu último pedido por aqui. Qual é a rua, o número e o bairro?",
   nothingBefore: "Não encontrei um pedido anterior deste número. O que você vai querer? Escreva os itens e as quantidades.",
   willTell: (number: string, delivery: boolean) => `Pode deixar: aviso por aqui quando o pedido #${number} ${delivery ? "sair para entrega" : "estiver pronto"}.`,
-  corrected: "A equipe ajustou o seu pedido.",
+  get corrected() { return said("corrected") },
   edit: "O que você quer mudar? É só escrever, como \"tira a cebola\" ou \"mais uma Coca\".",
   old: "Esse resumo ficou para trás. Este é o pedido como está agora.",
   repriced: "Alguma coisa mudou desde o resumo. Confira de novo antes de confirmar.",
@@ -188,10 +192,10 @@ export const words = {
   payNone: "Não encontrei um pagamento aberto por aqui. Se você já pagou, a equipe confere para você.",
   returned: "O pagamento chegou depois que o pedido já tinha sido encerrado. Devolvi o valor inteiro pelo Mercado Pago, e ele volta para a sua conta ou o seu cartão.",
   unmade: (why: string, back: boolean) => `Não consegui fazer o pedido${why ? ": " + why.replace(/[.\s]+$/, "") : ""}.` + (back ? " O valor inteiro está sendo devolvido pelo Mercado Pago." : ""),
-  ready: (number: string) => `Seu pedido #${number} está pronto para retirar!`,
-  departed: (number: string) => `Seu pedido #${number} saiu para entrega!`,
+  ready: (number: string) => said("ready", { numero: number }),
+  departed: (number: string) => said("departed", { numero: number }),
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>
-    `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\nPara mudar ou cancelar, fale com a equipe.`,
+    `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\n${said("orderedEnd")}`,
 }
 
 /** What a message says ahead of the summary, such as the answer about a price. */

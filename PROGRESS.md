@@ -3,6 +3,21 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp messages the team can change
+
+Done on 2026-12-30 (owner request), unreleased. Migration `202612300020_whatsapp_texts` only adds a table.
+
+- **WhatsApp → Mensagens** lists every message of the agent by moment, with fictional data, for whoever may control the agent.
+- 21 texts can be changed, with a preview, the history and a way back to the original. The agent and the restaurant can have a name in the introduction.
+- Prices, payments, refunds, allergies, the question about AI and the buttons stay fixed.
+- The agent recognises the question about AI and its greeting by their key, so a change in the middle of a conversation loses nothing.
+
+Defaults of mine: which texts can be changed, 300 characters, 40 for names, no prices in them, and 10 changes shown. The real provider was not contacted.
+
+Checked with every suite of `npm test -- changed`, with a mouse and emulated touch, not on a physical phone. `data` failed first because its list of tables for an older copy lacked the new one, and passed once corrected.
+
+Next, if the owner wants it: answers written by the team for common questions, such as parking.
+
 ## Release 0.9.38
 
 Prepared on 2026-12-30 (owner request) with the reliability audit, customer retention and suggestions, and the WhatsApp fixes made after 0.9.37. No migration. Suggestions in Novo pedido stay off until a manager turns them on.

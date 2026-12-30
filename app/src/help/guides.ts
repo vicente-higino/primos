@@ -154,6 +154,13 @@ const list = [
     "Se foi erro, você pode reescrever o pedido em **Exemplo para os testes (opcional)**, sem nome, telefone ou endereço.",
     "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
+  { id: "whatsapp-texts", title: "Mudar o que o atendente do WhatsApp escreve", at: ["messaging"], any: ["messaging.automate"], words: "mensagem texto frase saudação nome robô editar personalizar aviso", steps: [
+    "Em **WhatsApp**, toque em **Mensagens** e escolha o momento da conversa.",
+    "Em **Podem ser mudadas**, toque em **Mudar texto**. As de **Texto fixo** são só para leitura.",
+    "Escreva a mensagem e confira em **O cliente recebe**. Mantenha as partes entre chaves, como {numero}: o Primos preenche.",
+    "Toque em **Salvar**. Vale a partir da próxima mensagem.",
+    "Para o atendente se apresentar pelo nome, toque em **Mudar** ao lado de **Nome do atendente** ou **Nome do restaurante**.",
+  ], wrong: "Toque em **Mudar texto**, depois em **Usar o original** e em **Salvar**. Os textos antigos ficam em **Mudanças anteriores**." },
   { id: "whatsapp-notices", title: "Avisar pelo WhatsApp que o pedido está pronto ou saiu", at: ["messaging", "orders", "delivery"], any: ["messaging.view"], words: "notificação aviso cliente retirada entrega saiu pronto", steps: [
     "Vale só para pedidos feitos pelo atendente do **WhatsApp**. O aviso sai sozinho, uma vez.",
     "Na retirada, ele sai quando o pedido fica pronto: pelas estações da **Cozinha** ou por **Pronto**.",
