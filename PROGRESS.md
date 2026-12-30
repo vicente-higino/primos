@@ -69,7 +69,7 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 
 ### Turned on in the agent
 
-The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the agent sends exactly the request that was measured. In the comparison tool, `luna` is now the one without thinking and `luna-low` the agent of today; the recordings are the same. Not tried with real customers. Next: the three mistakes the server let through, above.
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), with room for 8,000 tokens instead of 3,000. **`medium` was not measured:** neither its answers nor its time, against the limit of 20 s. In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the one measured above and `luna-medium` the agent of today. Not tried with real customers. Next: a paid run of `luna-medium`, only with the owner's approval, and the three mistakes the server let through, above.
 
 ## WhatsApp: model calls side by side
 
