@@ -8,7 +8,7 @@ import { store } from "./store-tools.ts"
 import { createBackup } from "../server/backups.ts"
 import { drawer } from "../server/cash.ts"
 import { db } from "../server/db.ts"
-import { stationQueue } from "../server/orders.ts"
+import { changeOrder, stationQueue } from "../server/orders.ts"
 import { restoreBackup } from "../server/restore.ts"
 import { saveSettings, settingValues } from "../server/settings.ts"
 import { pixReturns, pixStep } from "../server/store/charges.ts"
@@ -117,6 +117,17 @@ test("a Pix paid before the restaurant sees the order", { skip: !isolated, timeo
     const two = await paid(); bank.will("refuse"); await reject(two.input.id); await soon(); const [row] = await returns(); assert.equal(row.kind, "refund"); assert.match(row.reason, /recusou/); assert.equal(row.number, (await online(two.input.id)).code)
     const viewer = await s.employee("so-ve", ["online.view", "online.reject"]); assert.equal((await call("POST", "online/pix-return", viewer, { kind: "refund", id: row.id, send: true })).status, 403); assert.deepEqual((await call<{ returns: unknown[] }>("GET", "online", viewer)).data.returns, [])
     bank.will("ok"); assert.equal((await call("POST", "online/pix-return", boss, { kind: "refund", id: row.id, send: true })).status, 200); await soon(); assert.equal(refunds(two.charge.id).length, 1); assert.deepEqual(await returns(), [])
+  })
+
+  await t.test("two partial refunds: the lost answer of the first never passes for the second", async () => {
+    const { input, charge } = await paid(); await s.accept(input.id); const { order: made } = await online(input.id)
+    for (const { station } of made!.stationTasks) for (const status of ["preparing", "ready"] as const) await changeOrder(made!.id, { station, status }, audit)
+    assert.ok("order" in await changeOrder(made!.id, { status: "completed" }, audit))
+    const part = async (amount: string) => { const { order } = await online(input.id); const reply = await call("POST", "corrections", boss, { orderId: order!.id, action: "refund", reason: "Teste", revision: order!.revision, status: order!.status, paymentId: order!.payments[0].id, deliveryVersion: null, confirmed: true, amount }); assert.equal(reply.status, 200, reply.error) }
+    const states = async () => (await online(input.id)).charges[0].refunds.map(r => r.state)
+    bank.will("lost"); await part("2.00"); await pixStep(); assert.deepEqual(refunds(charge.id), [200]); assert.deepEqual(await states(), ["pending"])
+    bank.will("ok"); await part("1.00"); await pixStep(); assert.deepEqual(refunds(charge.id), [200, 100], "the second one was really sent")
+    await soon(60 * minute); await soon(120 * minute); assert.deepEqual(refunds(charge.id), [200, 100]); assert.deepEqual(await states(), ["confirmed", "confirmed"])
   })
 
   await t.test("a copy never sends an old refund again, nor brings the account to another computer", async () => {

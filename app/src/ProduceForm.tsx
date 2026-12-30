@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import { ApiError, request, requestId, sendOnce } from "./api"
+import { ApiError, request, sendOnce } from "./api"
+import { attemptDone, attemptId } from "./attempts"
 import { quantityText } from "./forecast"
 import QuickFill, { ExpiryDays } from "./QuickFill"
 import { Notice } from "./Shell"
@@ -30,7 +31,6 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close,
   const [expiresOn, setExpiresOn] = useState("")
   const [pin, setPin] = useState("")
   const unsigned = !!signer && (signer.login.length < 2 || pin.length < 4)
-  const attempt = useRef<{ id: string; body: string }>(undefined)
   const count = parseAmount(batches)
   const expected = valid(count) ? round(item.yield * count) : 0
   const made = typed ?? (expected ? amountText(expected) : "")
@@ -43,11 +43,11 @@ export default function ProduceForm({ item, suggested = 1, costs, online, close,
     setBusy(true); setError("")
     // The server refuses a recipe changed since this form opened.
     const body = { id: item.id, batches, quantity: made, expiresOn: expiresOn || undefined, recipe: { yield: item.yield, parts: item.parts.map(({ id, quantity }) => ({ id, quantity })) } }
-    const text = JSON.stringify(body)
     // The same batch sent again after a lost answer keeps its id.
-    if (attempt.current?.body !== text) attempt.current = { id: requestId(), body: text }
+    const content = "production" + JSON.stringify(body)
     try {
-      await sendOnce("/api/production", attempt.current.id, signer ? { ...body, approval: { login: signer.login, pin } } : body)
+      await sendOnce("/api/production", attemptId(content), signer ? { ...body, approval: { login: signer.login, pin } } : body)
+      attemptDone(content)
       close(true)
     } catch (e) {
       // A refusal clears the PIN. After a lost answer it stays for the second try.

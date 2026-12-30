@@ -1,5 +1,6 @@
-import { createContext, useContext, useRef, useState } from "react"
-import { ApiError, request, requestId } from "../api"
+import { createContext, useContext, useState } from "react"
+import { ApiError, request } from "../api"
+import { attemptDone, attemptId } from "../attempts"
 import { useLive } from "../live"
 import type { Access } from "../permissions"
 import { useReport } from "../useReport"
@@ -35,15 +36,13 @@ type Reply = { ok: boolean; id?: number | string }
 export function useCommand() {
   const { changed } = useCrm(), { online } = useLive()
   const [busy, setBusy] = useState(false), [error, setError] = useState("")
-  const attempt = useRef<{ id: string; body: string }>(undefined)
   async function send(action: string, body: object, done?: (reply: Reply) => void, message = "Registro salvo.") {
-    const text = JSON.stringify({ action, ...body })
-    if (attempt.current?.body !== text) attempt.current = { id: requestId(), body: text }
+    const content = "/api/crm" + JSON.stringify({ action, ...body })
     setBusy(true)
     setError("")
     try {
-      const reply = await request<Reply>("/api/crm", { method: "POST", body: JSON.stringify({ action, ...body, requestId: attempt.current.id }) })
-      attempt.current = undefined
+      const reply = await request<Reply>("/api/crm", { method: "POST", body: JSON.stringify({ action, ...body, requestId: attemptId(content) }), signal: AbortSignal.timeout(20_000) })
+      attemptDone(content)
       changed(message)
       done?.(reply)
     } catch (reason) { setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Tente de novo: o registro não será duplicado.") } finally { setBusy(false) }

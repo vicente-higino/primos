@@ -181,6 +181,13 @@ test("a courier's step is applied once, whatever the network does", { skip: !iso
       near(await late(60 * minute, 5 * 60 * minute), 60 * minute)
       for (const odd of [-5, "ontem", null]) near(await late(60 * minute, odd), 0)
       near(await late(50 * day, 45 * day), 45 * day)
+      // Handed over before midnight in the restaurant's time and sent after it: it belongs to the day of the door.
+      const [hours, minutes] = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Sao_Paulo" }).split(":").map(Number), sinceMidnight = (hours * 60 + minutes) * minute
+      const last = await onTheRoad()
+      await db.deliveryEvent.updateMany({ where: { orderId: last.id }, data: { createdAt: new Date(Date.now() - sinceMidnight - 60 * minute) } })
+      assert.equal((await send(ana, { id: randomUUID(), action: "deliver", orderId: last.id, version: await version(last.id), tendered: "100", age: sinceMidnight + 5 * minute })).status, 200)
+      const door = (await db.deliveryEvent.findFirstOrThrow({ where: { orderId: last.id, state: "delivered" } })).createdAt, place = { timeZone: "America/Sao_Paulo" }
+      assert.equal(door.toLocaleDateString("sv-SE", place), new Date(Date.now() - 24 * 60 * minute).toLocaleDateString("sv-SE", place))
       const month = new Date(new Date(Date.now() - 45 * day).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7) + "-01")
       await db.financeClosing.create({ data: { month, totals: {}, warnings: [], ...audit } })
       near(await late(50 * day, 45 * day), 0)

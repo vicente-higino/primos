@@ -8,7 +8,7 @@ import { db } from "../server/db.ts"
 import { forgetRankings } from "../server/store/catalog.ts"
 import { expireDue } from "../server/store/orders.ts"
 import { clearToday } from "../server/store/state.ts"
-import { releaseBooked, storeStep } from "../server/store/worker.ts"
+import { acceptInterrupted, releaseBooked, storeStep } from "../server/store/worker.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 
 test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
@@ -202,8 +202,13 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     await s.set({ acceptance: { automatic: true, minutes: 10 } })
     const { track } = await s.sent(); assert.equal(track.state, "accepted")
     await ok("POST", "online/manual", { until: new Date(Date.now() + 60_000).toISOString() })
-    assert.equal((await s.sent()).track.state, "submitted")
-    await ok("POST", "online/manual", { until: null }); await s.set({ acceptance: { automatic: false, minutes: 10 } })
+    const { input, track: waiting } = await s.sent(); assert.equal(waiting.state, "submitted")
+    await ok("POST", "online/manual", { until: null })
+    // As after a crash between saving the request and answering it. One from long before is with a person.
+    const age = (minutes: number, where: object = { id: input.id }) => db.onlineOrder.updateMany({ where, data: { createdAt: new Date(Date.now() - minutes * 60_000) } })
+    await age(20, { state: "submitted" }); assert.equal(await acceptInterrupted(), false); await age(1); assert.equal(await acceptInterrupted(), true); assert.equal(await acceptInterrupted(), false)
+    assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } })).state, "accepted")
+    await s.set({ acceptance: { automatic: false, minutes: 10 } })
   })
 
   await t.test("on paper the customer sees the preparation without anyone tapping it", async () => {

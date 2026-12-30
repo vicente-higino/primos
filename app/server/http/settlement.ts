@@ -104,7 +104,9 @@ export function registerSettlement(app: Api) {
   })
   // A screen that lost the answer asks here before anyone is charged again.
   app.get("/api/cash/requests/:id", async c => {
-    const { actor } = operator(c, ["cash.operate", "cash.allShifts", "orders.editOpen", "orders.editAny", "orders.cancel", "orders.refund"])
+    // Stock, purchases and the kitchen ask too. Each person learns only about their own records.
+    if (!c.var.staff) forbidden()
+    const actor = c.var.staff.login
     const { id } = parse(requestPath, c.req.param(), "Registro inválido.")
     return c.json({ recorded: await requestRecorded(id, actor) })
   })

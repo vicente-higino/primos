@@ -203,14 +203,17 @@ async function ask({ provider, notices }: Link, now: number) {
   return changed
 }
 
-/** Sends approved refunds. It looks first, so one already made is never made again. */
+/**
+ * Sends approved refunds. It looks first, so one already made is never made again. The provider only tells the total
+ * returned, so another refund of the same charge that may have arrived counts too: its money must not pass for this one.
+ */
 async function giveBack(link: Link, now: number) {
   let changed = false
   for (const row of await db.pixRefund.findMany({ where: { state: "pending", checkAt: { lte: new Date(now) } }, orderBy: { id: "asc" }, take: 20, include: { charge: { include: { refunds: true } } } })) {
     const { charge } = row, external = charge.externalId ?? undefined, amount = cents(row.amount)
     let state: "confirmed" | "refused" | undefined
     try {
-      const before = charge.refunds.filter(r => r.id !== row.id && ["confirmed", "manual"].includes(r.state)).reduce((sum, r) => sum + cents(r.amount), 0), seen = await link.provider.find(charge.id, external)
+      const before = charge.refunds.filter(r => r.id !== row.id && (["confirmed", "manual"].includes(r.state) || (["pending", "review"].includes(r.state) && (r.id < row.id || r.attempts > 0)))).reduce((sum, r) => sum + cents(r.amount), 0), seen = await link.provider.find(charge.id, external)
       if (!seen) throw new Error("Charge not found")
       if ((seen.refundedCents ?? 0) >= before + amount) state = "confirmed"
       else if ((await link.provider.refund(row.key, charge.id, amount, external)).state === "confirmed") state = "confirmed"
