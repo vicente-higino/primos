@@ -12,7 +12,7 @@ import { appDirectory, version } from "../server/paths.ts"
 const built = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
 
-test("the package runs, restarts, updates and refuses a downgrade", { skip: !existsSync(join(built, "manifest.json")), timeout: 180_000 }, async t => {
+test("the package runs, restarts, updates and refuses a downgrade", { skip: !existsSync(join(built, "manifest.json")), timeout: 360_000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), "primos pacote "))
   const home = join(root, "dados")
   // A copy, since one step adds a migration to it and the other package tests read the built folder meanwhile.

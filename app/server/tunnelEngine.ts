@@ -167,6 +167,8 @@ export function createTunnel({ files, label, example, failed, target, door }: Tu
     save(tunnel)
     if (over(mine)) return
     address = host
+    // Earlier failures say nothing of this connection, which gets the whole wait before it counts as failed.
+    waiting = 0
     await runProgram(tunnel, port, mine)
   }
 

@@ -7,6 +7,11 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2026-12-30 (owner request) with everything below down to 0.9.36: printing, the iFood commission, profitability, the kitchen's warnings and the WhatsApp changes. Two migrations, `202612290020_whatsapp_waiting_since` and `202612300010_channel_fee`, which only add. Nothing turns itself on.
 
+The full set ran on the release commit (24 min): 145 of 148 parts passed at once, and what failed was corrected.
+
+- **Fixed in Primos:** after several failed tries, a tunnel that had just been set up could show **Sem conexão com a Cloudflare** for some seconds although it was connecting.
+- **Fixed in the tests:** `paper-kitchen` expected the couriers as buttons, but earlier tests in the same group had left more than six, which are a list. `package` had 180 seconds, too few on a busy computer.
+
 Next: update the restaurant's computer, run the installer again on each computer with the print agent, and do the first real print with [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 ## Printing: five fixes before the first real printer
