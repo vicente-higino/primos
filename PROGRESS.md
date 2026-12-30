@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.37
+
+Prepared on 2026-12-30 (owner request) with everything below down to 0.9.36: printing, the iFood commission, profitability, the kitchen's warnings and the WhatsApp changes. Two migrations, `202612290020_whatsapp_waiting_since` and `202612300010_channel_fee`, which only add. Nothing turns itself on.
+
+Next: update the restaurant's computer, run the installer again on each computer with the print agent, and do the first real print with [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
+
 ## Printing: five fixes before the first real printer
 
-Fixed on 2026-12-30 (owner request, after a review). Unreleased. No migration.
+Fixed on 2026-12-30 (owner request, after a review). In 0.9.37. No migration.
 
 - **USB on the server:** Windows blocks scripts by default, so on another PC no slip would print. The server now allows its own script.
 - **Failures before printing** (blocked script, stopped print service) are confirmed failures, with retries and the backup printer. They used to ask to check the paper. The script now says when it starts printing.
@@ -35,7 +41,7 @@ Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
 ## iFood commission
 
-Done on 2026-12-30 (owner request), unreleased. Migration `202612300010_channel_fee` adds one empty table. Rules in [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
+Done on 2026-12-30 (owner request), in 0.9.37. Migration `202612300010_channel_fee` adds one empty table. Rules in [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
 
 - **Financeiro → Configurações → Comissão do iFood**: percentage, the day it starts, and whether the delivery fee counts. Older sales keep the rate of their time.
 - It comes off iFood sales in **Canais e pedidos**, in each product and in the files, after the gross contribution. The price-below-cost alert and **Simular preço** use it too, there only for whoever sees results.
@@ -47,7 +53,7 @@ Verified on 2026-12-30 with fictional data: the suites `npm test -- changed` pic
 
 ## WhatsApp: one sandwich's removals on another
 
-Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). Unreleased. No migration.
+Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). In 0.9.37. No migration.
 
 - "Sem milho, ervilha e cebola" of the second hot dog also went on the first, and the summary showed it. When the model put it on both, the server noticed only if the words could be split by item. Without quantities, with "um… o outro…" after other items, or when one more was asked for later, it passed.
 - `eachItsOwn` (`live/cart.ts`) now gives each unit only what its own words take off, and leaves the one already in the order alone. It does nothing when the customer speaks of all of them ("os dois", "também", "igual").
@@ -59,7 +65,7 @@ Known limits: the second reading may still offer an option with a repeated item,
 
 ## Product profitability, purchase prices and the price simulator
 
-Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculated: [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
+Done on 2026-12-29 (owner request). No migration. In 0.9.37. How it is calculated: [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
 
 - **Rentabilidade** now has **Precisam de atenção**, **Produtos**, **Cardápio** and **Canais e pedidos**. A product opens with the ingredients behind its cost, each channel, and apart from them today's recipe.
 - **Simular preço** there and in **Estoque → Custos**. Nothing is saved.
@@ -78,7 +84,7 @@ Next worth doing, not started: let the owner set a target margin per category.
 
 ## Kitchen: what holds orders, warnings and ready orders
 
-Done on 2026-12-29 (owner request), unreleased. No migration, no new request to the server. Rules and limits in [docs/kitchen-flow.md](docs/kitchen-flow.md).
+Done on 2026-12-29 (owner request), in 0.9.37. No migration, no new request to the server. Rules and limits in [docs/kitchen-flow.md](docs/kitchen-flow.md).
 
 - **One calculation** (`kitchenFlow.ts`) for Cozinha, KDS, Pedidos, Entregas and Gestão. Before, each counted in its own way: "na fila" on a KDS included started and blocked tickets, and an order late at three stations counted three times.
 - **Levels:** 5 minutes, the minute itself, late, and critical from 10 minutes, the same on every screen. "Prazo agora" used to last an instant, and one second late already said "1 min de atraso". **Tempos** follows the same limits, so the share after the deadline drops slightly.
@@ -98,7 +104,7 @@ Verified on 2026-12-29 with fictional data: unit tests and all 106 suites `npm t
 
 ## WhatsApp: the list of conversations
 
-Done on 2026-12-29 (owner request). Not released. Migration `202612290020_whatsapp_waiting_since` adds one column.
+Done on 2026-12-29 (owner request). In 0.9.37. Migration `202612290020_whatsapp_waiting_since` adds one column.
 
 - **Fixed:** the screen read only the latest 150 conversations, so an older one could ring in the alert and be nowhere. The review of corrections could not open one either. Any conversation now opens by its id, and an erased one says so.
 - **Waiting time:** **Aguardando há 3 min**, the longest first, marked from 5 and 15 minutes. More messages never start it again.
