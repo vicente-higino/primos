@@ -55,16 +55,14 @@ test("without kitchen screens an order needs one Pronto, or none at the table", 
     await openView(page, "Entregas", press)
     await expect(row(door.number)).toContainText("Na cozinha")
     await expect(row(door.number).getByRole("button", { name: /^Pronto/ })).toBeVisible()
+    await press(row(door.number).getByRole("button", { name: "Escolher entregador" }))
     // Other tests may have left more than six couriers, and then the buttons are a list.
-    const open = row(door.number).getByRole("button", { name: "Escolher entregador" }), list = row(door.number).getByRole("combobox", { name: "Escolher entregador" })
-    await expect(open.or(list)).toBeVisible()
+    const list = row(door.number).getByRole("combobox", { name: "Escolher entregador" }), names = row(door.number).getByRole("group", { name: "Escolher entregador" })
+    await expect(names.or(list).first()).toBeVisible()
     if (await list.count()) {
       await list.selectOption({ label: "Entregador " + info.project.name + " · livre" })
       await press(row(door.number).getByRole("button", { name: "Atribuir" }))
-    } else {
-      await press(open)
-      await press(row(door.number).getByRole("group", { name: "Escolher entregador" }).getByRole("button", { name: "Entregador " + info.project.name }))
-    }
+    } else await press(names.getByRole("button", { name: "Entregador " + info.project.name }))
     await expect(row(door.number).getByRole("button", { name: "Registrar saída" })).toBeVisible()
     await page.screenshot({ path: info.outputPath("entregas.png"), fullPage: true })
     await press(row(door.number).getByRole("button", { name: "Registrar saída" }))
