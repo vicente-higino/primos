@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { WhatsappCommand, WhatsappOrder } from "../../src/whatsapp/model.ts"
+import { chatFilters, type ChatFilter, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
 import { ordersChanged } from "../live.ts"
 import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
@@ -26,11 +26,21 @@ const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send:
   lines: z.array(z.strictObject({ id: words(80).min(1), productId: words(100).min(1), name: words(120), quantity: z.int().min(1).max(60), changes: z.record(z.string().max(120), z.string().max(120)), notes: words(100).optional() })).min(1).max(40),
   address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120), city: words(60) }).nullable(), point: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
 
+const filter = z.enum(Object.keys(chatFilters) as [ChatFilter, ...ChatFilter[]]).default("all")
+/** Where a page ended, as `next` says it: a moment and a chat. */
+const after = z.string().regex(/^\d{1,15}\.\d{1,10}$/).transform(text => { const [at, id] = text.split(".").map(Number); return { at: new Date(at), id } }).refine(({ id }) => key.safeParse(id).success).optional()
+
 /** Conversations with real customers. The simulation keeps its own routes, which exist only in a demonstration. */
 export function registerWhatsapp(app: Api, demo: boolean) {
   app.get("/api/whatsapp", async c => {
-    const { access } = inboxAccess(c)
-    return c.json(await inbox(demo, access["messaging.assign"] && access["messaging.reply"], access["orders.create"]))
+    const { actor, access } = inboxAccess(c)
+    return c.json(await inbox(demo, { actor, assign: access["messaging.assign"] && access["messaging.reply"], mayMatch: access["orders.create"], ...parse(z.strictObject({ filter, after }), c.req.query()) }))
+  })
+  // Names and phones stay out of the address, as in the search of Clientes. It reads only, so a demonstration may too.
+  app.post("/api/whatsapp/search", async c => {
+    const { actor, access } = inboxAccess(c)
+    const { text, after: from } = parse(z.strictObject({ text: words(80).min(1), after }), await readJson(c), "Confira a busca.")
+    return c.json(await inbox(demo, { actor, assign: access["messaging.assign"] && access["messaging.reply"], mayMatch: access["orders.create"], find: text, after: from }))
   })
   app.get("/api/whatsapp/chat", async c => {
     const { access } = inboxAccess(c)

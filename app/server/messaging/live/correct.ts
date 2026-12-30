@@ -84,7 +84,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
         const step = await nextStep(tx, chat, cart, now, doubt)
         if ("body" in step && step.hand) return conflict(explain(step))
         await learn()
-        await take({ state: "agent", assignee: null, cart: json({ ...cart, asked: "body" in step ? step.asked : undefined }) })
+        await take({ state: "agent", waitingSince: null, assignee: null, cart: json({ ...cart, asked: "body" in step ? step.asked : undefined }) })
         await note(tx, chat.id, by.actor, "Corrigiu o pedido e devolveu ao atendente")
         // Somebody of the team has just read it, so it needs no approval.
         if ("body" in step) await say(tx, { mode: "on" }, chat, { kind: "agent", body: words.corrected + "\n\n" + step.body, choices: step.choices, actor: by.actor }, now)
@@ -96,7 +96,7 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       if (step.ahead) return conflict("Pix ou cartão agora é pago pelo cliente. Envie para ele confirmar ou escolha outra forma.")
       const saved = await createOrder(tx, step.order, { actor: by.actor, deviceId: by.deviceId }, false, undefined, undefined, null, step.agreed)
       await learn()
-      await take({ state: "human", assignee: by.actor, cart: Prisma.DbNull })
+      await take({ state: "human", ...(reaches ? { waitingSince: null } : {}), assignee: by.actor, cart: Prisma.DbNull })
       await tx.waQuote.create({ data: { id: step.order.id, chatId: chat.id, cart: json(cart), summary: step.summary, totalCents: step.totalCents, state: "used", orderId: saved.id, expiresAt: new Date(now), createdAt: new Date(now) } })
       await note(tx, chat.id, by.actor, "Registrou o pedido #" + saved.number)
       if (reaches) await say(tx, { mode: "on" }, chat, { kind: "order", key: "order:" + step.order.id, choices: [taps.human], actor: by.actor, body: words.ordered(saved.number, step.totalCents, step.when, !!step.order.delivery, step.pay) + "\n\n" + step.summary }, now)

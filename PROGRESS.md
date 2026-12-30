@@ -23,6 +23,22 @@ Known limits: **Há N min** on a ticket still counts from the order's creation, 
 
 Verified on 2026-12-29 with fictional data: unit tests and all 106 suites `npm test -- changed` picked, with emulated touch and mouse. With 100 open orders, 180 tickets on one screen, new data was drawn in 23 ms on this computer and in about 290 ms with its processor slowed six times. No physical tablet was used.
 
+## WhatsApp: the list of conversations
+
+Done on 2026-12-29 (owner request). Not released. Migration `202612290020_whatsapp_waiting_since` adds one column.
+
+- **Fixed:** the screen read only the latest 150 conversations, so an older one could ring in the alert and be nowhere. The review of corrections could not open one either. Any conversation now opens by its id, and an erased one says so.
+- **Waiting time:** **Aguardando há 3 min**, the longest first, marked from 5 and 15 minutes. More messages never start it again.
+- **Filters:** **Precisam da equipe**, **Minhas conversas**, **Aguardando aprovação**, **Envios para conferir** and **Todas**, with the count of all conversations and pages of 50.
+- **Search:** name, phone or order number, in every conversation.
+- **While it refreshes:** the open conversation, what was typed and the place in the messages stay. A typed answer also waits while another conversation is opened, until the page is reloaded.
+
+Defaults of mine: 5 and 15 minutes, 50 for each page, and customers silent for more than 24 hours stay in the list without ringing. See [the runbook](docs/whatsapp-production.md#the-list-of-conversations).
+
+Verified on 2026-12-29: the 87 suites `npm test -- changed` picked, including the WhatsApp ones and the new `whatsapp-inbox`, with emulated touch and mouse from 320 to 1366 px. Not tried with a real conversation or on a physical device.
+
+Next: review the two limits after a week of real use, and decide whether waits of days should leave the list by themselves.
+
 ## WhatsApp: the open question after a discount answer
 
 Done on 2026-12-29 (owner request), after a review of the two changes below that found no wrong order.

@@ -6,7 +6,7 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const button = (name: string) => page.getByRole("button", { name, exact: true })
   const at = new Date().toISOString()
-  const chat = { id: 4, name: "Vicente", phone: "+5521900000164", state: "human", assignee: session.login, version: 1, problems: 0, approvals: 0 }
+  const chat = { id: 4, name: "Vicente", phone: "+5521900000164", state: "human", assignee: session.login, version: 1, problems: 0, approvals: 0, since: null }
   const place = { street: "Rua de Teste", number: "12", complement: "", district: "Centro", city: "Cidade Teste", reference: "Portão" }
   const order = { ...session.draft, number: "1128", status: "completed", stationTasks: [], orderType: "Delivery", delivery: { phone: "21900000164", address: "Rua de Teste, 12, Centro · Cidade Teste", reference: "Portão", collection: "prepaid", fee: 5, arrival: at, state: "delivered", version: 1, courierId: null, tendered: null, events: [] } }
   let type: string | null = "Pickup", saved: { type?: string; address?: object } = {}
@@ -30,7 +30,7 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
     if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
       entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
       draft: { lines, type, method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
-    return route.fulfill({ json: { chats: [chat], health: { mode: "off" }, agents: [] } })
+    return route.fulfill({ json: { chats: [chat], next: null, counts: { needs: 0, mine: 1, approval: 0, problems: 0, all: 1 }, health: { mode: "off" }, agents: [] } })
   })
   await page.route("**/api/orders/search", route => route.fulfill({ json: { orders: [order], more: false } }))
   await signIn(page)

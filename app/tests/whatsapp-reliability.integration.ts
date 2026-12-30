@@ -882,7 +882,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     for (const action of ["take", "resume", "release"] as const) await assert.rejects(act(action), /nunca responde este contato/)
     // It outlives the days conversations are kept, and an erased conversation.
     await forgetConversations(30, Date.now() + 90 * 86_400_000); assert.ok((await w.chat()).mutedAt); assert.equal((await w.chat()).name, "Ana")
-    const row = (await inbox(false, false)).chats.find(c => c.id === id)!; assert.equal(row.muted, true)
+    const row = (await inbox(false, { actor: "gerente", assign: false, mayMatch: false })).chats.find(c => c.id === id)!; assert.equal(row.muted, true)
     await command({ action: "erase", ...await version() }, staff, await deps.read()); assert.ok((await w.chat()).mutedAt)
     // A copy from before it was marked does not undo it.
     const marked = await refusals(); await db.waChat.update({ where: { id }, data: { mutedAt: null, state: "agent" } })

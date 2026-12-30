@@ -17,8 +17,9 @@
 
 | Endpoint under /api/whatsapp | Permission, all with orders.view and messaging.view on a general screen |
 | --- | --- |
-| GET / | Chats, with the name in Clientes for orders.create, health and, with messaging.assign, who may answer |
-| GET chat?id=&before= | One conversation, 60 entries a page |
+| GET /?filter=&after= | One page of 50 chats, with the name in Clientes for orders.create, `since` when somebody waits, `counts` of every filter, health and, with messaging.assign, who may answer. `filter` is needs, mine, approval, problems or all (default). `after` is the `next` of the page before |
+| POST search | `{ text, after? }`, up to 80 characters. The same answer, from every chat: name on WhatsApp, phone in any format or order number, and the name in Clientes only with orders.create and never for a shared or muted number. It reads only, so a demonstration may too |
+| GET chat?id=&before= | One conversation, 60 entries a page, whether or not it is in a list. 404 once erased |
 | GET profile?id=&offset= | Chat orders, newest first, 10 per page. With orders.create also includes a uniquely matched customer, linked orders and saved addresses. `places` lists each address once, up to 30. Combined value only with customers.insights outside a blind count |
 | POST / discardDraft | messaging.reply and orders.create, own human chat, matching version, no payment pending. Invalidates the summary and clears only the draft |
 | POST / take, release, reply, discard | messaging.reply. Someone else's chat also needs messaging.assign |
@@ -29,7 +30,7 @@
 | POST /api/settings/whatsapp-live/connect | settings.manage where `trusted`. `{ key, account?, domain? }`. Registers the webhook, makes the agent's own key and saves the result with the key sent, which only looks after the webhook and is never returned. `{ ask: "number", numbers }` or `{ ask: "domain", hosts }` when something is missing, with nothing changed, else `{ ask: null, view }` |
 | POST /api/settings/whatsapp-live/check | settings.manage where `trusted`. Reads the provider's account, sends nothing |
 
-POST is refused on a demonstration. GET /api/queue adds `whatsapp` with counts and one warning, never a name or text.
+Except for the search, POST is refused on a demonstration. GET /api/queue adds `whatsapp` with counts and one warning, never a name or text.
 
 ## Online store
 

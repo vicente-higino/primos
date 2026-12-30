@@ -31,6 +31,8 @@ export type ChatRow = {
   /** The team chose that the agent never answers this contact. */
   muted: boolean
   last: { text: string; mine: boolean; at: string } | null
+  /** Since when the customer waits for somebody of the team, or null. What they write meanwhile never moves it. */
+  since: string | null
   /** Sendings somebody has to look at, and answers waiting for approval. */
   problems: number; approvals: number
 }
@@ -80,8 +82,21 @@ export type WhatsappNumber = { id: string; phone: string; name: string }
 export type ConnectAnswer = { ask: "number"; numbers: WhatsappNumber[] } | { ask: "domain"; hosts: string[] } | { ask: null; view: SettingsView }
 export const accountKey = /^(ak|rk)_live_\S{1,400}$/
 
-export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; agents: string[] }
-/** For the menu and the alert of every general screen. */
+export const chatFilters = { needs: "Precisam da equipe", mine: "Minhas conversas", approval: "Aguardando aprovação", problems: "Envios para conferir", all: "Todas" } as const
+export type ChatFilter = keyof typeof chatFilters
+/** Conversations of each filter, whatever page is shown. */
+export type ChatCounts = Record<ChatFilter, number>
+/** One page of the list. `next` starts the one after it. */
+export type WhatsappView = { health: WhatsappHealth; chats: ChatRow[]; next: string | null; counts: ChatCounts; agents: string[] }
+
+/** Minutes after which a wait stands out, and after which it is too long. */
+export const waitLimits = { long: 5, late: 15 } as const
+export function waitOf(since: string, now: number): { text: string; level: "new" | "long" | "late" } {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24)
+  return { level: minutes >= waitLimits.late ? "late" : minutes >= waitLimits.long ? "long" : "new",
+    text: "Aguardando há " + (days > 1 ? days + " dias" : hours ? hours + " h" + (minutes % 60 && hours < 24 ? " " + minutes % 60 + " min" : "") : minutes ? minutes + " min" : "menos de 1 min") }
+}
+/** For the menu and the alert of every general screen. Counts conversations, as the filters do. */
 export type WhatsappSummary = { on: boolean; waiting: number; approvals: number; problems: number; alert: string }
 
 /** What decides whether the agent takes orders, sent only while it is running. `change`: when the published hours open or close next. */

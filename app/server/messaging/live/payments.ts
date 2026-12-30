@@ -110,6 +110,7 @@ async function flagUntold() {
     if (await db.waOutbound.count({ where: { key: "primos:order:" + id } })) continue
     const reason = "Pedido #" + order!.number + " pago, e o cliente ainda não foi avisado"
     changed = (await db.waChat.updateMany({ where: { id: chatId, state: { not: "human" }, withdrawnAt: null, reason: { not: reason } }, data: { state: "waiting", reason, version: { increment: 1 } } })).count > 0 || changed
+    await db.waChat.updateMany({ where: { id: chatId, state: "waiting", waitingSince: null }, data: { waitingSince: new Date() } })
   }
   return changed
 }

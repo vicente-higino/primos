@@ -153,7 +153,7 @@ function claim(chatId: number, config: LiveConfig, now: number, settle?: number)
     // Before anything is paid for. Left alone, it would come back every second.
     if (config.phones && !config.phones.has(row.phone)) { await pauseChat(tx, config, row, "Número fora dos atendidos", undefined, now); return null }
     // It waited here, through a stop or a failure. The answer would come out of nowhere.
-    if (now - +last.at > lateAfter) { await pauseChat(tx, config, row, reasons.late, undefined, now); return null }
+    if (now - +last.at > lateAfter) { await pauseChat(tx, config, { ...row, waitingSince: row.waitingSince ?? last.at }, reasons.late, undefined, now); return null }
     const lease = randomUUID(), chat = await tx.waChat.update({ where: { id: chatId }, data: { leaseId: lease, leaseUntil: new Date(now + leaseMs) } })
     return { chat, lease, messages, text: messages.filter(m => m.kind === "text").map(m => m.body).join("\n"), open: await openNow(tx, now), order: await activeOrder(tx, chatId), shelf: shelf() }
   })
