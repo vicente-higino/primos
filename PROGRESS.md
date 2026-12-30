@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.39
+
+Prepared on 2026-12-30 (owner request) with the messages of the WhatsApp agent that the team can read and change. One migration, which only adds a table. Until somebody changes a text, the agent writes as before.
+
+Next: publish the tag, then update the restaurant's computer. What 0.9.38 left to do there still stands.
+
 ## WhatsApp messages the team can change
 
-Done on 2026-12-30 (owner request), unreleased. Migration `202612300020_whatsapp_texts` only adds a table.
+Done on 2026-12-30 (owner request), in 0.9.39. Migration `202612300020_whatsapp_texts` only adds a table.
 
 - **WhatsApp → Mensagens** lists every message of the agent by moment, with fictional data, for whoever may control the agent.
 - 21 texts can be changed, with a preview, the history and a way back to the original. The agent and the restaurant can have a name in the introduction.
