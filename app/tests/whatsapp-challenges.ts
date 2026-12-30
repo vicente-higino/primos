@@ -275,6 +275,9 @@ for (const [say, first, second] of [
   const end = { items: [`1 ${dog} Recheio=Linguiça ${raw}`, "2 Lata Sabor=Coca", `1 ${dog} Recheio=Linguiça -Milho -Ervilha -Cebola crua`] }
   talk("Cada um sem o seu", [["cachorro quente de linguiça sem molho\n2 coca\ncachorro quente de linguiça sem milho ervilha e cebola", { edits: [add(dog, 1, { ...linguica, without: all }), add("Lata", 2, coke), add(dog, 1, { ...linguica, without: grains })] }, slip], "retirada", "pix", "@confirm"], end)
   talk("Cada um sem o seu", [["um cachorro quente de linguiça sem molho e 2 latas de coca", { edits: [add(dog, 1, { ...linguica, without: molho }), add("Lata", 2, coke)] }], ["mais um cachorro quente de linguiça sem milho ervilha e cebola", { edits: [set(1, dog, 1, { ...linguica, without: grains }), add(dog, 1, { ...linguica, without: grains })] }, slip], "retirada", "pix", "@confirm"], end)
+  // What is said of the two stays on the two.
+  talk("Cada um sem o seu", [["dois cachorros quentes de linguiça sem milho, um sem ervilha e 2 latas de coca", { edits: [add(dog, 1, { ...linguica, without: ["Milho"] }), add(dog, 1, { ...linguica, without: ["Milho", "Ervilha"] }), add("Lata", 2, coke)] }], "retirada", "pix", "@confirm"],
+    { items: [`1 ${dog} Recheio=Linguiça -Milho`, `1 ${dog} Recheio=Linguiça -Milho -Ervilha`, "2 Lata Sabor=Coca"] })
 }
 
 export const routingChallenges = talks.slice(start)

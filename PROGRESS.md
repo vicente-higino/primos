@@ -21,10 +21,11 @@ Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). Unreleased. No mi
 
 - "Sem milho, ervilha e cebola" of the second hot dog also went on the first, and the summary showed it. When the model put it on both, the server noticed only if the words could be split by item. Without quantities, with "um… o outro…" after other items, or when one more was asked for later, it passed.
 - `eachItsOwn` (`live/cart.ts`) now gives each unit only what its own words take off, and leaves the one already in the order alone. It does nothing when the customer speaks of all of them ("os dois", "também", "igual").
+- What is said of two of the same sandwich stays on both (`ofThePair`): "dois cachorros sem milho, um sem ervilha" lost the milho of the second, and "2 cachorros e 2 cocas, os dois sem milho" that of the first.
 
 The customer's original messages were not seen, so the exact wording is inferred from the summary and the owner's correction. The real model was not called.
 
-Known limits: the second reading may still offer an option with a repeated item, which the customer refuses. "Os dois sem milho" loses the milho of the first when the model sends two identical sandwiches as two lines around another item. "Dois cachorros sem milho, um sem ervilha e 2 cocas" loses the milho of the second. Both were so before.
+Known limits: the second reading may still offer an option with a repeated item, which the customer refuses.
 
 ## Product profitability, purchase prices and the price simulator
 

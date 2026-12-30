@@ -348,7 +348,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     alike.add(key)
     return !(again && once)
   })
-  const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = shareTail(sentBack(aligned(parts(text, adds.length) ?? partsByName(text, adds.map(e => products[e.product! - 1])), adds, products), adds, products), adds, text), spokeWhole = beside.said.length ? parts(written_, adds.length) : null, heard = recent + "\n" + text
+  const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = ofThePair(shareTail(sentBack(aligned(parts(text, adds.length) ?? partsByName(text, adds.map(e => products[e.product! - 1])), adds, products), adds, products), adds, text), adds, products, text), spokeWhole = beside.said.length ? parts(written_, adds.length) : null, heard = recent + "\n" + text
   const spokenOf: string[] = [], verify = new Map<string, string>(), doubted: (Detail & { line: string })[] = [], substitutions = new Set<MenuItem>(), read_: { edit: Decision["edits"][number]; line: string; own: string; listed: boolean }[] = []
   for (const one of edits) {
     let edit = one
@@ -809,6 +809,36 @@ function shareTail(spoke: string[] | null, adds: Decision["edits"], text: string
   const found = /^(.+?) (?:(?:(?<!\bx )tudo|todos|todas|tds|ambos|ambas)|[oa]s (dois|duas|tres|quatro|2|3|4))(?: (?:eles|elas|lanches))? ((?:sem|com|de) .+)$/.exec(flat(text)), counts: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 }
   if (!found || (found[2] && ((counts[found[2]] ?? Number(found[2])) !== adds.length || adds.at(-1)!.quantity === adds.length))) return spoke
   return spoke.map(s => s.includes(found[3]) ? s : s + " " + found[3])
+}
+
+/**
+ * Two lines of one product that were asked for together: in "dois cachorros sem milho, um sem ervilha e
+ * 2 cocas" the first words are about both, and in "2 cachorros e 2 cocas, os dois sem milho" the last ones are.
+ */
+function ofThePair(spoke: string[] | null, adds: Decision["edits"], products: MenuItem[], text: string): string[] | null {
+  if (!spoke) return spoke
+  const out = [...spoke], said = flat(text), tail = /^(.+?) [oa]s (dois|duas|tres|quatro|[2-4])(?: [a-z]+)? ((?:sem|com) .+)$/.exec(said)
+  for (const product of new Set(adds.map(e => products[e.product! - 1]))) {
+    const lines = adds.flatMap((e, i) => products[e.product! - 1] === product ? [i] : []), total = lines.reduce((n, i) => n + (adds[i].quantity ?? 0), 0)
+    if (!product || lines.length !== 2) continue
+    const units = unitsOf(product, tail ? tail[1] : text), [head, one] = units
+    if (!head || head.quantity !== total) continue
+    if (tail) {
+      const off = plainlyOff(product, tail[3])
+      // "Os dois" may be of another sandwich there, unless the form has it on these two alone.
+      const others = adds.filter((e, i) => !lines.includes(i) && plainlyOff(products[e.product! - 1], tail[3]).length), agreed = lines.every(i => off.every(n => adds[i].without.includes(n))) && !others.some(e => off.some(n => e.without.includes(n)))
+      if (units.length === 1 && quantityReply(tail[2]) === total && off.length && (!others.length || agreed)) for (const i of lines) out[i] = [...head.words, tail[3]].join(" ")
+      continue
+    }
+    const off = plainlyOff(product, head.words.join(" "))
+    if (units.length !== 2 || !off.length || !/^(um|uma|1x?) (sem|com) /.test(one.words.join(" ")) || off.some(n => one.words.some(w => like(w, wordsOf(n)[0])))) continue
+    // The one that goes without more, or the last.
+    const more = adds[lines[0]].without.length > adds[lines[1]].without.length ? 0 : 1
+    if (adds[lines[more]].quantity !== one.quantity) continue
+    out[lines[more]] = [...head.words, ...one.words].join(" ")
+    out[lines[1 - more]] = head.words.join(" ")
+  }
+  return out
 }
 
 /**
