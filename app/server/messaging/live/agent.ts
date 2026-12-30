@@ -38,7 +38,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
-import { missingName, taps, vague, words, type Choice } from "./words.ts"
+import { beforeSummary, missingName, taps, vague, words, type Choice } from "./words.ts"
 
 const minute = 60_000
 export const quoteLife = 15 * minute
@@ -663,8 +663,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (here && cart.type === "Delivery" && cart.asked === "address" && !cart.address && !cart.point) d = await plainAddress(text)
   if (!d && here && cart.lines.length) {
     const changed = change(cart, selling, text)
-    // After a price, "mais um" may be of what they have just asked about.
-    if (changed && !("lines" in changed && changed.loose && / · (a partir de )?R\$/.test((await lastPrompt(chat.id, claimed.messages.at(-1)!.at))?.body ?? "") )) {
+    // After a price, "mais um" may be of what they have just asked about. The prices of the summary itself are of the order.
+    if (changed && !("lines" in changed && changed.loose && / · (a partir de )?R\$/.test(beforeSummary((await lastPrompt(chat.id, claimed.messages.at(-1)!.at))?.body ?? "")))) {
       if ("lines" in changed) return go({ ...cart, lines: changed.lines, last: changed.last, asked: undefined })
       const pick = { text, ...changed.doubt }
       return go({ ...cart, pick }, pickQuestion(pick))

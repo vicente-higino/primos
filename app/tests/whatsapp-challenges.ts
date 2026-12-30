@@ -251,6 +251,14 @@ for (const say of ["tem desconto hoje?", "tem algum desconto?", "vocês têm des
 for (const say of ["tem desconto hoje?", "vocês têm promoção?"]) talk("Desconto", [["um x-tudo", { edits: [tudo] }], [say, person, { reply: /Não temos promoção[^]*entrega ou retirada/ }], "retirada", [say, person, { reply: /Não temos promoção[^]*Como vai pagar/ }], "pix", [say, person, { reply: /Não temos promoção[^]*Confira o seu pedido/ }], "@confirm"], { items: ["1 X-tudo"], type: "Pickup", pay: "pix" })
 talk("Desconto", [["quero uma pizza de calabresa", { doubt: { about: "product", products: ["Pizza Gigante 45cm", "Pizza Família 40cm", "Pizza Média 30cm"] } }], ["tem desconto hoje?", person, { reply: /Não temos promoção[^]*Pizza Média 30cm/ }]], { items: [] })
 for (const say of ["faz um desconto pra mim?", "quero falar com o gerente sobre um desconto"]) talk("Desconto", [[say, person]], { hand, items: [] })
+
+// 2026-12-30: "aumenta pra três" after a summary went to the model, whose form put the three in the meats, and the same summary came back.
+talk("Quantidade", [["um x-tudo", { edits: [tudo] }], "retirada", "pix", ["aumenta pra três", { edits: [set(1, "X-tudo", 1)] }, { ...slip, reply: /3× X-tudo/ }], "@confirm"], { items: ["3 X-tudo"], total: 6300 })
+talk("Quantidade", [["três x-egg", { edits: [add("X-egg", 3)] }], "retirada", "pix", ["diminui pra dois", { edits: [set(1, "X-egg", 3)] }, { ...slip, reply: /2× X-egg/ }], "@confirm"], { items: ["2 X-egg"] })
+talk("Quantidade", [["um x-tudo e um x-egg", { edits: [tudo, add("X-egg")] }], "retirada", "pix", ["aumenta o x-tudo pra três", { edits: [set(1, "X-tudo", 1)] }, { ...slip, reply: /Quantas unidades de X-tudo você quer ao todo\?/ }], "[3]", "@confirm"], { items: ["3 X-tudo", "1 X-egg"] })
+// After a price, "mais um" may still be of what was asked about.
+talk("Quantidade", [["um x-tudo", { edits: [tudo] }], "retirada", "pix", ["quanto custa o guaraviton?", { intent: "menu" }], ["mais um", { edits: [add("Guaraviton")] }], "@confirm"], { items: ["1 X-tudo", "1 Guaraviton"] })
+
 const pie = (size: string, first: string, second = first) => "1 Pizza " + size + " 1ª metade=" + first + " 2ª metade=" + second
 for (const [say, size, first, second] of [
   ["pode me mandar duas pizzas famílias, uma de presunto e outra de portuguesa", "Família 40cm", "Presunto", "Portuguesa"],

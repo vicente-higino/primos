@@ -570,6 +570,15 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
       checks.push({ kind: "quantity", id: randomUUID(), productId: was[0].productId, name: was[0].name, expected: added.quantity, actual: total, split: false })
     }
   }
+  // "Aumenta o x-tudo pra três", and the form put the three somewhere else, such as in the meats. Never the same order again in silence.
+  // Of the meat in it, it is not a number of sandwiches.
+  const upTo = /\b(?:aument\w*|sobe|subir|passa|passar|diminu\w*|reduz\w*|baixa|baixar)\b.*\b(?:pra|para) (\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(flat(text))
+  if (verifyAll && upTo && edits.length === 1 && edits[0].op === "set" && !checks.length && !doubted.length) {
+    const was = cart.lines[edits[0].line! - 1], line = next.lines.find(l => l.id === was?.id), count = quantityReply(upTo[1])
+    const meat = products.find(p => p.id === line?.productId)?.groups.some(g => counted(g) && wordsOf(text).some(w => like(w, wordsOf(g.label)[0])))
+    if (line && !meat && count && count !== line.quantity && line.quantity === was.quantity && JSON.stringify(Object.entries(line.changes).sort()) === JSON.stringify(Object.entries(was.changes).sort()) && cart.lines.filter(l => l.productId === line.productId).length === 1)
+      checks.push({ kind: "quantity", id: randomUUID(), productId: line.productId, name: line.name, expected: count, actual: line.quantity, split: false })
+  }
   // Said of the order, and in none of its items: the words could not be shared out among them.
   if (verifyAll && adds.length > 1) {
     const every = /\b([oa]s (dois|duas|tres)|ambos|ambas|todos|todas|(?<!x )tudo) sem\b/.test(flat(text)), of = (l: LiveLine) => products.find(p => p.id === l.productId)

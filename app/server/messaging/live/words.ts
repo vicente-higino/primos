@@ -33,6 +33,7 @@ export const taps = {
 } satisfies Record<string, Choice | ((...args: never[]) => Choice | Choice[] | undefined)>
 
 /** Everything the agent can say. The model never writes a word of it. */
+const reviewTitle = "Confira o seu pedido:"
 export const words = {
   reais,
   notice: "Aqui é o atendente virtual do restaurante. Se preferir, chame uma pessoa da equipe quando quiser.",
@@ -159,7 +160,7 @@ export const words = {
   status: (number: string, state: string, when?: number) => `O pedido #${number} ${state}.` + (when ? ` Previsão: ${timeText(when)}.` : ""),
   noOrderNow: "Não encontrei pedido em andamento feito por aqui.",
   noOrder: "Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.",
-  review: (summary: string) => `Confira o seu pedido:\n${summary}\n\nPosso confirmar?`,
+  review: (summary: string) => `${reviewTitle}\n${summary}\n\nPosso confirmar?`,
   confirm: "Posso confirmar o pedido?",
   /** To "o entregador traz troco?". It is asked for once they choose cash. */
   bringsChange: "Pagando em dinheiro, eu pergunto para quanto você precisa de troco.",
@@ -193,6 +194,8 @@ export const words = {
     `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${timeText(when)}\n${pay}\n\nPara mudar ou cancelar, fale com a equipe.`,
 }
 
+/** What a message says ahead of the summary, such as the answer about a price. */
+export const beforeSummary = (body: string) => body.split(reviewTitle)[0]
 /** What "Não encontrei" is about, in the customer's words, or nothing. */
 export const missingName = (body: string) => /(?:^|\n)Não encontrei "(.+)" no cardápio/.exec(body)?.[1] ?? ""
 /** An answer that only asks for it to be said again. */
