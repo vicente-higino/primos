@@ -45,12 +45,17 @@ export function formatSlip(content: string, printer: Pick<Printer, "width" | "la
   return Array.from({ length: printer.copies }, (_, i) => printer.copies > 1 ? "VIA " + (i + 1) + "/" + printer.copies + "\n" + body : body)
 }
 
+/** The order number, alone on its line. windows.ps1 has the same rule. Short enough for three times the size on 58 mm. */
+const bigLine = /^#[\w-]{1,9}$/
+
 // Basic ESC/POS profile. Use the invariant character set across firmware code pages.
 export function escpos(slips: string[], large: boolean, cut: boolean, qr?: string | null) {
   const code = qr ? qrImage(qr) : Buffer.alloc(0)
+  const size = (n: number) => Buffer.from([29, 33, n]), usual = large ? 17 : 0
   return Buffer.concat(slips.flatMap(text => [
-    Buffer.from([27, 64, 29, 33, large ? 17 : 0]),
-    Buffer.from(plain(text) + "\n", "ascii"),
+    Buffer.from([27, 64]), size(usual),
+    ...plain(text).split("\n").flatMap(line => bigLine.test(line)
+      ? [size(usual + 17), Buffer.from(line + "\n", "ascii"), size(usual)] : [Buffer.from(line + "\n", "ascii")]),
     code, Buffer.from("\n\n\n"),
     Buffer.from(cut ? [29, 86, 1] : []),
   ]))

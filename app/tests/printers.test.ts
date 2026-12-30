@@ -50,6 +50,12 @@ test("paper width, copies and line spacing are applied before output", () => {
   }
 })
 
+test("the order number alone on its line is larger, and the rest keeps the chosen size", () => {
+  const bytes = (large: boolean) => escpos(["PRIMOS\n#1042\nOBS: #1042 trocar"], large, false).toString("latin1")
+  assert.equal(bytes(false), "\x1b@\x1d!\x00PRIMOS\n\x1d!\x11#1042\n\x1d!\x00OBS: #1042 trocar\n\n\n\n")
+  assert.equal(bytes(true), "\x1b@\x1d!\x11PRIMOS\n\x1d!\x22#1042\n\x1d!\x11OBS: #1042 trocar\n\n\n\n")
+})
+
 test("network printers get readable text instead of question marks", () => {
   assert.equal(plain("½ salsicha + 1½ linguiça — “sem” cebola… 1º · 2× −R$ 5"), '1/2 salsicha + 1 1/2 linguica - "sem" cebola... 1o - 2x -R$ 5')
   const settings = { width: 58, large: false, spacing: 0, copies: 1 }, text = "½ calabresa + ½ quatro queijos especial"

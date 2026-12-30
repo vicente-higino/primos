@@ -15,9 +15,11 @@ Fixed on 2026-12-30 (owner request, after a review). Unreleased. No migration.
 
 Computers with the print agent need their installer downloaded and run again. No physical printer was used.
 
-**Table on the packing slip** (owner request, same day): for orders eaten in, the packing slip shows the table or name typed in the order. With **Só comandas**, changing the table prints a new packing slip. Showing it only to whoever packs, and leaving pickup names off, are mine.
+**Table on the packing slip** (owner request, same day): for orders eaten in and pickups, the packing slip shows the table or name typed in the order. With **Só comandas**, changing it prints a new packing slip. Showing it only to whoever packs is mine.
 
-Open, for the owner: whether pickups should show the name too, and the order number, which has the same size as everything else.
+**Larger order number** (owner request, same day): on every slip the number has its own line, twice the size of normal letters, or half as large again with **Grande**. A computer with an older print agent prints that line in the usual size until its installer is run again.
+
+Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
 ## iFood commission
 

@@ -25,7 +25,9 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
     const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
     const dedicated = matches.filter(p => p.id !== 1)
     const label = [printLabels[kind], station && nameOf(station), "#" + number].filter(Boolean).join(" · ")
-    const content = ["PRIMOS", label.toUpperCase(), ...lines, footer].join("\n")
+    // The number has a line of its own, which the printers make larger: see bigLine in adapters.ts.
+    const title = [printLabels[kind], station && nameOf(station)].filter(Boolean).join(" · ").toUpperCase()
+    const content = ["PRIMOS", title, "#" + number, ...lines, footer].join("\n")
     return (dedicated.length ? dedicated : matches).map(p => ({
       event: JSON.stringify([kind, orderId, token, station]), kind, orderId, station, printerId: p.id, target: p.target, label, content, qr,
     }))
@@ -44,12 +46,12 @@ function itemLines(lines: OrderLine[], station?: Station) {
   })
 }
 
-/** What was typed to find who ordered in the restaurant, usually "Mesa 4". Only whoever packs needs it, never a pickup's name. */
-const tableOf = (order: RestaurantOrder) => order.orderType === "Dine in" ? order.customer.trim() : ""
+/** The table or name typed in the order, only for whoever packs. A delivery has its own slip with the customer. */
+const whoOf = (order: RestaurantOrder) => order.orderType === "Delivery" ? "" : order.customer.trim()
 
 function header(order: RestaurantOrder, station: Station) {
-  const table = station === "Packing" && tableOf(order)
-  return [typeLabels[order.orderType], ...(table ? [table] : []), ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
+  const who = station === "Packing" && whoOf(order)
+  return [typeLabels[order.orderType], ...(who ? [who] : []), ...(order.marketplace ? ["iFood #" + order.marketplace.displayId] : []), "Entrada " + timestamp(order.createdAt), "Prazo " + timestamp(order.promisedAt),
     ...(order.revision ? ["Revisão " + order.revision] : []), ...(order.notes ? ["OBS: " + order.notes] : [])]
 }
 
@@ -115,7 +117,7 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   await enqueue(tx, tickets)
   // With screens this slip comes out when the order is ready. On paper it goes with the others, to pack by.
   if (!paper || order.canceled) return
-  const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes || tableOf(order) !== tableOf(before))
+  const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes || whoOf(order) !== whoOf(before))
   if (before && !revised) return
   if (before) await tx.printJob.updateMany({ where: { orderId, kind: "packing", status: { in: ["pending", "retry", "failed"] } },
     data: { status: "obsolete", note: "Substituído pela revisão " + revision } })

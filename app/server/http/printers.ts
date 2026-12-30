@@ -133,7 +133,7 @@ export function registerPrinters(app: Api) {
         if (!printer) throw conflict()
         const label = "Teste · " + printer.name
         await tx.printJob.create({ data: { event, printerId, target: printer.target, kind: "test", label, qr: await slipAddress(tx, "any"),
-          content: ["PRIMOS · TESTE", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
+          content: ["PRIMOS · TESTE", "#1234", printer.name, printer.width + " mm", "Ação · pão de queijo", "1234567890".repeat(5).slice(0, (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)), "SEM VALOR FISCAL"].join("\n") } })
         await audit("Impressora " + printerId, label)
         return { ok: true }
       }

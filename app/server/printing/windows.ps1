@@ -19,15 +19,19 @@ $area = $document.DefaultPageSettings.PrintableArea
 if ($area.Width -lt 120 -or $area.Height -lt 60) { exit 2 }
 $size = if ($job.large) { 14 } else { 7 }
 $font = [System.Drawing.Font]::new('Consolas', [single]$size)
+# The order number, alone on its line, as bigLine in adapters.ts.
+$big = [System.Drawing.Font]::new('Consolas', [single]($size + 7), [System.Drawing.FontStyle]::Bold)
 $document.add_PrintPage({
   param($sender, $page)
   $g = $page.Graphics
   # Page units on a printer are hundredths of an inch, independent of head DPI.
-  $height = [Math]::Ceiling($font.GetHeight([single]100))
   $y = 0
-  while ($script:offset -lt $script:lines.Count -and $y + $height -le $area.Height) {
+  while ($script:offset -lt $script:lines.Count) {
     $line = $script:lines[$script:offset]
-    $g.DrawString($line, $font, [System.Drawing.Brushes]::Black, [single]0, [single]$y)
+    $face = if ($line -match '^#[\w-]{1,9}$') { $big } else { $font }
+    $height = [Math]::Ceiling($face.GetHeight([single]100))
+    if ($y + $height -gt $area.Height) { break }
+    $g.DrawString($line, $face, [System.Drawing.Brushes]::Black, [single]0, [single]$y)
     $script:offset++
     $y += $height
   }
@@ -59,5 +63,6 @@ try {
   }
 } finally {
   $font.Dispose()
+  $big.Dispose()
   $document.Dispose()
 }
