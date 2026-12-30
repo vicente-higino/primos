@@ -16,6 +16,12 @@ The budget counts discounts, including open orders. The last discount is cut to 
 
 **Duplicar** copies a campaign and its offers to another period, as drafts. The **Calendário** shows what runs each day, which offers may add up, and budgets running out.
 
+## Suggested audiences
+
+**Públicos sugeridos**, on top of Campanhas, lists groups worth a campaign, with their rule, how many customers fit and how many permitted **Ofertas e novidades**. Fitting in a group is not permission to be contacted.
+
+**Planejar campanha** multiplies customers, uses and benefit into the largest possible cost: 42 customers × R$ 8,00 × 1 use = R$ 336,00. It then creates the segment, if none has the same rule, and opens the usual form with that budget. The campaign is a draft with no offer.
+
 ## Birthdays
 
 Use the birthday **modelo**: days before and after, and one use per year. Only customers with a birthday recorded qualify.

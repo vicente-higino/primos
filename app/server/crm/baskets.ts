@@ -38,8 +38,9 @@ const keepFor = 60 * 60_000
 let kept: Promise<Kept> | undefined
 /** Counted at most once an hour, or again when the menu changes. Several screens asking together wait for the same reading. */
 async function latest(): Promise<Kept> {
-  const { version, items } = await currentMenu(), old = await kept?.catch(() => undefined)
+  const { version, items } = await currentMenu(), seen = kept, old = await seen?.catch(() => undefined)
   if (old && old.version === version && old.day === today() && Date.now() - old.at < keepFor) return old
+  if (kept && kept !== seen) return kept
   const fresh = (async () => { const found = await read(); const pairs = findPairs(found.baskets, items); return { at: Date.now(), day: today(), version, read: found, pairs, worth: offers(pairs, items.map(i => ({ ...i, price: startingPrice(i) }))) } })()
   kept = fresh
   fresh.catch(() => { if (kept === fresh) kept = undefined })

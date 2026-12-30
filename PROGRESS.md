@@ -35,6 +35,25 @@ Computers with the print agent need their installer downloaded and run again. No
 
 Next: the first real printer, with the checks in ON-SITE-CHECKS.md.
 
+## Customer retention, opportunities and suggestions
+
+Done on 2026-12-30 (owner request). Not released. No migration. Rules in [docs/crm.md](docs/crm.md#usual-interval-of-each-customer).
+
+- **Clientes → Indicadores:** 30 days by default, **Precisam de atenção hoje**, **Segunda compra**, **Momentos** and **Valor**. Figures open their customers, and the list shows how often each one buys.
+- **Oportunidades:** products bought together, orders without a common side, combos, add-ons and weak weekdays, with simulations.
+- **Novo pedido:** up to three suggestions, **off** until a manager turns them on.
+- **Profile:** a purchase summary. **Fidelidade → Resultados**, **Públicos sugeridos** in Campanhas, and what customers did after each offer.
+- **Gestão → Hoje:** customers and opportunities, for whoever sees customer figures.
+- Without permission to open customers, the preview of a segment no longer shows sample names.
+
+Nothing is sent, published, priced or given by itself. Defaults of mine: every threshold in the docs, the 180 days, the price limit of twice the first product, and who may turn suggestions on.
+
+Known limits: associations, not causes; the store keeps its simpler suggestions; whether customers accept what the cashier offers is not measured; suggestions do not use what a customer bought before.
+
+Next worth doing, not started: use the same rules in the store, and count how often a suggestion is accepted.
+
+Verified on 2026-12-30 with fictional data: the 98 suites `npm test -- changed` picked, and the financial, flavour, packaging and channel price suites. The new screens at 1366, 1024, 390 and 844 px, with mouse, keyboard and emulated touch (`script:crm-intelligence`). Not tried on physical devices or with the restaurant's data.
+
 ## WhatsApp agent: comparing models
 
 Paid run on 2026-12-30, approved by the owner up to US$ 2; US$ 1.14 counted, part of it set aside for calls that were cut off. `app/scripts/whatsapp-compare.mjs` asked the same 663 written conversations of three setups on the same server code: sample 17 whole, and the 63 of samples 14 to 16 that went wrong then. The agent was not changed and still uses Luna.

@@ -152,7 +152,7 @@ test("customer intelligence: rhythm, second purchase, value, baskets, loyalty an
       await past(null, every(1, 1, 170), { items: [third.id] })
       await past(null, every(1, 1, 50), { items: [a.id, b.id], canceled: true })
       forgetBaskets()
-      const r = await get<Opportunities>("opportunities"), pair = r.pairs.find(p => p.from === a.id && p.to === b.id)!
+      const [r] = await Promise.all([get<Opportunities>("opportunities"), get<Opportunities>("opportunities")]), pair = r.pairs.find(p => p.from === a.id && p.to === b.id)!
       const [{ whole, both }] = await db.$queryRaw<{ whole: number; both: number }[]>`SELECT count(DISTINCT o.id)::int AS whole, count(DISTINCT o.id) FILTER (WHERE EXISTS (SELECT FROM "OrderLine" l WHERE l."orderId" = o.id AND l."productId" = ${b.id}))::int AS both FROM "Order" o JOIN "OrderLine" k ON k."orderId" = o.id AND k."productId" = ${a.id}
         WHERE o.status = 'completed' AND o."canceledAt" IS NULL AND o."createdAt" >= ${addDays(day, -179)}::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AND (SELECT sum(p.amount - coalesce((SELECT sum(c.refund) FROM "OrderCorrection" c WHERE c."paymentId" = p.id), 0)) FROM "Payment" p WHERE p."orderId" = o.id AND p."reversedAt" IS NULL) > 0`
       assert.deepEqual([pair.withFrom, pair.both, pair.without], [whole, both, whole - both])

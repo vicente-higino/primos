@@ -62,17 +62,66 @@ A **purchase** is an order finished, not canceled, and paid or given away. Joine
 | Gasto líquido | Received minus refunds |
 | Gasto bruto | The same orders before discounts and refunds |
 | Ticket médio | Gasto líquido ÷ purchases |
-| Dias entre pedidos | Average gap between days with purchases. Needs three days |
+| Intervalo médio | Average gap between days with purchases. Needs three days |
+| Intervalo mais comum | Median of the same gaps, so one long absence hardly moves it. Needs five gaps |
+| Gasto por cliente em 30 dias | Gasto líquido ÷ buyers ÷ days × 30, for periods from 28 days |
+| Novos que já voltaram | New customers of the period with another purchase until today |
 | Contribuição | Received minus ingredients, payment fees and courier pay. Orders without cost are counted beside it |
 | Novos clientes | First purchase in the period |
 | Recorrentes | Bought in the period and also before it |
 | Ativos, inativos | Bought or not in the last 30 days, set in Limites |
 | Recuperados | Came back after 60 days or more |
 | Taxa de recompra | Customers with two or more purchases in the period ÷ customers in it |
-| Primeira para segunda | Of those whose first purchase was in the period, how many already made another |
 | Retenção | Of those who bought in the previous period of the same length, how many bought in this one |
 | Coorte | Of those whose first purchase was in a month, how many bought in each later month. The current month is never shown as final |
 | Valor no primeiro ano | Average received in the first year, for customers from at least a year ago. History, not a forecast |
+
+**Período** compares with the days just before. A figure with a list behind it opens it. Archived and anonymized customers count in past sales and never appear in lists.
+
+## Usual interval of each customer
+
+Everyone is compared with their own habit, over days with purchases, so several orders in one day are one. It needs **four days with purchases**. The usual interval is the median of the latest 12 gaps.
+
+| Status | Rule |
+| --- | --- |
+| Muito além da frequência habitual | Days without buying above 3 × the interval, the interval + 14 days, and 1.5 × the customer's own long gap |
+| Demorando para voltar | Above 1.5 × the interval, the interval + 3 days, and the customer's own long gap |
+| Frequência em queda | Still on time, but the last 90 days had at most 60% of the purchase days of the 90 before, at least 3 fewer, from 5 or more |
+| Dentro da frequência habitual | None of the above |
+| Histórico insuficiente | Fewer than four days with purchases |
+
+The long gap is the 90th percentile of the same 12, so an irregular customer waits longer. A weekly customer is late from day 11 and far from day 22; someone who comes every 45 days is not late in day 24. These are signs, not a prediction that someone left.
+
+**Passou a gastar menos**: still buying, and spent up to 60% of the 90 days before, which had 5 purchases or more.
+
+**Momentos** lists the groups, each with its rule: first purchase, waiting for the second, becoming regular, frequent, high spending, loyal, late, far, buying less, spending less, back after a long time, inactive, with unused or expiring benefits, and birthdays. They use the limits of **Promoções → Limites**, and one customer may be in several. Nothing is saved on the customer. **Criar segmento** keeps one as an ordinary automatic segment.
+
+## Second purchase
+
+Customers whose first purchase on record is in the period. Coming back means buying **on another day**. Each deadline of 7, 14, 30 and 60 days counts only customers for whom it is over; the rest are in **Prazo ainda correndo**. A share needs 10 customers. **Novos que já voltaram** also counts a second order on the same day, so the two may differ.
+
+A product or channel is marked **Voltam mais que os outros** only when the difference is beyond chance (95%). It goes with coming back; it does not prove why. Customers without a registration date, with an opening balance, or whose first order is in the first 60 days of records may have bought before Primos.
+
+## Customer value
+
+**Valor** groups customers by purchases and spending of the period, by the RFM limits. The contribution takes ingredients, packaging, payment fees and courier pay. An order with a missing cost or fee is left out and counted, never taken as free. This is history, not a forecast.
+
+## Opportunities
+
+**Indicadores → Oportunidades** reads the paid orders of the last 180 days, identified or not. Cancellations, whole refunds, items given for free and the parts of a combo do not count.
+
+- **Frequência**: of the orders with A, how many have B. **Mais que o normal**: that share ÷ the share of B in all orders.
+- A pair needs 30 orders with A, 10 with both, a frequency of 10%, 1.2 times the normal and 99% confidence. Products of one category are never paired. In **Vender junto**, B costs at most twice A.
+- The simulation takes only orders without anything of B's category. The total counts each order once. It uses today's normal prices and costs, and packaging for the share that leaves the restaurant.
+- **Combos** need 15 orders together. Whoever already buys everything would pay less, so past orders count as a loss and only new ones as a gain. Nothing is created.
+- **Adicionais** needs 30 items, 10 with the add-on and 5%. Required choices do not count.
+- **Dias da semana**: below 80% of the average open day, with four open days.
+
+Costs need **Ver custos e CMV**. Results are kept for an hour.
+
+## Suggestions in Novo pedido
+
+Off. Whoever has **Passar dos limites de desconto** turns them on in Oportunidades. Up to three products, each of another category, appear under the items. A tap adds one like the menu does, with its choices open. Products out of stock, without packaging for the order or of a category already there are left out. The screen gets only which products go together: no figures, costs or names. A linked customer with **Alergia informada** gets no suggestion, and **Sempre sem** leaves out products with that ingredient. What the customer bought before is not used.
 
 With fewer than five customers a rate is left out. RFM needs 20 customers and says why each one is in its group. It never changes a price or refuses anyone.
 
@@ -81,3 +130,5 @@ With fewer than five customers a rate is left out. RFM needs 20 customers and sa
 - Delivery distance is not shown: Primos does not store the restaurant's position.
 - Messages, campaigns by WhatsApp, SMS and e-mail are not connected. Templates are drafts.
 - Acquisition cost is never estimated.
+- One customer who orders the same thing every week weighs as many orders in Oportunidades.
+- A combo on the menu is recognized by its products, not by a promotion that works like one.

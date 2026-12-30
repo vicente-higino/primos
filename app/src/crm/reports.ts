@@ -9,7 +9,7 @@ export type Totals = {
   /** New customers of the period who already bought again. */
   backAgain: number
   newCents: number; returningCents: number; anonymousOrders: number; anonymousCents: number
-  repeatRate: number | null; secondRate: number | null; retention: number | null
+  repeatRate: number | null; retention: number | null
   topShare: number | null; participation: number | null
 }
 export type Cohort = { month: string; customers: number; /** Share that bought again in each later month. Null while that month is not over. */ months: (number | null)[] }

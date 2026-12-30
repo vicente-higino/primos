@@ -290,7 +290,7 @@ export function registerCrm(app: Api) {
   })
   app.get("/api/crm/coupons", async c => { who(c, ["coupons.manage", "promotions.view"]); const q = parse(z.object({ search: words(40).optional(), offer: optional, batch: words(80).optional(), status: words(20).optional(), offset }), c.req.query()); return c.json(await couponPage({ ...q, offerId: q.offer }, q.offset)) })
   app.get("/api/crm/coupons/:id/uses", async c => { who(c, "coupons.manage"); return c.json(await couponUses(number(c))) })
-  app.get("/api/crm/audiences", async c => { const { access } = who(c, "campaigns.manage"); return c.json(await audiences(access)) })
+  app.get("/api/crm/audiences", async c => { const { access } = who(c, "campaigns.manage"); return c.json(await audiences(await counting(c.var.staff!) ? { ...access, "customers.insights": false } : access)) })
   app.get("/api/crm/campaigns", async c => { who(c, ["promotions.view", "campaigns.manage"]); return c.json(await offers.campaignRows(c.req.query("archived") === "1")) })
   app.get("/api/crm/calendar", async c => {
     who(c, "promotions.view")
