@@ -1,10 +1,12 @@
 import { z } from "zod"
 import { chatFilters, type ChatFilter, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
+import { limits, type AnswerCommand } from "../../src/whatsapp/answers.ts"
 import { textKeys } from "../../src/whatsapp/messages.ts"
 import { ordersChanged } from "../live.ts"
 import { counting } from "../cash.ts"
 import { readConfig } from "../messaging/live/config.ts"
 import { correct } from "../messaging/live/correct.ts"
+import { answersView, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
 import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
 import { examples, performance, reviewCorrection } from "../messaging/live/performance.ts"
@@ -28,6 +30,10 @@ const words = (max: number) => z.string().trim().max(max).refine(s => !/[\p{Cc}]
 const order: z.ZodType<WhatsappOrder> = z.strictObject({ ...chat, version, send: z.enum(["customer", "kitchen", "draft"]), type: z.enum(["Delivery", "Pickup"]).nullable(), area: words(80).min(1).nullable(), method: words(80).min(1).nullable(),
   lines: z.array(z.strictObject({ id: words(80).min(1), productId: words(100).min(1), name: words(120), quantity: z.int().min(1).max(60), changes: z.record(z.string().max(120), z.string().max(120)), notes: words(100).optional() })).min(1).max(40),
   address: z.strictObject({ street: words(90), number: words(12), complement: words(60), district: words(60), reference: words(120), city: words(60) }).nullable(), point: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(), tender: z.string().regex(/^(\d{1,4}([.,]\d{1,2})?)?$/), name: words(40) })
+
+const written = (max: number) => z.string().max(max).refine(s => Buffer.from(s).toString() === s)
+/** Loose here: what is wrong with an answer is said by its own rules. */
+const answer: z.ZodType<AnswerCommand> = z.strictObject({ id: z.uuid(), title: written(200), phrases: z.array(written(200)).max(limits.phrases * 2), text: written(2000), active: z.boolean(), seen: z.number().int().min(0).max(2_147_483_647) })
 
 const filter = z.enum(Object.keys(chatFilters) as [ChatFilter, ...ChatFilter[]]).default("all")
 /** Where a page ended, as `next` says it: a moment and a chat. */
@@ -84,6 +90,21 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     // The rules of each text are said by the server, in words for whoever wrote it.
     await saveText(parse(z.strictObject({ key: z.enum(textKeys), text: z.string().max(2000).refine(s => Buffer.from(s).toString() === s), seen: z.number().int().min(0).max(2_147_483_647) }), await readJson(c), "Confira o texto."), { actor, deviceId: c.var.device.id })
     return c.json(await textsView(true))
+  })
+  app.get("/api/whatsapp/answers", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    return c.json(await answersView(!demo))
+  })
+  app.post("/api/whatsapp/answers", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (demo || !access["messaging.automate"]) forbidden()
+    await saveAnswer(parse(answer, await readJson(c), "Confira a resposta."), { actor, deviceId: c.var.device.id })
+    return c.json(await answersView(true))
+  })
+  // Sends and keeps nothing, so a demonstration may too.
+  app.post("/api/whatsapp/answers/try", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    return c.json(await tryQuestion(parse(z.strictObject({ text: words(200).min(1) }), await readJson(c), "Escreva a pergunta.").text))
   })
   app.post("/api/whatsapp", async c => {
     const { actor, access } = inboxAccess(c)

@@ -7,6 +7,7 @@ import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
 import { Field, FilterButton, FilterGroup } from "../ui"
 import { useReport } from "../useReport"
+import WhatsappAnswers from "./WhatsappAnswers"
 import { at } from "./labels"
 import { editable, fill, isName, moments, nameMax, names, textMax, textProblem, type Moment, type NameKey, type TextKey, type TextsView } from "./messages"
 
@@ -43,7 +44,7 @@ function Edit({ target, view, close, saved }: { target: TextKey; view: TextsView
 
 /** What the agent says to customers, for whoever controls it. Those about money, safety and privacy can only be read. */
 export default function WhatsappTexts() {
-  const { online } = useLive(), [moment, setMoment] = useState<Moment>("start"), [editing, setEditing] = useState<TextKey>(), [refresh, setRefresh] = useState(0), [done, setDone] = useState("")
+  const { online } = useLive(), [moment, setMoment] = useState<Moment | "answers">("start"), [editing, setEditing] = useState<TextKey>(), [refresh, setRefresh] = useState(0), [done, setDone] = useState("")
   const { data, failed, problem } = useReport<TextsView>("/api/whatsapp/texts", true, refresh)
   const open = (key: TextKey) => { setDone(""); setEditing(key) }
   return <Loaded what="mensagens" data={data} failed={failed} problem={problem}>{view => {
@@ -58,7 +59,9 @@ export default function WhatsappTexts() {
         </div>)}</dl>
       </Panel>
       <FilterGroup label="Momento da conversa">{(Object.keys(moments) as Moment[]).map(key =>
-        <FilterButton key={key} pressed={moment === key} count={view.rows.filter(r => r.moment === key).length} onClick={() => setMoment(key)}>{moments[key]}</FilterButton>)}</FilterGroup>
+        <FilterButton key={key} pressed={moment === key} count={view.rows.filter(r => r.moment === key).length} onClick={() => setMoment(key)}>{moments[key]}</FilterButton>)}
+        <FilterButton pressed={moment === "answers"} onClick={() => setMoment("answers")}>Respostas prontas</FilterButton></FilterGroup>
+      {moment === "answers" && <WhatsappAnswers />}
       {mine.length > 0 && <Panel title="Podem ser mudadas"><ul className="m-0 grid list-none gap-5 p-0">{mine.map(row => {
         const last = view.changes[row.edit!]?.[0]
         return <li key={row.key} className="grid gap-2">

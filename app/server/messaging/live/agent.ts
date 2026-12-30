@@ -35,6 +35,7 @@ import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrd
 import { another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
+import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
@@ -137,6 +138,8 @@ function aboutOrder(text: string) {
 
 const states = { new: "foi recebido", preparing: "está em preparo", ready: "está pronto", completed: "foi concluído" } as const
 /** "Deixa pra lá", when nothing was asked for yet. "Cancela" may be about an order made elsewhere. */
+/** Whether a question alone is answered here from what Primos knows. The team's own answers never take its place. */
+export const answersItself = (text: string) => isMenuAsk(text) || asksOpen(text) || asksDelivery(text) || !!feeAsk(text) || infoAsk(text)?.rest === ""
 const isNevermind = (text: string) => /^((nao|ah|ok|entao)[ ,]+)?(deixa( pra la| quieto)?|esquece|nao quero mais( nada)?|nao quero nada)([ ,]+(obrigad[oa]|valeu|vlw))?$/.test(simple(text))
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
@@ -293,6 +296,11 @@ async function infoText({ where, pay, hours, fee }: Info, open: Claim["open"], s
   }
   return parts.length ? parts.join("\n\n") : null
 }
+/** What a message asks beside an order: where, how to pay and the like, then what the team wrote answers for. `rest` is everything else in it. */
+async function aside(text: string, info: Info | null, ready: Awaited<ReturnType<typeof readyIn>>, asked: boolean, open: Claim["open"], shelf: Shelf) {
+  const known = info?.rest ? await infoText(info, open, shelf) : null, left = known ? info!.rest : text, found = ready(left, asked)
+  return known || found ? { told: [known, ...found?.found.map(a => a.text) ?? []].filter(Boolean).join("\n\n"), rest: found ? found.rest : left } : null
+}
 /** Said before whatever else the same message gets. */
 const after = (note: string | null, next: Outcome): Outcome => !note ? next : next.do === "order" ? { ...next, lead: [note, next.lead].filter(Boolean).join("\n\n") } : next.do === "answer" || next.do === "hand" ? { ...next, body: note + "\n\n" + next.body } : next
 
@@ -328,6 +336,11 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   }
   // The first thing many ask. Closed, it is answered with when it opens.
   if (open.open && !order && messages.every(m => m.kind === "text" && !m.choice) && (asksOpen(text) || asksDelivery(text)) && !cartOf(chat).asked && !await payingOf(chat.id)) return { do: "answer", body: asksDelivery(text) ? words.feeRange(feeSpan(await deliveryPlan())) : words.open(open.until), choices: [taps.menu], keepQuote: true, key: side() }
+  const ready = await readyIn(claimed.shelf.sale), extra = messages.every(m => m.kind === "text" && !m.choice) ? await aside(text, info, ready, !!cartOf(chat).asked, open, claimed.shelf) : null
+  if (extra && !extra.rest && !(info?.pay && await payingOf(chat.id))) {
+    if (open.open && agreedAlready && cartOf(chat).asked && !order && !await payingOf(chat.id)) return after(extra.told, await takeOrder(deps, config, claimed, ""))
+    return { do: "answer", body: open.open ? extra.told : extra.told + "\n\n" + words.closed(open.when), keepQuote: true, key: side() }
+  }
   if (config.askConsent && !chat.consentAt) {
     const prompt = await db.waOutbound.findFirst({
       where: { chatId: chat.id, kind: "agent", state: left, ...asksAi(),
@@ -345,11 +358,11 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
       const other = await db.waOutbound.findFirst({ where: { chatId: chat.id, NOT: { OR: [{ key: { startsWith: "primos:info:" } }, asksAi(), ...link ? [{ body: words.store(link) }] : []] } }, orderBy: { id: "desc" }, select: { createdAt: true } })
       const before = (await db.waMessage.findMany({ where: { chatId: chat.id, origin: "customer", kind: { in: ["text", "location"] }, id: { lt: last.id }, createdAt: { gt: new Date(Math.max(now - 30 * minute, +(other?.createdAt ?? 0))) } }, orderBy: { id: "desc" }, take: 10 })).reverse()
       const sent = before.findLast(m => m.kind === "location")
-      text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !asksOpen(body) && !asksDelivery(body) && infoAsk(body)?.rest !== "" && !(link && isMenuAsk(body))).join("\n")
-      const also = infoAsk(text), known = also?.rest ? await infoText(also, open, claimed.shelf) : null
-      if (known) text = also!.rest
+      text = before.filter(m => m.kind === "text" && !m.choice).map(m => m.body).filter(body => !isGreeting(body) && !isAck(body) && !isYes(body) && !asksOpen(body) && !asksDelivery(body) && infoAsk(body)?.rest !== "" && ready(body)?.rest !== "" && !(link && isMenuAsk(body))).join("\n")
+      const also = await aside(text, infoAsk(text), ready, false, open, claimed.shelf), known = also?.told ?? null
+      if (also) text = also.rest
       if (!open.open) { const next = after(known, await whileClosed(deps, config, claimed, text, link, sent, true)); return next.do === "answer" ? { ...next, consent: true } : next }
-      if (!text && !sent) return { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true }
+      if (!text && !sent) return after(known, { do: "answer", body: words.consentThanks, choices: [taps.menu], consent: true })
       const next = after(known, await takeOrder(deps, config, claimed, text, sent))
       return next.do === "answer" || next.do === "order" ? { ...next, consent: true } : next
     }
@@ -391,8 +404,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (yes && !spoken.some(question) && !said.length && !other.length && !pin) return confirmed(yes.choice!.slice(3))
   text = spoken.join("\n")
   // Asked next to an order: told first, and the order is read without it.
-  const besides = info?.rest ? await infoText(info, open, claimed.shelf) : null
-  if (besides) text = info!.rest
+  const besides = extra?.told ?? null
+  if (extra) text = extra.rest
 
   const quote = await db.waQuote.findFirst({ where: { chatId: chat.id, state: "open", expiresAt: { gt: new Date(now) } } })
   // "Isso", to the order just read back to them.

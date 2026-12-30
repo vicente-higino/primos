@@ -43,6 +43,8 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 | How customers spell | `live/speech.ts` |
 | Every sentence the customer can receive | `live/words.ts` |
 | Those the team may change, and their rules | `src/whatsapp/messages.ts` |
+| Answers of the team for common questions: how they are recognised and their rules | `src/whatsapp/answers.ts` |
+| The same, stored and tried | `live/ready.ts`, `live/answers.ts` |
 | What the team wrote, and the list on the screen | `live/texts.ts`, `live/catalog.ts` |
 | Ready and on its way | `live/orderNotices.ts` |
 | Paying in the chat | `live/payments.ts` |

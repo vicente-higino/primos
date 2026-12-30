@@ -3207,6 +3207,22 @@ model WaText {
   @@index([key, id])
 }
 
+/// An answer the team wrote for a common question. The last row of an answer is in use, or off.
+model WaAnswer {
+  id        Int      @id @default(autoincrement())
+  /// The same in every change of one answer.
+  answer    String
+  title     String
+  /// What customers write when they ask it.
+  phrases   String[]
+  text      String
+  active    Boolean
+  actor     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([answer, id])
+}
+
 model WaAudit {
   id        Int      @id @default(autoincrement())
   chatId    Int

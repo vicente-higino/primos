@@ -204,7 +204,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql(`DO $$ BEGIN
         DROP TABLE "StoreState", "StoreVersion", "StoreImage", "StoreImageFile", "OnlineOrder", "OnlineEvent", "StoreAccount", "StorePasskey", "StoreSession", "StoreEmailCode", "StoreLinkCode", "StoreTable", "TableVisit", "TableCall", "StoreLink", "StoreCount", "OrderFeedback", "StorePush" CASCADE;
         DROP TYPE "OnlineState";
-        DROP TABLE "WaText", "WaCorrection", "WaDay", "WaAudit", "WaReceipt", "WaUsage", "WaOutbound", "WaQuote", "WaMessage", "WaChat", "WaState"; DROP TYPE "WaChatState";
+        DROP TABLE "WaAnswer", "WaText", "WaCorrection", "WaDay", "WaAudit", "WaReceipt", "WaUsage", "WaOutbound", "WaQuote", "WaMessage", "WaChat", "WaState"; DROP TYPE "WaChatState";
         ALTER TABLE "Order" DROP COLUMN "awaitingPix";
       END $$`)
       // Customers and promotions out, with the one phone per profile there was.

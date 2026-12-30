@@ -3,11 +3,23 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: ready answers for common questions
+
+Done on 2026-12-30 (owner request), unreleased. Migration `202612300030_whatsapp_answers` only adds a table. Not in 0.9.39.
+
+- **WhatsApp → Mensagens → Respostas prontas:** the team writes a subject, the words customers use and the answer, and can turn each one off. **Testar pergunta** says what a customer would get.
+- Found without the model and without its cost, also before the question about AI. Every word has to be known, or the message is read as before. Beside an order, only the question is taken out.
+- Allergies and complaints go to the team first. A phrase of the menu, one the agent already answers or one of another answer is refused.
+
+Defaults of mine: 30 answers on, 12 phrases each, 500 characters, no prices, and no question at the end. The words around a question are a fixed list in `src/whatsapp/answers.ts`. Checked with every suite of `npm test -- changed`, with a mouse and emulated touch. Not tried with real customers.
+
 ## Release 0.9.39
 
 Prepared on 2026-12-30 (owner request) with the messages of the WhatsApp agent that the team can read and change. One migration, which only adds a table. Until somebody changes a text, the agent writes as before.
 
-Next: publish the tag, then update the restaurant's computer. What 0.9.38 left to do there still stands.
+Published on 2026-12-30. The full set passed (22 min); restoring a copy on the emulated phone ran out of its 20 s once, with the computer busy, and passed alone. It now has 60 s.
+
+Next: update the restaurant's computer. What 0.9.38 left to do there still stands.
 
 ## WhatsApp messages the team can change
 
@@ -21,8 +33,6 @@ Done on 2026-12-30 (owner request), in 0.9.39. Migration `202612300020_whatsapp_
 Defaults of mine: which texts can be changed, 300 characters, 40 for names, no prices in them, and 10 changes shown. The real provider was not contacted.
 
 Checked with every suite of `npm test -- changed`, with a mouse and emulated touch, not on a physical phone. `data` failed first because its list of tables for an older copy lacked the new one, and passed once corrected.
-
-Next, if the owner wants it: answers written by the team for common questions, such as parking.
 
 ## Release 0.9.38
 

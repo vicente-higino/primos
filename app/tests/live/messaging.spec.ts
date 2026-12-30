@@ -132,6 +132,47 @@ test("WhatsApp messages are read, changed and put back", async ({ page, hasTouch
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+test("WhatsApp ready answers are written, tried and turned off", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string) => page.getByRole("button", { name, exact: true }), field = (name: string) => page.getByRole("textbox", { name, exact: true })
+  type Row = { id: string; title: string; phrases: string[]; text: string; active: boolean; seen: number; actor: string; at: string }
+  let rows: Row[] = [], refuse = true
+  await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
+  await page.route("**/api/queue", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), whatsapp: { on: true } } }) })
+  await page.route("**/api/whatsapp/answers", async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Row
+      if (refuse) { refuse = false; return route.fulfill({ status: 400, json: { error: "“bacon” está no cardápio. Acrescente outra palavra." } }) }
+      expect(body.seen).toBe(rows.find(r => r.id === body.id)?.seen ?? 0)
+      rows = [...rows.filter(r => r.id !== body.id), { ...body, seen: body.seen + 1, actor: session.login, at: new Date().toISOString() }]
+    }
+    return route.fulfill({ json: { canEdit: true, answers: rows } })
+  })
+  await signIn(page)
+  await openView(page, "WhatsApp", tap)
+  await tap(button("Mensagens")); await tap(button("Respostas prontas"))
+  await expect(page.getByText("Nenhuma resposta pronta.")).toBeVisible()
+  await tap(button("Nova resposta")); await tap(button("Salvar"))
+  await expect(page.getByText(/Escreva o assunto/)).toBeVisible()
+  await field("Assunto").fill("Estacionamento")
+  await field("Palavras do cliente").fill("bacon\nvaga")
+  await field("Resposta").fill("Temos vagas na rua ao lado.")
+  await tap(button("Salvar"))
+  await expect(page.getByRole("alert").filter({ hasText: "está no cardápio" })).toBeVisible()
+  await field("Palavras do cliente").fill("estacionamento\nvaga")
+  await page.screenshot({ path: info.outputPath("whatsapp-answer-edit.png") })
+  await tap(button("Salvar"))
+  await expect(page.getByText("estacionamento, vaga")).toBeVisible()
+  // The real server answers this one, with no answer of the team saved in it.
+  await field("Pergunta do cliente").fill("aceita pix?"); await tap(button("Testar"))
+  await expect(page.getByText("O atendente já responde sozinho.")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("whatsapp-answers.png"), fullPage: true })
+  await tap(button("Desligar: Estacionamento"))
+  await expect(page.getByText("Estacionamento · Desligada")).toBeVisible()
+  await tap(button("Ligar: Estacionamento"))
+  await expect(button("Desligar: Estacionamento")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test("WhatsApp demo matches a customer and mirrors staff and phone replies", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
