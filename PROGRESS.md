@@ -14,6 +14,7 @@ Done on 2026-12-30 (owner request). Not released. No migration. Findings, measur
 - **Slips:** on paper, a paused printer keeps them and Pedidos warns; a correction replaces one in doubt; a virtual printer is no backup for paper; and a crash no longer holds a printer for two minutes. Computers with the print agent need its installer run again.
 - **Screens:** they reconnect when a tablet wakes, one that cannot open leaves the others working, and a lost answer in the kitchen no longer invites a second tap.
 - **Copies:** **Proteção dos dados** and Diagnóstico say what failed and what to do, also after a restart. The rehearsal compares every row, **Testar cópia externa** opens the file with its password, and a restore cut in the middle is undone.
+- **Tests:** `crash`, `recovery`, `endurance`, `print-safety` and `script:outage`. A shift of 1,000 orders with three crashes ends with exact totals.
 
 Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 10 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
 

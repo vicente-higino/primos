@@ -109,6 +109,7 @@ The first runs everything: only once per release, on the final version before pu
 - `app/scripts/testPlan.ts` says which suites each file needs. Shared files, such as orders, payments, login, the database or shared components, get the suites of what uses them and a short check of orders, payments and login. The long simulations, the speed tests and the Windows package run only when their own area changes, so a defect elsewhere can show up first in the full set before a release. A new file needs a row there: check what imports it. Until then `changed` picks everything and a unit test fails.
 - New test files are found by themselves. `whatsapp-eval` (paid), `installer.ps1` and `updates.ps1` (administrator) are never included.
 - A part that fails runs again alone. If it then passes, it is listed as **UNSTEADY**: read the first log and fix the cause.
+- The tests of the Windows package take ports from a block of their own (`tests/package-ports.ts`), from 16000 to 24000. Never let one choose ports from 3001: the installed Primos uses them.
 - The four `-performance` suites run last with nothing beside them, since they measure time.
 - Three browser parts, two programs and up to five light suites run at once, which suits 16 GB of memory. `PRIMOS_TEST_BROWSERS`, `PRIMOS_TEST_PROGRAMS` and `PRIMOS_TEST_LIGHT` change that. Nothing starts with less than `PRIMOS_TEST_SPARE_MB` (500) free.
 - `--low` works with any choice and keeps the computer usable meanwhile: one part at a time, preparation included, below normal priority. It takes much longer. The `-performance` suites measure time, so leave them for a run without it.
@@ -151,6 +152,10 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `extras` | linked add-ons and removable option ingredients |
 | `roles` | manager-defined roles |
 | `access` | Caixa noturno's refused requests, permission changes in an open session, archiving, PIN approval and recovery, attempts sent at once, expired and ended sessions, revoked screens |
+| `crash` | the real server ended in the middle of twelve operations, right before and right after each commit, then the same request again; copies cut while saved or sent. Each scenario needs a fresh database |
+| `recovery` | the loss of the server: an encrypted copy opened by a second server process with an empty database, every table compared, and the first new order. Needs the PostgreSQL tools on PATH |
+| `endurance` | an accelerated shift of 1,000 orders with repeats, dropped screens, copies and three crashes, against totals worked out apart. About two minutes. `PRIMOS_ENDURANCE_ORDERS` changes the number |
+| `print-safety` | slips with a paused printer, a correction or cancellation on the way, backups, a clock set back and a print computer that vanishes |
 | `health` | Diagnóstico: silent, returning and revoked screens, printers, failed copies and each role's sections. Needs the PostgreSQL tools on PATH |
 | `approval` | counter approval |
 | `settings` | integration settings |
@@ -241,6 +246,7 @@ These scripts drive several connected screens, or change the menu and areas dire
 | `ingredients` | removals and add-ons without layout movement at six sizes, in orders, corrections, costs, the Totem and combos |
 | `inventory` | stock, purchases, counts and sold-out products |
 | `maps` | offline address lookup, area quotes and reopening on another screen. Needs the map bundle |
+| `outage` | the server stopped and back, answers lost in the kitchen, Wi-Fi drops, a tab from before an update, and Dados and Diagnóstico at four sizes, with every address outside refused |
 | `quantities` | quantity rules of linked groups, from Cardápio to the saved order |
 
 `maps` and `entrances` use sample OSM street and house data from the December 2026 extract. Recheck them after a map refresh. `ingredients` and `quantities` each assert one known layout problem (see Known issues in [PROGRESS.md](../PROGRESS.md)). They fail once it is fixed, and a comment there says what to remove.

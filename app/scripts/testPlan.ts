@@ -13,12 +13,12 @@ export const alone = ["crm-performance", "financial-performance", "profitability
 /** Need the built Windows package. */
 export const packaged = ["package", "package-recovery", "update-recovery"]
 /** Each scenario needs an empty database of its own. */
-export const separate = ["couriers"]
+export const separate = ["couriers", "crash"]
 /** Left out: whatsapp-eval asks a paid service, and the drill of the installer needs an administrator. */
 export const never = ["whatsapp-eval"]
 
 const measured: Record<string, number> = {
-  "update-recovery": 280, "package-recovery": 190, package: 125, "crm-simulation": 108, "financial-simulation": 89, data: 75, "store-simulation": 65, partial: 64,
+  "update-recovery": 280, endurance: 130, "script:outage": 40, recovery: 20, crash: 30, "print-safety": 6, "package-recovery": 190, package: 125, "crm-simulation": 108, "financial-simulation": 89, data: 75, "store-simulation": 65, partial: 64,
   "crm-performance": 58, network: 54, "crm-access": 32, shift: 32, "financial-access": 29, "print-agent": 28, health: 23, "financial-performance": 21, "crm-loyalty": 21, "crm-people": 21,
   "store-email": 21, http: 21, "store-tunnel": 20, "manager-tunnel": 20, "crm-orders": 19, halves: 18, tunnel: 18, access: 17, approval: 17, "crm-review": 17, links: 17, "menu-sheet": 17, "financial-backup": 17,
   fixtures: 43, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
@@ -85,7 +85,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/tests\/[\w-]+\.test\.ts$/, suites: /^unit$/ },
   { files: /^app\/tests\/browser\//, suites: /^fixtures$/ },
   { files: /^app\/tests\/busy-kitchen\.ts$/, suites: /^(unit|fixtures)$/ },
-  { files: /^app\/(installer\/|scripts\/(package|pack|release|release-key)\.ts$|server\/(launcher|service|updateFiles|updates)\.ts$|tests\/(updates-prepare\.ts|updates\.ps1|installer\.ps1|update-recovery\.cs)$)/,
+  { files: /^app\/(installer\/|scripts\/(package|pack|release|release-key)\.ts$|server\/(launcher|service|updateFiles|updates)\.ts$|tests\/(updates-prepare\.ts|updates\.ps1|installer\.ps1|update-recovery\.cs|package-ports\.ts)$)/,
     suites: /^(package|package-recovery|update-recovery|health|live:(data|health|loading))$/ },
   { files: /^app\/(src\/(updates\.ts|UpdatePanel\.tsx))$/, suites: /^(fixtures|update-recovery|live:(data|health|loading))$/ },
   // The online store's own pages. Its server side takes part in orders, so it is not here.
@@ -100,11 +100,20 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },
   { files: /^app\/(server\/(tunnel|managerTunnel|cloudflareAccess|tunnelEngine|network|cloudflare)\.ts|src\/network\.ts)$/, suites: /^(tunnel|manager-tunnel|whatsapp-tunnel|store-(copy|tunnel|security|email)|network|settings|hono|print-.*|package-recovery|live:(settings|loading))$/ },
-  { files: /^app\/(server\/(backups|restore|partial|outside|copyData|rehearsal)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
-    suites: /^(data|partial|health|hono|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
+  { files: /^app\/(server\/(backups|backupRecord|backupHealth|restore|partial|outside|copyData|rehearsal)\.ts|server\/http\/data\.ts|src\/(DataPanel\.tsx|backups\.ts))$/,
+    suites: /^(data|partial|health|hono|recovery|crash|financial-backup|crm-(access|people)|store-(charges|email|pix|security)|package|package-recovery|update-recovery|live:(data|health|loading|settings))$/ },
   { files: /^app\/src\/TimesPanel\.tsx$/, suites: /^(times|live:(times|loading))$/ },
   { files: /^app\/(server\/forecast\.ts|src\/(forecast\.ts|BuySoon\.tsx))$/, suites: /^(fixtures|forecast|inventory|production|financial-purchases|script:inventory|live:(forecast|production|finance|financeiro|loading))$/ },
 ]
+
+areas.push(
+  // Crashes, the loss of the server and a long shift use the real server in a process of its own.
+  { files: /^app\/tests\/server-process\.ts$/, suites: /^(crash|recovery|endurance|script:outage)$/ },
+  { files: /^app\/server\/printing\//, suites: /^(print-safety|crash)$/ },
+  // What a screen does when the server or one of its files is gone.
+  { files: /^app\/src\/(App|LiveProvider|ScreenGuard|Kiosk|LocalMap|KitchenDisplay)\.tsx$|^app\/src\/(api|live)\.ts$/, suites: /^(script:outage|live:(loading|totem))$/ },
+  { files: /^app\/src\/attempts\.ts$/, suites: /^live:(production|screen-production|stock|financeiro|crm-forms)$/ },
+)
 
 /** The rows for the parts that others share. */
 const shared: typeof areas = [
@@ -124,7 +133,7 @@ const shared: typeof areas = [
   { files: /^app\/shared\//, suites: need(["core"], "fixtures") },
   { files: /^app\/public\//, suites: /^(live:(courier-offline|access|loading))$/ },
   { files: /^app\/prisma\//, suites: need(["core", "money"], "couriers data drafts financial-backup financial-migration partial setup stations crm-people live:data") },
-  { files: /^app\/server\/(index|service|dev|db|initialize|paths|httpTestNetwork|lan)\.ts$/, suites: need(["core"], "data health network package setup tunnel store-tunnel live:data") },
+  { files: /^app\/server\/(index|service|dev|db|initialize|lifetime|paths|httpTestNetwork|lan)\.ts$/, suites: need(["core"], "crash data health network package setup tunnel store-tunnel live:data script:outage") },
   { files: /^app\/server\/(import-sqlite|demo|seed-menu|devices|staff)\.ts$/, suites: need(["core"], "setup catalog") },
   // Requests, login and what each person may do.
   { files: /^app\/server\/http\/(app|context|common)\.ts$/, suites: need(["core", "login"], "health receipts settings") },
