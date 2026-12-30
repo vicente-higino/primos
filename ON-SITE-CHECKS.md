@@ -2,14 +2,86 @@
 
 Owner checks that software tests cannot cover. Use fictional orders, or cancel test orders afterwards. Tick an item here and in its milestone in [PROGRESS.md](PROGRESS.md) once done, and note anything that looked wrong.
 
+## By equipment
+
+One table for each kind of equipment, for the checks that the [reliability audit](docs/reliability-audit.md) could only simulate. None has been done yet. Write **Pass** or **Fail** and the date in Result, and anything odd in Notes. Use fictional orders and cancel them afterwards. Do what says **test PC** on a computer without the restaurant's data. After a failure, stop that group, keep the time and a photo, and look at **Gestão → Diagnóstico**.
+
+### Server computer
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 | Normal start | Restaurant closed | Open Primos from its shortcut and sign in | Pedidos opens. Diagnóstico shows Servidor and Banco de dados as Disponível | Wait 5 minutes and open it again. Keep `primos.log` | | |
+| S2 | Starts after a restart | Restaurant closed, screens on | Restart Windows from its menu and time it | Every screen says **Servidor conectado** by itself within a few minutes | In Windows Services, Primos must be automatic | | |
+| S3 | Starts before anyone signs in to Windows | As S2 | Restart and leave Windows at its sign-in screen. Open a kitchen tablet | The tablet works | The computer may be set to sleep: turn that off | | |
+| S4 | Interruption | **Test PC**, one order in the kitchen and one slip printing | Pull its power. Turn it on after a minute | It starts by itself, the order is there, the slip asks **Confira se saiu no papel**, and Diagnóstico says that Primos came back after an interruption | Do not use this version in the restaurant. Keep the PC as it is | | |
+| S5 | Copy | Any time | **Gestão → Dados → Salvar e testar cópia** | **Concluído com sucesso**. Note the seconds shown | Follow the text in Proteção dos dados | | |
+| S6 | Copy outside | The real drive or folder and its password | Choose the folder and password. Then **Testar cópia externa**, typing the password from paper | Sent, then opened and equal | Follow the text. Windows' account `NT SERVICE\Primos` needs write access | | |
+| S7 | Drive away | S6 done | Unplug the drive, **Salvar cópia agora**, plug it back, **Enviar agora** | A failure that asks to connect the drive, then it is gone. No new folder appears on another disk | Turn the outside copy off and choose the folder again | | |
+
+### Second computer
+
+Keep it off the restaurant's network and the internet from beginning to end.
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C1 | Clean installation | Windows without Node.js or PostgreSQL, the setup file on a USB drive | Run the setup, open Primos, create a provisional manager | The first screen opens without internet | Note the message. Restart and try once more | | |
+| C2 | Restore | C1, the newest `.primos` file and the password on paper | Steps 3 to 6 of [the recovery](docs/recuperacao.md#recuperação-em-outro-computador), timing them | The data is replaced and Primos asks to sign in | Try the file before it, and note both names | | |
+| C3 | Sign-in | C2 | Enter with the restaurant's manager | It enters. The provisional account does not | Another manager of the copy. Without any, the copy cannot be used: fix that now | | |
+| C4 | What came back | C3, and the server beside it | Compare the last order, open drawer, one price, one customer, one balance and the last closed month | All equal up to the time of the copy | Do not trust the copies until it is explained | | |
+| C5 | Time | C1 to C4 | Add up the times | Write it here and on the emergency sheet | | | |
+
+### Cashier
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | Order without internet | The router's internet cable out, Wi-Fi on, local DNS entry added | Reload the screen, enter an order, see it in the kitchen, finish it | Everything works | The name was not found: check the entry in the router. Meanwhile use the server PC | | |
+| K2 | Payments by hand | K1 | Receive one in cash and one in Pix or card | The change and the expected cash are right | Note both amounts | | |
+| K3 | Server restart | An order half typed | Restart Windows on the server, wait, finish the order | The screen says **Servidor indisponível**, comes back by itself and the order goes once | Look in Pedidos before sending again | | |
+| K4 | Touch and keyboard | The real screen, both orientations | Enter an order, search a customer, receive | The on-screen keyboard never covers the field or the main button | Photo of the screen | | |
+
+### Kitchen tablets
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T1 | Synchronization | Two tablets | Send an order to both stations, mark one ready | Both change within about 2 seconds | Check the Wi-Fi where the tablet stands | | |
+| T2 | Sound | Kitchen running | Tap the sound button, send an order. Reload and repeat | Heard from where the cook stands | Volume, then one tap on the sound button | | |
+| T3 | Sleep and wake | T1 | Let the tablet sleep 10 minutes, send an order, wake it | It shows the new order within a few seconds. It never shows old tickets as current | Tap **Tentar novamente** and note the model and browser | | |
+| T4 | Wi-Fi out | T1 | Turn its Wi-Fi off for a minute and on | **Fila pausada** with the time, no button works, then it comes back | Reload the page | | |
+| T5 | Orientation | T1 | Use it upright and lying | Number, items and buttons readable and reachable | Photo | | |
+
+### Printers
+
+Repeat for each printer model.
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 | USB | Printer on the server, installed Primos | **Gestão → Impressoras → Testar** | The slip comes out | Test page from Windows. The driver first, then Primos | | |
+| P2 | Network | Its IP reserved in the router | As P1 | The slip comes out | Print its self-test and compare the IP | | |
+| P3 | Cut and width | P1 or P2, 58 or 80 mm | Print a test and a real order with a half-and-half pizza and "pão à parte" | Cut after the last line, nothing lost at the sides, ½ and accents readable | Change width, or the cut in the driver | | |
+| P4 | Out of paper | P3 | Take the paper out, send an order, put it back | USB: **Não imprimiu**, or the next try prints. Network: Primos may show **Enviado** although nothing came out. Note which | If it shows Enviado, whoever packs must check each slip on paper | | |
+| P5 | Off and on | P3 | Turn it off, send an order, turn it on within 10 seconds, then after a minute | First: it prints by itself. Second: Pedidos or Impressoras asks, and nothing prints twice | Note how many came out | | |
+| P6 | Backup | Two paper printers | Choose one as **Impressora reserva**, turn the first off, send an order | It comes out on the other, once | Check that the backup is on and not paused | | |
+| P7 | Printer on another PC | Agent installed again from Gestão | Print. Restart that PC, sign in, print again. Stop its print service, print | Two slips. Then a failure that names the problem | Windows must be signed in on that PC | | |
+| P8 | Doubt | A long slip | Turn the printer off in the middle | **Confira se saiu no papel**, and no second slip by itself | Report it: a slip that repeats by itself is a serious defect | | |
+
+### Couriers
+
+An Android phone and an iPhone, on the couriers' address.
+
+| # | Check | Preparation | Steps | Expected | If it fails | Result | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E1 | Mobile data | Wi-Fi off, one delivery on the road | Open the screen, record it | **Confirmado** | Check the address in Diagnóstico | | |
+| E2 | Weak signal | A garage or lift | Record one there | **Aguardando envio**, then **Confirmado**, once | Do not record it again | | |
+| E3 | Airplane mode | Two deliveries | Turn it on, record both, wait 5 minutes, turn it off | Both **Confirmado**, with the time at the door in Entregas | Note the times shown | | |
+| E4 | Browser closed | Airplane mode on, one recorded | Close the browser, open it still in airplane mode, then turn that off | The record is still there and is confirmed. No customer data shows without signal | Record it by hand in Entregas and report it | | |
+
 ## Installation and recovery (Milestones 14, 30, 54, 55)
 
 What remains after the software review of 2026-12-22 ([results](PROGRESS.md#production-readiness)). Everything here needs an administrator, an owner's credential or real equipment. Do the first group on a test PC or as `PrimosTeste`, never on the restaurant's data.
 
 **Administrator, no restaurant data**
 
-- [ ] Rehearse on the development PC: `npm run package`, then `node tests/updates-prepare.ts` in `app`, and run the two commands it prints in an administrator window. Both results must end in `PASS`. This is the only check of real services, permissions, the firewall rule and an interrupted update with the real helper.
-- [ ] Install the setup file on a clean Windows PC without Node.js or PostgreSQL. Restart it and check that Primos answers before anyone signs in.
+- [ ] Rehearse on the development PC: `npm run package`, then `node tests/updates-prepare.ts` in `app`, and run the two commands it prints in an administrator window. Both results must end in `PASS`. This is the only check of real services, permissions, the firewall rule, an interrupted update with the real helper and, since 2026-12-30, the restart rule for a service that fails to start (`sc.exe failureflag`).
 - [ ] Cancel the setup in the middle of an update. The installed version must answer again by itself.
 - [ ] On a test PC, pull the power during **Atualizar**, then turn it on. Within a few minutes one version answers with the test data, and Dados says what happened.
 - [ ] Update an installed copy from Gestão → Dados. It has not yet succeeded on the owner's PC.
@@ -19,15 +91,7 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 - [x] The owner confirmed HTTPS and the installed version are in use. The offline test with physical screens remains below.
 - [ ] Couriers: enter the second name. On mobile data the courier screen opens, and any other account is refused.
 - [ ] Managers' address: with a real Cloudflare Access application, open it on a phone on mobile data. An e-mail outside the list gets no code, a phone not approved does not enter, and after the session ends **Tentar novamente** asks for a new code.
-- [ ] Copy outside the PC: choose the real folder and password. The Windows account `NT SERVICE\Primos` needs write access, and a network share must accept the PC's account. Check once on a USB drive and once on a synced or network folder, then unplug it and see the failure in Dados.
-- [ ] On the installed version with this feature, run **Gestão → Dados → Salvar e testar cópia** and check the result in Diagnóstico.
-- [ ] Follow the [recovery checklist](docs/recuperacao.md) on another, disconnected PC. Check the newest external file and password, sign in, compare orders and customers and record the time needed. Keep the test PC offline.
 - [ ] Keep `release-key.pem` and the copy password outside the PC, and confirm both can be read.
-
-**Equipment**
-
-- [ ] Unplug the internet for a whole order, as described under Devices and network, after adding the router's local DNS entry. Without it, screens cannot find the HTTPS name.
-- [ ] Pull the server PC's power during service with test orders. It starts by itself, orders are there, and slips that were being printed ask for a check instead of printing twice.
 
 ## Before the first service
 
@@ -47,13 +111,10 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 ## Devices and network (Milestones 12, 21, 23, 38 and the pre-rollout check)
 
 - [ ] Without KDS: on **Gestão → Estações**, choose **Só comandas** and see no printer warning. Send a table, a pickup and a delivery, and check every kitchen and packing slip on paper. Switch a printer off, send an order, and print the lost slip again from Pedidos.
-- [ ] With the internet unplugged and restaurant Wi-Fi only: take an order on the cashier screen, see it on each KDS, mark it ready, and hand it off.
 - [ ] On each physical screen: buttons are comfortable to tap, the on-screen keyboard doesn't hide the field or the main button, and portrait and landscape both work.
 - [ ] Phone sizes on live data: Entregas, Estoque, Gestão, delivery address with the map, the customer book and order corrections (M38).
 - [ ] Kitchen tablets: create or rename a station in Gestão → Estações and check the screens and menu follow.
 - [ ] Leave a Caixa screen in use for a long shift, and let a tablet sleep and wake. The staff session and live updates should continue.
-
-- [ ] On each kitchen tablet, tap the sound button, send a test order from the cashier and check that the sound is loud enough during service. Reload the page and check that one tap brings the sound back.
 
 ## Kitchen queue and warnings
 
@@ -67,15 +128,6 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 - [ ] On the router, reserve the PC's address and add the local DNS entry.
 - [ ] Sign in on a phone and a kitchen screen at the HTTPS address, check they reconnect, and place an order with the internet unplugged.
-- [ ] Record a delivery on the street over mobile data, with weak signal and a reconnect.
-- [ ] On an Android phone and an iPhone at the couriers' address: turn on airplane mode, record a delivery, close the browser, open it again and turn airplane mode off. The record must go from **Aguardando envio** to **Confirmado**, once.
-
-## Printing (Milestones 29, 54)
-
-- [ ] On the real printer: roll width, paper feed, cut, and recovery after it was offline or out of paper.
-- [ ] Print from the installed Windows service.
-- [ ] Pause the printer in Windows, then open it or take out its paper, and see whether Primos shows a failure. Some drivers do not tell Windows.
-- [ ] Print on a USB printer connected to another PC, then restart that PC and check the agent starts at sign-in.
 
 ## Staff and approvals (Milestones 39, 40)
 
