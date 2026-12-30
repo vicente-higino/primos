@@ -239,6 +239,7 @@ export function watchOrders(
   }
   let stopped = false
   let delay = 1000
+  let heard = Date.now()
   let retry: number | undefined
   let current: AbortController | undefined
 
@@ -266,6 +267,7 @@ export function watchOrders(
         if (done) break
         window.clearTimeout(watchdog)
         watchdog = timeout()
+        heard = Date.now()
 
         // Our server emits LF-delimited frames. Coalesce changes in each batch
         // and serialize reads so an older snapshot cannot replace a newer one.
@@ -292,16 +294,36 @@ export function watchOrders(
     }
     if (stopped) return
     onOffline()
-    retry = window.setTimeout(() => void connect(), delay)
+    // Not all at the same instant: after a restart every screen of the restaurant is waiting.
+    retry = window.setTimeout(() => { retry = undefined; void connect() }, delay * (.7 + Math.random() * .6))
     delay = Math.min(delay * 2, 15_000)
   }
 
   // A network change can leave a streaming response open until the watchdog fires.
   const disconnect = () => current?.abort()
   window.addEventListener("offline", disconnect)
+  // A tablet that slept, or a tab back in front, may hold a stream that died without a word. The server speaks every 15 seconds.
+  const wake = () => {
+    if (stopped || document.hidden) return
+    delay = 1000
+    if (retry !== undefined) {
+      window.clearTimeout(retry)
+      retry = undefined
+      void connect()
+    } else if (Date.now() - heard > 20_000) {
+      heard = Date.now()
+      disconnect()
+    }
+  }
+  document.addEventListener("visibilitychange", wake)
+  window.addEventListener("online", wake)
+  window.addEventListener("pageshow", wake)
   void connect()
   return () => {
     window.removeEventListener("offline", disconnect)
+    document.removeEventListener("visibilitychange", wake)
+    window.removeEventListener("online", wake)
+    window.removeEventListener("pageshow", wake)
     stopped = true
     window.clearTimeout(retry)
     current?.abort()
@@ -345,16 +367,19 @@ export function settleSlip(command: SlipCommand) {
   return request<{ ok: true }>("/api/slips", { method: "POST", body: JSON.stringify(command) })
 }
 
+/** A network that went silent must not leave a button saving for minutes. The server refuses a repeat, so nothing happens twice. */
+const answerWithin = 15_000
+
 export function updateStationTask(id: string, station: Station, status: StationTaskStatus, revision = 0): Promise<RestaurantOrder> {
   return request<RestaurantOrder>(`/api/orders/${encodeURIComponent(id)}/stations/${encodeURIComponent(station)}`, {
-    method: "PATCH",
+    method: "PATCH", signal: AbortSignal.timeout(answerWithin),
     body: JSON.stringify({ status, revision }),
   })
 }
 
 export function advanceOrder(id: string, status: OrderStatus, revision = 0): Promise<RestaurantOrder> {
   return request<RestaurantOrder>(`/api/orders/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
+    method: "PATCH", signal: AbortSignal.timeout(answerWithin),
     body: JSON.stringify({ status, revision }),
   })
 }
@@ -448,7 +473,7 @@ export function changeAccess(command: ManagementCommand) {
 }
 
 export function deliveryCommand(command: DeliveryCommand) {
-  return request("/api/delivery", { method: "POST", body: JSON.stringify(command) })
+  return request("/api/delivery", { method: "POST", body: JSON.stringify(command), signal: AbortSignal.timeout(answerWithin) })
 }
 
 /** Null when the answer was not ours. */

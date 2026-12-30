@@ -11,6 +11,7 @@ import { PhoneMatch, RememberCustomer, RepeatNotice, RepeatOrders, SavedAddresse
 import usePhoneMatch from "./usePhoneMatch"
 import useCustomerOrders from "./useCustomerOrders"
 import { recentOrders, repeatOrder } from "./review"
+import ScreenGuard from "./ScreenGuard"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
 import StaffLogin from "./StaffLogin"
@@ -212,6 +213,7 @@ function Workspace() {
     setShowNewOrder(false)
     setProposal(undefined)
     setUnconfirmed(undefined)
+    setApiError("")
     drafts.next()
     setApproval(undefined)
     updateSale("clear")
@@ -335,14 +337,14 @@ function Workspace() {
     <HelpMenuButton place={activeView} />
   </Operator>
   const editProduct = menu?.canEdit ? (id: string) => { setActiveView("menu"); setMenuProduct(id) } : undefined
-  const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} edit={editProduct} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
+  const finance = <ScreenGuard><Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} edit={editProduct} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense></ScreenGuard>
   const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
     setCrmStart({ section, focus })
     setActiveView(view => view === "customers" ? "promotions" : "customers")
   }
   const crmBoard = (view: "customers" | "promotions") => {
     const Shown = view === "customers" ? CustomersBoard : PromotionsBoard
-    return <Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense>
+    return <ScreenGuard><Suspense fallback={<Loading page>{view === "customers" ? "Abrindo clientes…" : "Abrindo promoções…"}</Loading>}><Shown key={view} access={access} start={crmStart} leave={openCrm} /></Suspense></ScreenGuard>
   }
   // Only the sections each role may open, for whoever has a part of Gestão.
   const searches = !terminal && canOpenManagement(access)
@@ -359,7 +361,7 @@ function Workspace() {
   if (!access["orders.view"]) return help(<Screen>
     <TopBar><Brand /><Connection state={connection} compact={searches} />{search(views.filter(item => item.view !== "menu" && item.view !== "stock"))}{operator}</TopBar>
     <Page>
-      {!online && <Notice severity="error">{apiError}</Notice>}
+      {!online && apiError && <Notice severity="error">{apiError}</Notice>}
       {updates()}
       <Fragment key={visit}>{activeView === "finance" && canOpenFinance(access) ? finance
         : (activeView === "customers" && canOpenCustomers(access)) || (activeView === "promotions" && canOpenPromotions(access)) ? crmBoard(activeView)
@@ -639,7 +641,7 @@ function Workspace() {
       </TopBar>
       {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager key={visit} menu={menu} product={menuProduct} start={menuTabs.find(tab => found?.view === "menu" && tab === found.tab)} /> : <Page>
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
-          action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
+          action={online ? <Button onClick={() => setApiError("")}>Fechar</Button> : <Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
         {!terminal && access["cash.operate"] && <PixAlert hidden={activeView === "cash"} open={() => setActiveView("cash")} />}
         {!terminal && access["online.view"] && <OnlineAlert hidden={activeView === "online"} open={() => setActiveView("online")} />}
@@ -661,7 +663,7 @@ function Workspace() {
         {doneMessage && <Notice severity="success">{doneMessage}</Notice>}
         {activeView === "kitchen" && updates()}
         {(dispatch || activeView === "delivery") && updates(true)}
-        <Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
+        <ScreenGuard key={activeView}><Fragment key={visit}>{activeView === "online" && !terminal ? <OnlineBoard access={access} order={(opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} />} />
         : activeView === "messaging" && !demo && !terminal && access["messaging.view"] ? <WhatsappBoard access={access} openCash={cashier ? () => setActiveView("cash") : undefined} order={(opened, close, repeat) => <OrderDialog {...opened} {...orderActions} {...(repeat ? { reorder: repeat, reorderLabel: "Repetir no rascunho" } : {})} key={opened.id} close={close} />} />
         : activeView === "ifood" && demo && !terminal ? <IfoodBoard access={access} menu={menu} />
           : activeView === "messaging" && demo && !terminal && access["messaging.view"]
@@ -702,7 +704,7 @@ function Workspace() {
               customers={() => { if (dispatch && !started) updateSale({ source: "Phone", orderType: "Delivery" }); setBook(true) }} key={lastCreated}
               history={orders.filter(o => o.canceled || o.status === "completed")} orders={activeOrders}
               openDelivery={counter ? undefined : () => { setListing(false); setActiveView("delivery") }}
-              create={startSale} />}</Fragment>
+              create={startSale} />}</Fragment></ScreenGuard>
       </Page>}
       <PageFooter version={version}>{!terminal && access["staff.manage"] && !cash && !menu.stockVersion && activeView === "orders" && demo
         && <Button variant="text" className="underline" disabled={!online} onClick={resetDemo}>Restaurar pedidos de demonstração</Button>}</PageFooter>

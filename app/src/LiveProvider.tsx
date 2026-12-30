@@ -15,7 +15,10 @@ import { ScreenCard, Loading } from "./ui"
 export default function LiveProvider({ revoked, children }: { revoked: () => void; children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null)
   const [connection, setConnection] = useState<ConnectionState>("connecting")
-  const [error, setError] = useState("")
+  const [lost, setLost] = useState("")
+  // Why something was refused. Every change on another screen brings a snapshot, so this stays long enough to be read.
+  const [refused, setRefused] = useState({ text: "", at: 0 })
+  const setError = useCallback((text: string) => setRefused({ text, at: Date.now() }), [])
   const [locked, setLocked] = useState(false)
   const [demo, setDemo] = useState(false)
   const [version, setVersion] = useState("")
@@ -58,13 +61,14 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
         if (latest.device) { saveView(latest, currentSession()); keepShell() }
         setConnection("online")
         setVisitEnded(false)
-        setError("")
+        setLost("")
+        setRefused(old => old.text && Date.now() - old.at > 12_000 ? { text: "", at: 0 } : old)
       },
       () => {
         setConnection("offline")
-        setError("Conexão interrompida. Tentando reconectar ao servidor local…")
+        setLost("Conexão interrompida. Tentando reconectar ao servidor local…")
         // Never reloads by itself: something typed could be lost.
-        void visitOver().then(over => { if (over && !closed) { setVisitEnded(true); setError("Confirme seu e-mail de novo para continuar fora do restaurante.") } })
+        void visitOver().then(over => { if (over && !closed) { setVisitEnded(true); setLost("Confirme seu e-mail de novo para continuar fora do restaurante.") } })
         openSaved()
       },
       () => setLocked(true),
@@ -102,10 +106,11 @@ export default function LiveProvider({ revoked, children }: { revoked: () => voi
     return () => controller.abort()
   }, [signedIn, retry])
 
+  const error = lost || refused.text
   const live = useMemo(() => snapshot && {
     ...snapshot, plan: snapshot.plan ?? initialPlan,
     connection, online, error, setError, clock, demo, version, retry,
-  }, [snapshot, connection, online, error, clock, demo, version, retry])
+  }, [snapshot, connection, online, error, setError, clock, demo, version, retry])
 
   // This page still runs the version it was loaded from. Kitchen screens hold nothing unsaved and Totem customers cannot be asked.
   const outdated = !!loaded && !!version && loaded !== version

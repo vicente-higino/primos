@@ -3,6 +3,7 @@ import { findAddress } from "./api"
 import type { AddressMatch } from "./addresses"
 import type { Area, Point } from "./areas"
 import Button from "@mui/material/Button"
+import ScreenGuard from "./ScreenGuard"
 import { Loading } from "./ui"
 
 const VectorMap = lazy(() => import("./VectorMap"))
@@ -20,7 +21,7 @@ export type MapProps = {
 }
 
 export function LocalMap(props: MapProps) {
-  return <Suspense fallback={<Loading>Carregando mapa…</Loading>}><VectorMap {...props} /></Suspense>
+  return <ScreenGuard><Suspense fallback={<Loading>Carregando mapa…</Loading>}><VectorMap {...props} /></Suspense></ScreenGuard>
 }
 
 const option = "block w-full rounded-none border-0 border-b border-solid border-rule px-3.5 py-2.5 text-left text-base font-normal"

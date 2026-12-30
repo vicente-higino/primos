@@ -36,6 +36,7 @@ import { PageHeading, Loading } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import type { StockStart } from "./features"
+import ScreenGuard from "./ScreenGuard"
 
 const StorePanel = lazy(() => import("./store/StorePanel"))
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
@@ -152,7 +153,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {place === "home" && <ManagementHome access={access} go={go} data={data} orders={orders} refresh={retry} />}
     {!page && area && <AreaPage name={area.name} access={access} go={go} />}
     {page === "Loja online" && !tab && <StoreHome access={access} go={go} />}
-    {tab && <Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel key={tab} tab={tab} access={access} refresh={retry} status={() => go("store/status")} /></Suspense>}
+    {tab && <ScreenGuard key={tab}><Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel key={tab} tab={tab} access={access} refresh={retry} status={() => go("store/status")} /></Suspense></ScreenGuard>}
     {page === "Formas de pagamento" && <PaymentsPanel online={online} refresh={retry} />}
     {page === "Repasses" && <ReceivablesPanel refresh={retry} />}
     {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}

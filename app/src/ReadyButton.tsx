@@ -12,7 +12,7 @@ export default function ReadyButton({ order, online, access, quiet }: { order: R
   if (!access["orders.create"] && !(order.delivery && access["delivery.dispatch"])) return null
   return <Button variant={quiet ? "outlined" : "contained"} color="primary" aria-label={"Pronto #" + order.number} disabled={!online || saving} onClick={async () => {
     setSaving(true)
-    try { await advanceOrder(order.id, "ready", order.revision) }
+    try { await advanceOrder(order.id, "ready", order.revision); setError("") }
     catch (error) { setError(error instanceof Error ? error.message : "Não foi possível atualizar o pedido.") }
     finally { setSaving(false) }
   }}>{saving ? "Salvando…" : "Pronto"}</Button>

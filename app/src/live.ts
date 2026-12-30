@@ -8,7 +8,7 @@ export type Live = Omit<QueueSnapshot, "plan"> & {
   plan: DeliveryPlan
   connection: ConnectionState
   online: boolean
-  /** Connection problem or last failed action. The next snapshot clears it. */
+  /** Connection problem or last failed action. A snapshot clears the first at once and the second after some seconds. */
   error: string
   setError: (message: string) => void
   /** Wall time, refreshed every 30 seconds for deadlines and elapsed minutes. */

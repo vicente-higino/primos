@@ -9,7 +9,7 @@ import KitchenIngredients from "./KitchenIngredients"
 import { SoundButton, useOrderSound } from "./orderSound"
 import { pinnedFor, useIngredientList } from "./queuePicks"
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { updateStationTask } from "./api"
+import { ApiError, updateStationTask } from "./api"
 import type { RestaurantOrder, Station } from "./domain"
 import { deadlineText, elapsedMinutes, timeUntil, urgencyLevel } from "./ticketLabels"
 import { useStations } from "./useStations"
@@ -44,7 +44,8 @@ export const Ticket = memo(function Ticket({ order, station, clock, online, supe
 }) {
   const { stationName } = useStations()
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState(false)
+  // Only while the ticket is as it was: a lost answer may have been a success, and then nothing is left to repeat.
+  const [error, setError] = useState<{ status: string; text: string }>()
   // Saving disables the button, which drops the keyboard's place; give it back for the next step.
   const action = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false)
@@ -66,11 +67,11 @@ export const Ticket = memo(function Ticket({ order, station, clock, online, supe
     refocus.current = document.activeElement === action.current
     setSaving(true)
     const tapped = performance.now()
-    setError(false)
+    setError(undefined)
     try {
       await updateStationTask(order.id, station, started ? "ready" : "preparing", order.revision)
-    } catch {
-      setError(true)
+    } catch (reason) {
+      setError({ status: task!.status, text: reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Confira a fila antes de tocar de novo." })
     } finally {
       // A quick double tap must not also complete a just-started ticket.
       const remaining = 500 - (performance.now() - tapped)
@@ -105,7 +106,7 @@ export const Ticket = memo(function Ticket({ order, station, clock, online, supe
       {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
     </ul>
     <ThermalPrint order={order} station={station} />
-    {error && <p className="text-danger" role="alert">Não foi possível atualizar. Confira a fila e tente novamente.</p>}
+    {error?.status === task.status && <p className="text-danger" role="alert">{error.text}</p>}
     {!readOnly && <Button ref={action} variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
       className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
