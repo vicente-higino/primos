@@ -9,7 +9,7 @@ export type Suite = {
   seconds: number
 }
 /** Read the clock, so nothing else may run beside them. */
-export const alone = ["crm-performance", "financial-performance", "store-performance"]
+export const alone = ["crm-performance", "financial-performance", "profitability-performance", "store-performance"]
 /** Need the built Windows package. */
 export const packaged = ["package", "package-recovery", "update-recovery"]
 /** Each scenario needs an empty database of its own. */
@@ -60,10 +60,10 @@ export const subjects = {
   kitchen: "fixtures order-notes packing paper-kitchen live:paper-kitchen pizza-drinks print-events screen-stations stations times live:handoff live:interface live:packing live:screen-stations live:stations live:times script:ingredients script:quantities",
   delivery: "fixtures areas courier-actions couriers delivery-payments ifood notices pins prepaid remember tunnel live:courier-offline live:couriers live:delivery-payments live:entregas script:areas",
   menu: "additions packaging live:packaging catalog extras flavours frequent guide halves links menu-sheet option-prices pizza-drinks shortcuts stations live:combinations live:menu-sheet live:option-prices script:editing script:flavours script:group-board script:ingredients script:quantities",
-  stock: "catalog extras financial-purchases forecast packaging live:packaging production profit returns screen-production shortcuts stock-count stock-losses live:forecast live:production live:screen-production live:stock script:ingredients script:inventory",
+  stock: "catalog extras financial-purchases forecast packaging live:packaging production profit profitability live:profitability returns screen-production shortcuts stock-count stock-losses live:forecast live:production live:screen-production live:stock script:ingredients script:inventory",
   customers: "crm-access crm-people customers remember live:customers-crm script:customers",
   crm: "crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
-  finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit live:finance live:financeiro",
+  finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit profitability live:finance live:financeiro live:profitability",
   store: "store-cards store-charges store-copy whatsapp-payments store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
   messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-connect whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-tunnel",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
@@ -142,7 +142,7 @@ const shared: typeof areas = [
   { files: /^app\/src\/(DraftNotice|LeftoverBox|OrderCorrection|OrdersBoard|ReadyButton|SlipAlerts|MenuPicker|ShortcutCards|Ingredients)\.tsx$|^app\/src\/(cart|productSearch|shortcuts|useCustomerOrders)\.ts$/, suites: need(["core"], "fixtures paper-kitchen live:paper-kitchen drafts frequent shortcuts live:benefits live:combinations live:drafts live:handoff live:history live:interface live:packing live:payment-taps script:corrections script:customers script:details script:editing script:ingredients script:quantities") },
   { files: /^app\/(server\/(stations|times|load)\.ts|server\/http\/stations\.ts|src\/(KitchenBoard|KitchenDisplay|KitchenIngredients|MeasuredHint|StationsPanel|orderSound)\.tsx|src\/(kitchen|measuredTimes|queuePicks|stations|times|useStations)\.ts)$/, suites: need(["core", "kitchen"], "menu-sheet store-pix live:health") },
   { files: /^app\/(server\/(menu|menuSheet|shortcuts|copyIds)\.ts|server\/http\/catalog\.ts|src\/(ChannelSwitch|ExtrasEditor|FlavourEditor|FlavourJoin|GroupBoard|GroupEditor|IngredientBoard|MenuBulk|MenuComposition|MenuManager|MenuReviewDialog|MenuSheets|OptionBulk|PackagingEditor|PartFields|SourcePicker)\.tsx|src\/(catalog|csv|flavours|groupRules|menuChanges|menuGroups)\.ts)$/, suites: need(["core", "menu"], "fixtures financial-purchases ifood partial profit setup times live:interface live:order-entry store:customer") },
-  { files: /^app\/(server\/(inventory|losses|packaging|production|stock|stockCount)\.ts|src\/(ExpiryDialog|KitchenLoss|StockBoard|StockCosts|StockCounting|StockDialog|StockProduction|ProduceForm)\.tsx|src\/(stock|useStockSave)\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },
+  { files: /^app\/(server\/(inventory|losses|packaging|production|stock|stockCount)\.ts|src\/(ExpiryDialog|KitchenLoss|CostSheet|PriceSimulator|StockBoard|StockCosts|StockCounting|StockDialog|StockProduction|ProduceForm)\.tsx|src\/(stock|useStockSave)\.ts)$/, suites: need(["core", "stock"], "ai details live:interface live:loading") },
   // Tap buttons shared by several screens.
   { files: /^app\/src\/(CashInput|ReasonField)\.tsx$/, suites: need(["core", "delivery"], "fixtures live:benefits live:handoff live:interface live:payment-methods live:payment-taps live:printers live:roles script:corrections script:details script:editing") },
   { files: /^app\/src\/(QuickFill\.tsx|phrases\.ts)$/, suites: need(["core", "stock"], "fixtures live:drafts live:financeiro live:payment-methods live:crm-forms live:production live:screen-production script:customers script:corrections") },
@@ -151,6 +151,8 @@ const shared: typeof areas = [
   { files: /^app\/src\/(CashBoard|CashInput|CounterPayment|CourtesyDialog|CreditPanel|FinancePanel|PaymentFields|PaymentIcon|PaymentsPanel|PeakPanel|PendingPayment|ProductPanel|ReceivablesPanel|ShiftStatement|MachineCharging|MachineConnect)\.tsx$/, suites: need(["core"], "fixtures payment-credit payment-split receipts shift live:benefits live:delivery-payments live:finance live:financeiro live:payment-methods live:payment-taps live:settings script:editing") },
   { files: /^app\/(server\/financial\/|server\/http\/financial\.ts$|src\/financial\/)/, suites: need(["core", "finance"], "live:crm-forms live:interface") },
   { files: /^app\/(server\/financial\/|src\/financial\/\w+\.ts$)/, suites: /^financial-/ },
+  // What each product left, read over a year.
+  { files: /^app\/(server\/(profit|financial\/(attention|prices))\.ts|src\/(analysis|financial\/profitability)\.ts)$/, suites: /^(profitability-performance|crm-simulation)$/ },
   // Deliveries and customers.
   { files: /^app\/(server\/(delivery|areas|entrances)\.ts|src\/(CourierScreen|DeliveryBoard|DeliveryFields)\.tsx|src\/(addresses|areas|courierRoute|delivery|outbox|useOutbox)\.ts)$/, suites: need(["core", "delivery"], "crm-loyalty packing payment-split shift store-pix live:drafts live:interface script:area-points script:details script:editing script:entrances script:maps") },
   { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },

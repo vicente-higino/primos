@@ -9,6 +9,7 @@ import { receivableTotals } from "../payments/receivables.ts"
 import { by, check, date, dayOf, lockPeriods, record, settings, text, today, units, type Operator, type Tx } from "./common.ts"
 import { installmentPage, installments } from "./bills.ts"
 import { cashFlow } from "./cashflow.ts"
+import { priceReport } from "./prices.ts"
 import { stockValue } from "./cmv.ts"
 import { courierDebts } from "./loans.ts"
 import { balances } from "./movements.ts"
@@ -54,9 +55,8 @@ export async function overview(who: Operator): Promise<Overview> {
     }
     if (access["finance.purchases"]) { const orders = await tx.purchaseOrder.count({ where: { status: "ordered", expectedOn: { lt: date(now) } } }); if (orders + current.gaps.unbilled) add("purchases", "warning", [orders && plural(orders, "entrega atrasada", "entregas atrasadas"), current.gaps.unbilled && plural(current.gaps.unbilled, "compra sem conta a pagar", "compras sem conta a pagar")].filter(Boolean).join(" · "), "purchases") }
     if (costs) {
-      const [rise] = await tx.$queryRaw<{ count: number; name: string }[]>`WITH price AS (SELECT m."ingredientId" AS id, m.id AS move, p.total / p.quantity AS price, lag(p.total / p.quantity) OVER (PARTITION BY m."ingredientId" ORDER BY m.id) AS before, m."createdAt" AS at FROM "StockMovement" m JOIN "Purchase" p ON p.id = m."purchaseId" WHERE m.kind = 'receipt')
-        SELECT count(DISTINCT x.id)::int AS count, min(i.name) AS name FROM price x JOIN "Ingredient" i ON i.id = x.id WHERE x.at >= ${date(addDays(now, -14))} AND x.before > 0 AND x.price > x.before * (1 + ${values.costRise}::numeric / 100)`
-      if (rise.count) add("rise", "warning", rise.count === 1 ? `${rise.name} subiu mais de ${values.costRise}%` : `${rise.count} ingredientes subiram mais de ${values.costRise}%`, "cmv")
+      const rises = (await priceReport(tx, addDays(now, -13), now)).ingredients.filter(i => i.relevant && i.change! > 0)
+      if (rises.length) add("rise", "warning", rises.length === 1 ? `${rises[0].name} subiu ${Math.round(rises[0].change! * 100)}%` : `${rises.length} ingredientes subiram ${values.costRise}% ou mais`, "prices")
     }
     const last = addMonths(month, -1)
     if (access["finance.close"] && !await tx.financeClosing.count({ where: { month: date(last), reopenedAt: null } }) && await tx.payment.count({ where: { paidAt: { gte: date(last), lt: date(month) } } })) add("closing", "info", `${monthName(last)} ainda não foi fechado`, "closing")

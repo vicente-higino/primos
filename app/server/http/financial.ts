@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { accountKinds, cashClasses, dayAdjusts, frequencies, movementKinds, ownerKinds, resultLines, type MovementKind } from "../../src/financial/model.ts"
 import { purchaseStates } from "../../src/financial/purchasing.ts"
+import { orderTypes, sources } from "../../src/analysis.ts"
 import { dimensions, reportNames, targetKinds, type Dimension, type ReportName } from "../../src/financial/reports.ts"
 import { canOpenFinance, type Permission } from "../../src/permissions.ts"
 import { refuseWhileCounting } from "../cash.ts"
@@ -16,6 +17,10 @@ import { reportFile, reportTable } from "../financial/exports.ts"
 import { addFile, hardLimit, readFile, removeFile, storage } from "../financial/files.ts"
 import * as lending from "../financial/loans.ts"
 import { marginReport } from "../financial/margins.ts"
+import { attentionReport } from "../financial/attention.ts"
+import { lossReport } from "../financial/losses.ts"
+import { costItems, priceReport } from "../financial/prices.ts"
+import { productDetail, productReport } from "../profit.ts"
 import { balances, movementPage } from "../financial/movements.ts"
 import { closeMonth, closingView, overview, reopenMonth } from "../financial/overview.ts"
 import * as planning from "../financial/planning.ts"
@@ -31,6 +36,8 @@ import { InputError, operator, parse, readBounded, readJson, type Api, type Requ
 const day = z.iso.date().refine(d => d >= "2000-01-01" && d <= "2100-12-31"), month = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])-01$/)
 const cents = z.int().min(0).max(99_999_999_999), positive = cents.min(1), signed = z.int().min(-99_999_999_999).max(99_999_999_999)
 const id = z.string().regex(/^[\w-]{1,40}$/), words = (max = 240) => z.string().max(max), keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]]
+/** A product of the menu, or "name:" and what an older order called it. */
+const productId = z.string().min(1).max(200)
 const cash = { cashMovementId: key.optional(), afterShiftId: key.optional() }, list = <T extends z.ZodType>(item: T, max = 200) => z.array(item).min(1).max(max)
 const split = z.object({ categoryId: id, costCenterId: id.nullable(), cents: positive }), due = z.object({ dueOn: day, cents: positive })
 const bill = z.object({ receivable: z.boolean(), description: words(160), supplierId: key.nullable(), customerId: key.nullable(), courierId: key.nullable(), party: words(120), issuedOn: day, competenceOn: day, document: words(60), invoice: words(60), notes: words(1000), estimated: z.boolean(),
@@ -226,6 +233,28 @@ export function registerFinancial(app: Api) {
     const q = parse(compared, c.req.query(), range)
     return c.json(await inSnapshot(tx => marginReport(q.from, q.to, q.compareFrom ? { from: q.compareFrom, to: q.compareTo! } : null, (q.by ?? "source") as Dimension, tx)))
   })
+  // What each product left, what it costs and what to look at. Costs and results together, so both permissions are needed.
+  const priced = async (c: RequestContext) => {
+    const who = await reader(c, "finance.costs")
+    if (!who.access["finance.results"]) throw new InputError("Sua função não permite ver resultados.", 403)
+    return who
+  }
+  const before = (q: z.infer<typeof compared>) => q.compareFrom ? { from: q.compareFrom, to: q.compareTo! } : null
+  app.get("/api/financial/products", async c => { await priced(c); const q = parse(compared, c.req.query(), range); return c.json(await productReport(q.from, q.to, before(q))) })
+  app.get("/api/financial/product", async c => {
+    await priced(c)
+    const { id } = parse(z.object({ id: productId }), c.req.query()), q = parse(compared, c.req.query(), range)
+    return found(c, await productDetail(id, q, before(q)))
+  })
+  app.get("/api/financial/attention", async c => { await priced(c); return c.json(await inSnapshot(attentionReport)) })
+  app.get("/api/financial/costs", async c => { await reader(c, "finance.costs"); return c.json((await inSnapshot(costItems)).stock) })
+  app.get("/api/financial/purchase-prices", async c => { await reader(c, "finance.costs"); const { from, to } = parse(ranged, c.req.query(), range); return c.json(await inSnapshot(tx => priceReport(tx, from, to))) })
+  app.get("/api/financial/losses", async c => {
+    await reader(c, "finance.costs")
+    const q = parse(compared, c.req.query(), range), old = before(q)
+    if (!old) throw new InputError("Escolha o período de comparação.")
+    return c.json(await inSnapshot(tx => lossReport(tx, q.from, q.to, old)))
+  })
   app.get("/api/financial/breakeven", async c => { const who = await reader(c, "finance.results"), { from, to } = parse(ranged, c.req.query(), range); return c.json(await inSnapshot(tx => planning.breakEvenBase(from, to, who.access, tx))) })
   app.get("/api/financial/budget", async c => {
     const who = await reader(c, "finance.budgets"), q = parse(z.object({ month }), c.req.query())
@@ -245,8 +274,9 @@ export function registerFinancial(app: Api) {
     return c.json({ more: rows.length > 50, rows: rows.slice(0, 50).map(({ createdAt, restricted: _r, deviceId: _d, ...r }) => ({ ...r, at: createdAt.toISOString() })) })
   })
   app.get("/api/financial/report", async c => {
-    const who = await reader(c, "finance.export"), q = parse(z.object({ ...period.shape, name: z.enum(keys(reportNames)), by: z.enum(keys(dimensions)).optional(), account: id.optional(), format: z.enum(["json", "csv", "xlsx"]) }).refine(p => span(p.from, p.to)), c.req.query(), range)
-    const table = await reportTable(q.name as ReportName, q.from, q.to, who, q.by as Dimension | undefined, q.account)
+    const who = await reader(c, "finance.export"), q = parse(z.object({ ...period.shape, name: z.enum(keys(reportNames)), by: z.enum(keys(dimensions)).optional(), account: id.optional(), format: z.enum(["json", "csv", "xlsx"]), source: z.enum(sources).optional(), type: z.enum(orderTypes).optional(), category: words(80).optional(), product: productId.optional(), compareFrom: day.optional(), compareTo: day.optional() })
+      .refine(p => span(p.from, p.to) && (p.compareFrom && p.compareTo ? span(p.compareFrom, p.compareTo) : p.compareFrom === p.compareTo)), c.req.query(), range)
+    const table = await reportTable(q.name as ReportName, q.from, q.to, who, q.by as Dimension | undefined, q.account, { source: q.source, type: q.type, category: q.category, product: q.product, ...(q.compareFrom ? { compare: { from: q.compareFrom, to: q.compareTo! } } : {}) })
     if (q.format === "json") return c.json({ ...table, rows: table.rows.slice(0, 2000) })
     await db.$transaction(tx => record(tx, who, "Relatório exportado", table.title, `${q.from} a ${q.to} · ${q.format.toUpperCase()}`))
     return c.body(new Uint8Array(await reportFile(table, q.format)), 200, { "content-type": q.format === "csv" ? "text/csv; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })

@@ -62,7 +62,14 @@ export type CmvTotals = { opening: number; purchases: number; returns: number; c
 export type CmvIngredient = { id: number; name: string; unit: string; categoryId: string | null; category: string; opening: number; purchases: number; closing: number; consumed: number; waste: number; adjustments: number; /** Value gained from (or given to) production. */ produced: number; quantity: number; lostQuantity: number; price: number | null; before: number | null; uncosted: number }
 export type Slice = { key: string; name: string; cents: number }
 export type RecipeCost = { id: string; name: string; before: number; now: number; price: number; missing: boolean }
-export type CmvReport = { from: string; to: string; totals: CmvTotals; revenue: number; directCost: number; ingredients: CmvIngredient[]; suppliers: Slice[]; stations: Slice[]; changes: Slice[]; recipes: RecipeCost[]; prices: { ingredientId: number; on: string; price: number; supplier: string }[]; gaps: Pick<ResultGaps, "withoutStock" | "uncosted" | "untracked"> }
+export type CmvReport = { from: string; to: string; totals: CmvTotals; revenue: number; directCost: number; ingredients: CmvIngredient[]; suppliers: Slice[]; stations: Slice[]; changes: Slice[]; recipes: RecipeCost[]; gaps: Pick<ResultGaps, "withoutStock" | "uncosted" | "untracked"> }
+
+// ---- Recorded losses. Counts and hand corrections are apart: nobody said they were waste.
+export type LossSlice = { key: string; name: string; cents: number; /** Of the period before. */ previous: number; count: number }
+export type LossReport = { from: string; to: string; before: { from: string; to: string }; total: LossSlice; consumed: number; uncosted: number
+  ingredients: (LossSlice & { unit: string; quantity: number })[]; reasons: LossSlice[]; /** The kitchen screen that recorded it, by the station it shows now. */ screens: LossSlice[]
+  largest: { id: number; on: string; name: string; unit: string; quantity: number; reason: string; cents: number }[]
+  /** Count and correction differences: positive is value missing, negative is value found. */ differences: (LossSlice & { unit: string; quantity: number })[]; missing: number; found: number }
 
 // ---- Profitability of orders
 export const dimensions = { source: "Canal", type: "Tipo", area: "Área", method: "Pagamento", shift: "Turno", weekday: "Dia da semana", hour: "Hora", order: "Pedido" } as const
@@ -137,7 +144,7 @@ export type ForecastReport = { today: string; until: string; sales: SalesForecas
   purchases: { items: { name: string; quantity: string; cents: number; on: string | null }[]; total: number; unknown: number }; funds: number; settings: FinanceSettings; gaps: ResultGaps }
 
 // ---- Overview and closing
-export type AlertLink = "payable-overdue" | "payable-today" | "payable-week" | "receivable" | "deposits" | "credit" | "reconcile" | "flow" | "cmv" | "budget" | "purchases" | "loose" | "accounts" | "closing" | "categories" | "stock" | "shifts" | "result" | "couriers"
+export type AlertLink = "payable-overdue" | "payable-today" | "payable-week" | "receivable" | "deposits" | "credit" | "reconcile" | "flow" | "cmv" | "prices" | "budget" | "purchases" | "loose" | "accounts" | "closing" | "categories" | "stock" | "shifts" | "result" | "couriers"
 export type Alert = { key: string; tone: "danger" | "warning" | "info"; text: string; cents?: number; link: AlertLink }
 export type Overview = { today: string; month: string; salesToday: number | null; salesMonth: number; funds: number | null; missingAccounts: number; payable: { overdue: Sum; today: Sum; week: Sum }; receivable: { week: Sum; overdue: Sum }; credit: { total: number; overdue: number } | null
   totals: ResultTotals | null; cmvPercent: number | null; gaps: ResultGaps | null; flow: { days: FlowDay[]; lowest: CashFlow["lowest"]; negativeOn: string | null } | null; goals: TargetRow[]; alerts: Alert[] }
@@ -150,7 +157,7 @@ export type ClosingView = { month: string; months: string[]; checks: CheckItem[]
 
 // ---- Report center
 export const reportNames = { expenses: "Despesas", income: "Receitas", payable: "Contas a pagar", receivable: "Contas a receber", statement: "Extrato das contas", flow: "Fluxo de caixa", result: "DRE gerencial", cmv: "CMV", purchases: "Compras por fornecedor", fees: "Taxas de pagamento",
-  reconciliation: "Conciliações", credit: "Fiado", margins: "Rentabilidade", products: "Rentabilidade por produto", budget: "Metas e orçamento", adjustments: "Ajustes e estornos", closing: "Fechamento mensal" } as const
+  reconciliation: "Conciliações", credit: "Fiado", margins: "Rentabilidade", products: "Rentabilidade por produto", lowMargin: "Produtos com margem baixa", channels: "Comparação de canais", composition: "Composição do custo dos produtos", prices: "Preços de compra", affected: "Produtos afetados por preços de compra", losses: "Perdas de ingredientes", budget: "Metas e orçamento", adjustments: "Ajustes e estornos", closing: "Fechamento mensal" } as const
 export type ReportName = keyof typeof reportNames
 export type ReportCell = string | number | null
 export type ReportColumn = { title: string; type: "text" | "money" | "date" | "number" | "percent" }

@@ -57,11 +57,9 @@ export async function cmvReport(from: string, to: string, access: Access, tx: Tx
   const recipes = items.filter(i => i.availability !== "archived").flatMap(item => {
     try { const a = estimateCost(item, items, now), b = estimateCost(item, items, before); return [{ id: item.id, name: item.name, before: Math.round(b.cost * 100), now: Math.round(a.cost * 100), price: Math.round(a.price * 100), missing: a.missing.length > 0 }] } catch { return [] }
   }).filter(r => r.now !== r.before).sort((a, b) => b.now - b.before - (a.now - a.before))
-  const prices = await tx.$queryRaw<CmvReport["prices"]>`WITH ${bounds(from, to)} SELECT p."ingredientId", to_char(m."createdAt" AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS "on", (p.total / p.quantity * 100)::float8 AS price, s.name AS supplier FROM "StockMovement" m JOIN "Purchase" p ON p.id = m."purchaseId" JOIN "Supplier" s ON s.id = p."supplierId", bounds
-    WHERE m.kind = 'receipt' AND m."createdAt" < hi AND m."createdAt" >= lo - interval '365 days' ORDER BY m.id`
   const { totals: result, gaps, rows: lines } = await statement(from, to, access, null, tx)
   const direct = lines.find(l => l.key === "cmv")?.children?.filter(c => c.link?.view === "bills").reduce((total, c) => total - c.cents, 0) ?? 0
-  return { from, to, totals, revenue: result.net, directCost: direct, suppliers, stations, changes, recipes, prices, gaps,
+  return { from, to, totals, revenue: result.net, directCost: direct, suppliers, stations, changes, recipes, gaps,
     ingredients: rows.map(({ returned: _r, category, ...r }) => ({ ...r, category: category ?? "Sem categoria" })) }
 }
 export { Prisma }

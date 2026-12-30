@@ -1,22 +1,24 @@
 import { db } from "./db.ts"
-import type { Prisma } from "../generated/prisma/client.ts"
+import { Prisma } from "../generated/prisma/client.ts"
 import type { MenuItem } from "../src/catalog.ts"
 import { channelItems } from "../src/channelPrices.ts"
 import type { MarketDetails } from "../src/marketplace.ts"
 import { prepare, type Choices, type Part } from "../src/recipes.ts"
 import { requirements } from "../src/stock.ts"
-import { share, type ProductReport, type ProductSales } from "../src/analysis.ts"
+import { share, sumFigures, sumProducts, type IngredientShare, type OrderGroup, type ProductAmounts, type ProductCell, type ProductDetail, type ProductPeriod, type ProductReport } from "../src/analysis.ts"
+import { countChoices } from "../src/financial/profitability.ts"
 import { currentMenu } from "./menu.ts"
 import { read, type Pricing } from "./crm/pricing.ts"
 
 type Tx = Prisma.TransactionClient
-type Sale = { id: string; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number }
+type Sale = { id: string; source: Row["source"]; type: OrderGroup["type"]; paid: number; refunded: number; courtesy: number; processing: number; unknownFees: number }
 type Used = { orderId: string; ingredientId: number; cost: number; uncosted: boolean }
 const cents = (value: Prisma.Decimal) => Math.round(value.toNumber() * 100)
 const batchSize = 300
+export type Range = { from: string; to: string }
 
 const select = {
-  id: true, source: true, total: true, menuVersion: true, canceledAt: true,
+  id: true, source: true, orderType: true, total: true, menuVersion: true, canceledAt: true,
   delivery: { select: { fee: true } }, pricing: { select: { data: true } }, marketplace: { select: { details: true } },
   lines: { orderBy: { position: "asc" }, select: { id: true, productId: true, name: true, quantity: true, choices: true, parts: true } },
 } satisfies Prisma.OrderSelect
@@ -107,11 +109,45 @@ const productKey = (line: Pick<Line, "productId" | "name">) => line.productId ??
  * Products of the orders whose payment was completed in the period. Reversed receipts never count.
  * An order belongs whole to the São Paulo day of its last receipt, with its refunds and costs, whenever those happened.
  */
-export async function productReport(from: string, to: string): Promise<ProductReport> {
-  return db.$transaction(tx => build(from, to, tx), { isolationLevel: "RepeatableRead", timeout: 60_000 })
+export async function productReport(from: string, to: string, compare: Range | null = null): Promise<ProductReport> {
+  return db.$transaction(tx => productReportIn(tx, { from, to }, compare), snapshot)
+}
+const snapshot = { isolationLevel: "RepeatableRead", timeout: 60_000 } as const
+
+export async function productReportIn(tx: Tx, range: Range, compare: Range | null, sales?: Sales): Promise<ProductReport> {
+  const { period } = sales ?? await readSales(tx, range), { items } = await currentMenu(tx), previous = compare && (await readSales(tx, compare)).period
+  // By creation, the day the customer first asked for it.
+  const first = await tx.$queryRaw<{ id: string; on: string }[]>`SELECT l."productId" AS id, to_char(min(o."createdAt") AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS "on"
+    FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE l."productId" IS NOT NULL AND o."canceledAt" IS NULL GROUP BY 1`
+  const sold = new Set(period.products.filter(row => row.units).map(row => row.id))
+  return { ...period, ...sumFigures(period.groups), previous, first: Object.fromEntries(first.map(row => [row.id, row.on])),
+    unsold: items.filter(item => item.availability === "active" && !sold.has(item.id)).map(({ id, name, category }) => ({ id, name, category })) }
 }
 
-async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
+/** One product with every ingredient behind its cost. Reads only the orders that have it, and gives the same row as the report. */
+export async function productDetail(id: string, range: Range, compare: Range | null): Promise<ProductDetail | null> {
+  return db.$transaction(async tx => {
+    const part = async (period: Range) => {
+      const { period: { products, cells }, ingredients } = await readSales(tx, period, id), row = products.find(p => p.id === id)
+      return { row, found: { from: period.from, to: period.to, amounts: sumProducts(row ? [row] : []), cells: cells.filter(c => c.id === id), ingredients } }
+    }
+    const now = await part(range), before = compare && await part(compare), item = (await currentMenu(tx)).items.find(i => i.id === id), row = now.row ?? before?.row
+    if (!item && !row) return null
+    return { id, name: item?.name ?? row!.name, category: item?.category ?? "", ...now.found, previous: before && before.found }
+  }, snapshot)
+}
+
+/** Rounds each part so that they add up to the rounded total. */
+function settled(values: number[]) {
+  let before = 0, given = 0
+  return values.map(value => { before += value; const part = Math.round(before) - given; given += part; return part })
+}
+export type Sales = { period: ProductPeriod; ingredients: IngredientShare[]; /** Units of each choice, by product and key of optionMargins. */ picks: Map<string, Map<string, number>> }
+type Use = Omit<IngredientShare, "id" | "name" | "unit">
+
+/** Sales of a period by product, channel and order type. With `product`, only its orders, and the ingredients of its cost. */
+export async function readSales(tx: Tx, { from, to }: Range, product?: string): Promise<Sales> {
+  const having = product === undefined ? Prisma.empty : Prisma.sql`AND EXISTS (SELECT FROM "OrderLine" l WHERE l."orderId" = o.id AND ${product.startsWith("name:") ? Prisma.sql`l."productId" IS NULL AND l.name = ${product.slice(5)}` : Prisma.sql`l."productId" = ${product}`})`
   const found = await tx.$queryRaw<(Sale & { complete: boolean; canceled: boolean })[]>`
     WITH bounds AS (
       SELECT ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo' AS lo,
@@ -126,27 +162,36 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
         (SELECT q."orderId" FROM "Payment" q, bounds WHERE q."reversedAt" IS NULL AND q."paidAt" >= lo AND q."paidAt" < hi)
       GROUP BY p."orderId"
     ), gifts AS (SELECT "orderId", sum(amount) AS amount FROM "Courtesy" WHERE "revokedAt" IS NULL GROUP BY 1)
-    SELECT o.id, round(coalesce(g.amount, 0) * 100)::float8 AS courtesy, round(r.processing * 100)::float8 AS processing, r.unknown::int AS "unknownFees", round(r.paid * 100)::float8 AS paid, round(r.refunded * 100)::float8 AS refunded, r.paid + coalesce(g.amount, 0) >= o.total AS complete,
+    SELECT o.id, o.source::text AS source, o."orderType" AS type, round(coalesce(g.amount, 0) * 100)::float8 AS courtesy, round(r.processing * 100)::float8 AS processing, r.unknown::int AS "unknownFees", round(r.paid * 100)::float8 AS paid, round(r.refunded * 100)::float8 AS refunded, r.paid + coalesce(g.amount, 0) >= o.total AS complete,
       o."canceledAt" IS NOT NULL AS canceled
     FROM receipts r JOIN "Order" o ON o.id = r."orderId" LEFT JOIN gifts g ON g."orderId" = o.id, bounds
-    WHERE r.at >= lo AND r.at < hi ORDER BY r.at, o.id`
-  const [online] = await tx.$queryRaw<{ orders: number; total: number }[]>`
-    SELECT count(*)::int AS orders, round(coalesce(sum(total), 0) * 100)::float8 AS total FROM "Order"
+    WHERE r.at >= lo AND r.at < hi ${having} ORDER BY r.at, o.id`
+  type Outside = Pick<OrderGroup, "source" | "type"> & { orders: number; total: number }
+  const online = product !== undefined ? [] : await tx.$queryRaw<Outside[]>`
+    SELECT source::text AS source, "orderType" AS type, count(*)::int AS orders, round(coalesce(sum(total), 0) * 100)::float8 AS total FROM "Order"
     WHERE "onlinePaid" AND "canceledAt" IS NULL
       AND "createdAt" >= ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo'
-      AND "createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`
+      AND "createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1, 2`
   // Given away whole, so without a receipt: outside the products, by the day of the gift.
-  const [free] = await tx.$queryRaw<{ orders: number; total: number }[]>`
-    SELECT count(DISTINCT c."orderId")::int AS orders, round(coalesce(sum(c.amount), 0) * 100)::float8 AS total FROM "Courtesy" c
+  const free = product !== undefined ? [] : await tx.$queryRaw<Outside[]>`
+    SELECT o.source::text AS source, o."orderType" AS type, count(DISTINCT c."orderId")::int AS orders, round(coalesce(sum(c.amount), 0) * 100)::float8 AS total FROM "Courtesy" c JOIN "Order" o ON o.id = c."orderId"
     WHERE c."revokedAt" IS NULL AND NOT EXISTS (SELECT FROM "Payment" p WHERE p."orderId" = c."orderId" AND p."reversedAt" IS NULL)
       AND c."createdAt" >= ${from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo'
-      AND c."createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`
+      AND c."createdAt" < (${to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' GROUP BY 1, 2`
   const sales = found.filter(sale => sale.complete)
-  const report: ProductReport = { from, to, products: [], orders: sales.length, received: 0, refunded: 0, fees: 0,
-    unpriced: { orders: 0, total: 0 }, looseCost: 0, partial: found.filter(sale => !sale.complete && !sale.canceled).length, online, free,
-    processing: { total: sales.reduce((sum, sale) => sum + sale.processing, 0), unknown: sales.reduce((sum, sale) => sum + sale.unknownFees, 0) } }
+  const groups = new Map<string, OrderGroup & { processing: { total: number; unknown: number } }>()
+  const groupOf = ({ source, type }: Pick<OrderGroup, "source" | "type">) => {
+    const key = source + "|" + type, old = groups.get(key)
+    if (old) return old
+    const group = { source, type, ...sumFigures([]), processing: { total: 0, unknown: 0 } }
+    groups.set(key, group)
+    return group
+  }
+  for (const sale of found) if (!sale.complete && !sale.canceled) groupOf(sale).partial++
+  for (const { orders, total, ...place } of online) groupOf(place).online = { orders, total }
+  for (const { orders, total, ...place } of free) groupOf(place).free = { orders, total }
 
-  const ingredients = await tx.ingredient.findMany({ select: { id: true, key: true, unitCost: true, mergedIntoId: true } })
+  const ingredients = await tx.ingredient.findMany({ select: { id: true, key: true, name: true, unit: true, unitCost: true, mergedIntoId: true } })
   const byId = new Map(ingredients.map(row => [row.id, row]))
   const byKey = new Map(ingredients.map(row => [row.key, row]))
   // Orders keep the ingredient they were sold with. After a merge both names are the same stock row.
@@ -159,8 +204,8 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
     return row && byId.get(merged(row.id))
   }
 
-  const rows = new Map<string, ProductSales>()
-  const names = new Map((await currentMenu(tx)).items.map(item => [item.id, item.name]))
+  const cells = new Map<string, ProductCell>(), names = new Map<string, string>(), uses = new Map<string, Use & { id: number }>(), picks: Sales["picks"] = new Map()
+  const listed = new Map((await currentMenu(tx)).items.map(item => [item.id, item]))
   const menus = new Menus(tx)
   for (let start = 0; start < sales.length; start += batchSize) {
     const batch = sales.slice(start, start + batchSize)
@@ -179,8 +224,11 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
     const usedBy = new Map<string, Used[]>()
     for (const row of movements) usedBy.set(row.orderId, [...usedBy.get(row.orderId) ?? [], row])
 
-    for (const { id, paid, refunded, courtesy } of batch) {
-      const order = orders.get(id)!
+    for (const { id, paid, refunded, courtesy, processing, unknownFees } of batch) {
+      const order = orders.get(id)!, place = { source: order.source, type: order.orderType as OrderGroup["type"] }, report = groupOf(place)
+      report.orders++
+      report.processing.total += processing
+      report.processing.unknown += unknownFees
       const total = cents(order.total)
       const canceled = !!order.canceledAt
       report.received += paid
@@ -207,12 +255,16 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
       report.fees -= reversals.at(-1)!
 
       const targets = order.lines.map((line, i) => {
-        const key = productKey(line)
-        let row = rows.get(key)
-        if (!row) rows.set(key, row = { id: key, name: line.name, units: 0, canceled: 0, gross: 0, discounts: 0, reversals: 0,
-          recorded: 0, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0 })
+        const key = productKey(line), cell = [key, place.source, place.type].join("|")
+        let row = cells.get(cell)
+        if (!row) cells.set(cell, row = { id: key, ...place, ...sumProducts([]) })
         // Sales come in payment order, so an archived product keeps its latest name.
-        row.name = names.get(key) ?? line.name
+        const item = listed.get(key)
+        names.set(key, item?.name ?? line.name)
+        if (item && !canceled) for (const [choice, count] of countChoices(item, (line.choices ?? {}) as Choices)) {
+          const taken = picks.get(key) ?? new Map<string, number>()
+          picks.set(key, taken.set(choice, (taken.get(choice) ?? 0) + count * line.quantity))
+        }
         row[canceled ? "canceled" : "units"] += line.quantity
         row.gross += values[i]
         row.discounts += discounts[i]
@@ -220,18 +272,30 @@ async function build(from: string, to: string, tx: Tx): Promise<ProductReport> {
         if (approximate) row.approximateUnits += line.quantity
         return row
       })
-      report.looseCost += addCosts(order, targets, usedBy.get(id) ?? [], resolve, merged)
+      const note = (line: Line, id: number, use: Use) => {
+        if (product === undefined || productKey(line) !== product) return
+        const key = id + (use.packaging ? "p" : ""), old = uses.get(key)
+        uses.set(key, old ? { ...old, quantity: old.quantity + use.quantity, cost: old.cost + use.cost, estimated: old.estimated + use.estimated, missing: old.missing || use.missing } : { id, ...use })
+      }
+      report.looseCost += addCosts(order, targets, usedBy.get(id) ?? [], resolve, merged, note)
     }
   }
-  report.looseCost = Math.round(report.looseCost)
-  report.products = [...rows.values()].map(row => ({ ...row, recorded: Math.round(row.recorded), estimated: Math.round(row.estimated) }))
+  // Costs are rounded once for each product. Its channels share that total, so every filter and file adds up to the same figure.
+  const byProduct = new Map<string, ProductCell[]>()
+  for (const cell of cells.values()) byProduct.set(cell.id, [...byProduct.get(cell.id) ?? [], cell])
+  for (const list of byProduct.values()) for (const key of ["recorded", "estimated", "packaging"] as const) settled(list.map(cell => cell[key])).forEach((value, i) => { list[i][key] = value })
+  const loose = [...groups.values()]
+  settled(loose.map(group => group.looseCost)).forEach((value, i) => { loose[i].looseCost = value })
+  const products = [...byProduct].map(([id, list]) => ({ id, name: names.get(id)!, category: listed.get(id)?.category ?? "", ...sumProducts(list) }))
     .sort((a, b) => b.units - a.units || a.name.localeCompare(b.name, "pt-BR"))
-  return report
+  const spent = [...uses.values()].sort((a, b) => b.cost - a.cost), costs = settled(spent.map(use => use.cost)), guesses = settled(spent.map(use => use.estimated))
+  return { period: { from, to, products, cells: [...cells.values()], groups: loose }, picks,
+    ingredients: spent.map((use, i) => ({ ...use, name: byId.get(use.id)!.name, unit: byId.get(use.id)!.unit, quantity: Math.round(use.quantity * 1000) / 1000, cost: costs[i], estimated: guesses[i] })) }
 }
 
 type Cost = { id: number; unitCost: Prisma.Decimal }
 /** Shares the order's stock cost among its lines by recipe quantity. Returns the cost no line accounts for. */
-function addCosts(order: Row, targets: ProductSales[], used: Used[], resolve: (ref: string) => Cost | undefined, merged: (id: number) => number) {
+function addCosts(order: Row, targets: ProductAmounts[], used: Used[], resolve: (ref: string) => Cost | undefined, merged: (id: number) => number, note: (line: Line, id: number, use: Use) => void) {
   const recorded = new Map<number, { cost: number; uncosted: boolean }>()
   for (const row of used) {
     const id = merged(row.ingredientId)
@@ -239,14 +303,14 @@ function addCosts(order: Row, targets: ProductSales[], used: Used[], resolve: (r
     recorded.set(id, { cost: (old?.cost ?? 0) + row.cost, uncosted: row.uncosted || !!old?.uncosted })
   }
   const needs = order.lines.map(line => {
-    const need = new Map<number, number>()
+    const need = new Map<number, number>(), boxes = new Map<number, number>(), parts = Array.isArray(line.parts) ? line.parts as Part[] : []
     let missing = false
-    for (const [ref, amount] of requirements([{ quantity: line.quantity, parts: Array.isArray(line.parts) ? line.parts as Part[] : [] }])) {
+    for (const [list, only] of [[need, parts], [boxes, parts.filter(part => part.packaging)]] as const) for (const [ref, amount] of requirements([{ quantity: line.quantity, parts: only }])) {
       const item = resolve(ref)
-      if (item) need.set(item.id, (need.get(item.id) ?? 0) + amount)
+      if (item) list.set(item.id, (list.get(item.id) ?? 0) + amount)
       else missing = true
     }
-    return { need, missing: missing || !need.size }
+    return { need, boxes, missing: missing || !need.size }
   })
   const totals = new Map<number, number>()
   for (const { need } of needs) for (const [id, amount] of need) totals.set(id, (totals.get(id) ?? 0) + amount)
@@ -256,15 +320,22 @@ function addCosts(order: Row, targets: ProductSales[], used: Used[], resolve: (r
     let estimated = false
     for (const [id, amount] of needs[i].need) {
       const own = recorded.get(id)
-      if (own && own.cost !== 0) row.recorded += own.cost * amount / totals.get(id)!
-      if (own && !own.uncosted) continue
       // A canceled order that never left the kitchen used nothing.
       if (!own && order.canceledAt) continue
-      const now = resolve("#" + id)!.unitCost.toNumber()
-      if (now > 0 && !(own && own.cost !== 0)) {
-        row.estimated += amount / 1000 * now * 100
-        estimated = true
-      } else missing = true
+      const kept = own && own.cost !== 0 ? own.cost * amount / totals.get(id)! : 0
+      let guess = 0, gap = false
+      if (!own || own.uncosted) {
+        const now = resolve("#" + id)!.unitCost.toNumber()
+        if (now > 0 && !kept) guess = amount / 1000 * now * 100
+        else gap = true
+      }
+      row.recorded += kept
+      row.estimated += guess
+      if (guess) estimated = true
+      if (gap) missing = true
+      const box = (needs[i].boxes.get(id) ?? 0) / amount
+      row.packaging += (kept + guess) * box
+      for (const [part, packaging] of [[1 - box, false], [box, true]] as const) if (part > 0) note(line, id, { packaging, quantity: amount / 1000 * part, cost: (kept + guess) * part, estimated: guess * part, missing: gap })
     }
     if (order.canceledAt) continue
     if (estimated) row.estimatedUnits += line.quantity

@@ -63,7 +63,7 @@ test("product contribution keeps sale prices and costs, and flags what it cannot
     const first = await saveOrder(await sale(2), audit, false)
     await pay(first.id); await cook(first.id); await finish(first.id); await date(first.id, "2025-03-01")
     const recorded = (await one("2025-03-01")).burger!
-    assert.deepEqual({ ...recorded, name: "" }, { id: burger.id, name: "", units: 2, canceled: 0, gross: price * 2, discounts: 0, reversals: 0,
+    assert.deepEqual({ ...recorded, name: "" }, { id: burger.id, name: "", category: burger.category, packaging: 0, units: 2, canceled: 0, gross: price * 2, discounts: 0, reversals: 0,
       recorded: Math.round(burgerCost * 2), estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0 })
 
     // 2. Later ingredient and menu prices never rewrite that sale.

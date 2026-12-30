@@ -1,19 +1,24 @@
 import writeExcelFile from "write-excel-file/node"
-import { ingredientCost, grossContribution, margin, netSales } from "../../src/analysis.ts"
+import { changeOf, channelRows, grossContribution, ingredientCost, lowMargin, margin, netSales, perUnit, scopedProducts, type ProductPeriod, type ProductSales, type ProductScope } from "../../src/analysis.ts"
 import { toCsv } from "../../src/csv.ts"
 import { billStates, movementKinds, monthEnd, monthName, monthStart, resultLines } from "../../src/financial/model.ts"
 import { dimensions, reportNames, targetKinds, type Dimension, type ReportCell, type ReportColumn, type ReportName, type ReportTable, type ResultRow } from "../../src/financial/reports.ts"
 import { dateLabel, financialDate } from "../../src/finance.ts"
 import type { Access, Permission } from "../../src/permissions.ts"
-import { sourceLabels } from "../../src/ticketLabels.ts"
+import { estimateCost } from "../../src/stock.ts"
+import { recipeRows } from "../../src/financial/profitability.ts"
+import { sourceLabels, typeLabels } from "../../src/ticketLabels.ts"
 import { db } from "../db.ts"
 import { creditAccounts } from "../payments/credit.ts"
 import { allReceivables } from "../payments/receivables.ts"
+import { currentMenu } from "../menu.ts"
 import { productReport } from "../profit.ts"
 import { check, date, dayOf, today, units, type Operator } from "./common.ts"
 import { installmentPage, type BillFilter } from "./bills.ts"
 import { cashFlow } from "./cashflow.ts"
 import { cmvReport } from "./cmv.ts"
+import { lossReport } from "./losses.ts"
+import { costItems, priceReport } from "./prices.ts"
 import { marginReport } from "./margins.ts"
 import { movementPage } from "./movements.ts"
 import { budget } from "./planning.ts"
@@ -22,14 +27,31 @@ import { inSnapshot, resultReport } from "./result.ts"
 
 /** What each report shows, so exporting never reveals more than the screens do. */
 export const reportNeeds: Record<ReportName, Permission[]> = { expenses: ["finance.view"], income: ["finance.view"], payable: ["finance.view"], receivable: ["finance.view"], statement: ["finance.balances"], flow: ["finance.view", "finance.balances"], result: ["finance.results"], cmv: ["finance.costs"], purchases: ["finance.purchases"],
-  fees: ["payments.fees"], reconciliation: ["finance.reconcile"], credit: ["credit.view"], margins: ["finance.results"], products: ["finance.results", "finance.costs"], budget: ["finance.budgets"], adjustments: ["finance.balances"], closing: ["finance.close"] }
+  fees: ["payments.fees"], reconciliation: ["finance.reconcile"], credit: ["credit.view"], margins: ["finance.results"], products: ["finance.results", "finance.costs"], lowMargin: ["finance.results", "finance.costs"], channels: ["finance.results", "finance.costs"], composition: ["finance.costs"], prices: ["finance.costs"], affected: ["finance.costs"], losses: ["finance.costs"], budget: ["finance.budgets"], adjustments: ["finance.balances"], closing: ["finance.close"] }
 export const allowedReport = (access: Access, name: ReportName) => access["finance.export"] && reportNeeds[name].every(p => access[p])
 
 const col = (title: string, type: ReportColumn["type"] = "text"): ReportColumn => ({ title, type })
 const max = 50_000
-type Built = { columns: ReportColumn[]; rows: ReportCell[][]; notes?: string[]; sum?: number[] }
+type Built = { columns: ReportColumn[]; rows: ReportCell[][]; notes?: string[]; sum?: number[]; filters?: string[] }
+/** Choices of the product screens, so a file has the rows that were on screen. */
+export type Narrowed = ProductScope & { compare?: { from: string; to: string } }
+const tenth = (value: number | null | undefined) => value == null ? null : Math.round(value * 1000) / 10
+const productColumns = [col("Produto"), col("Categoria"), col("Quantidade", "number"), col("Vendas brutas", "money"), col("Descontos", "money"), col("Devoluções", "money"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Embalagens", "money"), col("Custo estimado, dentro dos anteriores", "money"), col("Contribuição bruta", "money"),
+  col("Margem %", "percent"), col("Preço médio", "money"), col("Custo médio", "money"), col("Contribuição por unidade", "money"), col("Mudança da margem (p.p.)", "percent"), col("Unidades com custo estimado", "number"), col("Unidades sem custo completo", "number")]
+function productRow(p: ProductSales, before: ProductSales | undefined): ReportCell[] {
+  const unit = perUnit(p), cents = (value: number | null | undefined) => value == null ? null : Math.round(value)
+  return [p.name, p.category, p.units, p.gross, p.discounts, p.reversals, netSales(p), ingredientCost(p) - p.packaging, p.packaging, p.estimated, grossContribution(p), tenth(margin(p)), cents(unit?.price), cents(unit?.cost), cents(unit?.contribution), tenth(changeOf(p, before)?.margin), p.estimatedUnits, p.missingUnits]
+}
+const scopeNotes = ["Contribuição bruta: vendas líquidas menos ingredientes e embalagens. Não é lucro líquido: taxas, entregadores, equipe, aluguel e impostos ficam de fora.", "Pedidos pela data do último pagamento. Descontos e devoluções são divididos pelo valor dos itens. Taxas de entrega ficam no pedido.",
+  "Custo registrado na data do consumo. O estimado usa o custo de hoje, porque a venda não tem o dela. Sem custo completo, a margem fica em branco e a contribuição é o máximo possível."]
+async function products(from: string, to: string, { compare, ...scope }: Narrowed, keep: (row: ProductSales) => boolean = () => true): Promise<Built> {
+  const report = await productReport(from, to, compare ?? null), before = new Map(report.previous ? scopedProducts(report.previous as ProductPeriod, scope).map(row => [row.id, row]) : [])
+  const filters = [scope.source && "Canal: " + sourceLabels[scope.source], scope.type && "Tipo: " + typeLabels[scope.type], scope.category && "Categoria: " + scope.category, compare && `Comparado com ${dateLabel(compare.from)} a ${dateLabel(compare.to)}`].filter(f => typeof f === "string")
+  return { columns: productColumns, rows: scopedProducts(report, scope).filter(keep).map(p => productRow(p, before.get(p.id))), sum: [2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17], filters,
+    notes: [...scopeNotes, ...(report.unpriced.orders ? [`${report.unpriced.orders} pedidos sem preço por produto ficaram de fora: ${br(report.unpriced.total)}.`] : []), ...(report.online.orders ? [`${report.online.orders} pedidos pagos no iFood ficaram de fora: ${br(report.online.total)}.`] : [])] }
+}
 
-const build: Record<ReportName, (from: string, to: string, who: Operator, by: Dimension, account?: string) => Promise<Built>> = {
+const build: Record<ReportName, (from: string, to: string, who: Operator, by: Dimension, account?: string, narrowed?: Narrowed) => Promise<Built>> = {
   async expenses(from, to, who) { return bySplit(from, to, who, false) },
   async income(from, to, who) {
     const built = await bySplit(from, to, who, true)
@@ -83,10 +105,42 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
     return { columns: [col(dimensions[by]), col("Pedidos", "number"), col("Vendas", "money"), col("Devoluções", "money"), col("Ingredientes", "money"), col("Taxas", "money"), col("Entregadores", "money"), col("Contribuição", "money"), col("Contribuição %", "percent"), col("Pedidos sem custo completo", "number")],
       rows: r.rows.map(m => [m.name, m.orders, m.gross, m.refunds, m.ingredients, m.fees, m.couriers, m.contribution, m.gross - m.refunds > 0 ? Math.round(m.contribution / (m.gross - m.refunds) * 1000) / 10 : null, m.missing]), sum: [1, 2, 3, 4, 5, 6, 7, 9], notes: ["Despesas fixas não são rateadas entre pedidos.", ...(r.more ? ["Só as 500 primeiras linhas."] : [])] }
   },
-  async products(from, to) {
-    const { products } = await productReport(from, to)
-    return { columns: [col("Produto"), col("Quantidade", "number"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Contribuição", "money"), col("Margem %", "percent"), col("Unidades com custo estimado", "number"), col("Unidades sem custo completo", "number")], rows: products.map(p => { const share = margin(p); return [p.name, p.units, netSales(p), ingredientCost(p), grossContribution(p), share === null ? null : Math.round(share * 1000) / 10, p.estimatedUnits, p.missingUnits] }), sum: [1, 2, 3, 4],
-      notes: ["Descontos e devoluções são divididos pelo valor dos itens. Taxas e entregas ficam no pedido."] }
+  products: (from, to, _who, _by, _account, narrowed = {}) => products(from, to, narrowed),
+  async lowMargin(from, to, _who, _by, _account, narrowed = {}) {
+    const built = await products(from, to, narrowed, row => { const share = margin(row); return grossContribution(row) < 0 || share !== null && share < lowMargin })
+    return { ...built, rows: built.rows.sort((a, b) => Number(a[11] ?? -1e9) - Number(b[11] ?? -1e9)), notes: [`Margem abaixo de ${lowMargin * 100}% ou prejuízo. Produtos sem custo completo só entram com prejuízo certo.`, ...scopeNotes] }
+  },
+  async channels(from, to, _who, _by, _account, narrowed = {}) {
+    const report = await productReport(from, to), { source: _s, compare: _c, ...scope } = narrowed, whole = !scope.category && !scope.product
+    return { columns: [col("Canal"), col("Pedidos", "number"), col("Unidades", "number"), col("Vendas brutas", "money"), col("Descontos", "money"), col("Devoluções", "money"), col("Vendas líquidas", "money"), col("Ingredientes", "money"), col("Embalagens", "money"), col("Contribuição bruta", "money"), col("Margem dos produtos com custo completo %", "percent"), col("Preço médio", "money"), col("Taxas de pagamento conhecidas", "money"), col("Recebimentos sem taxa cadastrada", "number"), col("Unidades sem custo completo", "number")],
+      rows: channelRows(report, scope).map(({ source, amounts: a, known, figures: f }) => [sourceLabels[source], f.orders, a.units, a.gross, a.discounts, a.reversals, netSales(a), ingredientCost(a) - a.packaging, a.packaging, grossContribution(a), tenth(known.margin), a.units ? Math.round(netSales(a) / a.units) : null, whole ? f.processing?.total ?? null : null, whole ? f.processing?.unknown ?? null : null, a.missingUnits]),
+      sum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14], notes: [...scopeNotes, "Taxas de pagamento são do pedido e ficam fora da contribuição. A comissão do iFood não é registrada no Primos, por isso não aparece."] }
+  },
+  async composition(from, to) {
+    const { stock, items } = await inSnapshot(async tx => ({ ...await costItems(tx), items: (await currentMenu(tx)).items }))
+    const rows = items.filter(i => i.availability !== "archived").flatMap(item => {
+      try {
+        const { parts, price, cost, missing } = estimateCost(item, items, stock)
+        return recipeRows(parts, stock).map((r): ReportCell[] => [item.name, r.name, r.packaging ? "Embalagem" : "Ingrediente", r.quantity, r.unit, r.unitCost, r.unitCost === null ? null : Math.round(r.unitCost * r.quantity * 1e4) / 1e4, r.unitCost === null || missing.length || !cost ? null : tenth(r.unitCost * r.quantity / cost), Math.round(price * 100), missing.length ? null : Math.round(cost * 100)])
+      } catch { return [] }
+    })
+    return { columns: [col("Produto"), col("Ingrediente"), col("Tipo"), col("Quantidade", "number"), col("Unidade"), col("Custo por unidade de medida (R$)", "number"), col("Custo no produto (R$)", "number"), col("% do custo", "percent"), col("Preço normal", "money"), col("Custo total", "money")], rows,
+      notes: [`Receita e custo médio de hoje, com as opções comuns e a embalagem. Não depende do período escolhido (${dateLabel(from)} a ${dateLabel(to)}).`, "Em branco: ingrediente sem custo cadastrado."] }
+  },
+  async prices(from, to) {
+    const r = await inSnapshot(tx => priceReport(tx, from, to))
+    return { columns: [col("Ingrediente"), col("Unidade"), col("Preço anterior (R$)", "number"), col("Data anterior", "date"), col("Fornecedor anterior"), col("Último preço (R$)", "number"), col("Data", "date"), col("Fornecedor"), col("Mudança %", "percent"), col("Custo médio do estoque (R$)", "number"), col("Produtos afetados", "number"), col("Impacto estimado por mês", "money")],
+      rows: r.ingredients.map(i => [i.name + (i.made ? " · feito aqui" : ""), i.unit, exact(i.previous?.price), i.previous?.on ?? null, i.previous?.supplier ?? "", exact(i.latest.price), i.latest.on, i.latest.supplier, tenth(i.change), exact(i.average), i.made ? null : i.products.length, i.made || i.change === null ? null : i.monthly]), sum: [11], notes: priceNotes(r) }
+  },
+  async affected(from, to) {
+    const r = await inSnapshot(tx => priceReport(tx, from, to))
+    return { columns: [col("Produto"), col("Ingrediente"), col("Mudança do preço %", "percent"), col("Impacto por unidade na receita comum (R$)", "number"), col("Unidades em 30 dias", "number"), col("Impacto estimado por mês", "money")],
+      rows: r.ingredients.filter(i => i.change).flatMap(i => i.products.map((p): ReportCell[] => [p.name, i.name, tenth(i.change), exact(p.perUnit), p.units, p.monthly])).sort((a, b) => String(a[0]).localeCompare(String(b[0]), "pt-BR")), sum: [5], notes: [...priceNotes(r), "Impacto por unidade em branco: o ingrediente só entra em alguma opção ou adicional."] }
+  },
+  async losses(from, to, _who, _by, _account, { compare } = {}) {
+    const r = await inSnapshot(tx => lossReport(tx, from, to, compare ?? { from, to }))
+    return { columns: [col("Ingrediente"), col("Situação"), col("Quantidade", "number"), col("Unidade"), col("Valor", "money"), col("Registros", "number")], rows: [...r.ingredients.filter(i => i.count).map((i): ReportCell[] => [i.name, "Perda registrada", i.quantity, i.unit, i.cents, i.count]), ...r.differences.map((i): ReportCell[] => [i.name, "Contagem e ajustes", i.quantity, i.unit, i.cents, i.count])], sum: [4],
+      notes: ["Pelo custo médio na data. Contagens e ajustes não são perdas registradas: positivo faltou, negativo sobrou.", ...(r.uncosted ? [`${r.uncosted} perdas de ingredientes sem custo cadastrado.`] : [])] }
   },
   async budget(from, _to, who) {
     const { rows, month } = await inSnapshot(tx => budget(monthStart(from), who.access, tx))
@@ -104,6 +158,9 @@ const build: Record<ReportName, (from: string, to: string, who: Operator, by: Di
       rows: rows.map(r => [dayOf(r.month).slice(0, 7).split("-").reverse().join("/"), r.actor, dayOf(r.createdAt), t(r, "net"), t(r, "cmv"), t(r, "contribution"), t(r, "fixed"), t(r, "result"), t(r, "funds"), t(r, "payable"), t(r, "stock"), (r.warnings as unknown[]).length, r.reopenedAt ? "Reaberto · " + r.reopenReason : "Fechado"]), notes: ["Valores como estavam no fechamento."] }
   },
 }
+/** Centavos with fractions as reais, with enough places for a gram. */
+const exact = (cents: number | null | undefined) => cents == null ? null : Math.round(cents * 1e4) / 1e6
+const priceNotes = (r: Awaited<ReturnType<typeof priceReport>>) => [`Estimativa: a diferença de preço vezes o que os pedidos de ${dateLabel(r.window.from)} a ${dateLabel(r.window.to)} usaram, com as receitas de preparo de hoje.`, "Preço anterior: a última compra antes do período ou, sem ela, a primeira dentro dele. Inclui frete e desconto do pedido de compra. Compras devolvidas por inteiro ficam de fora.", "O preço da compra não é o custo médio do estoque, que mistura várias compras."]
 const br = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\u00a0/g, " ")
 const gapNotes = (g: Partial<import("../../src/financial/reports.ts").ResultGaps>) => [g.openPeriod && "O período ainda não terminou.", g.withoutStock && `${g.withoutStock} pedidos sem consumo no estoque.`, g.uncosted && `${g.uncosted} movimentos de estoque sem custo.`, g.unrated && `${g.unrated} entregas sem valor de entregador.`, g.unknownFees && `${g.unknownFees} recebimentos sem taxa cadastrada.`,
   g.estimatedBills && `${g.estimatedBills} contas com valor estimado.`, g.unbilled && `${g.unbilled} compras sem conta a pagar.`, g.untracked && `${g.untracked} ingredientes sem controle de estoque.`, g.personnel && "Despesas com pessoal não incluídas: sem permissão."].filter(n => typeof n === "string")
@@ -119,10 +176,10 @@ async function open(filter: BillFilter, who: Operator): Promise<Built> {
     notes: ["Posição de hoje.", ...(hidden ? ["Despesas com pessoal não incluídas: sem permissão."] : [])] }
 }
 
-export async function reportTable(name: ReportName, from: string, to: string, who: Operator, by: Dimension = "source", account?: string): Promise<ReportTable> {
+export async function reportTable(name: ReportName, from: string, to: string, who: Operator, by: Dimension = "source", account?: string, narrowed?: Narrowed): Promise<ReportTable> {
   check(allowedReport(who.access, name), "Sua função não permite exportar este relatório.")
-  const { columns, rows, notes = [], sum = [] } = await build[name](from, to, who, by, account)
-  const filters = [name === "margins" && "Por " + dimensions[by].toLowerCase(), account && "Conta: " + ((await db.paymentAccount.findUnique({ where: { id: account } }))?.name ?? account)].filter(f => typeof f === "string")
+  const { columns, rows, notes = [], sum = [], filters: chosen = [] } = await build[name](from, to, who, by, account, narrowed)
+  const filters = [...chosen, name === "margins" && "Por " + dimensions[by].toLowerCase(), account && "Conta: " + ((await db.paymentAccount.findUnique({ where: { id: account } }))?.name ?? account)].filter(f => typeof f === "string")
   const total = (i: number) => rows.reduce((a, r) => a + (typeof r[i] === "number" ? r[i] : 0), 0)
   return { name, title: reportNames[name], from, to, generatedAt: new Date().toISOString(), filters, columns, rows, notes, totals: sum.length ? columns.map((_, i) => sum.includes(i) ? total(i) : i === 0 ? "Total" : null) : null }
 }
