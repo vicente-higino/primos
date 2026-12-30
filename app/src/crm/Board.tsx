@@ -13,7 +13,7 @@ import { openCrm, type Group } from "./sections"
 type Section = CustomerSection | PromotionSection
 
 /** Frame of Clientes and Promoções: groups, their sections, the message after a change. `start` is a section another screen asked for. */
-export default function Board<Key extends Section>({ title, name, groups, show, access, start, leave }: { title: string; name: string; groups: Group<Key>[]; show: Record<Key, () => ReactNode>; access: Access; start?: { section: Section; focus?: Focus }; leave: (section: Section, focus?: Focus) => void }) {
+export default function Board<Key extends Section>({ title, name, groups, show, access, start, leave, menu }: { title: string; name: string; groups: Group<Key>[]; show: Record<Key, () => ReactNode>; access: Access; start?: { section: Section; focus?: Focus }; leave: (section: Section, focus?: Focus) => void; menu?: () => void }) {
   const { online, clock } = useLive()
   const shown = openCrm(groups, access), keys: Section[] = shown.flatMap(g => g.sections.map(s => s.key))
   const [chosen, setSection] = useHistoryState<Section>(name, start?.section ?? keys[0], (value): value is Section => keys.some(k => k === value)), section = keys.includes(chosen) ? chosen : keys[0]
@@ -29,7 +29,7 @@ export default function Board<Key extends Section>({ title, name, groups, show, 
   }
   if (!section || !group) return <Notice severity="info">Sua função não abre nenhuma parte desta tela.</Notice>
   if (!lists) return failed ? <Notice severity="error">{problem || `Falha ao abrir ${title}.`} <Button onClick={() => setRefresh(refresh + 1)}>Tentar novamente</Button></Notice> : online ? <Loading page>Carregando {title.toLocaleLowerCase("pt-BR")}…</Loading> : <Empty>Aguarde a conexão.</Empty>
-  return <CrmContext value={{ access, lists, refresh, focus: visit.focus, open, changed: text => { setRefresh(n => n + 1); if (text) setMessage(text) } }}><div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
+  return <CrmContext value={{ access, lists, refresh, focus: visit.focus, open, menu, changed: text => { setRefresh(n => n + 1); if (text) setMessage(text) } }}><div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     <PageHeading title={title} className="print:hidden" help={<HelpButton place={(name === "clientes" ? "customers/" : "promotions/") + section} />}><Button disabled={!online} onClick={() => { setMessage(""); setRefresh(refresh + 1) }}>Atualizar</Button></PageHeading>
     <FilterGroup label={"Áreas de " + title} className="mb-3 print:hidden">{shown.map(g => <FilterButton key={g.label} pressed={g === group} onClick={() => { if (g !== group) open(g.sections[0].key) }}>{g.label}</FilterButton>)}</FilterGroup>
     {group.sections.length > 1 && <nav aria-label={group.label} className="mb-4 flex flex-wrap gap-x-1 border-0 border-b border-solid border-rule print:hidden">{group.sections.map(s => <Button key={s.key} variant="text" aria-current={s.key === section ? "page" : undefined} className={`rounded-none px-3 ${s.key === section ? "text-accent shadow-[inset_0_-3px_var(--color-accent)]" : "text-muted"}`} onClick={() => open(s.key)}>{s.label}</Button>)}</nav>}

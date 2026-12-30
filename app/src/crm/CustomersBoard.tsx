@@ -5,6 +5,8 @@ import Contact from "./Contact"
 import type { CustomerSection, Focus, PromotionSection } from "./context"
 import Duplicates from "./Duplicates"
 import Insights from "./Insights"
+import LoyaltyResults from "./LoyaltyResults"
+import Opportunities from "./Opportunities"
 import Overview from "./Overview"
 import People from "./People"
 import Programs from "./Programs"
@@ -24,14 +26,16 @@ const show: Record<CustomerSection, () => ReactNode> = {
   segments: () => <SegmentList />,
   tags: () => <TagsPanel />,
   insights: () => <Insights />,
+  opportunities: () => <Opportunities />,
   loyalty: () => <Programs />,
   rewards: () => <Rewards />,
   referrals: () => <Referrals />,
+  loyaltyResults: () => <LoyaltyResults />,
   contact: () => <Contact />,
   reviews: () => <Reviews />,
   history: () => <EventHistory />,
 }
-export type BoardProps = { access: Access; start?: { section: CustomerSection | PromotionSection; focus?: Focus }; leave: (section: CustomerSection | PromotionSection, focus?: Focus) => void }
+export type BoardProps = { access: Access; start?: { section: CustomerSection | PromotionSection; focus?: Focus }; leave: (section: CustomerSection | PromotionSection, focus?: Focus) => void; menu?: () => void }
 export default function CustomersBoard(props: BoardProps) {
   return <Board title="Clientes" name="clientes" groups={customerGroups} show={show} {...props} />
 }

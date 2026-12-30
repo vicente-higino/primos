@@ -1,3 +1,4 @@
+import type { SuggestionRules } from "./crm/suggest"
 import type { BulkEdit, MenuReview } from "./menuChanges"
 import type { MarketSummary } from "./marketplace"
 import type { OnlineSummary } from "./store/admin"
@@ -481,6 +482,8 @@ export function searchOrders(query: string, offset: number, signal: AbortSignal)
   return request<{ orders: RestaurantOrder[]; more: boolean }>("/api/orders/search", { method: "POST", signal, body: JSON.stringify({ query, offset }) })
 }
 
+/** What goes with what, read before an order starts. Off unless a manager turned it on. */
+export const suggestionRules = (signal?: AbortSignal) => request<SuggestionRules>("/api/crm/suggestions", { signal })
 /** Ids of the products in most orders lately, most frequent first, and the combinations to offer. */
 export function frequentProducts(signal?: AbortSignal) {
   return request<{ products: string[] } & MenuShortcuts>("/api/menu/frequent", { signal })

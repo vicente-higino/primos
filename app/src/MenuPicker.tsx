@@ -231,7 +231,7 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
 
 type Page = "menu" | "cart" | "details" | "checkout" | "aside"
 
-export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, benefits, combinations, aside }: {
+export function MenuPicker({ packed, note, title, submitLabel, lines, update, newId, menuItems, startDetails, children, close, summary, detailsOnly, total, issue, fee, saving, unconfirmed = false, blocked, notice, receiveLabel, checkout, frequent = [], flags = [], cartNotice, suggestion, together, benefits, combinations, aside }: {
   /** Something to read while keying in the order: a column of its own on wide screens, a page on the others. count: what arrived since it opened. */
   aside?: { title: string; content: ReactNode; count: number }
   /** Combinations offered above Mais pedidos. add puts one in the order and returns its first line. */
@@ -248,6 +248,8 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   cartNotice?: ReactNode
   /** Shown while the order has no items, such as a customer's last orders. */
   suggestion?: ReactNode
+  /** Up to three products that go with the order, under its items. A tap adds one as the menu does. */
+  together?: MenuItem[]
   /** Offers and balances, under the items. Absent while the restaurant has none in force. */
   benefits?: ReactNode
   /** Last step before saving, such as Recebimento for deliveries. Its issue keeps the order from being saved. */
@@ -515,6 +517,11 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
             {open && <Options expanded flag={flag} menuItems={menuItems} line={line} update={replace} />}
           </section>
         })}
+        {!!together?.length && !missingLine && <div role="group" aria-label="Combina com este pedido" className="border-0 border-t-2 border-solid border-ok py-3">
+          <span className="font-semibold">Combina com este pedido</span>
+          <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-2">{together.map(item => { const { changes, same } = addition({ item })
+            return <Button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)} className="min-h-12 justify-between gap-2 text-left leading-tight"><span>+ {item.name}</span><small className="shrink-0 font-normal text-muted">{prepare(item, changes, true, menuItems).missing.length > 0 && "a partir de "}{money(prepare(item, changes, true, menuItems).price)}</small></Button> })}</div>
+        </div>}
         {note && lines.length > 0 && <Field className="border-0 border-t-2 border-solid border-ok pt-3" multiline minRows={2} maxRows={4}
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
             {note.value && <small className="font-normal tabular-nums text-muted">{note.value.length}/200</small>}</span>}
