@@ -9,7 +9,8 @@ import { backupPath, createBackup, importBackup, listBackups } from "../backups.
 import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
 import { refuseWhileCounting } from "../cash.ts"
-import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, unlockUpload } from "../outside.ts"
+import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, testOutside, unlockUpload } from "../outside.ts"
+import { backupHealth } from "../backupHealth.ts"
 import { rehearse, rehearsalStatus } from "../rehearsal.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
@@ -35,7 +36,7 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   const audit = (by: { actor: string; deviceId: string }, action: string, target: string, detail = "") =>
     db.managementEvent.create({ data: { ...by, action, target, detail } })
   const view = async (c: RequestContext): Promise<BackupsView> =>
-    ({ local: trusted(c), remote: !!outside(c), copies: listBackups(), rehearsal: rehearsalStatus(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
+    ({ health: backupHealth(Date.now(), demo), local: trusted(c), remote: !!outside(c), copies: listBackups(), rehearsal: rehearsalStatus(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
 
   app.get("/api/data", async c => {
     operator(c, "data.manage", true)
@@ -90,6 +91,13 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
     localOperator(c)
     await sendOutside()
     return c.json(await view(c))
+  })
+  app.post("/api/data/outside/test", async c => {
+    const by = localOperator(c)
+    const { password } = parse(z.strictObject({ password: z.string().min(1).max(outsidePassword.max) }), await readJson(c))
+    const result = await exclusive(() => testOutside(password))
+    await audit(by, "Teste da cópia externa", "", result === "passed" ? "Concluído" : "Não concluído")
+    return c.json({ ...await view(c), test: { result } })
   })
   app.post("/api/data/outside/remove", async c => {
     const by = localOperator(c)

@@ -54,7 +54,7 @@ const list = [
     "Quando a comida sair, toque em **Pronto** no pedido, em Pedidos ou Entregas. Quem vai retirar é avisado nessa hora.",
     "Na mesa, o **Pronto** é opcional: toque em **Receber e finalizar** ou, se já pagou, em **Finalizar pedido**.",
     "Na entrega, escolha o entregador e toque em **Registrar saída**. O pedido fica pronto junto.",
-  ], wrong: "Se faltar a mesa ou o nome na conferência, preencha **Nome ou identificação** no pedido. Se aparecer **Não imprimiu**, a cozinha não recebeu aquela comanda: toque em **Imprimir de novo**. Em **Confira se saiu no papel**, olhe a impressora antes; se saiu, toque em **Saiu no papel**." },
+  ], wrong: "Se faltar a mesa ou o nome na conferência, preencha **Nome ou identificação** no pedido. Se aparecer **Não imprimiu**, a cozinha não recebeu aquela comanda: toque em **Imprimir de novo**. Em **Confira se saiu no papel**, olhe a impressora antes; se saiu, toque em **Saiu no papel**. Em **Impressora pausada**, a comanda espera: ative a impressora em Gestão → Impressoras." },
   { id: "edit-order", title: "Corrigir um pedido", at: ["orders", "cash", "delivery"], any: ["orders.editOpen", "orders.editAny"], words: "alterar mudar item acrescentar editar", steps: [
     "Abra o pedido e toque em **Editar pedido**.",
     "Mude os itens. Nome, endereço e pagamento ficam em **Dados**.",
@@ -440,15 +440,16 @@ const list = [
   { id: "rehearsal", title: "Testar a recuperação dos dados", at: ["manager/Dados"], any: ["data.manage"], words: "ensaio backup cópia verificação desastre restauração", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",
     "Em Cópias de segurança, toque em **Salvar e testar cópia**. O ensaio usa uma base separada.",
-    "Confira o resultado e a data. Se falhar, guarde as cópias anteriores e avise o responsável.",
-    "Para conferir também a senha e o arquivo externo, use outro computador isolado da operação.",
+    "Confira o resultado em Proteção dos dados. Se falhar, guarde as cópias anteriores e avise o responsável.",
+    "Em Cópia fora deste computador, toque em **Testar cópia externa** e digite a senha que está guardada.",
+    "Uma vez por ano, faça também o teste em outro computador, sem ligar à rede do restaurante.",
   ], wrong: "Nunca toque em **Restaurar** no servidor para fazer um teste." },
   { id: "backup", title: "Salvar uma cópia dos dados", at: ["manager/Dados"], words: "backup segurança restaurar pendrive", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",
     "Toque em **Salvar cópia agora**.",
     "Toque em **Baixar** para guardar a cópia em outro lugar.",
     "Para enviar cópias a um pendrive ou pasta de rede, configure **Cópia fora deste computador**.",
-  ], wrong: "**Restaurar** troca os dados atuais pelos da cópia. Só use se tiver certeza." },
+  ], wrong: "**Restaurar** troca os dados atuais pelos da cópia. Só use se tiver certeza. Se a cópia externa falhar, Proteção dos dados diz o motivo e o que fazer." },
 
   // Conta
   { id: "password", title: "Trocar a sua senha", at: ["account"], words: "alterar login", steps: [

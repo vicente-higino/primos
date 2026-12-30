@@ -89,16 +89,16 @@ function Stored({ data: { backups, disk, update }, version, open }: { data: NonN
         state={!backups.daily ? "Desligada na demonstração" : backups.dailyFailed ? "Falhou" : backups.overdue ? "Atrasada" : "Em dia"}
         tone={!backups.daily ? "text-muted" : backups.dailyFailed || backups.overdue ? "text-danger" : "text-ok"} />
       <Row title="Ensaio de restauração" state={backups.rehearsal ? rehearsalLabels[backups.rehearsal.result] : "Ainda não realizado"}
-        detail={backups.rehearsal?.lastSuccess && "Último sucesso em " + when(backups.rehearsal.lastSuccess)}
+        detail={backups.rehearsal?.lastSuccess && "Último sucesso em " + when(backups.rehearsal.lastSuccess) + (backups.latestTested ? " · Cópia mais recente" : "")}
         tone={!backups.rehearsal || backups.rehearsal.result === "running" ? "text-muted" : backups.rehearsal.result === "passed" ? "text-ok" : "text-danger"} />
       <Row title="Cópia externa" detail={backups.outside && (backups.outside.sentAt ? "Último envio em " + when(backups.outside.sentAt) : "Nenhum envio")}
         state={!backups.outside ? "Não configurada" : backups.outside.failed ? "Falhou" : backups.outside.late ? "Atrasada" : backups.outside.sentAt ? "Em dia" : "Aguardando"}
-        tone={!backups.outside ? "text-muted" : backups.outside.failed ? "text-danger" : backups.outside.late ? "text-warning" : backups.outside.sentAt ? "text-ok" : ""} />
+        tone={!backups.outside ? "text-warning" : backups.outside.failed ? "text-danger" : backups.outside.late ? "text-warning" : backups.outside.sentAt ? "text-ok" : ""} />
     </>}
     <Row title={"Versão " + version} detail={update.problem || (update.checkedAt && "Verificado em " + when(update.checkedAt))}
       state={updateState} tone={update.problem ? "text-danger" : update.available ? "text-warning" : ""} />
     <Row title="Espaço livre no disco" detail={disk !== "unavailable" && "De " + gigabytes(disk.total)}
-      state={disk === "unavailable" ? "Indisponível" : gigabytes(disk.free)} tone={disk !== "unavailable" && disk.low ? "text-danger" : ""} />
+      state={disk === "unavailable" ? "Indisponível" : gigabytes(disk.free)} tone={disk === "unavailable" ? "text-warning" : disk.low ? "text-danger" : ""} />
   </Panel>
 }
 
@@ -145,8 +145,8 @@ export default function HealthPanel({ refresh, section }: { refresh: number; sec
         {warnings.length ? warnings.length + (warnings.length === 1 ? " aviso" : " avisos") : "Nenhum aviso nas áreas consultadas"}
       </div>}
       {warnings.length > 0 && <ul aria-label="Avisos" className="m-0 mb-3 list-none p-0">
-        {warnings.map(({ text, severity, page }, index) => <li key={page + text + index} className={managementRow}>
-          <b className={severity === "error" ? "text-danger" : "text-warning"}>{text}</b>
+        {warnings.map(({ text, severity, page, next }, index) => <li key={page + text + index} className={managementRow}>
+          <div><b className={severity === "error" ? "text-danger" : "text-warning"}>{text}</b>{next && <small>{next}</small>}</div>
           <Button aria-label={`Abrir ${page} · ${text}`} onClick={() => section(page === "Loja online" ? "store/status" : page === "Integrações" ? "integrations/whatsapp-live" : page)}>Abrir {page}</Button>
         </li>)}
       </ul>}

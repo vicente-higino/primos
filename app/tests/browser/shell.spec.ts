@@ -225,7 +225,7 @@ function health(changes: Partial<HealthView> = {}): HealthView {
     ], revoked: [{ id: "4", name: "Celular perdido", at }] },
     printing: { printers: [{ id: 1, name: "Cozinha", virtual: false, state: "ok", note: "", lastAt: at }],
       agents: [{ id: 1, name: "Balcão", installed: true, state: "active", lastSeenAt: at }], failed: 1, uncertain: 1, retry: 1, pending: 1 },
-    data: { backups: { latest: at, daily: true, dailyFailed: true, overdue: false, outside: null }, disk: { free: 90 * 1024 ** 3, total: 200 * 1024 ** 3, low: false },
+    data: { backups: { latest: at, latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: true, overdue: false, outside: null }, interruptedAt: null, disk: { free: 90 * 1024 ** 3, total: 200 * 1024 ** 3, low: false },
       update: { supported: true, available: null, checkedAt: null, phase: "idle", problem: "" } },
     ...changes,
   }
@@ -237,7 +237,7 @@ test("system health separates device states, links each warning and recovers", a
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: {} }))
   await page.route("**/api/manager/health", route => mode === "server" ? route.abort() : mode === "database" ? route.fulfill({ status: 503, json: {} })
     : route.fulfill({ json: mode === "ok" ? health({ store: { local: "running", tunnel: "failed" }, mercadoPago: { credentials: true, automaticPix: false } }) : health({ devices: { list: [], revoked: [] }, printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 0, pending: 0 },
-      data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
+      data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage,store.publish,settings.manage#/gestao")
   // The home page already counts what needs attention.
   await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("5 avisos").filter({ visible: true })).toHaveCount(1)

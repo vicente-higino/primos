@@ -170,12 +170,16 @@ test("system health follows screens, printers and copies through failure and rec
         assert.ok(backups !== "unavailable")
         return backups
       }
-      assert.deepEqual(await backups(), { latest: null, daily: true, dailyFailed: false, overdue: false, outside: null })
+      assert.deepEqual(await backups(), { latest: null, latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: false, overdue: false, outside: null })
       const { PATH } = process.env
       process.env.PATH = ""
       try { await dailyBackup() } finally { process.env.PATH = PATH }
       assert.equal((await backups()).dailyFailed, true)
+      assert.equal((await backups()).attempt?.problem, "tools")
       await dailyBackup()
+      assert.equal((await backups()).attempt?.problem, null)
+      assert.equal((await backups()).latestTested, true, "the rehearsal restored this very copy")
+      assert.ok((await backups()).seconds! > 0)
       assert.equal((await backups()).rehearsal?.result, "passed")
       assert.equal((await backups()).dailyFailed, false)
       assert.ok((await backups()).latest)
@@ -184,7 +188,9 @@ test("system health follows screens, printers and copies through failure and rec
       await setOutside(folder, "senha de teste longa")
       renameSync(folder, folder + "-fora")
       await assert.rejects(sendOutside())
-      assert.deepEqual((await backups()).outside, { sentAt: null, failed: true, late: false })
+      const failure = (await backups()).outside!
+      assert.deepEqual([failure.sentAt, failure.failed, failure.late, failure.problem, failure.testedAt], [null, true, false, "missing", null])
+      assert.ok(failure.failedAt)
       mkdirSync(folder)
       await sendOutside()
       const { outside } = await backups()

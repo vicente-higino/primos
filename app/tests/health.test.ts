@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { connection, freshFor, healthWarnings, inactiveAfter, type HealthView } from "../src/health.ts"
+import { backupWarnings, connection, freshFor, healthWarnings, inactiveAfter, type HealthView } from "../src/health.ts"
 
 test("a screen is active only with an open stream and a recent confirmation", () => {
   const now = 1_000_000_000_000
@@ -18,7 +18,7 @@ const calm: HealthView = {
   store: null, mercadoPago: null, now: "", startedAt: "", version: "1.0.0",
   devices: { list: [], revoked: [{ id: "x", name: "Antiga", at: "" }] },
   printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 1, pending: 1 },
-  data: { backups: { latest: null, daily: true, dailyFailed: false, overdue: false, outside: null }, disk: { free: 1, total: 1, low: false },
+  data: { backups: { latest: null, latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: false, overdue: false, outside: null }, interruptedAt: null, disk: { free: 1, total: 1, low: false },
     update: { supported: true, available: null, checkedAt: null, phase: "idle", problem: "" } },
 }
 test("warnings name the section that fixes them and skip normal absences", () => {
@@ -35,8 +35,22 @@ test("warnings name the section that fixes them and skip normal absences", () =>
   assert.ok(backups !== "unavailable")
   assert.deepEqual(pages({ data: { ...calm.data!, backups: { ...backups, rehearsal: { result: "failed", at: null, lastSuccess: null } } } }),
     ["Dados: Ensaio de restauração não concluído"])
-  assert.deepEqual(pages({ data: { disk: { free: 1, total: 9, low: true }, update: { ...update, available: "1.1.0" },
-    backups: { ...backups, dailyFailed: true, overdue: true, outside: { sentAt: null, failed: false, late: true } } } }),
+  assert.deepEqual(pages({ data: { interruptedAt: null, disk: { free: 1, total: 9, low: true }, update: { ...update, available: "1.1.0" },
+    backups: { ...backups, dailyFailed: true, overdue: true, outside: { sentAt: null, failed: false, late: true, failedAt: null, problem: null, testedAt: null } } } }),
   ["Dados: Falha na cópia diária", "Dados: Pouco espaço em disco", "Dados: Cópia externa atrasada", "Dados: Versão 1.1.0 disponível"])
-  assert.deepEqual(pages({ data: { disk: "unavailable", backups: "unavailable", update } }), ["Dados: Não foi possível ler as cópias", "Dados: Não foi possível consultar o espaço em disco"])
+  assert.deepEqual(pages({ data: { interruptedAt: null, disk: "unavailable", backups: "unavailable", update } }), ["Dados: Não foi possível ler as cópias", "Dados: Não foi possível consultar o espaço em disco"])
+})
+
+test("every problem with the copies says what to do, and an unknown one never looks good", () => {
+  const now = Date.parse("2026-12-30T15:00:00Z"), ago = (days: number) => new Date(now - days * 86_400_000).toISOString()
+  const base = { latest: ago(0), latestTested: true, attempt: { at: ago(0), problem: null }, seconds: 20, daily: true, dailyFailed: false, overdue: false, outside: null, rehearsal: { at: ago(1), lastSuccess: ago(1), result: "passed" as const } }
+  const outside = { sentAt: ago(2), failed: true, late: true, failedAt: ago(0), problem: "missing" as const, testedAt: null }
+  assert.deepEqual(backupWarnings(base, now), [])
+  assert.deepEqual(backupWarnings({ ...base, outside }, now).map(w => [w.severity, w.text, w.next]),
+    [["error", "Falha na cópia externa · Desatualizada há 2 dias", "Conecte a unidade ou confira a rede. As cópias locais continuam funcionando."]])
+  assert.match(backupWarnings({ ...base, attempt: { at: ago(0), problem: "space" } }, now)[0].next!, /Libere espaço/)
+  assert.match(backupWarnings({ ...base, rehearsal: { ...base.rehearsal, lastSuccess: ago(12) } }, now)[0].text, /há 12 dias/)
+  assert.equal(backupWarnings("unavailable", now)[0].severity, "error")
+  for (const problem of ["missing", "denied", "space", "damaged", "failed"] as const) assert.ok(backupWarnings({ ...base, outside: { ...outside, problem } }, now)[0].next)
+  assert.match(healthWarnings({ ...calm, now: new Date(now).toISOString(), data: { ...calm.data!, interruptedAt: ago(0) } })[0].text, /voltou a funcionar após uma interrupção/)
 })

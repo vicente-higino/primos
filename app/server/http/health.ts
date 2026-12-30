@@ -1,18 +1,16 @@
 import { statfs } from "node:fs/promises"
-import type { AgentHealth, BackupHealth, HealthView, PrinterHealth } from "../../src/health.ts"
+import type { AgentHealth, HealthView, PrinterHealth } from "../../src/health.ts"
 import { connection } from "../../src/health.ts"
 import type { Access } from "../../src/permissions.ts"
 import { agentTarget } from "../../src/printing.ts"
-import { listBackups } from "../backups.ts"
+import { backupHealth } from "../backupHealth.ts"
 import { db } from "../db.ts"
 import { openScreens } from "../live.ts"
-import { outsideStatus } from "../outside.ts"
 import { dataDirectory, version } from "../paths.ts"
 import { lastSeen } from "../presence.ts"
 import { agentOnline, agentsSeen } from "../printing/agents.ts"
 import { pendingStates } from "../printing/worker.ts"
-import { rehearsalStatus } from "../rehearsal.ts"
-import { dailyFailed } from "../restore.ts"
+import { interruptedAt } from "../lifetime.ts"
 import { cardsReady, pixReady } from "../store/ahead.ts"
 import { storeDoor } from "../store/door.ts"
 import { storeTunnelStatus } from "../store/tunnel.ts"
@@ -88,22 +86,12 @@ async function printing(now: number): Promise<HealthView["printing"]> {
   }
 }
 
-function backups(now: number, demo: boolean): BackupHealth | "unavailable" {
-  try {
-    const copies = listBackups()
-    const automatic = copies.find(copy => copy.kind === "automatic")
-    // The first check runs a minute after starting, then every half hour.
-    const overdue = !demo && process.uptime() > 600 && (!automatic || now - Date.parse(automatic.createdAt) > 25 * 3600_000)
-    return { rehearsal: rehearsalStatus(), latest: copies.find(copy => copy.kind !== "imported")?.createdAt ?? null, daily: !demo, dailyFailed: dailyFailed(), overdue, outside: outsideStatus(now) }
-  } catch { return "unavailable" }
-}
-
 async function data(now: number, demo: boolean): Promise<HealthView["data"]> {
   // As seen from the server: whether this installation can update at all.
   const { ready, available, checkedAt, phase, problem, last } = updateView(true)
   const disk = await statfs(dataDirectory).then(({ bavail, blocks, bsize }) =>
     ({ free: bavail * bsize, total: blocks * bsize, low: bavail * bsize < lowDisk }), () => "unavailable" as const)
-  return { backups: backups(now, demo), disk, update: { supported: ready, available: available?.version ?? null, checkedAt, phase,
+  return { backups: backupHealth(now, demo), interruptedAt: interruptedAt(now), disk, update: { supported: ready, available: available?.version ?? null, checkedAt, phase,
     problem: phase === "idle" ? problem || (last?.from === version ? last.problem : "") : "" } }
 }
 

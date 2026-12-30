@@ -4,7 +4,9 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import type { BackupCopy, BackupDetails, BackupKind } from "../src/backups.ts"
+import { statfs } from "node:fs/promises"
+import type { BackupCopy, BackupDetails, BackupKind, CopyProblem } from "../src/backups.ts"
+import { attemptNow, readRecord, record } from "./backupRecord.ts"
 import { dataDirectory } from "./paths.ts"
 
 /*
@@ -90,7 +92,7 @@ export function clearInterrupted() {
   mkdirSync(backupFolder, { recursive: true })
   for (const name of readdirSync(backupFolder)) {
     const copy = name.endsWith(".dump.part") && own(name.slice(0, -5))
-    if (!copy && !/^(importada\.part(\.aberta)?|(restaurar|leitura)-\w{6})$/.test(name)) continue
+    if (!copy && !/^(importada\.part(\.aberta)?|externa\.aberta|(restaurar|leitura)-\w{6})$/.test(name)) continue
     try { rmSync(join(backupFolder, name), { recursive: true, force: true }) } catch { /* Still open. The next start tries again. */ }
   }
 }
@@ -101,8 +103,38 @@ export async function verifyArchive(file: string) {
   if (!read.ok) throw new BackupError("Falha na leitura completa da cópia. Use outra cópia.")
 }
 
-export async function createBackup(label = "") {
-  mkdirSync(backupFolder, { recursive: true })
+export const copyRecord = () => readRecord(backupFolder, databaseName())
+export const saveCopyRecord = (changes: Parameters<typeof record>[2]) => record(backupFolder, databaseName(), changes)
+
+const problems: Record<CopyProblem, string> = {
+  space: "Falta espaço no disco para salvar a cópia. Libere espaço neste computador e tente de novo. As cópias anteriores continuam guardadas.",
+  tools: "As ferramentas do PostgreSQL não foram encontradas. A cópia não foi salva.",
+  failed: "Não foi possível salvar a cópia. As anteriores continuam guardadas. Tente de novo e confira o espaço no disco.",
+}
+/** A copy must not take the last of the disk: PostgreSQL stops without room, and the restaurant with it. */
+const spare = 500_000_000
+const noRoom = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOSPC" || /no space left|espa.o insuficiente|not enough space/i.test(error instanceof Error ? error.message : "")
+const freeSpace = () => statfs(backupFolder).then(({ bavail, bsize }) => bavail * bsize, () => Infinity)
+
+/** Saves a copy and notes how it went, so that a failure is still known after a restart. */
+export async function createBackup(label = "", free = freeSpace) {
+  let problem: CopyProblem | null = null
+  try {
+    mkdirSync(backupFolder, { recursive: true })
+    const before = listBackups().find(copy => copy.kind !== "imported")?.size ?? 0
+    if (await free() < before * 2 + spare) { problem = "space"; throw new BackupError(problems.space) }
+    return await writeBackup(label)
+  } catch (error) {
+    problem ??= error instanceof BackupError && /não encontrado/.test(error.message) ? "tools" : noRoom(error) ? "space" : "failed"
+    console.error("Copy not saved:", error instanceof Error ? error.message : error)
+    throw new BackupError(problems[problem], { cause: error })
+  } finally {
+    const attempt = attemptNow(problem)
+    saveCopyRecord({ last: attempt, ...(label === labels.auto ? { daily: attempt } : {}) })
+  }
+}
+
+async function writeBackup(label: string) {
   const name = `${databaseName()}-${stampOf(new Date())}${label ? "-" + label : ""}.dump`
   // An interrupted copy keeps the .part name and is never offered for restoring.
   const file = join(backupFolder, name), part = file + ".part"
@@ -184,5 +216,8 @@ export async function importBackup(body: Readable, unlock: (file: string) => Pro
     else rmSync(keyBeside(file), { force: true })
     renameSync(part, file)
     return name
+  } catch (error) {
+    if (noRoom(error)) throw new BackupError("Falta espaço no disco para importar a cópia. Libere espaço neste computador e tente de novo.")
+    throw error
   } finally { rmSync(part, { force: true }) }
 }

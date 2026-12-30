@@ -362,7 +362,7 @@ export const officeGuides = [
   // Gestão
   { id: "diagnosis", title: "Conferir a saúde do sistema", at: ["manager/Diagnóstico"], any: ["devices.manage", "printers.manage", "data.manage"], words: "diagnóstico servidor banco conexão falha impressora backup loja mercado pago", steps: [
     "Em Situação agora, confira o horário da leitura e os avisos das áreas que você pode consultar.",
-    "Toque no botão ao lado do aviso para abrir a área responsável.",
+    "Leia embaixo de cada aviso o que fazer e toque no botão ao lado para abrir a área.",
     "Em Dispositivos, expanda Outras telas desconectadas para conferir navegadores fechados ou sem conexão.",
     "Se aparecer Mercado Pago, confira a configuração local. Ela não confirma a conexão com o serviço.",
     "Volte ao diagnóstico e toque em **Atualizar** ou aguarde 15 segundos.",

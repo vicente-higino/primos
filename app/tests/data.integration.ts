@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
@@ -11,10 +11,10 @@ const home = process.env.PRIMOS_HOME = mkdtempSync(join(tmpdir(), "primos-data-"
 const { db } = await import("../server/db.ts")
 const { createApp } = await import("../server/http/app.ts")
 const { roleByName } = await import("../server/manager.ts")
-const { clearInterrupted, createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
-const { dailyBackup, replaceData } = await import("../server/restore.ts")
+const { clearInterrupted, copyRecord, createBackup, inspectBackup, listBackups } = await import("../server/backups.ts")
+const { dailyBackup, dailyFailed, replaceData, undoInterrupted } = await import("../server/restore.ts")
 const { saveSettings, settingValues } = await import("../server/settings.ts")
-const { outsideStatus, sendOutside } = await import("../server/outside.ts")
+const { outsideStatus, removeOutside, sendOutside, setOutside } = await import("../server/outside.ts")
 const { checkout, enroll, isolated, manager, setup } = await import("./operations.ts")
 
 type Headers = Record<string, string>
@@ -391,6 +391,14 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
         assert.equal((await send(file, secret)).status, 409)
       assert.ok(!readdirSync(join(home, "backups")).some(name => /part|aberta/.test(name)))
 
+      // The password a person remembers opens it, and everything in it comes back. A wrong one says so.
+      assert.equal((await outside("/test", { password: "senha errada aqui" })).status, 409)
+      const checked = await reply(await outside("/test", { password }), 200)
+      assert.equal(checked.test.result, "passed")
+      assert.ok(checked.health.outside.testedAt)
+      assert.ok(!readdirSync(join(home, "backups")).some(name => name.includes("aberta")), "the plain copy is gone")
+      assert.ok(!JSON.stringify(checked).includes(password))
+
       // Another computer: its own settings key and no destination.
       const oldKey = readFileSync(join(home, "settings.key"))
       rmSync(join(home, "settings.key"))
@@ -402,6 +410,61 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       assert.deepEqual(await settingValues(), { GOOGLE_MAPS_API_KEY: "chave-ficticia-de-teste-123" }, "the other computer's address stays with it")
       assert.notDeepEqual(readFileSync(join(home, "settings.key")), oldKey)
       staff = await login(manager.login, secret, device)
+    })
+
+    await t.test("each failure outside keeps the copies there, says what to do and is remembered", async () => {
+      const folder = join(home, "unidade"), password = "senha fictícia longa"
+      mkdirSync(folder)
+      await setOutside(folder, password)
+      await sendOutside()
+      const [good] = readdirSync(folder), bytes = readFileSync(join(folder, good)), status = () => outsideStatus(Date.now())!
+      let day = 0
+      /** A copy newer than the last, without waiting for the next second. */
+      const next = () => copyFileSync(join(home, "backups", copy.name), join(home, "backups", copy.name.replace(/\d{8}-\d{6}/, `209901${String(++day).padStart(2, "0")}-000000`)))
+      async function fails(problem: string, message: RegExp, options: Parameters<typeof sendOutside>[0] = {}) {
+        next()
+        await assert.rejects(sendOutside(options), (error: Error) => {
+          assert.match(error.message, message)
+          assert.match(error.message, /cópia neste computador está salva/)
+          assert.ok(!error.message.includes(folder) && !error.message.includes(password))
+          return true
+        })
+        assert.deepEqual([status().failed, status().problem], [true, problem])
+      }
+      const intact = () => { assert.deepEqual(readdirSync(folder), [good], "no half file, and the earlier one stays"); assert.deepEqual(readFileSync(join(folder, good)), bytes) }
+      await fails("space", /Falta espaço/, { free: async () => 1000 })
+      intact()
+      await fails("damaged", /não conferiu/, { written: part => { const file = readFileSync(part); file[file.length >> 1] ^= 1; writeFileSync(part, file) } })
+      intact()
+      await fails("damaged", /não conferiu/, { written: part => writeFileSync(part, readFileSync(part).subarray(0, 500)) })
+      intact()
+      const account = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
+      execFileSync("icacls", [folder, "/deny", account + ":(WD,AD)"], { stdio: "ignore" })
+      try { await fails("denied", /permissão/) } finally { execFileSync("icacls", [folder, "/remove:d", account], { stdio: "ignore" }) }
+      intact()
+      // Pulled out while the copy was being written.
+      await fails("missing", /Conecte a unidade/, { written: part => { rmSync(part); renameSync(folder, folder + "-fora") } })
+      assert.equal(existsSync(folder), false, "a missing folder is never made again")
+      renameSync(folder + "-fora", folder)
+      intact()
+      assert.equal(JSON.parse(readFileSync(join(home, "outside.json"), "utf8")).failure.problem, "missing", "a restart still knows")
+      await sendOutside()
+      assert.deepEqual([status().failed, status().problem, readdirSync(folder).length], [false, null, 2])
+      for (let n = 1; n <= day; n++) rmSync(join(home, "backups", copy.name.replace(/\d{8}-\d{6}/, `209901${String(n).padStart(2, "0")}-000000`)))
+      // As written before failures and tests were kept.
+      const { failure: _, tested: _t, ...older } = JSON.parse(readFileSync(join(home, "outside.json"), "utf8"))
+      writeFileSync(join(home, "outside.json"), JSON.stringify(older))
+      assert.equal(status().failed, false)
+      removeOutside()
+    })
+
+    await t.test("without room no copy starts, the earlier ones stay, and a restart still knows", async () => {
+      const before = listBackups().map(item => item.name)
+      await assert.rejects(createBackup("auto", async () => 100_000_000), /Falta espaço no disco/)
+      assert.deepEqual(listBackups().map(item => item.name), before)
+      assert.deepEqual([copyRecord().last?.problem, dailyFailed()], ["space", true])
+      await createBackup("")
+      assert.deepEqual([copyRecord().last?.problem, dailyFailed()], [null, true], "the daily copy is still missing")
     })
 
     await t.test("what a power cut left half done is removed, and nothing else", async () => {
@@ -428,6 +491,22 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       const copies = listBackups()
       assert.equal(copies.filter(item => item.kind === "automatic").length, 30)
       assert.ok(copies.some(item => item.name === copy.name))
+    })
+
+    await t.test("a restore cut between its two halves is undone at the next start", async () => {
+      const older = await createBackup("antes")
+      await checkout()
+      const now = await db.order.count(), screens = await db.device.count(), safety = await createBackup("antes-de-restaurar")
+      await replaceData(older.file, true, safety.name)
+      assert.deepEqual([await db.order.count(), await db.device.count()], [now - 1, 0], "the copy is in place, without this computer's screens")
+      assert.equal(await undoInterrupted(), true)
+      assert.deepEqual([await db.order.count(), await db.device.count()], [now, screens])
+      assert.equal((await db.managementEvent.findFirstOrThrow({ orderBy: { id: "desc" } })).action, "Restauração interrompida")
+      assert.equal(await undoInterrupted(), false, "only once, or it would take back newer orders")
+      // A finished one leaves nothing to undo.
+      await reply(await restore(older.name), 200)
+      assert.equal(await undoInterrupted(), false)
+      staff = await login(manager.login, secret, device)
     })
 
     // Last: it leaves the database as a power cut right after the data was replaced would.

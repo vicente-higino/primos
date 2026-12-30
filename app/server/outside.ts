@@ -1,13 +1,14 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from "node:crypto"
 import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
-import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises"
+import { mkdir, open, readdir, rename, rm, stat, statfs } from "node:fs/promises"
 import { isAbsolute, join, resolve } from "node:path"
 import { Writable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { z } from "zod"
-import { encryptedMark, type OutsideView } from "../src/backups.ts"
-import { BackupError, backupPath, listBackups } from "./backups.ts"
+import { encryptedMark, type OutsideHealth, type OutsideProblem, type OutsideView, type Rehearsal } from "../src/backups.ts"
+import { BackupError, backupFolder, backupPath, listBackups } from "./backups.ts"
 import { dataDirectory } from "./paths.ts"
+import { rehearse } from "./rehearsal.ts"
 import { readSettingsKey } from "./settings.ts"
 
 /*
@@ -23,9 +24,11 @@ const configFile = join(dataDirectory, "outside.json")
 const configShape = z.object({
   folder: z.string(), id: z.string().regex(/^[0-9a-f]{8}$/), salt: z.string(), key: z.string(),
   sent: z.object({ name: z.string(), at: z.string() }).nullable(),
+  // Kept across restarts. Files from before these existed have neither.
+  failure: z.object({ at: z.string(), problem: z.enum(["missing", "denied", "space", "damaged", "failed"]) }).optional().catch(undefined),
+  tested: z.string().optional().catch(undefined),
 })
 type Config = z.infer<typeof configShape>
-let failed = false
 let sending = false
 
 const derive = (password: string, salt: Buffer) => new Promise<Buffer>((done, fail) =>
@@ -106,17 +109,18 @@ async function sameDisk(folder: string) {
 export async function outsideView(): Promise<OutsideView | null> {
   const current = config()
   if (damaged()) return { folder: "", sentAt: null, failed: true, sameDisk: false }
-  return current && { folder: current.folder, sentAt: current.sent?.at ?? null, failed, sameDisk: await sameDisk(current.folder) }
+  return current && { folder: current.folder, sentAt: current.sent?.at ?? null, failed: !!current.failure, sameDisk: await sameDisk(current.folder) }
 }
 
 /** For the health screen: no folder name, and no disk access that a disconnected drive could hold up. */
-export function outsideStatus(now: number) {
+export function outsideStatus(now: number): OutsideHealth | null {
   const current = config()
-  if (damaged()) return { sentAt: null, failed: true, late: false }
+  if (damaged()) return { sentAt: null, failed: true, late: false, failedAt: null, problem: "damaged", testedAt: null }
   if (!current) return null
   const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
   const waiting = !!newest && !sending && current.sent?.name !== newest.name
-  return { sentAt: current.sent?.at ?? null, failed, late: waiting && now - Date.parse(newest.createdAt) > 3600_000 }
+  return { sentAt: current.sent?.at ?? null, failed: !!current.failure, late: waiting && now - Date.parse(newest.createdAt) > 3600_000,
+    failedAt: current.failure?.at ?? null, problem: current.failure?.problem ?? null, testedAt: current.tested ?? null }
 }
 
 export async function setOutside(input: string, password?: string) {
@@ -136,13 +140,11 @@ export async function setOutside(input: string, password?: string) {
     salt: secret ? secret.salt.toString("hex") : current!.salt,
     key: secret ? (await derive(password!, secret.salt)).toString("hex") : current!.key,
   })
-  failed = false
 }
 
 /** Stops sending. Copies already in the folder stay there. */
 export function removeOutside() {
   rmSync(configFile, { force: true })
-  failed = false
 }
 
 /** Keeps the newest files, and drops what a power cut left half written. Other computers may share the folder; only this one's files count. */
@@ -155,8 +157,26 @@ async function prune(folder: string, prefix: string) {
   if (stuck) throw stuck.reason
 }
 
+const said: Record<OutsideProblem, string> = {
+  missing: "A pasta de fora não foi encontrada. Conecte a unidade ou confira a rede e toque em Enviar agora.",
+  denied: "O Primos não tem permissão para gravar na pasta de fora. Confira se a unidade não está protegida e se a pasta aceita gravação.",
+  space: "Falta espaço na pasta de fora. Libere espaço ou use outra unidade e toque em Enviar agora.",
+  damaged: "A cópia gravada na pasta de fora não conferiu e foi descartada. Tente de novo. Se repetir, troque a unidade.",
+  failed: "Não foi possível gravar na pasta de fora. Confira a unidade e toque em Enviar agora.",
+}
+const safe = " A cópia neste computador está salva."
+
+const freeOutside = (folder: string) => statfs(folder).then(({ bavail, blocks, bsize }) => bsize && blocks ? bavail * bsize : Infinity, () => Infinity)
+
+/** What went wrong, for a person to act on. The folder is looked at again: a drive pulled out while writing gives other errors. */
+async function whyFailed(error: unknown, folder: string): Promise<OutsideProblem> {
+  if (!await stat(folder).then(found => found.isDirectory(), () => false)) return "missing"
+  const { code = "" } = error as NodeJS.ErrnoException
+  return code === "ENOSPC" ? "space" : ["EACCES", "EPERM", "EROFS"].includes(code) ? "denied" : error instanceof BackupError ? "damaged" : "failed"
+}
+
 /** Sends the newest copy of this database unless it is already there. The file is read back before it counts as sent. */
-export async function sendOutside() {
+export async function sendOutside({ free = freeOutside, written }: { free?: (folder: string) => Promise<number>; /** For tests: after writing and before reading back. */ written?: (part: string) => void } = {}) {
   const current = config()
   const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
   if (!current || !newest || sending || current.sent?.name === newest.name) return
@@ -166,22 +186,47 @@ export async function sendOutside() {
   try {
     // A missing folder means a disconnected drive. Creating it could write to another disk under the same letter.
     const key = Buffer.from(current.key, "hex")
+    // Asked first, so that a full drive is not filled further. Some network folders do not say.
+    if (await free(current.folder) < newest.size + 1_000_000) throw Object.assign(new Error("No space outside"), { code: "ENOSPC" })
     await encryptCopy(backupPath(newest.name), part, key, Buffer.from(current.salt, "hex"))
+    written?.(part)
     await decryptCopy(part, new Writable({ write(_chunk, _encoding, next) { next() } }), key)
     await rename(part, target)
-    failed = false
     // The destination may have changed while this one was being written.
     const latest = config()
     if (latest?.folder === current.folder && latest.key === current.key)
-      saveConfig({ ...latest, sent: { name: newest.name, at: new Date().toISOString() } })
+      saveConfig({ ...latest, failure: undefined, sent: { name: newest.name, at: new Date().toISOString() } })
     // The copy arrived. An old one held open, as by the program that syncs the folder, waits for the next time.
     await prune(current.folder, prefix).catch(error => console.error("Outside copies not pruned:", error instanceof Error ? error.message : error))
   } catch (error) {
-    failed = true
-    console.error("Outside copy failed:", error instanceof Error ? error.message : error)
+    const problem = await whyFailed(error, current.folder), latest = config()
+    // The message of the system names the folder, so only its code is written.
+    console.error("Outside copy failed:", problem, (error as NodeJS.ErrnoException).code ?? "")
     await rm(part, { force: true }).catch(() => {})
-    throw new BackupError("Não foi possível gravar na pasta de fora. A cópia neste computador está salva.")
+    if (latest?.folder === current.folder) try { saveConfig({ ...latest, failure: { at: new Date().toISOString(), problem } }) } catch { /* The disk is full here too, which Diagnóstico shows. */ }
+    throw new BackupError(said[problem] + safe)
   } finally { sending = false }
+}
+
+/**
+ * Opens the last file sent with the password a person remembers, as another computer would, and restores it in a rehearsal.
+ * The key saved here is never used: it would prove nothing about the password. The plain copy exists only meanwhile.
+ */
+export async function testOutside(password: string): Promise<Rehearsal["result"]> {
+  const current = config()
+  if (!current?.sent) throw new BackupError("Nenhuma cópia foi enviada para a pasta de fora.")
+  const source = join(current.folder, `primos-${current.id}-` + current.sent.name.replace(/\.dump$/, ".primos")), plain = join(backupFolder, "externa.aberta")
+  try {
+    if (!await stat(source).then(() => true, () => false)) throw new BackupError(await stat(current.folder).then(() => "A última cópia enviada não está mais na pasta de fora. Toque em Enviar agora depois de salvar uma nova.", () => said.missing))
+    await decryptCopy(source, createWriteStream(plain, { mode: 0o600 }), password)
+    const result = await rehearse(plain, true), latest = config()
+    if (result === "passed" && latest?.sent?.name === current.sent.name) saveConfig({ ...latest, tested: new Date().toISOString() })
+    return result
+  } catch (error) {
+    if (error instanceof BackupError) throw error
+    console.error("Outside copy not tested:", (error as NodeJS.ErrnoException).code ?? "")
+    throw new BackupError((error as NodeJS.ErrnoException).code === "ENOSPC" ? "Falta espaço neste computador para testar a cópia." : "Não foi possível ler a cópia na pasta de fora. Confira a unidade e tente de novo.")
+  } finally { rmSync(plain, { force: true }) }
 }
 
 /** Decrypts an uploaded copy in place. Returns the settings key it carries. */

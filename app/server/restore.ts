@@ -5,7 +5,7 @@ import type { MiddlewareHandler } from "hono"
 import { financialDate } from "../src/finance.ts"
 import type { RestorePreview } from "../src/backups.ts"
 import { connectionSettings } from "../src/settings.ts"
-import { BackupError, backupFolder, backupPath, clearInterrupted, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
+import { BackupError, backupFolder, backupPath, clearInterrupted, copyRecord, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
 import { includedMigrations } from "./copyData.ts"
 import { db } from "./db.ts"
 import { ordersChanged } from "./live.ts"
@@ -126,8 +126,21 @@ DO $$ BEGIN
 END $$;
 `
 
-/** Replaces every table with the ones in the copy, in one transaction: it all happens or nothing does. */
-export async function replaceData(file: string, securing: boolean) {
+/*
+ * Replacing the data is one transaction, and putting back what belongs to this computer is another. A power cut between
+ * them would open the restaurant on the copy without its screens, and with customers who had asked not to be contacted.
+ * So the first one leaves a mark inside the database itself, which the second removes: it can never disagree with the data.
+ * It is the comment of the schema, since a copy brings no other object back.
+ */
+const mark = "primos-restaurando:", usual = "standard public schema"
+const comment = (text: string) => `
+DO $$ BEGIN COMMENT ON SCHEMA public IS '${text}';
+EXCEPTION WHEN insufficient_privilege THEN RAISE WARNING 'schema comment not changed'; END $$;
+`
+
+/** Replaces every table with the ones in the copy, in one transaction: it all happens or nothing does. safety: this is not finished until that mark is gone. */
+export async function replaceData(file: string, securing: boolean, safety?: string) {
+  if (safety && !/^[\w.-]+$/.test(safety)) throw new Error("Unexpected copy name")
   const folder = mkdtempSync(join(backupFolder, "restaurar-"))
   const [before, data, after] = ["before.sql", "data.sql", "after.sql"].map(name => join(folder, name))
   try {
@@ -138,7 +151,7 @@ export async function replaceData(file: string, securing: boolean) {
     try { readSync(handle, start) } finally { closeSync(handle) }
     if (!/^\\restrict \w+\r?$/m.test(start.toString("latin1"))) throw new BackupError("Atualize as ferramentas do PostgreSQL para 17.6 ou mais nova.")
     writeFileSync(before, clear)
-    writeFileSync(after, securing ? secure : "")
+    writeFileSync(after, (securing ? secure : "") + comment(safety ? mark + safety : usual))
     // Idle pooled connections would keep prepared statements for the old tables.
     await db.$disconnect()
     const applied = await tool("psql", ["-X", "-q", "-1", "-v", "ON_ERROR_STOP=1", "-f", before, "-f", data, "-f", after], { connect: true })
@@ -151,6 +164,26 @@ async function migrate() {
     { cwd: appDirectory, env: { ...process.env, CHECKPOINT_DISABLE: "1" }, windowsHide: true, stdio: "ignore" })
   const code = await new Promise((done, fail) => { child.once("error", fail); child.once("close", done) })
   if (code !== 0) throw new Error("Migrations failed after restoring")
+}
+
+/**
+ * Before anyone connects: a restore cut in the middle is undone with the copy saved just before it, so it happened whole or
+ * not at all. The next try starts from the beginning.
+ */
+export async function undoInterrupted() {
+  const [{ text }] = await db.$queryRaw<{ text: string | null }[]>`SELECT obj_description('public'::regnamespace, 'pg_namespace') AS text`
+  if (!text?.startsWith(mark)) return false
+  const name = text.slice(mark.length), by = { actor: "Servidor", deviceId: "servidor" }
+  const safety = listBackups().find(copy => copy.name === name)
+  if (safety) {
+    console.log("Uma restauração foi interrompida. Voltando aos dados de antes.")
+    const file = backupPath(name), { migrations } = await inspectBackup(file)
+    await replaceData(file, false)
+    if (includedMigrations().some(migration => !migrations.includes(migration))) await migrate()
+  } else await db.$executeRawUnsafe(comment(usual))
+  await db.managementEvent.create({ data: { ...by, action: "Restauração interrompida", target: name,
+    detail: safety ? "Os dados de antes voltaram" : "A cópia de antes não foi encontrada. Confira os dados e registre as telas de novo" } })
+  return true
 }
 
 export type Workers = { start: () => void; stop: () => void }
@@ -170,7 +203,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
     await othersFinished()
     const safety = await createBackup(labels.safety)
     const [devices, agents, settings, refusals] = [await db.device.findMany(), await db.printAgent.findMany(), await db.setting.findMany(), await withdrawals()], closed = await doors(), silent = await whatsappRefusals()
-    try { await replaceData(file, true) } catch (error) {
+    try { await replaceData(file, true, safety.name) } catch (error) {
       console.error("Restore not applied:", error instanceof Error ? error.message : error)
       throw error instanceof BackupError ? error : new BackupError("Não foi possível restaurar. Nada foi alterado.")
     }
@@ -191,6 +224,7 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         await keepClosed(tx, closed)
         await keepRefusals(tx, silent)
         await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
+        await tx.$executeRawUnsafe(comment(usual))
       })
       await ensureMenu()
     } catch (error) {
@@ -206,8 +240,8 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
 }
 
 let timer: NodeJS.Timeout | undefined
-let failed = false
-export const dailyFailed = () => failed
+/** Kept on disk: a restart does not make a failed copy good. */
+export const dailyFailed = () => !!copyRecord().daily?.problem
 
 /** One copy per São Paulo day, taken the first time the server is seen running that day. */
 export async function dailyBackup(now = Date.now()) {
@@ -217,11 +251,9 @@ export async function dailyBackup(now = Date.now()) {
   try {
     await exclusive(async () => {
       const copy = await createBackup(labels.auto)
-      failed = false
       if (rehearsalDue(now)) await rehearse(copy.file)
     })
   } catch (error) {
-    failed = true
     console.error("Daily backup failed:", error instanceof Error ? error.message : error)
   }
 }
@@ -232,7 +264,7 @@ export function startBackups() {
   clearInterrupted()
   void exclusive(clearRehearsals).catch(() => console.error("Rehearsal cleanup failed."))
   // A disconnected drive gets the newest copy at the first check after it returns.
-  const check = () => void dailyBackup().then(sendOutside).catch(() => {})
+  const check = () => void dailyBackup().then(() => sendOutside()).catch(() => {})
   setTimeout(check, 60_000).unref()
   timer = setInterval(check, 30 * 60_000).unref()
 }

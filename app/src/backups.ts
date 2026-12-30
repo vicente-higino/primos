@@ -5,7 +5,13 @@ export const rehearsalLabels = {
   running: "Em andamento", passed: "Concluído com sucesso", failed: "Falhou ou foi interrompido",
   space: "Sem espaço para o teste", cleanup: "Falha ao remover a base de teste",
 } satisfies Record<Rehearsal["result"], string>
+/** Why a local copy could not be saved. */
+export type CopyProblem = "space" | "tools" | "failed"
+/** Why the last copy did not reach the folder outside. */
+export type OutsideProblem = "missing" | "denied" | "space" | "damaged" | "failed"
 export type BackupsView = {
+  /** The same reading that Diagnóstico shows. */
+  health: BackupHealth | "unavailable"
   rehearsal?: Rehearsal
   /** Copies, exports and imports carry customer data, so they run only on the server computer or through the managers' address. */
   local: boolean
@@ -19,6 +25,25 @@ export type BackupsView = {
 }
 /** Encrypted copies in a folder outside this computer. */
 export type OutsideView = { folder: string; sentAt: string | null; failed: boolean; sameDisk: boolean }
+/** What the owner has to know about the copies. No file names, folders or customer data. */
+export type BackupHealth = {
+  rehearsal?: Rehearsal
+  /** Newest copy made here, and whether that very copy was restored in a rehearsal. */
+  latest: string | null; latestTested: boolean
+  /** Last try of any local copy. Null: none since this was first recorded. */
+  attempt: { at: string; problem: CopyProblem | null } | null
+  daily: boolean; dailyFailed: boolean; overdue: boolean
+  /** Duration of the last rehearsal that passed. */
+  seconds: number | null
+  outside: OutsideHealth | null
+}
+export type OutsideHealth = {
+  sentAt: string | null; failed: boolean; late: boolean
+  failedAt: string | null; problem: OutsideProblem | null
+  /** Last time a file from the folder was opened with its password and restored in a rehearsal. */
+  testedAt: string | null
+}
+export type OutsideTest = { result: Rehearsal["result"] }
 export const outsidePassword = { min: 12, max: 128 }
 /** First bytes of an encrypted copy, so the browser can ask for its password before sending it. */
 export const encryptedMark = "PRIMOS-COPIA-1\n"

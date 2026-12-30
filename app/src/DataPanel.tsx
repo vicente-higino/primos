@@ -2,9 +2,10 @@ import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
-import { rehearsalLabels, encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type PartsPreview, type RestorePreview } from "./backups"
+import { rehearsalLabels, encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type OutsideTest, type PartsPreview, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
 import FileButton from "./FileButton"
+import { backupWarnings } from "./health"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow, reviewContent, rowActions, stack } from "./styles"
@@ -105,20 +106,52 @@ function RestoreDialog({ copy, preview, remote, close, imported }: { remote: boo
   </Modal>
 }
 
-function PasswordDialog({ file, open, close }: { file: File; open: (password: string) => Promise<void>; close: () => void }) {
+const minute = 60_000
+/** "Hoje às 14:30 · Há 18 minutos" */
+function moment(at: string, now: number) {
+  const past = Math.max(0, now - Date.parse(at)), day = financialDate(Date.parse(at)), many = (n: number, one: string, more: string) => `Há ${n} ${n === 1 ? one : more}`
+  const date = day === financialDate(now) ? "Hoje" : day === financialDate(now - 86_400_000) ? "Ontem" : new Date(at).toLocaleDateString("pt-BR")
+  return date + " às " + new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + " · "
+    + (past < minute ? "Agora há pouco" : past < 60 * minute ? many(Math.floor(past / minute), "minuto", "minutos") : past < 1440 * minute ? many(Math.floor(past / minute / 60), "hora", "horas") : many(Math.floor(past / minute / 1440), "dia", "dias"))
+}
+
+/** Whether the restaurant's data would survive the loss of this computer, and what to do when it would not. */
+function Protection({ health }: { health: BackupsView["health"] }) {
+  const { clock } = useLive(), known = health === "unavailable" ? undefined : health
+  const problems: { text: string; severity: "error" | "warning"; next?: string }[] = backupWarnings(health, clock)
+  if (known?.daily && !known.outside) problems.push({ severity: "warning", text: "Nenhuma cópia fora deste computador", next: "Se este computador quebrar, os dados se perdem. Escolha uma pasta em Cópia fora deste computador." })
+  const { rehearsal, outside } = known ?? {}
+  if (known?.latest && !rehearsal) problems.push({ severity: "warning", text: "Recuperação ainda não testada", next: "Toque em Salvar e testar cópia." })
+  const row = (title: string, text: string, detail?: string) => <div className={managementRow}><div><b>{title}</b>{detail && <small>{detail}</small>}</div><span className="text-right">{text}</span></div>
+  return <section aria-label="Proteção dos dados" className={managementPanel}>
+    <Typography variant="h2" className="mb-3">Proteção dos dados</Typography>
+    {problems.map(({ text, severity, next }) => <Notice key={text} severity={severity}><b className="block">{text}</b>{next}</Notice>)}
+    {known && <>
+      {row("Última cópia local", known.latest ? moment(known.latest, clock) : "Nenhuma", known.latest ? known.latestTested ? "Lida por inteiro e recuperada em teste" : "Lida por inteiro. Recuperação desta cópia ainda não testada" : undefined)}
+      {known.attempt?.problem && row("Última tentativa local", moment(known.attempt.at, clock), "Não concluída")}
+      {row("Última cópia externa", !outside ? "Não configurada" : outside.sentAt ? moment(outside.sentAt, clock) : "Nenhuma", outside?.sentAt ? "Relida e conferida na pasta" : undefined)}
+      {outside?.failedAt && row("Última falha externa", moment(outside.failedAt, clock))}
+      {row("Último teste de recuperação", rehearsal?.lastSuccess ? moment(rehearsal.lastSuccess, clock) : "Nunca aprovado", rehearsal?.lastSuccess ? "Aprovado" + (known.seconds ? ` em ${known.seconds} s` : "") : undefined)}
+      {outside && row("Último teste da cópia externa", outside.testedAt ? moment(outside.testedAt, clock) : "Ainda não realizado", outside.testedAt ? "Senha e recuperação aprovadas" : undefined)}
+      {!problems.length && row("Situação", known.latest ? "Nenhum problema identificado" : "Sem cópias para avaliar")}
+    </>}
+  </section>
+}
+
+function PasswordDialog({ name, open, close, action = "Abrir cópia", doing = "Abrindo…" }: { name: string; open: (password: string) => Promise<void>; close: () => void; action?: string; doing?: string }) {
   const { busy, run, notice } = useAction()
   const [password, setPassword] = useState("")
   return <Modal aria-labelledby="copy-password" onCancel={event => { if (busy) event.preventDefault(); else close() }}>
     <form className={reviewContent} onSubmit={event => { event.preventDefault(); void run(() => open(password)) }}>
       <Typography variant="h2" id="copy-password">Senha da cópia</Typography>
-      <span>{file.name}</span>
+      <span>{name}</span>
       <Field label="Senha" type="password" autoComplete="off" autoFocus required value={password} disabled={busy}
         input={{ maxLength: outsidePassword.max, autoCapitalize: "none", spellCheck: false, enterKeyHint: "go" }}
         onChange={event => setPassword(event.target.value)} />
       {notice}
       <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
-        <Button type="submit" variant="contained" color="primary" disabled={busy || !password}>{busy ? "Abrindo…" : "Abrir cópia"}</Button>
+        <Button type="submit" variant="contained" color="primary" disabled={busy || !password}>{busy ? doing : action}</Button>
       </div>
     </form>
   </Modal>
@@ -129,6 +162,16 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
   const { busy, run, notice } = useAction()
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [tested, setTested] = useState<Result>()
+  const test = async (password: string) => {
+    setTested(undefined)
+    const { test: { result }, ...next } = await request<BackupsView & { test: OutsideTest }>(endpoint + "/outside/test", { method: "POST", body: JSON.stringify({ password }) })
+    update(next)
+    setTesting(false)
+    setTested(result === "passed" ? { ok: true, text: "A senha abriu a cópia externa e todos os dados voltaram iguais." }
+      : { ok: false, text: result === "space" ? "Falta espaço neste computador para o teste." : "A cópia abriu, mas a recuperação não foi concluída. Guarde as cópias anteriores e tente de novo." })
+  }
   const [folder, setFolder] = useState("")
   const [password, setPassword] = useState("")
   const [repeat, setRepeat] = useState("")
@@ -158,16 +201,17 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
   return <section aria-label="Cópia fora deste computador" className={managementPanel}>
     <div className={stack}>
       <Typography variant="h2">Cópia fora deste computador</Typography>
-      {outside?.failed && <Notice severity="error">A última cópia não chegou à pasta. Confira se ela está conectada e se o Primos tem permissão.</Notice>}
-      {outside?.sameDisk && <Notice severity="warning">Esta pasta fica no disco deste computador. Ela só protege os dados se for sincronizada com a nuvem.</Notice>}
+            {outside?.sameDisk && <Notice severity="warning">Esta pasta fica no disco deste computador. Ela só protege os dados se for sincronizada com a nuvem.</Notice>}
       {outside && <div>
         <div className={managementRow}><span>Pasta</span><b>{outside.folder}</b></div>
         <div className={managementRow}><span>Última cópia enviada</span><b>{outside.sentAt ? when(outside.sentAt) : "Nenhuma"}</b></div>
       </div>}
       {outside && !editing && <>
         {notice}
+        {tested && <Notice severity={tested.ok ? "success" : "error"}>{tested.text}</Notice>}
         <div className={rowActions}>
           <Button type="button" disabled={off} onClick={() => void run(async () => { await post("/send"); return "Cópia enviada e conferida." })}>{busy ? "Aguarde…" : "Enviar agora"}</Button>
+          {outside.sentAt && <Button type="button" disabled={off} onClick={() => setTesting(true)}>Testar cópia externa</Button>}
           <Button type="button" disabled={off} onClick={() => { setFolder(outside.folder); setEditing(true) }}>Alterar</Button>
           <Button type="button" color="error" className="min-[761px]:ml-auto" disabled={off} onClick={() => setRemoving(true)}>Desligar</Button>
         </div>
@@ -188,6 +232,7 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
         </div>
       </form>}
     </div>
+    {testing && <PasswordDialog name="Última cópia enviada" open={test} close={() => setTesting(false)} action="Testar" doing="Testando…" />}
     {removing && <Modal aria-labelledby="remove-outside" onCancel={() => setRemoving(false)}>
       <div className={reviewContent}>
         <Typography variant="h2" id="remove-outside">Desligar a cópia fora deste computador?</Typography>
@@ -230,7 +275,6 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
     <div className={stack}>
       <Typography variant="h2">Cópias de segurança</Typography>
       <small>O Primos lê a cópia inteira antes de salvar. Para testar a recuperação, faça um ensaio com uma nova cópia.</small>
-      {view.dailyFailed && <Notice severity="error">A cópia automática falhou.</Notice>}
       <div className={rowActions}>
         <Button type="button" variant="contained" color="primary" disabled={off} onClick={() => void run(async () => {
           update(await request<BackupsView>(endpoint + "/backup", { method: "POST" }))
@@ -258,7 +302,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
           {!testing && view.rehearsal?.result === "running" && <small>Toque em Atualizar para ver o resultado.</small>}
           {!testing && view.rehearsal?.result === "failed" && <small>Mantenha as cópias anteriores. Confira o espaço e as ferramentas do PostgreSQL antes de tentar de novo.</small>}
         </div>
-        <small>O ensaio local não testa a senha nem a recuperação da cópia externa em outro computador.</small>
+        <small>Não testa a senha nem o arquivo da cópia externa. Para isso, use Testar cópia externa.</small>
       </div>
       <div>
         <div className={managementRow}><span>Cópia automática</span><b>{view.daily ? "Todos os dias" : "Desligada na demonstração"}</b></div>
@@ -275,7 +319,7 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
       </div>
       {!all && view.copies.length > shown && <Button type="button" onClick={() => setAll(true)}>Mostrar todas ({view.copies.length})</Button>}
     </div>
-    {protectedFile && <PasswordDialog file={protectedFile} open={password => send(protectedFile, password)} close={() => setProtectedFile(undefined)} />}
+    {protectedFile && <PasswordDialog name={protectedFile.name} open={password => send(protectedFile, password)} close={() => setProtectedFile(undefined)} />}
     {restoring && <RestoreDialog {...restoring} remote={view.remote} close={() => setRestoring(undefined)} imported={(next, parts) => {
       setRestoring(undefined)
       update(next)
@@ -380,6 +424,7 @@ export default function DataPanel({ online, refresh }: { online: boolean; refres
     {!view && !failed && online && <Loading>Carregando cópias…</Loading>}
     {view && <>
       {!view.local && <Notice severity="warning">Use os dados no computador do servidor.</Notice>}
+      <Protection health={view.health} />
       <UpdatePanel locked={locked} />
       <Copies view={view} locked={locked} update={setView} />
       <Outside view={view} locked={locked} update={setView} />
