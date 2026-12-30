@@ -38,7 +38,7 @@ function Out-Slip([string]$payload) {
     $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
     # A script that Windows blocked is gone before reading. Its output tells what happened.
     try { $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $process.StandardInput.BaseStream.Close() } catch { }
-    if (!$process.WaitForExit(30000)) { $process.Kill(); return 'uncertain' }
+    if (!$process.WaitForExit(30000)) { $process.Kill(); if (!$process.WaitForExit(5000)) { return 'uncertain' } }
     if ($process.ExitCode -eq 0) { return 'sent' }
     # Without this line nothing went to the printer, so the server may send the slip again.
     if ($process.StandardOutput.ReadToEnd() -match 'printing') { return 'uncertain' }
@@ -52,8 +52,9 @@ while ($true) {
   try {
     $body = @{}
     if ([DateTime]::UtcNow -ge $list) {
-      $body.queues = @(Get-Printer | Select-Object -First 50 @{ n = 'Name'; e = { [string]$_.Name } },
-        @{ n = 'DriverName'; e = { [string]$_.DriverName } }, @{ n = 'PortName'; e = { [string]$_.PortName } })
+      # With the print service stopped this computer still answers, so the server can say what is wrong here.
+      try { $body.queues = @(Get-Printer | Select-Object -First 50 @{ n = 'Name'; e = { [string]$_.Name } },
+        @{ n = 'DriverName'; e = { [string]$_.DriverName } }, @{ n = 'PortName'; e = { [string]$_.PortName } }) } catch { Write-Log 'Servico de impressao parado.' }
       $list = [DateTime]::UtcNow.AddSeconds(60)
     }
     $clock = [Diagnostics.Stopwatch]::StartNew()

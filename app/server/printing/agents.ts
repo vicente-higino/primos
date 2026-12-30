@@ -36,11 +36,12 @@ export function sendToAgent(agent: number, slip: Slip): Promise<Outcome> {
   const line = lines.get(agent)
   if (closed || !line || !agentOnline(agent)) return Promise.resolve(unreachable)
   return new Promise(resolve => {
-    const started = Date.now()
+    // Elapsed time, which goes on when somebody changes the computer's clock.
+    const started = performance.now()
     let takenAt = 0
     const job: Job = { id: randomUUID(), slip, taken: false, finish }
     const timer = setInterval(() => {
-      const now = Date.now()
+      const now = performance.now()
       if (job.taken) {
         takenAt ||= now
         if (now - takenAt > waits.print) finish(outcomes.uncertain)
@@ -54,7 +55,7 @@ export function sendToAgent(agent: number, slip: Slip): Promise<Outcome> {
       clearInterval(timer)
       const index = line!.jobs.indexOf(job)
       if (index >= 0) line!.jobs.splice(index, 1)
-      if (job.taken) line!.freed = Date.now()
+      if (job.taken) line!.freed = performance.now()
       resolve(outcome)
     }
     line.jobs.push(job)

@@ -29,7 +29,7 @@ export const printStates = {
   sent: "Enviado", captured: "Simulado", dismissed: "Encerrado", redirected: "Redirecionado", obsolete: "Superado",
 }
 /** A kitchen slip that did not come out, or may not have, shown in Pedidos while the kitchen has no screens. */
-export type FailedSlip = { id: number; label: string; printer: string; uncertain: boolean }
+export type FailedSlip = { id: number; label: string; printer: string; uncertain: boolean; /** Waits because somebody paused the printer. */ paused?: boolean }
 export type SlipCommand = { id: number; action: "again" | "printed" }
 export type QueueEntry = {
   id: number; printerId: number; target: string; label: string; status: keyof typeof printStates

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { createServer } from "node:net"
+import { createServer, type AddressInfo } from "node:net"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { once } from "node:events"
@@ -141,4 +141,14 @@ test("a QR code goes to the printer as an image a phone can read, once per copy"
   for (let y = 0; y < height; y++) for (let x = 0; x < width * 8; x++) if (bytes[at + 8 + y * width + (x >> 3)] & 128 >> (x & 7)) data.fill(0, (y * width * 8 + x) * 4, (y * width * 8 + x) * 4 + 3)
   assert.equal(decodeQR({ width: width * 8, height, data }), address)
   assert.deepEqual(escpos([{ text: "Um", styles: "n" }], false, true, null), escpos([{ text: "Um", styles: "n" }], false, true))
+})
+
+test("a network printer that is off or silent is a confirmed failure, and one cut while writing is not", async () => {
+  const slip = Buffer.alloc(20_000_000, 65)
+  const probe = createServer().listen(0, "127.0.0.1"); await once(probe, "listening")
+  const { port } = probe.address() as AddressInfo
+  await new Promise(done => probe.close(done))
+  assert.equal((await sendTcp("127.0.0.1", slip, port)).status, "failed", "nothing was sent, so it may be tried again")
+  const cut = createServer(socket => { socket.on("error", () => {}); socket.once("data", () => socket.resetAndDestroy()) }).listen(0, "127.0.0.1"); await once(cut, "listening")
+  try { assert.equal((await sendTcp("127.0.0.1", slip, (cut.address() as AddressInfo).port)).status, "uncertain", "part of it may be on paper") } finally { cut.close() }
 })

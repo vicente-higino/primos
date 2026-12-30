@@ -28,7 +28,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
   const [form, set] = useState<PrinterSettings>(saved)
   const [submitted, setSubmitted] = useState<PrinterSettings>()
   const patch = (changes: Partial<PrinterSettings>) => set(current => ({ ...current, ...changes }))
-  const available = data.printers.filter(p => p.enabled && p.id !== id)
+  const available = data.printers.filter(p => p.enabled && p.id !== id && (form.target === "virtual" || p.target !== "virtual"))
   const save = () => {
     setSubmitted(form)
     submit({ action: "save", id, version, settings: form })

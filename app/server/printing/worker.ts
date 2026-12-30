@@ -2,9 +2,12 @@ import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
 import { sendToPrinter, type Outcome } from "./adapters.ts"
 import { closeAgents, openAgents } from "./agents.ts"
+import { agentTarget } from "../../src/printing.ts"
 import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
 
 const waiting = ["pending", "retry"]
+/** What tells the kitchen what to prepare, pack or stop. */
+export const kitchenKinds = ["kitchen", "addition", "correction", "cancel", "packing"]
 /** Minutes a slip may wait, such as on a paused printer, before a person decides whether it is still needed. */
 const patience = 30
 const oldest = () => new Date(Date.now() - patience * 60_000)
@@ -13,7 +16,9 @@ async function claim() {
   return db.$transaction(async tx => {
     const [next] = await tx.$queryRaw<{ id: number }[]>`
       SELECT j.id FROM "PrintJob" j JOIN "Printer" p ON p.id = j."printerId"
-      WHERE p.enabled AND j.status IN ('pending','retry') AND j."availableAt" <= now() AND j."availableAt" > ${oldest()}
+      WHERE p.enabled AND j.status IN ('pending','retry') AND j."availableAt" > ${oldest()}
+        -- Nothing waits more than seconds. A time further ahead was written before this computer's clock was set back.
+        AND (j."availableAt" <= now() OR j."availableAt" > now() + interval '1 minute')
         AND NOT EXISTS (SELECT FROM "PrintJob" prev WHERE prev."printerId" = p.id
           AND (prev.status = 'sending' OR (prev.status IN ('pending','retry') AND prev.id < j.id)))
       ORDER BY j.id LIMIT 1 FOR UPDATE OF p, j SKIP LOCKED`
@@ -25,8 +30,10 @@ async function claim() {
 
 // A crash after submitting bytes is indistinguishable from a crash just before submission.
 // Keep those jobs for a person to check. Never retry an uncertain write.
+// One from before this server started has nobody sending it any more, and it holds every other slip of its printer.
 export async function recoverJobs() {
-  return db.printJob.updateMany({ where: { status: "sending", updatedAt: { lt: new Date(Date.now() - 90000) } },
+  const now = Date.now(), started = now - performance.now()
+  return db.printJob.updateMany({ where: { status: "sending", OR: [{ updatedAt: { lt: new Date(Math.max(now - 90000, started)) } }, { updatedAt: { gt: new Date(now + 60000) } }] },
     data: { status: "uncertain", note: "Envio interrompido. Confira o papel." } })
 }
 
@@ -36,6 +43,10 @@ export async function holdOldJobs() {
     data: { status: "failed", note: `Mais de ${patience} minutos na fila. Confira se ainda precisa sair.` } })
 }
 
+/** A correction or cancellation made while this slip was on its way. The newer slip already says what to prepare. */
+const replaced = async ({ id, orderId, station, kind }: PrintJob) => !!orderId && !!await db.printJob.findFirst({
+  where: { id: { gt: id }, orderId, station, kind: { in: kind === "packing" ? ["packing", "correction", "cancel"] : ["correction", "cancel"] } }, select: { id: true } })
+
 async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) {
   const where = { id: job.id, status: "sending", attempts: job.attempts }
   if (outcome.status !== "failed") {
@@ -44,15 +55,22 @@ async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) 
     if (outcome.status === "uncertain") ordersChanged()
     return
   }
+  if (kitchenKinds.includes(job.kind) && await replaced(job)) {
+    await db.printJob.updateMany({ where, data: { status: "obsolete", note: "Substituído por uma comanda mais nova" } })
+    return
+  }
   if (job.attempts < 3) {
+    // Another computer needs some seconds to come back after this server restarts. With a backup printer nobody waits for it.
+    const pause = agentTarget(job.target) && !job.printer.backupId ? 10_000 : 3000
     await db.printJob.updateMany({ where, data: { status: "retry", note: outcome.note,
-      availableAt: new Date(Date.now() + job.attempts * 3000) } })
+      availableAt: new Date(Date.now() + job.attempts * pause) } })
     return
   }
   await db.$transaction(async tx => {
     const { printer, event, kind, label, content, qr, station, orderId } = job
+    // A virtual printer has no paper: a slip sent there would look settled and never reach the kitchen.
     const backup = printer.backupId && !event.startsWith("backup:") ?
-      await tx.printer.findFirst({ where: { id: printer.backupId, enabled: true } }) : null
+      await tx.printer.findFirst({ where: { id: printer.backupId, enabled: true, ...(printer.target === "virtual" ? {} : { target: { not: "virtual" } }) } }) : null
     const changed = await tx.printJob.updateMany({ where, data: backup ?
       { status: "redirected", note: outcome.note + " Reserva · " + backup.name } : outcome })
     if (changed.count && backup) await tx.printJob.create({ data: {
@@ -81,6 +99,7 @@ export async function processOne(send = sendToPrinter) {
 let timer: NodeJS.Timeout | undefined
 let stopping = false
 let active = 0
+/** Not the time of day, which the computer can set back. */
 let recovery = 0
 
 export function startPrinting() {
@@ -92,8 +111,8 @@ export function startPrinting() {
   }
   async function tick() {
     try {
-      if (recovery < Date.now()) {
-        recovery = Date.now() + 30000
+      if (recovery < performance.now()) {
+        recovery = performance.now() + 30000
         if ((await recoverJobs()).count + (await holdOldJobs()).count) ordersChanged()
       }
       if (!stopping && active < 4) {

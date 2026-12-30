@@ -37,17 +37,24 @@ export function escpos(slips: Slip[], large: boolean, cut: boolean, qr?: string 
 export function sendTcp(host: string, bytes: Buffer, port = 9100): Promise<Outcome> {
   return new Promise(resolve => {
     const socket = createConnection({ host, port })
-    let writing = false
+    let writing = false, settled: NodeJS.Timeout | undefined
     const timer = setTimeout(() => finish(writing ? unknown : failed("Impressora sem resposta.")), 6000)
     function finish(result: Outcome) {
       clearTimeout(timer)
+      clearTimeout(settled)
       socket.destroy()
       resolve(result)
     }
     socket.once("error", () => finish(writing ? unknown : failed("Sem conexão com a impressora.")))
     socket.once("connect", () => {
       writing = true
-      socket.end(bytes, () => finish(sent))
+      // The network accepting the bytes is not the printer accepting them: one that drops the connection right after says so
+      // now. Most printers close when they have read everything; the others are given a moment.
+      socket.end(bytes, () => {
+        if (!bytes.length) return finish(sent)
+        settled = setTimeout(() => finish(sent), 1000)
+        socket.once("close", () => finish(sent)).resume()
+      })
     })
   })
 }
@@ -71,7 +78,8 @@ function windows(queue: string, slips: Slip[], large: boolean, qr?: string[]): P
       { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] })
     let output = ""
     child.stdout.setEncoding("utf8").on("data", chunk => { output += chunk })
-    const timer = setTimeout(() => { child.kill(); resolve(unknown) }, 30000)
+    // Once it is gone, what it said tells whether anything was sent. Without an end there is no way to know.
+    const timer = setTimeout(() => { child.kill(); setTimeout(() => resolve(unknown), 5000).unref() }, 30000)
     child.once("error", () => { clearTimeout(timer); resolve(failed("Serviço Windows indisponível.")) })
     child.once("close", code => {
       clearTimeout(timer)

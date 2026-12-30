@@ -11,6 +11,7 @@ Done on 2026-12-30 (owner request). Not released. No migration. Findings, measur
 - **Updates:** one starts only with room to return to the previous version, and a failed start of the service is tried again by Windows.
 - **Other screens:** a damaged key or a busy port no longer closes their address.
 - **Money and orders:** two partial refunds of an online payment are both sent, a rush no longer refuses orders, an online request saved just before a crash is accepted, and a form repeated after a lost answer counts once also after a reload.
+- **Slips:** on paper, a paused printer keeps them and Pedidos warns; a correction replaces one in doubt; a virtual printer is no backup for paper; and a crash no longer holds a printer for two minutes. Computers with the print agent need its installer run again.
 
 Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 10 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
 

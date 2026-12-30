@@ -115,6 +115,8 @@ export function registerPrinters(app: Api) {
           throw new InputError("Já existe uma impressora com este nome.", 409)
         if (data.backupId !== null && !printers.some(p => p.id === data.backupId && p.id !== id && p.enabled))
           throw new InputError("Escolha outra impressora ativa para reserva.", 409)
+        if (data.target !== "virtual" && printers.some(p => p.id === data.backupId && p.target === "virtual"))
+          throw new InputError("A reserva precisa ser uma impressora de papel. A virtual não imprime.", 409)
         const list = await stationList(tx)
         if (!data.stations.every(s => list.some(item => item.id === s && !item.archived)))
           throw new InputError("Estação arquivada ou inexistente. Atualize e confira.")

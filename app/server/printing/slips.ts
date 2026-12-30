@@ -2,19 +2,21 @@ import { randomUUID } from "node:crypto"
 import type { FailedSlip, SlipCommand } from "../../src/printing.ts"
 import { db } from "../db.ts"
 import { InputError } from "../http/context.ts"
+import { kitchenKinds as kinds } from "./worker.ts"
 
-const kinds = ["kitchen", "addition", "correction", "cancel", "packing"]
 const unprinted = ["failed", "uncertain"]
 
-/** Kitchen slips of today's open or canceled orders that did not come out, or may not have. */
+/** Kitchen slips of today's open or canceled orders that did not come out, may not have, or wait on a paused printer. */
 export async function failedSlips(): Promise<FailedSlip[]> {
-  const jobs = await db.printJob.findMany({ where: { kind: { in: kinds }, status: { in: unprinted }, orderId: { not: null },
+  const jobs = await db.printJob.findMany({ where: { kind: { in: kinds }, orderId: { not: null },
+    OR: [{ status: { in: unprinted } }, { status: { in: ["pending", "retry"] }, printer: { enabled: false, target: { not: "virtual" } } }],
     createdAt: { gt: new Date(Date.now() - 12 * 3_600_000) } }, orderBy: { id: "asc" }, take: 50,
     select: { id: true, label: true, status: true, orderId: true, printer: { select: { name: true } } } })
   if (!jobs.length) return []
   const open = new Set((await db.order.findMany({ where: { id: { in: jobs.map(j => j.orderId!) },
     OR: [{ status: { not: "completed" } }, { canceledAt: { not: null } }] }, select: { id: true } })).map(o => o.id))
-  return jobs.filter(j => open.has(j.orderId!)).map(({ id, label, status, printer }) => ({ id, label, printer: printer.name, uncertain: status === "uncertain" }))
+  return jobs.filter(j => open.has(j.orderId!)).map(({ id, label, status, printer }) => ({ id, label, printer: printer.name, uncertain: status === "uncertain",
+    ...(unprinted.includes(status) ? {} : { paused: true }) }))
 }
 
 /** Anyone who takes orders can print a lost slip again or say that it came out, without access to the printers. */

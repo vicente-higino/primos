@@ -25,10 +25,13 @@ export async function enqueue(tx: Tx, tickets: Ticket[]) {
   if (!tickets.length) return
   const state = await tx.serviceState.findUnique({ where: { id: 1 }, select: { origin: true } })
   const footer = state?.origin === "demo" ? "DEMONSTRAÇÃO · SEM VALOR FISCAL" : "SEM VALOR FISCAL"
-  const printers = await tx.printer.findMany({ where: { enabled: true } })
+  const all = await tx.printer.findMany(), paper = await paperKitchen(tx)
   const nameOf = await stationNames(tx)
   const jobs = tickets.flatMap(({ kind, number, orderId, token, station, lines, qr }) => {
-    const matches = printers.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station)))
+    const routes = all.filter(p => p.triggers.includes(kind) && (!station || p.stations.includes(station))), active = routes.filter(p => p.enabled)
+    // On paper a slip is the only way the kitchen learns of an order, so with every printer paused it waits there and
+    // Pedidos warns, instead of never existing. The virtual one keeps nothing for anybody.
+    const matches = active.length || !paper || !station ? active : routes.filter(p => p.target !== "virtual")
     const dedicated = matches.filter(p => p.id !== 1)
     const label = [printLabels[kind], station && nameOf(station), "#" + number].filter(Boolean).join(" · ")
     const title = [printLabels[kind], station && nameOf(station)].filter(Boolean).join(" · ").toUpperCase()
@@ -82,6 +85,9 @@ function difference(next: OrderLine[], previous: OrderLine[]) {
   })
 }
 
+/** Not known to be on paper. What replaces one of these also replaces it if it did come out. */
+const unsettled = ["pending", "retry", "failed", "uncertain"]
+
 export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: RestaurantOrder) {
   const tickets: Ticket[] = []
   const paper = await paperKitchen(tx)
@@ -117,7 +123,7 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   // Pending revisions superseded by a replacement or cancellation must not print after recovery.
   const replaced = tickets.filter(t => t.kind === "correction" || t.kind === "cancel").map(t => t.station!)
   if (replaced.length) await tx.printJob.updateMany({
-    where: { orderId, station: { in: replaced }, status: { in: ["pending", "retry", "failed"] },
+    where: { orderId, station: { in: replaced }, status: { in: unsettled },
       kind: { in: ["kitchen", "addition", "correction", "packing"] } },
     data: { status: "obsolete", note: "Substituído pela revisão " + revision },
   })
@@ -126,7 +132,7 @@ export async function kitchenTickets(tx: Tx, order: RestaurantOrder, before?: Re
   if (!paper || order.canceled) return
   const revised = before && (difference(order.lines, before.lines).length > 0 || difference(before.lines, order.lines).length > 0 || order.notes !== before.notes || whoOf(order) !== whoOf(before))
   if (before && !revised) return
-  if (before) await tx.printJob.updateMany({ where: { orderId, kind: "packing", status: { in: ["pending", "retry", "failed"] } },
+  if (before) await tx.printJob.updateMany({ where: { orderId, kind: "packing", status: { in: unsettled } },
     data: { status: "obsolete", note: "Substituído pela revisão " + revision } })
   await packingTicket(tx, order, !!before)
 }
