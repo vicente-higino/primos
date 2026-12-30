@@ -132,14 +132,16 @@ export function requestBody({ products, categories, payments, cart, text, before
   const input = { payments,
     cart: { lines: cart.lines.map((line, i) => ({ line: i + 1, ...encode(line, products) })), type: cart.type ?? null, payment: cart.method ?? null }, asked: cart.asked === "near" ? "number" : cart.asked === "target" ? "line" : cart.asked === "where" ? "address" : cart.asked === "only" || cart.asked === "sauces" ? "choice" : cart.asked ?? null, before: before ?? null, history, text }
   return JSON.stringify({
-    model: "gpt-6-luna", reasoning: { effort: "none" }, store: false, max_output_tokens: maxOutput,
+    // It thinks a little before the form (owner decision, 2026-12-30). See docs/whatsapp-production.md.
+    model: "gpt-6-luna", reasoning: { effort: "low" }, store: false, max_output_tokens: maxOutput,
     ...cachedInput(guidance(lookup), { menu: promptMenu(products, true), categories }, input, [before, text].join("\n")),
     ...(lookup ? { tools: [tool], parallel_tool_calls: false } : {}),
     text: { format: { type: "json_schema", name: "mensagem", strict: true, schema: z.toJSONSchema(decision, { target: "draft-7" }) } },
   })
 }
 
-const maxOutput = 1500
+/** Thinking counts as output, so the form still needs room after it. */
+const maxOutput = 4000
 /** A malformed message (even one that looks like tool arguments) has no authority. Retry only for the form. */
 export function formOnly(body: string) {
   const request = JSON.parse(body)
