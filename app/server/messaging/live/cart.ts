@@ -26,7 +26,7 @@ import type { Doubt } from "./change.ts"
 import type { Decision } from "./model.ts"
 import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
-import { accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unknownOff, whichSauces } from "./listing.ts"
+import { accounted, addedIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra, spoken } from "./prices.ts"
 import { brief } from "./second.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
@@ -335,6 +335,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   for (const [i, e] of given.entries()) given[i] = toppedNotHalved(e, products, text)
   toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
+  eachItsOwn(cart, given, products, text)
   const corrected = /\b(?:digo|quer dizer|ops|alias|corrigindo)\b/.test(flat(text)) && given.length === 2 && given.every(e => e.op === "add" && e.product === given[0].product) && JSON.stringify([given[0].without, given[0].extras]) === JSON.stringify([given[1].without, given[1].extras])
   // "Um x-burguer, digo, três" is three, and not four.
   if (corrected) given.shift()
@@ -656,6 +657,38 @@ function splitUnits(cart: LiveCart, edits: Decision["edits"], products: MenuItem
     const bare = asIs(product, line, i, count, adds[0])
     if (!sets.length) edits.unshift(bare)
     else if ((alike(sets[0]) === alike(adds[0]) && alike(sets[0]) !== alike(bare)) || sets[0].quantity! + count !== line.quantity) edits[edits.indexOf(sets[0])] = bare
+  }
+}
+/**
+ * "Um sem molho e outro sem milho": what one goes without is not taken off the other, though the form has it on both. Only
+ * when the words tell which is which, and never when they speak of all of them.
+ */
+function eachItsOwn(cart: LiveCart, edits: Decision["edits"], products: MenuItem[], text: string) {
+  if (/\b(igua(l|is)|mesm[oa]s?|tambem|tod[oa]s|tds|amb[oa]s|cada|nenhum|nenhuma|nos (dois|tres)|n?[oa]s (dois|duas|tres|\d))\b/.test(flat(text))) return
+  for (const product of new Set(edits.flatMap(e => products[(e.product ?? 0) - 1] ?? []))) {
+    const own = edits.filter(e => e.op !== "remove" && products[(e.product ?? 0) - 1] === product), adds = own.filter(e => e.op === "add")
+    const had = (e: Decision["edits"][number]) => { const old = e.op === "set" ? cart.lines[(e.line ?? 0) - 1] : undefined; return old?.productId === product.id ? Object.keys(old.changes).filter(k => k.startsWith("-")).map(k => k.slice(1)) : [] }
+    const fresh = (e: Decision["edits"][number]) => e.without.filter(n => !had(e).includes(n)), claims = own.filter(e => fresh(e).length)
+    if (own.length < 2 || own.length > 5 || !claims.length || !adds.length) continue
+    const units = unitsOf(product, text).map(u => ({ ...u, off: plainlyOff(product, u.words.join(" ")) })), told = new Set(units.flatMap(u => u.off)), without = units.filter(u => u.off.length)
+    // One more, and the form took the same things off the one already in the order.
+    if (without.length === 1 && adds.length === 1) {
+      const [{ words: said, off }] = without, start = said.findIndex(w => /^(sem|menos|tir\w*|retir\w*)$/.test(w))
+      if (start > 0 && !said.slice(start).some(w => /^(mais|outr[oa]|um|uma)$/.test(w)) && off.every(n => adds[0].without.includes(n)))
+        for (const e of claims) if (e.op === "set" && fresh(e).every(n => told.has(n))) e.without = had(e)
+      continue
+    }
+    const [mine, parts_] = without.length === claims.length ? [claims, without] : adds.length === own.length && units.length === adds.length ? [adds, units] : []
+    if (!mine || !parts_ || mine.length < 2) continue
+    // Whichever way has the most in common. In a tie, the order they were written in.
+    let best: number[] = [], most = -1
+    const place = (taken: number[], score: number) => {
+      if (taken.length === mine.length) { if (score > most) { most = score; best = taken } return }
+      for (const [i, unit] of parts_.entries()) if (!taken.includes(i)) place([...taken, i], score + mine[taken.length].without.filter(n => unit.off.includes(n)).length)
+    }
+    place([], 0)
+    if (mine.some((e, i) => e.quantity !== parts_[best[i]].quantity)) continue
+    for (const [i, e] of mine.entries()) { const kept = had(e); e.without = e.without.filter(n => kept.includes(n) || !told.has(n) || parts_[best[i]].off.includes(n)) }
   }
 }
 /** A pizza with its one flavour, or its two halves, by their whole names. */

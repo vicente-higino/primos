@@ -83,6 +83,21 @@ function shared(own: string[], count: number) {
   if (told >= 0) { const at = trimmed[told].indexOf("com"); trimmed[bare].push(...trimmed[told].slice(at + 1)); trimmed[told].splice(at) }
   return trimmed.map(c => [...head, ...c].join(" "))
 }
+/**
+ * The words of each unit of one product, when the items of the whole message cannot be told apart: at each line, quantity
+ * and "outro", and where its name comes again. A piece about another product is left out.
+ */
+export function unitsOf(product: MenuItem, text: string): { words: string[]; quantity: number }[] {
+  const first = wordsOf(product.name)[0], names = (w: string) => w === first || w === first + "s"
+  return text.split(/\n+|[.;!?](?:\s+|$)/).flatMap(line => cuts(goods(line), true)).flatMap(piece => {
+    const again = piece.findIndex((w, i) => names(w) && piece.slice(0, i).some(names))
+    return again > 0 ? [piece.slice(0, again), piece.slice(again)] : [piece]
+  }).flatMap(piece => {
+    const said = piece.slice(Math.max(0, piece.findIndex(w => !opening.has(w)))), count = numbers[said[0]] ?? (/^\d{1,2}x?$/.test(said[0] ?? "") ? parseInt(said[0], 10) : 1)
+    const alone = /^(um|uma|1x?|outr[oa]s?)$/.test(said[0] ?? "") && /^(sem|com|complet[oa]|normal)$/.test(said[1] ?? "")
+    return said.some(names) || alone || takes.test(said[0] ?? "") ? [{ words: said, quantity: count }] : []
+  })
+}
 /** "Dois de linguiça, um sem isto e o outro sem aquilo" is two, though the first words may look like one more. */
 export const sharedAmong = (text: string, count: number) => shared(goods(text), count) !== null
 /** "Queijo" asked of a sandwich that has none: neither in it nor something to take for granted. */
