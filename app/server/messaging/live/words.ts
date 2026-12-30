@@ -41,8 +41,8 @@ const reviewTitle = "Confira o seu pedido:"
 export const words = {
   reais,
   get notice() { return whoIs() + " Se preferir, chame uma pessoa da equipe quando quiser." },
-  get consent() { return "Oi! " + whoIs() + " Anoto o seu pedido com a ajuda de uma inteligência artificial, da OpenAI, que lê o que você escreve aqui. Pode ser?" },
-  consentAgain: "Só preciso saber se posso anotar o pedido por aqui, com a ajuda da inteligência artificial.",
+  get consent() { return "Oi! " + whoIs() + " Posso anotar o seu pedido por aqui?" },
+  consentAgain: "Só preciso saber se posso anotar o seu pedido por aqui.",
   get consentThanks() { return said("consentThanks") },
   get refused() { return said("refused") },
   get greeting() { return said("greeting") },

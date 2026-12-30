@@ -102,7 +102,7 @@ test("WhatsApp messages are read, changed and put back", async ({ page, hasTouch
   await openView(page, "WhatsApp", tap)
   await tap(button("Mensagens"))
   await expect(page.getByText("Texto fixo")).toBeVisible()
-  await expect(page.getByText(/ajuda de uma inteligência artificial, da OpenAI/).first()).toBeVisible()
+  await expect(page.getByText(/Posso anotar o seu pedido por aqui\?/).first()).toBeVisible()
   await tap(page.getByRole("button", { name: /^Avisos/ }))
   await page.screenshot({ path: info.outputPath("whatsapp-texts.png"), fullPage: true })
   await tap(button("Mudar texto: Pedido pronto para retirar"))

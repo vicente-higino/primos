@@ -210,7 +210,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
   await t.test("asks before using AI, and does not ask for the order twice", async () => {
     w.values.WA_LIVE_CONSENT = "ask"
     const calls = state.calls
-    assert.match(await w.say("um x-tudo pra retirar no pix"), /inteligência artificial, da OpenAI/)
+    assert.match(await w.say("um x-tudo pra retirar no pix"), /atendente virtual[^]*Posso anotar o seu pedido por aqui\?/)
     assert.match(await w.say("quanto demora?"), /posso anotar o pedido/)
     assert.equal(state.calls, calls, "nothing goes to the model before the answer")
     state.script = (input, at) => { assert.match(input.text, /um x-tudo pra retirar no pix/); return { edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 } }
@@ -409,7 +409,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     const calls = state.calls
     for (const first of ["ok", "sim, um x-tudo"]) {
       await fresh(); await db.waOutbound.deleteMany()
-      assert.match(await w.say(first), /inteligência artificial, da OpenAI/)
+      assert.match(await w.say(first), /atendente virtual[^]*Posso anotar o seu pedido por aqui\?/)
       assert.equal((await w.chat()).consentAt, null)
     }
     assert.equal(state.calls, calls)
