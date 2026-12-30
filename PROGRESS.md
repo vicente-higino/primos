@@ -7,7 +7,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2026-12-30 (owner request) with everything below down to 0.9.39: the WhatsApp conversation that fits the screen, replies nobody missed, warnings kept, payments that ask before ending, answers changed before approving, ready answers, who has each chat and the next one, what the agent says when something ran out, and a first question that only says "atendente virtual", without OpenAI or artificial intelligence (owner decision). One migration, `202612300030_whatsapp_answers`, which only adds a table. Nothing turns itself on.
 
-The full test set was skipped (owner decision). The suites each change affects passed before it was merged, but no test ran after the last change, the shorter first question.
+The full test set was skipped (owner decision). The suites each change affects passed before it was merged, and those that check the shorter first question passed after publishing. Only their expected sentences had to change.
 
 Next: publish the tag, then update the restaurant's computer. Try WhatsApp first with only the owner's number and the team approving each answer.
 

@@ -350,7 +350,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     const id = (await w.chat(rui)).id
     await reset(); await db.waChat.update({ where: { id }, data: { consentAt: null } }); w.values.WA_LIVE_CONSENT = "ask"
     try {
-      const ask = await pin(home); assert.match(ask, /inteligência artificial/)
+      const ask = await pin(home); assert.match(ask, /Posso anotar o seu pedido por aqui\?/)
       assert.match(await w.say(button(ask, "Sim, pode anotar"), rui), /Recebi a sua localização/); assert.deepEqual((await cart())!.point, home)
     } finally { w.values.WA_LIVE_CONSENT = "notice"; await reset() }
   })
@@ -889,7 +889,7 @@ test("orders from real conversations", { skip: !isolated }, async t => {
     try {
       state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
       assert.match(await w.say("oi, me manda o cardápio"), link)
-      const ask = await w.say("um x-tudo"); assert.match(ask, /inteligência artificial/)
+      const ask = await w.say("um x-tudo"); assert.match(ask, /Posso anotar o seu pedido por aqui\?/)
       assert.match(await w.say("cardápio"), link)
       state.script = (input, at) => { assert.equal(input.text, "um x-tudo"); return { edits: [item(at("X-tudo"))] } }
       assert.match(await w.say(button(ask, "Sim, pode anotar")), /entrega ou retirada/)

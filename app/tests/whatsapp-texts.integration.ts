@@ -25,12 +25,12 @@ test("what the team changes in the agent's messages", { skip: !isolated }, async
   })
 
   await t.test("the question about AI is still recognised after the names change", async () => {
-    assert.match(await w.say("oi"), /^Oi! Aqui é o atendente virtual do restaurante\. Anoto/)
+    assert.match(await w.say("oi"), /^Oi! Aqui é o atendente virtual do restaurante\. Posso anotar o seu pedido por aqui\?/)
     await write("agentName", "Nina"); await write("restaurantName", "Primos Teste")
     // A plain yes answers the question they were shown, with the words of before.
     assert.match(await w.say("sim"), /^Obrigado! O que vai ser hoje\?/)
     assert.ok((await w.chat()).consentAt)
-    assert.match(await w.say("boa noite", rui), /^Oi! Aqui é Nina, atendente virtual do restaurante Primos Teste\. Anoto/)
+    assert.match(await w.say("boa noite", rui), /^Oi! Aqui é Nina, atendente virtual do restaurante Primos Teste\. Posso anotar o seu pedido por aqui\?/)
   })
 
   await t.test("a question sent by the version before, without the key, is found by its text", async () => {

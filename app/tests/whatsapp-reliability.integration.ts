@@ -211,7 +211,7 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     w.values.WA_LIVE_CONSENT = "ask"
     const calls = state.calls
     assert.match(await w.say("um x-tudo pra retirar no pix"), /atendente virtual[^]*Posso anotar o seu pedido por aqui\?/)
-    assert.match(await w.say("quanto demora?"), /posso anotar o pedido/)
+    assert.match(await w.say("quanto demora?"), /posso anotar o seu pedido/)
     assert.equal(state.calls, calls, "nothing goes to the model before the answer")
     state.script = (input, at) => { assert.match(input.text, /um x-tudo pra retirar no pix/); return { edits: [item(at("X-tudo"))], type: "Pickup", payment: 2 } }
     codeOf(await w.say("[Sim, pode anotar](ai:yes)"))
@@ -579,8 +579,8 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     const calls = state.calls
     try {
       assert.match(await w.say("tem entrega?"), /entrega/)
-      assert.match(await w.say("um x-tudo pra retirar"), /inteligência artificial/)
-      assert.match(await w.say("sim?"), /inteligência artificial/)
+      assert.match(await w.say("um x-tudo pra retirar"), /Posso anotar o seu pedido por aqui\?/)
+      assert.match(await w.say("sim?"), /Só preciso saber se posso anotar o seu pedido/)
       assert.equal((await w.chat()).consentAt, null)
       assert.match(await w.say("dá pra pagar no pix?"), /Aceitamos/)
       assert.equal(state.calls, calls)
@@ -691,9 +691,9 @@ test("nothing is lost, repeated or sent without permission", { skip: !isolated }
     try {
       for (const word of ["ok", "sim", "👍"]) {
         await fresh()
-        assert.match(await w.say("oi"), /inteligência artificial/)
+        assert.match(await w.say("oi"), /Posso anotar o seu pedido por aqui\?/)
         assert.match(await w.say("aceitam pix?"), /Aceitamos/)
-        assert.match(await w.say(word), /inteligência artificial/)
+        assert.match(await w.say(word), /Só preciso saber se posso anotar o seu pedido/)
         assert.equal((await w.chat()).consentAt, null)
         assert.equal(state.calls, calls)
       }
