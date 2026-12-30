@@ -12,16 +12,17 @@ import { randomUUID } from "node:crypto"
 import test, { after, before, describe } from "node:test"
 import pg from "pg"
 import { appDirectory, version } from "../server/paths.ts"
+import { reservePorts } from "./package-ports.ts"
 
 const folder = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
-const base = 15900
+const ports = await reservePorts()
 const root = mkdtempSync(join(tmpdir(), "primos recupera "))
 const running = new Set<ChildProcess>()
 const homes: string[] = []
 
 const environment = (home: string): NodeJS.ProcessEnv => ({ SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(),
-  USERPROFILE: process.env.USERPROFILE, PRIMOS_HOME: home, PRIMOS_TEST: "1" })
+  USERPROFILE: process.env.USERPROFILE, PRIMOS_HOME: home, ...ports.env })
 const tool = (home: string, ...args: string[]) => spawnSync(join(folder, "pgsql", "bin", "pg_ctl.exe"), ["-D", join(home, "pg17"), ...args], { stdio: "ignore" }).status
 const config = (home: string) => JSON.parse(readFileSync(join(home, "config.json"), "utf8"))
 const get = async (home: string, path: string) => (await fetch(`http://127.0.0.1:${config(home).apiPort}${path}`)).json()
@@ -59,7 +60,7 @@ let copies = 0
 function copy() {
   const n = ++copies, home = join(root, "dados " + n)
   cpSync(model, home, { recursive: true })
-  writeFileSync(join(home, "config.json"), JSON.stringify({ ...config(home), apiPort: base + n * 10, databasePort: base + n * 10 + 5 }))
+  writeFileSync(join(home, "config.json"), JSON.stringify({ ...config(home), apiPort: ports.port(100 + n * 10), databasePort: ports.port(105 + n * 10) }))
   homes.push(home)
   return home
 }
@@ -78,9 +79,8 @@ function nextVersion(name: string, sql: string) {
 describe("the package after something went wrong", { skip: !existsSync(join(folder, "manifest.json")), concurrency: 4, timeout: 300_000 }, () => {
   before(async () => {
     homes.push(model)
-    // Its own ports, so other package tests can run at the same time.
     mkdirSync(model)
-    writeFileSync(join(model, "config.json"), JSON.stringify({ apiPort: base, databasePort: base + 5, databasePassword: "a".repeat(64), adminPassword: "b".repeat(64) }))
+    writeFileSync(join(model, "config.json"), JSON.stringify({ apiPort: ports.port(100), databasePort: ports.port(105), databasePassword: "a".repeat(64), adminPassword: "b".repeat(64) }))
     const first = await launch(model)
     assert.ok(first.ready, first.output())
     const made = await fetch(`http://127.0.0.1:${config(model).apiPort}/api/setup`, { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })
@@ -90,6 +90,7 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
   after(async () => {
     for (const child of running) child.kill()
     for (const home of homes) if (existsSync(join(home, "pg17")) && tool(home, "status") === 0) tool(home, "-m", "immediate", "-w", "stop")
+    await ports.release()
     rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
   })
 
@@ -148,6 +149,61 @@ describe("the package after something went wrong", { skip: !existsSync(join(fold
     assert.ok(again.ready, again.output())
     assert.equal(config(home).apiPort, kept)
     await again.stop()
+  })
+
+  test("a database that dies under an open Primos is noticed, and everything opens again", async () => {
+    const home = copy(), started = await launch(home)
+    assert.ok(started.ready, started.output())
+    const address = `http://127.0.0.1:${config(home).apiPort}/api/health`
+    // Only the database of this test's own folder.
+    const pid = Number(readFileSync(join(home, "pg17", "postmaster.pid"), "utf8").split("\n")[0])
+    spawnSync(join(windows, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
+    for (let i = 0; i < 400 && !/base de dados parou/.test(started.output()); i++) await new Promise(done => setTimeout(done, 100))
+    assert.match(started.output(), /A base de dados parou/, "the server stayed open without its database")
+    await started.stop()
+    assert.equal(await fetch(address).then(() => true, () => false), false)
+    // What Windows does next.
+    const again = await launch(home)
+    assert.ok(again.ready, again.output())
+    assert.equal((await get(home, "/api/setup")).needed, false)
+    await again.stop()
+  })
+
+  test("a damaged config.json is replaced by its other copy, and without one nothing is touched", async () => {
+    const home = copy(), first = await launch(home)
+    assert.ok(first.ready, first.output())
+    await first.stop()
+    const saved = config(home)
+    writeFileSync(join(home, "config.json"), '{"apiPort": 30')
+    const started = await launch(home)
+    assert.ok(started.ready, started.output())
+    assert.match(started.output(), /config\.json estava danificado/)
+    assert.deepEqual(config(home), saved)
+    assert.equal((await get(home, "/api/setup")).needed, false)
+    await started.stop()
+    for (const file of ["config.json", "config-2.json"]) writeFileSync(join(home, file), "\0".repeat(200))
+    const refused = await launch(home)
+    assert.equal(refused.ready, false)
+    assert.match(refused.output(), /danificado.*Nada foi alterado/)
+    assert.ok(existsSync(join(home, "pg17", "PG_VERSION")))
+  })
+
+  test("a port taken between the check and the opening is replaced", async () => {
+    const home = copy(), usual = config(home).apiPort, flag = join(home, "logs", "tomada.txt"), steal = join(root, "toma-porta.mjs")
+    mkdirSync(join(home, "logs"), { recursive: true })
+    // The first server finds its port held, although the launcher has just seen it free.
+    writeFileSync(steal, `import { createServer } from "node:net"; import { existsSync, writeFileSync } from "node:fs"
+      if (process.argv[1]?.endsWith("service.ts") && !existsSync(process.env.PRIMOS_TEST_FLAG)) {
+        writeFileSync(process.env.PRIMOS_TEST_FLAG, "")
+        await new Promise(done => createServer().listen(Number(process.env.API_PORT), "127.0.0.1", done))
+      }`)
+    const started = await launch(home, join(folder, "app"), { NODE_OPTIONS: "--import=" + pathToFileURL(steal).href, PRIMOS_TEST_FLAG: flag })
+    assert.ok(started.ready, started.output())
+    assert.ok(existsSync(flag))
+    assert.notEqual(config(home).apiPort, usual)
+    assert.match(started.output(), new RegExp(`porta ${usual}`))
+    assert.equal((await get(home, "/api/setup")).needed, false)
+    await started.stop()
   })
 
   test("without internet the restaurant starts, sells, prints and closes as usual", async () => {

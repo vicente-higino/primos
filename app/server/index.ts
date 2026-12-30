@@ -2,6 +2,8 @@ import { getRequestListener } from "@hono/node-server"
 import { createApp, jsonHeaders } from "./http/app.ts"
 import { loopbackHosts } from "./http/context.ts"
 import { ensureMenu } from "./menu.ts"
+import { undoInterrupted } from "./restore.ts"
+import { opened, closing } from "./lifetime.ts"
 import { httpTestNetwork } from "./httpTestNetwork.ts"
 import { closeStreams } from "./live.ts"
 import { createServer as createHttpServer } from "node:http"
@@ -10,6 +12,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { db } from "./db.ts"
+import { portTaken } from "./paths.ts"
 import { storeAsset, storePage } from "./store/door.ts"
 import type { IncomingMessage, ServerResponse } from "node:http"
 
@@ -35,6 +38,7 @@ const testPort = phoneTest ? 8088 : port
 const state = await db.serviceState.findUnique({ where: { id: 1 } })
 if (!state) throw new Error("Run npm run db:import or npm run db:demo before starting the API.")
 const demo = state.origin === "demo"
+await undoInterrupted()
 await ensureMenu()
 
 const app = createApp({
@@ -92,6 +96,11 @@ function serveBuiltApp(request: IncomingMessage, response: ServerResponse, reque
   }
 
   let filePath = candidate
+  // A page from before an update asks for files that are gone. The start page in their place would look like a broken program.
+  if (decodedPath.startsWith("/assets/") && !existsSync(candidate)) {
+    send(response, 404, { error: "Não encontrado." })
+    return true
+  }
   if (!existsSync(filePath) || !statSync(filePath).isFile()) filePath = indexPath
   const contentTypes: Record<string, string> = {
     ".css": "text/css; charset=utf-8",
@@ -131,15 +140,22 @@ const server = tlsCertPath
 
 // Both listeners share the same Prisma client and SSE subscribers.
 const phoneServer = testNetwork ? createHttpServer(handle) : undefined
+server.once("error", (error: NodeJS.ErrnoException) => {
+  console.error("Could not listen:", error.message)
+  // Windows answers EACCES for a port that another program holds for itself.
+  process.exit(error.code === "EADDRINUSE" || error.code === "EACCES" ? portTaken : 1)
+})
 server.listen(port, host, () => {
   if (testNetwork) phoneServer?.listen(testPort, testNetwork.address, () => {
     console.warn(`HTTP test only: http://${testNetwork.address}:${testPort} — unencrypted. Use fictional data on a trusted private network.`)
   })
   console.log(`Restaurant app listening on ${tlsCertPath ? "https" : "http"}://${host}:${port}`)
   console.log("PostgreSQL connected")
+  opened()
 })
 
 function close() {
+  closing()
   closeStreams()
   const listeners = phoneServer ? [server, phoneServer] : [server]
   void Promise.all(listeners.map(listener => new Promise<void>(resolveClose => {

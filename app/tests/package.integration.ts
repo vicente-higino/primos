@@ -8,6 +8,7 @@ import { join } from "node:path"
 import test from "node:test"
 import pg from "pg"
 import { appDirectory, version } from "../server/paths.ts"
+import { reservePorts } from "./package-ports.ts"
 
 const built = join(appDirectory, "data", "package", version)
 const windows = process.env.SystemRoot ?? "C:\\Windows"
@@ -22,8 +23,9 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
   for (const item of readdirSync(built)) if (!["app", "node", "pgsql"].includes(item)) cpSync(join(built, item), join(folder, item), { recursive: true })
   for (const item of readdirSync(join(built, "app"))) if (item !== "node_modules") cpSync(join(built, "app", item), join(folder, "app", item), { recursive: true })
   for (const part of ["node", "pgsql", join("app", "node_modules")]) symlinkSync(join(built, part), join(folder, part), "junction")
+  const ports = await reservePorts()
   const env: NodeJS.ProcessEnv = { SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(),
-    USERPROFILE: process.env.USERPROFILE, PRIMOS_HOME: home, PRIMOS_TEST: "1" }
+    USERPROFILE: process.env.USERPROFILE, PRIMOS_HOME: home, ...ports.env }
   const launch = (...args: string[]) => spawn(join(folder, "node", "node.exe"), [join(folder, "app", "server", "launcher.ts"), ...args],
     { env, cwd: root, windowsHide: true })
   let running: ChildProcess | undefined
@@ -195,6 +197,7 @@ test("the package runs, restarts, updates and refuses a downgrade", { skip: !exi
     if (running) await finish(launch("stop"))
     if (existsSync(join(home, "pg17")) && databaseUp())
       spawnSync(join(folder, "pgsql", "bin", "pg_ctl.exe"), ["-D", join(home, "pg17"), "-m", "fast", "-w", "stop"], { stdio: "ignore" })
+    await ports.release()
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })

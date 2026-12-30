@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { connect, createServer } from "node:net"
 import { delimiter, join, resolve } from "node:path"
 import pg from "pg"
-import { appDirectory, version } from "./paths.ts"
+import { appDirectory, portTaken, version } from "./paths.ts"
 
 const home = resolve(process.env.PRIMOS_HOME ?? join(process.env.ProgramData ?? "C:\\ProgramData", "Primos"))
 const programs = join(appDirectory, "..", "pgsql", "bin")
@@ -14,6 +14,8 @@ const cluster = join(home, "pg17")
 // By full path: other tools on PATH, such as Git's, carry programs with the same names.
 const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32")
 const configFile = join(home, "config.json")
+/** The same content again. It holds the only passwords of the database, and a damaged disk may spoil one file. */
+const spareFile = join(home, "config-2.json")
 const pipe = "\\\\.\\pipe\\primos-" + createHash("sha256").update(home.toLowerCase()).digest("hex").slice(0, 16)
 type Config = { apiPort: number; databasePort: number; databasePassword: string; adminPassword: string }
 
@@ -24,8 +26,11 @@ function run(program: string, args: string[], env = process.env) {
   return result.status
 }
 
+// Tests start several launchers at once, each inside a block of its own (tests/package-ports.ts).
+const testPorts = process.env.PRIMOS_TEST === "1" ? Number(process.env.PRIMOS_TEST_PORTS) || 0 : 0
+const webPorts = testPorts || 3001
 // Windows lends ports from 49152 up to any program that opens a connection, so the database looks below them.
-const databasePorts = 15440
+const databasePorts = testPorts ? testPorts + 50 : 15440
 
 async function isFree(port: number) {
   // Try every interface: a server on 0.0.0.0 does not stop Windows from also binding 127.0.0.1.
@@ -54,19 +59,37 @@ function restrictHome() {
 
 /** Written beside and moved into place, so a power cut never leaves half a file with the passwords. */
 function saveConfig(config: Config) {
-  writeFileSync(configFile + ".new", JSON.stringify(config, null, 2), { flush: true })
-  renameSync(configFile + ".new", configFile)
+  for (const file of [configFile, spareFile]) {
+    writeFileSync(file + ".new", JSON.stringify(config, null, 2), { flush: true })
+    renameSync(file + ".new", file)
+  }
+}
+
+/** Null for a file that is missing or damaged. */
+function readConfig(file: string): Config | null {
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8")) as Partial<Config> | null
+    const port = (value: unknown) => Number.isInteger(value) && Number(value) > 0 && Number(value) < 65_536
+    return saved && port(saved.apiPort) && port(saved.databasePort) && saved.databasePassword && saved.adminPassword ? saved as Config : null
+  } catch { return null }
 }
 
 async function configure(): Promise<Config> {
-  if (existsSync(configFile)) return JSON.parse(readFileSync(configFile, "utf8"))
+  if (existsSync(configFile)) {
+    const saved = readConfig(configFile), config = saved ?? readConfig(spareFile)
+    if (!config) throw new Error(`O arquivo ${configFile} está danificado e não há outro igual. Nada foi alterado. Guarde esta pasta e recupere uma cópia de segurança.`)
+    if (!saved) console.log("O arquivo config.json estava danificado. Usando o outro exemplar.")
+    // Installations from before the second file get theirs here.
+    if (!saved || JSON.stringify(readConfig(spareFile)) !== JSON.stringify(config)) saveConfig(config)
+    return config
+  }
   // The service host may already have written its log, and a first start may have been cut short.
-  if (existsSync(home) && readdirSync(home).some(name => !["logs", "config.json.new"].includes(name)))
+  if (existsSync(home) && readdirSync(home).some(name => !["logs", "config.json.new", "config-2.json.new"].includes(name)))
     throw new Error(`${home} tem arquivos, mas não config.json. Nada foi alterado.`)
   mkdirSync(home, { recursive: true })
   restrictHome()
   const secret = () => randomBytes(32).toString("hex")
-  const config = { apiPort: await freePort(3001), databasePort: await freePort(databasePorts), databasePassword: secret(), adminPassword: secret() }
+  const config = { apiPort: await freePort(webPorts), databasePort: await freePort(databasePorts), databasePassword: secret(), adminPassword: secret() }
   saveConfig(config)
   return config
 }
@@ -121,11 +144,15 @@ async function startDatabase(config: Config, stopping: () => boolean) {
     console.log("A base de dados está demorando para abrir. Aguardando.")
     const port = await waitUntilOpen()
     if (port) return port
-  } else if (!stopping()) {
-    const other = await freePort(databasePorts)
-    if (start(other)) {
-      console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
-      return other
+  } else {
+    // A port seen free can be taken before PostgreSQL opens it, so more than one is tried.
+    for (let tries = 0, from = databasePorts; tries < 3 && !stopping() && !active(); tries++) {
+      const other = await freePort(from)
+      if (start(other)) {
+        console.log(`A base de dados não abriu na porta ${config.databasePort}. Usando a porta ${other}.`)
+        return other
+      }
+      from = other + 1
     }
   }
   throw new Error("A base de dados não iniciou. Veja " + join(home, "postgres.log") + " e " + join(cluster, "log"))
@@ -185,11 +212,34 @@ async function openWebPort(config: Config) {
   // The server of a launcher that was cut off needs a moment to close.
   for (const limit = Date.now() + 15_000; Date.now() < limit; await new Promise(done => setTimeout(done, 500)))
     if (await isFree(config.apiPort)) return
+  await changeWebPort(config)
+}
+
+async function changeWebPort(config: Config) {
   const usual = config.apiPort
   // Kept from now on, so the address does not change at every start.
-  config.apiPort = await freePort(3001)
+  config.apiPort = await freePort(webPorts)
   saveConfig(config)
   console.log(`A porta ${usual} está em uso por outro programa. O endereço deste computador agora usa a porta ${config.apiPort}.`)
+}
+
+/**
+ * The server goes on without its database, answering every request with an error, and Windows sees nothing wrong. Ending
+ * here makes Windows start everything again, and PostgreSQL repairs its files. Watches the program itself, not its
+ * answers: a busy or recovering database is not a lost one.
+ */
+function watchDatabase(lost: () => void) {
+  let missed = 0
+  const timer = setInterval(() => {
+    let alive = false
+    try {
+      process.kill(Number(readFileSync(join(cluster, "postmaster.pid"), "utf8").split("\n")[0]), 0)
+      alive = true
+    } catch (error) { alive = (error as NodeJS.ErrnoException).code === "EPERM" }
+    missed = alive ? 0 : missed + 1
+    if (missed === 2) lost()
+  }, 5000)
+  return () => clearInterval(timer)
 }
 
 /** Reports the address once the server really answers, not when its process starts. */
@@ -243,14 +293,23 @@ async function serve() {
       API_HOST: "127.0.0.1",
     } as NodeJS.ProcessEnv
     if (!stopping) await prepareDatabase(config, databasePort, env)
-    if (!stopping) {
-      await openWebPort(config)
+    if (!stopping) await openWebPort(config)
+    // Only the server knows whether it got the port: another program can take it after the check above.
+    for (let tries = 0; !stopping; tries++) {
       env.API_PORT = String(config.apiPort)
       // Not the input: this process is waiting on that pipe, and Windows would block a child that opens it too.
       const running = child = fork(join(appDirectory, "server", "service.ts"), { cwd: appDirectory, env, stdio: ["ignore", "inherit", "inherit", "ipc"] })
       void announce(running, `http://127.0.0.1:${config.apiPort}`)
-      const code = await new Promise<number | null>((done, fail) => { running.once("exit", done); running.once("error", fail) })
-      if (!stopping) throw new Error("O servidor parou sozinho (código " + code + ").")
+      let databaseLost = false
+      const unwatch = watchDatabase(() => {
+        databaseLost = true
+        if (running.connected) running.send("stop")
+        setTimeout(() => running.kill(), 10_000).unref()
+      })
+      const code = await new Promise<number | null>((done, fail) => { running.once("exit", done); running.once("error", fail) }).finally(unwatch)
+      if (!stopping && databaseLost) throw new Error("A base de dados parou. O Primos vai abrir de novo.")
+      if (!stopping && code === portTaken && tries < 5) await changeWebPort(config)
+      else if (!stopping) throw new Error("O servidor parou sozinho (código " + code + ").")
     }
   } finally {
     if (started && existsSync(cluster)) stopDatabase()

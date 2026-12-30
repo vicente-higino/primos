@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Reliability audit and recovery
+
+Done on 2026-12-30 (owner request). Not released. No migration. Findings, measurements and what is still open: [docs/reliability-audit.md](docs/reliability-audit.md).
+
+- **Start:** Primos notices when its database ends and opens again, survives a damaged `config.json`, and takes another port when its own is lost meanwhile. The package tests no longer share ports with each other or with the installed Primos.
+
+Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 10 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
+
+Next: the [physical checks by equipment](ON-SITE-CHECKS.md#by-equipment), starting with the printer and the restore on a second computer. Owner to decide: whether the cashier should also see slips in doubt when the kitchen uses screens.
+
 ## Release 0.9.37
 
 Prepared on 2026-12-30 (owner request) with everything below down to 0.9.36: printing, the iFood commission, profitability, the kitchen's warnings and the WhatsApp changes. Two migrations, `202612290020_whatsapp_waiting_since` and `202612300010_channel_fee`, which only add. Nothing turns itself on.
@@ -11,7 +21,7 @@ The full set ran on the commit that raised the version (24 min). What failed was
 
 - **Fixed in Primos:** after several failed tries, a tunnel that had just been set up could show **Sem conexão com a Cloudflare** for some seconds although it was connecting.
 - **Fixed in the tests:** `paper-kitchen` expected the couriers as buttons, but earlier tests in the same group had left more than six, which are a list. `package` had 180 seconds, too few on a busy computer.
-- **Not fixed:** `package-recovery` fails now and then beside `package` and passes alone. Several copies of Primos start at once in the tests and pick the same free port from 3001. The restaurant runs only one.
+- `package-recovery` failed now and then beside `package`. Fixed on 2026-12-30, below.
 
 Next: update the restaurant's computer, run the installer again on each computer with the print agent, and do the first real print with [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
