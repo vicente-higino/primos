@@ -103,12 +103,12 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 - The wait counts only messages that needed the model, with WhatsApp simulated. No call failed or passed 10 s.
 - Both runs together: Luna went wrong 10 times in 1326, thinking a little 3. Not proven: 9 fixed and 2 broke happens by chance 7% of the time, the conversations are the same in both runs, and the 63 of samples 14 to 16 were chosen because Luna had gone wrong. On sample 17 alone it is 5 and 2, or 45%.
 - Luna's mistakes were mostly different ones in each run, so they come and go with the same words.
-- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little; fixed, below); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna; fixed, below); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna; not fixed).
+- Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little; fixed, below); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna; fixed, below); "não mandaram o guaraná" was taken for a product that is not on the menu, instead of a complaint (`15:sem-9`, Luna; fixed, below).
 - Recordings: this run is in `app/data/wa-compare-second`, the first in `app/data/wa-compare-first`.
 
 ### Turned on in the agent
 
-The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), was measured without gain, below, and went back to `low` with room for 3,000 tokens (owner decision). In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the agent of today and `luna-medium` the second reading at `medium`. Not tried with real customers. Next: the complaint taken for an order, above.
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the comparison tool and the agent send the same requests. The second reading went from `low` to `medium` the same day (owner request), was measured without gain, below, and went back to `low` with room for 3,000 tokens (owner decision). In the comparison tool, `luna` is the agent without thinking in the first reading, `luna-low` the agent of today and `luna-medium` the second reading at `medium`. Not tried with real customers. The three mistakes the server let through, above, are fixed.
 
 ### The second reading at `medium`
 
@@ -135,6 +135,12 @@ Fixed on 2026-12-30 (owner request), not released, no migration. The form had on
 Fixed on 2026-12-30 (owner request), not released, no migration. `change.ts` already read "aumenta pra três" without the model, but not right after a price, since "mais um" may then be of what was asked about. The prices of the summary counted as that, so such corrections went to the model, which once put the three in the meats. Only what comes before the summary counts now (`beforeSummary`). When the message does reach the model, such as "aumenta o x-tudo pra três", and its form leaves the item as it was, the customer is asked how many they want in all.
 
 - Replay of the same 2652 conversations, no model asked: `17:nov-523` went from wrong to right and none got worse. 35 fewer questions, since "não precisa mais do ovo" after a summary is no longer asked again, and 1352 calls of the model instead of 1504.
+
+### What never came goes to the team
+
+Fixed on 2026-12-30 (owner request), not released, no migration. "Não mandaram", "não veio", "não trouxeram" and the like now go to the team before the model is asked (`neverCame` in `inbox.ts`), except about what the agent sends itself, such as the menu or a code. Before, a form that read an item in it would have made an order. When the form takes a whole complaint for a product nobody sells, and nothing is in the draft, it goes to the team too. With a draft open, "não mandaram" is still read by the model, and "faltou a guaravita" is still one more item.
+
+- Replay of the same 2652 conversations, no model asked: only `15:sem-9` changed, from wrong to right. With the three fixes, Luna without thinking goes from 658 to 660 right of 663, and each of the two recordings of the agent's present settings that had 661 goes to 662; the third stays at 662. These rules were written from mistakes in these samples, so this is no measure of new conversations.
 
 ## WhatsApp: model calls side by side
 
