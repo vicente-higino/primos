@@ -105,7 +105,7 @@ test("what is made here is opened into what is bought, once", () => {
   assert.deepEqual(rows.map(r => [r.name, r.quantity, r.unitCost, r.packaging]), [["Mussarela", 150.5, .032, false], ["Caixa", 1, 2, true], ["Ovo", 1, null, false]])
 })
 
-const sold = (id: string, change: Partial<ProductSales>): ProductSales => ({ id, name: id, category: "Lanches", units: 100, canceled: 0, gross: 200000, discounts: 0, reversals: 0, recorded: 80000, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, packaging: 0, ...change })
+const sold = (id: string, change: Partial<ProductSales>): ProductSales => ({ id, name: id, category: "Lanches", units: 100, canceled: 0, gross: 200000, discounts: 0, reversals: 0, recorded: 80000, estimated: 0, estimatedUnits: 0, missingUnits: 0, approximateUnits: 0, packaging: 0, commission: 0, unchargedUnits: 0, ...change })
 const period = { from: "2026-11-01", to: "2026-11-30" }
 
 test("the menu groups compare a category, need enough sales and leave new and uncosted products out", () => {
@@ -129,6 +129,13 @@ test("alerts say what is below cost now, by channel, and what the sales lost wit
   assert.deepEqual(alerts[0].items.map(i => [i.name, Math.round(i.cents!)]), [["Barato", 3000], ["Só no iFood", 2000]])
   assert.match(alerts[0].items[1].detail, /^iFood: preço R\$ 4,00, custo R\$ 6,00$/)
   assert.equal(alerts[0].cents, 5000)
+})
+
+test("a price that covers the cost only before the iFood commission is a loss there, and only there", () => {
+  const close = product("Justo", { base: 6.5, parts: [part("Pão"), part("Carne")] }), sales = { menu: [close], cells: [cell("Justo", "iFood", "Delivery", { units: 10 }), cell("Justo", "Counter", "Pickup", { units: 10 })] }
+  assert.equal(attention(input(sales)).find(a => a.kind === "loss"), undefined)
+  const [alert] = attention(input({ ...sales, commission: .2 }))
+  assert.deepEqual([alert.kind, Math.round(alert.cents!), alert.items[0].detail], ["loss", 800, "iFood: preço R$ 6,50, R$ 5,20 após a comissão, custo R$ 6,00"])
 })
 
 test("alerts of the period: thresholds, enough sales, one alert for each kind, the most money first", () => {

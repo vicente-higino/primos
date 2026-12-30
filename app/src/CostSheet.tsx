@@ -37,14 +37,14 @@ function Choices({ rows }: { rows: OptionMargin[] }) {
 }
 
 /** One product with today's recipe, prices and average costs, and the simulator on the same choices. Never past sales. */
-export default function CostSheet({ item: normal, items: menu, stock, volume, edit }: { item: MenuItem; items: MenuItem[]; stock: readonly CostItem[]; volume?: number; edit?: () => void }) {
+export default function CostSheet({ item: normal, items: menu, stock, volume, commission, edit }: { item: MenuItem; items: MenuItem[]; stock: readonly CostItem[]; volume?: number; /** Share of the price iFood keeps, for whoever may see it. */ commission?: number; edit?: () => void }) {
   const [choices, setChoices] = useState(() => standardChoices(normal, menu)), [source, setSource] = useState<OrderSource | "">(""), [packed, setPacked] = useState<"yes" | "no">("yes"), [simulating, setSimulating] = useState(false)
-  const own = ownPrices(normal), items = useMemo(() => source ? channelItems(menu, source) : menu, [menu, source]), item = items.find(i => i.id === normal.id) ?? normal, boxes = packagingFor(item, items).length > 0
+  const own = ownPrices(normal).map(p => p.source), channels = commission !== undefined && !own.includes("iFood") ? [...own, "iFood" as const] : own, items = useMemo(() => source ? channelItems(menu, source) : menu, [menu, source]), item = items.find(i => i.id === normal.id) ?? normal, boxes = packagingFor(item, items).length > 0
   const line = { id: item.id, productId: item.id, name: item.name, quantity: 1, changes: choices }, estimate = costOf(item, items, stock, choices, packed === "yes"), rows = estimate ? recipeRows(estimate.parts, stock) : []
-  const extras = useMemo(() => optionMargins(item, items, stock), [item, items, stock]), complete = estimate && !estimate.missing.length
+  const extras = useMemo(() => optionMargins(item, items, stock), [item, items, stock]), complete = estimate && !estimate.missing.length, kept = source === "iFood" ? commission : undefined, left = estimate && kept !== undefined ? estimate.profit - estimate.price * kept : 0
   return <div className="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
-    {(own.length > 0 || boxes) && <div className="grid gap-3 sm:grid-cols-2">
-      {own.length > 0 && <ChoiceGroup label="Preço" value={source} change={setSource} options={[["", "Normal"], ...own.map(({ source: s }) => [s, sourceLabels[s]] as const)]} />}
+    {(channels.length > 0 || boxes) && <div className="grid gap-3 sm:grid-cols-2">
+      {channels.length > 0 && <ChoiceGroup label="Preço" value={source} change={setSource} options={[["", "Normal"], ...channels.map(s => [s, sourceLabels[s]] as const)]} />}
       {boxes && <ChoiceGroup label="Embalagem" value={packed} change={setPacked} options={[["yes", "Entrega e retirada"], ["no", "Consumo no local"]]} />}
     </div>}
     <div className="grid grid-cols-2 items-start gap-[18px] max-[650px]:grid-cols-1 max-[650px]:gap-3 [&>div]:bg-white [&>div]:p-4 [&>div]:[overflow-wrap:anywhere]">
@@ -56,6 +56,7 @@ export default function CostSheet({ item: normal, items: menu, stock, volume, ed
             {complete && <>
               <span>Resultado<strong className={estimate.profit < 0 ? "text-danger" : ""}>{money(estimate.profit)}</strong></span>
               <span>Margem<strong className={estimate.margin !== null && estimate.margin < lowMargin * 100 ? "text-danger" : ""}>{percent(estimate.margin)}</strong></span>
+              {kept !== undefined && <span>Após comissão de {percent(kept * 100)}<strong className={left < 0 ? "text-danger" : ""}>{money(left)}{estimate.price > 0 && ` · ${percent(left / estimate.price * 100)}`}</strong></span>}
             </>}
           </div>
           {!!estimate.missing.length && <p role="status">Cadastre os ingredientes sem custo para calcular a margem.</p>}
@@ -71,7 +72,7 @@ export default function CostSheet({ item: normal, items: menu, stock, volume, ed
           <Options menuItems={items} line={line} hideNotes update={l => setChoices(l.changes)} /></div>
         {extras.length > 0 && <Choices rows={extras} />}
         {estimate && (simulating
-      ? <PriceSimulator key={JSON.stringify([source, packed, choices])} name={item.name} price={Math.round(estimate.price * 100)} rows={rows} volume={volume} edit={edit} />
+      ? <PriceSimulator key={JSON.stringify([source, packed, choices, kept])} name={item.name} price={Math.round(estimate.price * 100)} rows={rows} volume={volume} percent={kept} edit={edit} />
       : <Button variant="contained" color="primary" onClick={() => setSimulating(true)}>Simular preço</Button>)}
       </div>
     </div>

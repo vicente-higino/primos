@@ -267,6 +267,27 @@ test("what one hot dog goes without is not taken off the other", () => {
     assert.deepEqual(dogs(order(text, hot(["Milho"]), coca, hot(["Milho"])).cart.lines), [["Milho"], ["Milho"]], text)
   assert.deepEqual(dogs(order("2 cachorros quentes de linguiça e 2 cocas, os dois sem milho", hot(["Milho"], 2), coca).cart.lines), [["Milho"]])
 })
+test("what is said of both hot dogs stays on both, with other things in the order", () => {
+  const linguica = [{ group: 1, option: dog.groups[0].options.findIndex(o => o.label === "Linguiça") + 1, quantity: 1, half: "both" as const }], coca = { name: "Lata", quantity: 2, choices: [{ group: 1, option: 1, quantity: 1, half: "both" as const }] }
+  const hot = (without: string[], quantity = 1) => ({ name: dog.name, quantity, without, choices: linguica })
+  const dogs = (text: string, ...edits: Parameters<typeof order>[1][]) => order(text, ...edits).cart.lines.filter(l => l.name === dog.name).map(l => off(l.changes))
+  // The first words are about the two, and "um" is one of them.
+  for (const text of ["dois cachorros quentes de linguiça sem milho, um sem ervilha e 2 cocas", "2 cocas e dois cachorros quentes de linguiça sem milho, um sem ervilha"])
+    for (const edits of [[hot(["Milho"]), hot(["Milho", "Ervilha"]), coca], [coca, hot(["Milho"]), hot(["Milho", "Ervilha"])]]) assert.deepEqual(dogs(text, ...edits), [["Milho"], ["Ervilha", "Milho"]], text)
+  assert.deepEqual(dogs("dois cachorros quentes de linguiça sem milho, um sem ervilha", hot(["Milho"]), hot(["Milho", "Ervilha"])), [["Milho"], ["Ervilha", "Milho"]])
+  assert.deepEqual(dogs("três cachorros quentes de linguiça sem milho, um sem ervilha e 2 cocas", hot(["Milho"], 2), hot(["Milho", "Ervilha"]), coca), [["Milho"], ["Ervilha", "Milho"]])
+  assert.deepEqual(dogs("dois cachorros quentes de linguiça, um sem milho e 2 cocas", hot([]), hot(["Milho"]), coca), [[], ["Milho"]])
+  // The last words are about the two.
+  for (const text of ["2 cachorros quentes de linguiça e 2 cocas, os dois sem milho", "2 cachorros quentes de linguiça e 2 cocas, os dois cachorros sem milho"])
+    for (const edits of [[hot(["Milho"]), coca, hot(["Milho"])], [hot(["Milho"]), hot(["Milho"]), coca]]) assert.deepEqual(dogs(text, ...edits), [["Milho"], ["Milho"]], text)
+  const pair = order("dois cachorros quentes de linguiça, um x-tudo e 2 cocas, os dois sem milho", hot(["Milho"]), hot(["Milho"]), { name: "X-tudo" }, coca).cart.lines
+  assert.deepEqual(pair.map(l => off(l.changes)), [["Milho"], ["Milho"], [], []])
+  // Another sandwich, or one hot dog more, is not one of the two.
+  const mixed = order("dois cachorros quentes de linguiça sem milho, um x-tudo sem ervilha e 2 cocas", hot(["Milho"], 2), { name: "X-tudo", without: ["Ervilha"] }, coca).cart.lines
+  assert.deepEqual(mixed.map(l => off(l.changes)), [["Milho"], ["Ervilha"], []])
+  assert.deepEqual(dogs("dois cachorros quentes de linguiça sem milho, mais um cachorro quente de linguiça sem ervilha e 2 cocas", hot(["Milho"], 2), hot(["Ervilha"]), coca), [["Milho"], ["Ervilha"]])
+  assert.deepEqual(order("um cachorro quente de linguiça, um x-tudo e 2 cocas, os dois sem milho", hot(["Milho"]), { name: "X-tudo", without: ["Milho"] }, coca).cart.lines.map(l => off(l.changes)), [["Milho"], ["Milho"], []])
+})
 test("what the words already answer is not asked, and what the model takes off on its own stays", () => {
   const cru = unsure("missing", dog.name, "molho cru", () => order("1 cachorro de salsicha sem mostarda com molho cru", { name: dog.name, without: ["Mostarda"] })); assert.equal(cru.answer, undefined); assert.deepEqual(off(cru.cart.lines[0].changes), ["Mostarda"])
   const meat = unsure("addon", "X-duplo", "só carne", () => order("1 x duplo so carne queijo e ketchup", { name: "X-duplo" })); assert.equal(meat.answer, undefined); assert.deepEqual(off(meat.cart.lines[0].changes), of("X-duplo").removable.filter(n => !["Queijo prato", "Ketchup"].includes(n)).sort())

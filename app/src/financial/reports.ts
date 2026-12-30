@@ -75,7 +75,11 @@ export type LossReport = { from: string; to: string; before: { from: string; to:
 export const dimensions = { source: "Canal", type: "Tipo", area: "Área", method: "Pagamento", shift: "Turno", weekday: "Dia da semana", hour: "Hora", order: "Pedido" } as const
 export type Dimension = keyof typeof dimensions
 export type MarginRow = { key: string; name: string; orders: number; gross: number; refunds: number; delivery: number; ingredients: number; fees: number; couriers: number; commission: number; contribution: number
-  missing: number; unrated: number; unknownFees: number }
+  missing: number; unrated: number; unknownFees: number; /** iFood orders before any commission was registered. */ uncharged: number }
+/** What iFood keeps, from a day on. `percent` is a share, such as .12. */
+export type CommissionRate = { id: number; percent: number; /** Also charged on the delivery fee. */ delivery: boolean; from: string; actor: string; at: string }
+/** Of a list with the newest first, the one in force on a day. */
+export const rateOn = (rates: CommissionRate[], day: string) => rates.find(r => r.from <= day)
 export type MarginReport = { from: string; to: string; by: Dimension; rows: MarginRow[]; previous: Record<string, number>; total: MarginRow; more: boolean }
 export const marginOf = (row: Pick<MarginRow, "gross" | "refunds" | "contribution">) => row.gross - row.refunds > 0 ? row.contribution / (row.gross - row.refunds) : null
 

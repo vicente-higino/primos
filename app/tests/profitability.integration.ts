@@ -215,11 +215,57 @@ test("products, purchase prices, alerts, losses and files over a fictional resta
       assert.deepEqual([r.largest[0].name, r.differences.map(d => [d.name, d.quantity])], ["Queijo T", [["Bacon T", 3]]])
     })
 
+    await t.test("the iFood commission of each day comes off the channel, everywhere the same, and never enters the DRE", async () => {
+      const at = "products?" + period, before = await get<ProductReport>(at), xisBefore = row(before, xis.id), dre = (await f.result(from, today)).totals
+      const ifood = (r: ProductReport) => sumProducts(scopedProducts(r, { source: "iFood" })), margins = () => get<MarginReport>(`margins?${span(from, today, false)}&by=source`), of = (r: MarginReport) => r.rows.find(m => m.key === "iFood")!
+      assert.deepEqual([ifood(before).commission, ifood(before).unchargedUnits, before.commission, before.commission!.unknown === of(await margins()).uncharged], [0, 5, { total: 0, unknown: before.commission!.unknown }, true], "unknown, not zero")
+      assert.ok(before.commission!.unknown > 0)
+      // A rate that starts tomorrow says nothing about these sales.
+      await run("commission", { basis: 3000, delivery: false, from: addDays(today, 1) })
+      assert.equal((await get<ProductReport>(at)).commission!.total, 0)
+      // 12% of 5 × R$ 39,00.
+      await run("commission", { basis: 1200, delivery: false, from: ago(300) })
+      const after = await get<ProductReport>(at), x = row(after, xis.id)
+      assert.deepEqual([ifood(after).commission, x.commission, x.unchargedUnits, after.commission], [2340, 2340, 0, { total: 2340, unknown: 0 }])
+      assert.deepEqual({ ...x, commission: 0, unchargedUnits: 5 }, xisBefore, "nothing else moves")
+      const m = await margins()
+      assert.deepEqual([of(m).commission, m.total.commission, of(m).uncharged], [2340, 2340, 0])
+      assert.equal(of(m).contribution, of(m).gross - of(m).refunds - of(m).ingredients - of(m).fees - of(m).couriers - 2340)
+      const detail = await get<ProductDetail>(`product?id=${xis.id}&${period}`)
+      assert.equal(detail.amounts.commission, 2340)
+      for (const name of ["products", "channels"]) { const file = await get<ReportTable>(`report?name=${name}&format=json&${span(from, today, false)}`); assert.equal(file.totals![file.columns.findIndex(c => c.title === "Comissão do iFood")], 2340, name) }
+      assert.deepEqual((await f.result(from, today)).totals, dre)
+
+      // A delivery with a R$ 5,00 fee and an odd price, first without and then with the commission on the fee.
+      const add = async () => sell(xis, ago(1), { source: "iFood", type: "Delivery", choices: { "+Bacon T": "1" } })
+      await add()
+      assert.equal((await get<ProductReport>(at)).commission!.total, 2340 + 468)
+      await run("commission", { basis: 1250, delivery: true, from: ago(1) })
+      const fee = await get<ProductReport>(at)
+      // 12,5% of R$ 44,00 is R$ 5,50: R$ 4,88 of the burger and R$ 0,62 of the fee, which belongs to the order.
+      assert.deepEqual([fee.commission!.total, ifood(fee).commission], [2340 + 550, 2340 + 488])
+      assert.equal(of(await margins()).commission, 2340 + 550)
+      // The same day again replaces it, and the earlier sales keep the rate of their time.
+      await run("commission", { basis: 1000, delivery: false, from: ago(1) })
+      assert.equal((await get<ProductReport>(at)).commission!.total, 2340 + 390)
+      await f.refused("commission", { basis: 1000, delivery: false, from: ago(1) }, /já está cadastrada/)
+      await f.refused("commission", { basis: 6001, delivery: false, from: today }, /./, boss, 400)
+      const rates = await get<{ percent: number; from: string; actor: string }[]>("commission")
+      assert.deepEqual(rates.map(r => [r.percent, r.from]), [[.3, addDays(today, 1)], [.1, ago(1)], [.125, ago(1)], [.12, ago(300)]])
+      assert.equal(await db.financeEvent.count({ where: { action: "Comissão do iFood" } }), 4)
+      // Reading is for results, changing is for whoever sets up the accounts, and Vendas hides it without the fees.
+      const reads = await f.employee("le.comissao", ["finance.results"]), sales = await f.employee("so.vendas", ["reports.view"]), costs = await f.employee("custos.comissao", ["finance.costs"])
+      assert.deepEqual([(await call("GET", "financial/commission", reads)).status, (await call("GET", "financial/commission", costs)).status, (await call("GET", "financial/commission", sales)).status], [200, 403, 403])
+      assert.equal((await f.send("commission", { basis: 100, delivery: false, from: today }, reads)).status, 403)
+      const hidden = await call<ProductReport>("GET", "manager/products?" + period, sales)
+      assert.deepEqual([hidden.status, hidden.data.commission, sumProducts(hidden.data.products).commission, sumProducts(hidden.data.cells).commission, hidden.data.groups.every(g => g.commission === null), sumProducts(hidden.data.previous!.products).commission], [200, null, 0, 0, true, 0])
+    })
+
     await t.test("alerts name the products, the money and nothing else", async () => {
       const report = await get<AttentionReport>("attention"), of = (kind: string) => report.alerts.find(a => a.kind === kind)
       assert.deepEqual(of("loss")!.items.map(i => i.name), [loss.name])
       // Bread is 1.50 now, bacon 3.20, and it sells for 2.00.
-      assert.deepEqual([of("loss")!.cents, of("loss")!.items[0].detail], [2700, "Preço R$ 2,00, custo R$ 4,70"])
+      assert.deepEqual([of("loss")!.cents, of("loss")!.items[0].detail], [2700, "Preço R$ 2,00, custo R$ 4,70. iFood: preço R$ 2,00, R$ 1,80 após a comissão, custo R$ 4,70"])
       assert.deepEqual(of("option")!.items.map(i => [i.name, i.detail]), [["Bacon T", "iFood: cobra R$ 3,00, custa R$ 3,20 · Xis T"]])
       assert.deepEqual(of("ingredient")!.items.map(i => i.name), ["Queijo T"])
       assert.match(of("gaps")!.items[0].detail, /3 unidades sem custo completo, R\$ 24,00 em vendas · falta Misterioso T/)

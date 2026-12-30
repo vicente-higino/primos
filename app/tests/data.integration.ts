@@ -236,7 +236,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql(`DO $$ BEGIN
         ALTER TABLE "Payment" DROP CONSTRAINT "valid_payment", DROP CONSTRAINT "payment_target", DROP CONSTRAINT "payment_fee";
         ALTER TABLE "Delivery" DROP CONSTRAINT "delivery_amounts";
-        DROP TABLE "SettlementItem", "SettlementAdjustment", "Settlement", "CreditEntry", "CreditAccount", "Courtesy", "PaymentFee",
+        DROP TABLE "SettlementItem", "SettlementAdjustment", "Settlement", "CreditEntry", "CreditAccount", "Courtesy", "PaymentFee", "ChannelFee",
           "PaymentTerminalMethod", "PaymentTerminal", "PaymentPolicy", "PaymentMethod", "PaymentAccount" CASCADE;
         DROP INDEX "Payment_method_idx", "OrderCorrection_method_idx", "Order_preferredMethod_idx";
         CREATE TYPE "Method" AS ENUM ('cash', 'pix', 'card');

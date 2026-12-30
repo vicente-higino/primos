@@ -19,16 +19,29 @@ Computers with the print agent need their installer downloaded and run again. No
 
 Open, for the owner: whether pickups should show the name too, and the order number, which has the same size as everything else.
 
+## iFood commission
+
+Done on 2026-12-30 (owner request), unreleased. Migration `202612300010_channel_fee` adds one empty table. Rules in [docs/financial-architecture.md](docs/financial-architecture.md#product-profitability).
+
+- **Financeiro → Configurações → Comissão do iFood**: percentage, the day it starts, and whether the delivery fee counts. Older sales keep the rate of their time.
+- It comes off iFood sales in **Canais e pedidos**, in each product and in the files, after the gross contribution. The price-below-cost alert and **Simular preço** use it too, there only for whoever sees results.
+- It never enters the DRE. The real iFood bill goes in Contas, category Comissão de aplicativos.
+
+Until the owner registers the percentage, the screens say that it is missing. Not covered: the fee iFood charges for payments in its app, which can be the fee of a payment method, its monthly fee, and orders paid online, which are outside revenue. What iFood charges the commission on was not confirmed in public sources, so the manager chooses it.
+
+Verified on 2026-12-30 with fictional data: the suites `npm test -- changed` picked, with emulated touch and mouse. `live desktop 1` failed once under load, in `promotions`, and passed when run again; the cause was not found. Other groups failed to start once, because the server timed out or the port was taken, and then passed. Not tried on physical devices or with the restaurant's data.
+
 ## WhatsApp: one sandwich's removals on another
 
 Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). Unreleased. No migration.
 
 - "Sem milho, ervilha e cebola" of the second hot dog also went on the first, and the summary showed it. When the model put it on both, the server noticed only if the words could be split by item. Without quantities, with "um… o outro…" after other items, or when one more was asked for later, it passed.
 - `eachItsOwn` (`live/cart.ts`) now gives each unit only what its own words take off, and leaves the one already in the order alone. It does nothing when the customer speaks of all of them ("os dois", "também", "igual").
+- What is said of two of the same sandwich stays on both (`ofThePair`): "dois cachorros sem milho, um sem ervilha" lost the milho of the second, and "2 cachorros e 2 cocas, os dois sem milho" that of the first.
 
 The customer's original messages were not seen, so the exact wording is inferred from the summary and the owner's correction. The real model was not called.
 
-Known limits: the second reading may still offer an option with a repeated item, which the customer refuses. "Os dois sem milho" loses the milho of the first when the model sends two identical sandwiches as two lines around another item. "Dois cachorros sem milho, um sem ervilha e 2 cocas" loses the milho of the second. Both were so before.
+Known limits: the second reading may still offer an option with a repeated item, which the customer refuses.
 
 ## Product profitability, purchase prices and the price simulator
 
@@ -43,11 +56,11 @@ Done on 2026-12-29 (owner request). No migration. Unreleased. How it is calculat
 
 Defaults of mine: 30-day window, 5 points for a falling margin, 10 units, 60% of the category's average, 10% for packaging, 90 days for an old cost, and the rules of the menu groups. The 30% limit and the limit for increases are the ones that existed.
 
-Known limits: the iFood commission is not recorded; choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
+Known limits: choices inside a combo are judged only by choosing them in Personalização; a loss cannot be tied to a product; and what a purchase price does is an estimate from recent sales.
 
 Verified on 2026-12-29 with fictional data: every suite `npm test -- changed` picked, on its own server and database, with emulated touch and mouse. Over a year of 36,000 orders a compared month takes 0.4 s, the alerts 0.5 s and the whole year 2.1 s (`profitability-performance`). `live desktop 1` failed once under load, in `option-prices`, and passed alone. Not tried on physical devices or with the restaurant's data.
 
-Next worth doing, not started: record the iFood commission as a fee of that channel, and let the owner set a target margin per category.
+Next worth doing, not started: let the owner set a target margin per category.
 
 ## Kitchen: what holds orders, warnings and ready orders
 

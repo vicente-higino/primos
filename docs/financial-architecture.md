@@ -124,7 +124,8 @@ Two calculations, never mixed on a screen without a label:
 
 - **Estimated cost**: the order has no movement for that ingredient, so today's average is used and marked. An ingredient with a cost of zero, or a product without a recipe, has an unknown cost, never a free one.
 - **Margin of a group**: `knownMargin` uses only products with complete costs and says how much of the sales they are.
-- **Channels and order types**: every product row is the sum of its cells (`ProductCell`). Costs are rounded once per product and its cells share that total, so filters, details, channels and files add up exactly. Provider fees belong to whole orders (`OrderGroup`) and are shown beside the channels, never shared among products. The iFood commission is not recorded anywhere, and the screens say so.
+- **Channels and order types**: every product row is the sum of its cells (`ProductCell`). Costs are rounded once per product and its cells share that total, so filters, details, channels and files add up exactly. Provider fees belong to whole orders (`OrderGroup`) and are shown beside the channels, never shared among products.
+- **iFood commission** (`ChannelFee`, `server/financial/commission.ts`): a percentage from a day on, charged on the items or on the items and the delivery fee, as the manager reads it on the iFood statement. Rows are only added, and of two with the same day the last one counts. Each order uses the rate of the day it was made, on what the customer paid and was not refunded, rounded once per order. `commissionOf` is the only place that works it out. Products share it by value, the part on the delivery fee stays with the order, and it is shown after the gross contribution, never inside it. Before the first rate it is unknown, never zero. The price-below-cost alert and the simulator use today's rate. **It never enters the DRE**, where the real bill goes to the category Comissão de aplicativos: both would count it twice.
 - **Reconciliation**: product net sales + fees kept + orders without item prices = receipts − refunds. Product cost + ingredients of removed items = ingredients in **Canais e pedidos** = consumption in the CMV for the same orders, up to one centavo of rounding. The CMV counts by the day of consumption and the products by the day of the last payment, so the ends of a period may differ.
 
 ### Purchase prices
@@ -187,7 +188,8 @@ Permissions named `finance.*` are checked by the server on every route. Only Ger
 
 ## Limits of the design
 
-- Orders paid online at iFood are outside revenue, as in the existing reports. Its commission is unknown, so the real margin of that channel is lower than shown.
+- Orders paid online at iFood are outside revenue, as in the existing reports. No commission is worked out for them.
+- The iFood commission is an estimate from the registered percentage. A payment fee for orders paid in its app, or a monthly fee, is not part of it.
 - Order lines keep no price. It is worked out from the accepted menu revision and checked against the total.
 - Per-shift drawer cash and accounts are in reais only.
 - The database keeps no views, triggers or functions, because restores recreate only tables, enums and indexes.
