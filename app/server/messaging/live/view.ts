@@ -6,7 +6,7 @@ import { listed } from "../../customers.ts"
 import { addressParts } from "../../entrances.ts"
 import { recentOrdersFor } from "../../orders.ts"
 import { settingField } from "../../../src/settings.ts"
-import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatRow, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatFilter, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
@@ -17,13 +17,11 @@ import { liveProblem } from "./config.ts"
 import { payingOf, payOptions } from "./payments.ts"
 import type { Choice } from "./words.ts"
 import { eligible, windowMs } from "./inbox.ts"
+import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, type Cursor } from "./list.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
 
 const iso = (at: Date | null) => at?.toISOString() ?? null
 const attention = ["uncertain", "failed"]
-const open = { state: { in: attention }, due: null } satisfies Prisma.WaOutboundWhereInput
-/** Looked at once a day has passed, a failure is history. */
-const recent = () => new Date(Date.now() - 24 * 3_600_000)
 
 /** The tunnel first: without it, nothing about the webhook can be told. */
 async function link() {
@@ -43,38 +41,10 @@ export async function health(demo: boolean): Promise<WhatsappHealth> {
     sends: await db.waOutbound.count({ where: { firstTryAt: { gt: recent() } } }), sendLimit: limit("WA_LIVE_DAILY_SENDS") }
 }
 
-const shape = { id: true, phone: true, name: true, state: true, reason: true, assignee: true, version: true, withdrawnAt: true, mutedAt: true, inboundAt: true } satisfies Prisma.WaChatSelect
-type Row = Prisma.WaChatGetPayload<{ select: typeof shape }>
-/** Names in Clientes by phone. A number of more than one person has none. */
-async function savedNames(phones: string[]): Promise<Map<string, string>> {
-  const keys = [...new Set(phones.map(phoneKey).filter(p => /^\d{10,11}$/.test(p)))], found = new Map<string, string>(), many = new Set<string>()
-  if (!keys.length) return found
-  const rows = await db.customer.findMany({ where: { ...listed, status: { not: "archived" }, OR: [{ phone: { in: keys } }, { phones: { some: { phone: { in: keys } } } }] }, select: { name: true, phone: true, shared: true, phones: { select: { phone: true } } } })
-  for (const row of rows) for (const phone of new Set([row.phone, ...row.phones.map(p => p.phone)])) {
-    if (row.shared || found.has(phone)) many.add(phone)
-    found.set(phone, row.name)
-  }
-  for (const phone of many) found.delete(phone)
-  return found
-}
-async function rowsOf(chats: Row[], mayMatch: boolean): Promise<ChatRow[]> {
-  const ids = chats.map(c => c.id), names = mayMatch ? await savedNames(chats.filter(c => !c.mutedAt).map(c => c.phone)) : new Map<string, string>()
-  const said = await db.waMessage.findMany({ where: { chatId: { in: ids } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, origin: true, createdAt: true } })
-  const sent = await db.waOutbound.findMany({ where: { chatId: { in: ids }, state: { not: "canceled" } }, distinct: ["chatId"], orderBy: { id: "desc" }, select: { chatId: true, body: true, createdAt: true } })
-  const problems = await db.waOutbound.groupBy({ by: ["chatId"], where: { chatId: { in: ids }, createdAt: { gt: recent() }, ...open }, _count: true })
-  const approvals = await db.waOutbound.groupBy({ by: ["chatId"], where: { chatId: { in: ids }, state: "approval" }, _count: true })
-  const count = (list: { chatId: number; _count: number }[], id: number) => list.find(p => p.chatId === id)?._count ?? 0
-  return chats.map(({ withdrawnAt, mutedAt, inboundAt: _, ...chat }) => {
-    const theirs = said.find(m => m.chatId === chat.id), ours = sent.find(m => m.chatId === chat.id), mine = !!ours && (!theirs || ours.createdAt > theirs.createdAt), last = mine ? ours : theirs
-    return { ...chat, customer: mutedAt ? "" : names.get(phoneKey(chat.phone)) ?? "", withdrawn: !!withdrawnAt, muted: !!mutedAt, last: last ? { text: last.body.slice(0, 140), mine: mine || theirs?.origin === "phone", at: last.createdAt.toISOString() } : null,
-      problems: count(problems, chat.id), approvals: count(approvals, chat.id) }
-  })
-}
-
-export async function inbox(demo: boolean, assign: boolean, mayMatch: boolean): Promise<WhatsappView> {
-  const chats = await db.waChat.findMany({ where: { OR: [{ messages: { some: {} } }, { mutedAt: { not: null } }] }, orderBy: [{ inboundAt: { sort: "desc", nulls: "last" } }], take: 150, select: shape })
+/** `after`: where the page before it ended. `find`: a search, which looks at every conversation. */
+export async function inbox(demo: boolean, { actor, assign, mayMatch, filter = "all", find, after }: { actor: string; assign: boolean; mayMatch: boolean; filter?: ChatFilter; find?: string; after?: Cursor }): Promise<WhatsappView> {
   const agents = assign ? (await db.staff.findMany({ where: eligible, select: { login: true }, orderBy: { login: "asc" } })).map(s => s.login) : []
-  return { health: await health(demo), chats: await rowsOf(chats, mayMatch), agents }
+  return { health: await health(demo), ...await (find ? searchChats(find, mayMatch, after) : chatPage(filter, actor, mayMatch, after)), counts: await chatCounts(actor), agents }
 }
 
 const page = 60
@@ -92,9 +62,9 @@ async function methodsOf(): Promise<OrderMethod[]> {
   return [...found.values()]
 }
 export async function conversation(id: number, mayMatch: boolean, before?: Date): Promise<ChatView | null> {
-  const chat = await db.waChat.findUnique({ where: { id }, select: { ...shape, cart: true } })
-  if (!chat) return null
-  const { cart, ...row } = chat, until = +(chat.inboundAt ?? 0) + windowMs, where = { chatId: id, ...(before ? { createdAt: { lt: before } } : {}) }
+  const chat = await db.waChat.findUnique({ where: { id }, select: { mutedAt: true, inboundAt: true, cart: true } }), summary = await chatRow(id, mayMatch)
+  if (!chat || !summary) return null
+  const { cart } = chat, until = +(chat.inboundAt ?? 0) + windowMs, where = { chatId: id, ...(before ? { createdAt: { lt: before } } : {}) }
   const said = await db.waMessage.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
   const sent = await db.waOutbound.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
   const entries: Entry[] = [
@@ -103,7 +73,7 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
-  const [summary] = await rowsOf([row], mayMatch), paying = await payingOf(id)
+  const paying = await payingOf(id)
   return { ...summary, draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
@@ -154,6 +124,5 @@ export async function whatsappSummary(): Promise<WhatsappSummary> {
   const mode = (await settingValues()).WA_LIVE_MODE ?? "off", chats = await db.waChat.count()
   if (mode === "off") return { on: chats > 0, waiting: 0, approvals: 0, problems: 0, alert: "" }
   const h = await health(false)
-  return { on: true, waiting: await db.waChat.count({ where: { state: "waiting", mutedAt: null, assignee: null, inboundAt: { gt: recent() } } }), approvals: await db.waOutbound.count({ where: { state: "approval", expiresAt: { gt: new Date() } } }),
-    problems: await db.waOutbound.count({ where: { createdAt: { gt: recent() }, ...open } }), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h)[0] ?? "" }
+  return { on: true, ...await alertCounts(), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h)[0] ?? "" }
 }

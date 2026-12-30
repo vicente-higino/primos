@@ -34,6 +34,7 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 | The listener and its tunnel | `app/server/messaging/live/door.ts`, `live/tunnel.ts` |
 | What is let in | `live/events.ts` |
 | Rules for people, takeover, stop, erasure | `live/inbox.ts` |
+| List, filters, counts, alert and search | `live/list.ts` |
 | One answer for one chat | `live/agent.ts` |
 | Cart, address, price, summary | `live/cart.ts` |
 | Model form and cost | `live/model.ts` |
@@ -149,6 +150,26 @@ All 919 earlier orders matched exactly. The extra order was one whole Presunto a
 The main rerun reused 1,671 model responses matched by request body within each conversation. The remaining 12 responses and 26 across the challenge runs came from OpenAI, estimated at US$0.003604 in total. WhatsApp and payments were simulated. The results measure these scripts with replay and one sample per changed request. They cannot predict live accuracy.
 
 The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To check just these cases offline against the older test menu, run `npm run eval:quality -- Saudação Desconto "Pizzas separadas"` from `app` with the local test database available. This uses stand-ins for model responses. The paired results above use the holdout menu and real or recorded answers.
+
+## The list of conversations
+
+`live/list.ts` says once what each word means, for the filters, their counts and the alert of the other screens.
+
+| Filter | Conversations |
+| --- | --- |
+| **Precisam da equipe** | Waiting for the team, with an answer to approve, or with a send to check. Any age |
+| **Minhas conversas** | Taken by whoever is looking |
+| **Aguardando aprovação** | With an answer to approve |
+| **Envios para conferir** | With a send of the last 24 hours that failed or has no confirmation, also to a contact never answered |
+| **Todas** | Every one with a message, and the contacts never answered |
+
+- **Order:** the first, third and fourth start with the longest wait. The others start with the customer's latest message. Pages of 50 start where the one before ended, so messages that arrive meanwhile neither hide nor repeat a conversation. Whoever writes goes back to the first page.
+- **Alert:** counts conversations in the same way, except that customers waiting ring only for 24 hours after their last message. After that WhatsApp takes no answer from Primos. They stay in the list until somebody takes them.
+- **Waiting time:** `WaChat.waitingSince` is when a person became necessary, also for an answer to approve. More messages, taking the chat and giving it back keep it. An answer of the team, an approval, the phone or giving the chat to the agent ends it. A message that arrived late counts from when it was written.
+- **Limits:** a wait stands out from 5 minutes and is marked as too long from 15 (`waitLimits` in `src/whatsapp/model.ts`). They are initial values, to be reviewed after a week of real use.
+- **Search:** every conversation, by the name on WhatsApp, the phone in any format or the number of an order made in the chat. With **#** it is only the order. The name in Clientes counts for whoever may see it, and never for a shared or muted number. Words go in the body of the request, never in its address.
+
+Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 customers on a development computer: the alert 2 ms, counts 18 ms, a page 30 ms, a search by name up to 180 ms. No index was needed.
 
 ## Following the agent
 
