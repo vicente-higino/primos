@@ -19,12 +19,13 @@ import Overview from "./Overview"
 import { Loans, Staff } from "./People"
 import { Orders, Suppliers } from "./Purchases"
 import Reconcile from "./Reconcile"
-import { BreakEvenPanel, Budget, Cmv, Flow, Forecast, Margins, Result } from "./Results"
+import Margins from "./Profit"
+import { BreakEvenPanel, Budget, Cmv, Flow, Forecast, Result } from "./Results"
 import { openFinance } from "./sections"
 
 
 /** `start` is a section asked for by another screen. */
-export default function FinanceBoard({ access, start, leave }: { access: Access; start?: { section: Section; focus?: Focus }; leave: (view: "cash" | "stock" | "delivery") => void }) {
+export default function FinanceBoard({ access, start, leave, edit }: { access: Access; start?: { section: Section; focus?: Focus }; leave: (view: "cash" | "stock" | "delivery") => void; edit?: (product: string) => void }) {
   const { online, clock } = useLive(), shown = openFinance(access), keys = shown.flatMap(g => g.sections.map(s => s.key))
   const [chosen, setSection] = useHistoryState<Section>("financeiro", start?.section ?? keys[0], (value): value is Section => keys.some(k => k === value)), section = keys.includes(chosen) ? chosen : keys[0], group = shown.find(g => g.sections.some(s => s.key === section))
   // Each visit to a section is a fresh one, with the filter that led to it.
@@ -33,7 +34,7 @@ export default function FinanceBoard({ access, start, leave }: { access: Access;
   function open(next: Section, focus: Focus = {}) { if (!keys.includes(next)) return; setVisit({ id: visit.id + 1, focus }); setMessage(""); if (next !== section) { setSection(next); window.scrollTo({ top: 0 }) } }
   if (!section || !group) return <Notice severity="info">Sua função não abre nenhuma parte do Financeiro.</Notice>
   if (!lists) return failed ? <Notice severity="error">{problem || "Falha ao abrir o Financeiro."} <Button onClick={() => setRefresh(refresh + 1)}>Tentar novamente</Button></Notice> : online ? <Loading page>Carregando o Financeiro…</Loading> : <Empty>Aguarde a conexão.</Empty>
-  return <FinanceContext value={{ access, lists, refresh, focus: visit.focus, open, leave, changed: text => { setRefresh(n => n + 1); if (text) setMessage(text) } }}><div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
+  return <FinanceContext value={{ access, lists, refresh, focus: visit.focus, visit: visit.id, open, leave, edit, changed: text => { setRefresh(n => n + 1); if (text) setMessage(text) } }}><div className="mx-auto max-w-[1180px] [overflow-wrap:anywhere] max-[760px]:[&_h2]:text-[1.23rem]">
     <PageHeading title="Financeiro" className="print:hidden" help={<HelpButton place={"finance/" + section} />}>{access["finance.record"] && section !== "pay" && section !== "staff" && <Button variant="contained" color="primary" onClick={() => setCreating(true)}>Nova despesa</Button>}<Button disabled={!online} onClick={() => { setMessage(""); setRefresh(refresh + 1) }}>Atualizar</Button></PageHeading>
     <FilterGroup label="Áreas do Financeiro" className="mb-3 print:hidden">{shown.map(g => <FilterButton key={g.label} pressed={g === group} onClick={() => { if (g !== group) open(g.sections[0].key) }}>{g.label}</FilterButton>)}</FilterGroup>
     {group.sections.length > 1 && <nav aria-label={group.label} className="mb-4 flex flex-wrap gap-x-1 border-0 border-b border-solid border-rule print:hidden">{group.sections.map(s => <Button key={s.key} variant="text" aria-current={s.key === section ? "page" : undefined} className={`rounded-none px-3 ${s.key === section ? "text-accent shadow-[inset_0_-3px_var(--color-accent)]" : "text-muted"}`} onClick={() => open(s.key)}>{s.label}</Button>)}</nav>}

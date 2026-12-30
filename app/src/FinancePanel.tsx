@@ -4,6 +4,7 @@ import Typography from "@mui/material/Typography"
 import { afterFees, collected, contribution, costs, dateLabel, financeCsv, financialDate, net, sumDays, validPeriod, type FinanceReport, type PaymentReport, type PaymentSlice } from "./finance"
 import { categories } from "./payments"
 import { useLive } from "./live"
+import { previousOf } from "./financial/parts"
 import PeakPanel from "./PeakPanel"
 import ProductPanel from "./ProductPanel"
 import { Notice } from "./Shell"
@@ -171,7 +172,7 @@ export default function FinancePanel({ refresh }: { refresh: number }) {
     </div>}
     {!valid ? <Notice severity="warning">Escolha até 366 dias em ordem, de 2020 até hoje.</Notice>
       : !online ? <Notice severity="warning">Reconecte ao servidor para consultar o período.</Notice>
-      : view === "products" ? <ProductPanel from={from} to={to} online={online} refresh={refresh} />
+      : view === "products" ? <ProductPanel from={from} to={to} before={previousOf({ from, to })} online={online} refresh={refresh} />
       : view === "peaks" ? <PeakPanel from={from} to={to} today={today} online={online} refresh={refresh} />
       : <ResultPanel from={from} to={to} refresh={refresh} />}
   </section>

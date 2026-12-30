@@ -1,27 +1,18 @@
 import { useMemo, useState } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
-import type { Menu, MenuItem } from "./catalog"
-import { quantityText } from "./forecast"
-import { Options } from "./MenuPicker"
-import { previewLine } from "./recipes"
+import type { Menu } from "./catalog"
+import CostSheet, { costOf } from "./CostSheet"
 import { normalize } from "./search"
 import SearchField from "./SearchField"
-import { estimateCost, ingredientKey, standardChoices, type StockItem } from "./stock"
-import { metrics } from "./styles"
+import type { StockItem } from "./stock"
 import { money } from "./ticketLabels"
 import { Empty, FilterButton, FilterGroup } from "./ui"
 
 const percent = (margin: number | null) => margin === null ? "—" : margin.toFixed(1).replace(".", ",") + "%"
 
-/** Cost of the standard choices. Null while a product has choices nobody can make for it. */
-function costOf(item: MenuItem, items: MenuItem[], stock: StockItem[], choices = standardChoices(item, items)) {
-  const line = { id: item.id, productId: item.id, name: item.name, quantity: 1, changes: choices }
-  return previewLine(line, items).missing.length ? null : estimateCost(item, items, stock, choices)
-}
-
 /** Every product with its margin, lowest first. One tap opens the ingredients and the choices. */
-export default function StockCosts({ menu, stock }: { menu: Menu; stock: StockItem[] }) {
+export default function StockCosts({ menu, stock, edit }: { menu: Menu; stock: StockItem[]; /** Opens a product in Cardápio, for whoever may change it. */ edit?: (id: string) => void }) {
   const [product, setProduct] = useState("")
   const [query, setQuery] = useState("")
   const [chosen, setView] = useState<"margin" | "missing">()
@@ -34,7 +25,7 @@ export default function StockCosts({ menu, stock }: { menu: Menu; stock: StockIt
   if (open) return <section aria-label={"Custo de " + open.name} className="grid grid-cols-[minmax(0,1fr)] gap-[18px]">
     <Button className="justify-self-start" onClick={() => setProduct("")}>Voltar aos produtos</Button>
     <Typography variant="h2">{open.name}</Typography>
-    <Cost key={open.id + ":" + menu.version} item={open} items={menu.items} stock={stock} />
+    <CostSheet key={open.id + ":" + menu.version} item={open} items={menu.items} stock={stock} edit={edit && (() => edit(open.id))} />
   </section>
   const list = (view === "margin" ? complete : missing).filter(r => normalize(r.item.name).includes(normalize(query)))
   return <section aria-label="Custos" className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -53,36 +44,4 @@ export default function StockCosts({ menu, stock }: { menu: Menu; stock: StockIt
       </> : <span className="text-warning">{estimate ? "Sem custo: " + estimate.missing.slice(0, 3).join(", ") + (estimate.missing.length > 3 ? " +" + (estimate.missing.length - 3) : "") : "Depende das opções"}</span>}
     </button>)}</div>
   </section>
-}
-
-function Cost({ item, items, stock }: { item: MenuItem; items: MenuItem[]; stock: StockItem[] }) {
-  const [choices, setChoices] = useState(() => standardChoices(item, items))
-  const line = { id: item.id, productId: item.id, name: item.name, quantity: 1, changes: choices }
-  const estimate = costOf(item, items, stock, choices)
-  return <div className="grid grid-cols-2 items-start gap-[18px] max-[650px]:grid-cols-1 max-[650px]:gap-3 [&>div]:bg-white [&>div]:p-4 [&>div]:[overflow-wrap:anywhere]">
-    <div>
-      {estimate ? <>
-        <div className={`${metrics} mb-4`}>
-          <span>Preço<strong>{money(estimate.price)}</strong></span>
-          <span>Custo{estimate.missing.length ? " parcial" : ""}<strong>{money(estimate.cost)}</strong></span>
-          {!estimate.missing.length && <>
-            <span>Resultado<strong>{money(estimate.profit)}</strong></span>
-            <span>Margem<strong>{percent(estimate.margin)}</strong></span>
-          </>}
-        </div>
-        {!!estimate.missing.length && <p role="status">Cadastre os ingredientes sem custo para calcular a margem.</p>}
-        {estimate.parts.filter(p => p.amount).map((p, i) => {
-          const entry = stock.find(s => s.key === ingredientKey(p.name, p.unit))
-          return <div key={i} className="flex flex-wrap items-center justify-between gap-2.5 border-0 border-b border-solid border-rule py-3">
-            <span>{p.name} · {quantityText(p.amount, p.unit)}{p.packaging && " · levar e entrega"}</span>
-            {entry ? <b>{money(entry.unitCost * p.amount)}</b> : <span className="text-danger">Sem custo</span>}
-          </div>
-        })}
-      </> : <p>Complete as opções para calcular o custo.</p>}
-    </div>
-    <div className="max-[650px]:row-start-1">
-      <Typography variant="h2">Personalização</Typography>
-      <Options menuItems={items} line={line} hideNotes update={l => setChoices(l.changes)} />
-    </div>
-  </div>
 }

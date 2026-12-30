@@ -9,6 +9,7 @@ import { monthName } from "./model"
 import { alertTargets } from "./Office"
 import { BalanceChart, Gaps, Line, Loaded, Panel, percent, reais } from "./parts"
 import type { Alert, Overview as View } from "./reports"
+import { ProfitSummary } from "./Profit"
 import { TargetLine } from "./Results"
 
 const tones = { danger: "border-danger text-danger", warning: "border-warning text-warning", info: "border-info text-info" } as const
@@ -18,7 +19,7 @@ function Alerts({ list, go }: { list: Alert[]; go: (link: Alert["link"]) => void
 
 /** The owner's day: what needs an answer first, then money, then the month. */
 export default function Overview() {
-  const { open, leave } = useFinance(), { data, failed, problem } = useData<View>("overview"), go = (link: Alert["link"]) => { const target = alertTargets[link]; if (typeof target === "string") leave(target); else open(target.section, target.focus) }
+  const { open, leave, access, refresh } = useFinance(), { data, failed, problem } = useData<View>("overview"), go = (link: Alert["link"]) => { const target = alertTargets[link]; if (typeof target === "string") leave(target); else open(target.section, target.focus) }
   return <Loaded what="resumo" data={data} failed={failed} problem={problem}>{v => <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
     {v.alerts.length > 0 && <Alerts list={v.alerts} go={go} />}
     <div className="grid gap-4 min-[761px]:grid-cols-2">
@@ -26,6 +27,7 @@ export default function Overview() {
         <div className="mt-3"><Line label="A pagar vencido" value={reais(v.payable.overdue.cents)} tone={v.payable.overdue.count ? "text-danger" : ""} /><Line label="A pagar em 7 dias" value={reais(v.payable.week.cents)} /><Line label="A receber em 7 dias" value={reais(v.receivable.week.cents)} />{v.credit && (v.credit.total > 0 || v.credit.overdue > 0) && <Line label="Fiado em aberto" value={reais(v.credit.total)} />}{v.flow?.lowest && <Line label={`Menor saldo em 30 dias · ${dateLabel(v.flow.lowest.day)}`} value={reais(v.flow.lowest.balance)} tone={v.flow.lowest.balance < 0 ? "text-danger" : ""} />}</div></Panel>
       <Panel title="Vendas"><strong className="block text-3xl">{reais(v.salesMonth)}</strong><small className="first-letter:uppercase">{monthName(v.month)}, líquido de devoluções</small><div className="mt-3">{v.salesToday !== null && <Line label="Hoje" value={reais(v.salesToday)} />}{v.totals && <><Line label="CMV" value={v.totals.cmv ? `${reais(v.totals.cmv)} · ${percent(v.cmvPercent)}` : "Sem dados"} /><Line label="Margem de contribuição" value={reais(v.totals.contribution)} /><Line label="Despesas fixas e pessoal" value={reais(v.totals.fixed)} /><Line label="Resultado até agora" value={reais(v.totals.result)} strong tone={v.totals.result < 0 ? "text-danger" : ""} /></>}</div>{!v.totals && !!v.cmvPercent && <Line label="CMV" value={percent(v.cmvPercent)} />}</Panel>
     </div>
+    <ProfitSummary access={access} refresh={refresh} open={open} />
     {v.gaps && <Gaps gaps={{ ...v.gaps, openPeriod: false }} />}
     {v.flow && v.flow.days.length > 1 && <Panel title="Próximos 30 dias" action={<Button onClick={() => open("flow")}>Ver fluxo de caixa</Button>}><BalanceChart days={v.flow.days} today={v.today} /></Panel>}
     {v.goals.length > 0 && <Panel title="Metas do mês" action={<Button onClick={() => open("budget")}>Ver metas</Button>}>{v.goals.slice(0, 5).map(g => <TargetLine key={g.kind + g.ref} row={g} />)}</Panel>}

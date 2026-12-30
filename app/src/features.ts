@@ -59,7 +59,7 @@ const serviceWords: Partial<Record<ServiceId, string>> = {
 const financeWords: Record<string, string> = {
   pay: "despesa boleto vencida pagar", series: "aluguel mensal fixa", staff: "salário folha adiantamento funcionário entregador motoboy", loans: "financiamento parcela retirada aporte lucro", receive: "receita",
   deposits: "cartão operadora", credit: "dívida", accounts: "banco saldo transferência", movements: "extrato lançamento", flow: "previsão entradas saídas", reconcile: "extrato banco ofx",
-  orders: "compra mercadoria lista recebimento", suppliers: "preço", result: "resultado lucro prejuízo", cmv: "custo mercadoria ingrediente", margins: "lucro margem produto", budget: "orçamento limite",
+  orders: "compra mercadoria lista recebimento", suppliers: "preço", result: "resultado lucro prejuízo", cmv: "custo mercadoria ingrediente aumento preço compra fornecedor perda desperdício", margins: "lucro margem produto atenção alerta simular preço canal cardápio engenharia", budget: "orçamento limite",
   forecast: "futuro", sales: "faturamento relatório", closing: "fechar reabrir mensal", reports: "exportar csv excel", history: "auditoria", setup: "categoria centro de custo",
 }
 const crmWords: Record<string, string> = {
@@ -69,7 +69,7 @@ const crmWords: Record<string, string> = {
 }
 const tabWords: Record<string, string> = {
   "stock/Saldos": "quantidade perda ingrediente validade vencendo", "stock/Contagem": "inventário conferir contar", "stock/Produção": "receita massa lote", "stock/Comprar em breve": "previsão falta mínimo reposição", "stock/Compras": "entrada nota mercadoria",
-  "stock/Movimentos": "histórico perda ajuste", "stock/Custos": "preço", "menu/Produtos": "preço esgotado planilha combo", "menu/Grupos": "opções adicionais sabores", "menu/Ingredientes": "falta esgotado disponível",
+  "stock/Movimentos": "histórico perda ajuste", "stock/Custos": "preço margem simular simulador reajuste", "menu/Produtos": "preço esgotado planilha combo", "menu/Grupos": "opções adicionais sabores", "menu/Ingredientes": "falta esgotado disponível",
   "delivery/Entregadores": "motoboys", "delivery/Para acerto": "dinheiro troco", "delivery/Áreas": "bairro taxa entrega raio", "delivery/Mapa": "localização",
 }
 

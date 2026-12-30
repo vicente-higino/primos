@@ -36,7 +36,7 @@ const date = (value:string) => new Date(value).toLocaleString("pt-BR",{dateStyle
 const signed = (n:number) => (n > 0 ? "+" : "") + qty(n)
 
 /** `start` opens a section asked for by another screen; `leave` runs on the way out, so the next visit starts at Saldos. */
-export default function StockBoard({menu,start="Saldos",leave,access,finance}:{menu:Menu; start?:StockStart; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void}) {
+export default function StockBoard({menu,start="Saldos",leave,access,finance,edit}:{menu:Menu; start?:StockStart; leave?:()=>void; access:Access; finance:(section:Section,focus?:Focus)=>void; edit?:(product:string)=>void}) {
   const { online, clock } = useLive()
   const [tab,setTab] = useState<StockTab>(start==="Vencendo" ? "Saldos" : start)
   const [data,setData] = useState<Inventory>()
@@ -221,7 +221,7 @@ export default function StockBoard({menu,start="Saldos",leave,access,finance}:{m
         {loadedUrl===url && data.more && <Button onClick={()=>setBefore([...before,movements.at(-1)!.id])}>Anteriores</Button>}
       </div>
     </>}
-    {tab==="Custos" && <StockCosts menu={menu} stock={items}/>}
+    {tab==="Custos" && <StockCosts menu={menu} stock={items} edit={edit}/>}
     {dialog}
   </section>
 }

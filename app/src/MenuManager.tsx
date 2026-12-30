@@ -175,10 +175,11 @@ const plainTap = "-my-1 min-h-12 min-w-0 cursor-pointer self-stretch rounded-md 
 
 type Pending = { id: string; availability: MenuItem["availability"]; version?: number }
 
-export default function MenuManager({ menu, start = "Produtos" }: { menu: Menu; start?: MenuTab }) {
+/** `product` opens that product at once, for a screen that led here. */
+export default function MenuManager({ menu, start = "Produtos", product }: { menu: Menu; start?: MenuTab; product?: string }) {
   const { stations, stationName } = useStations()
   const { online } = useLive()
-  const [opened, setEdit] = useState<Edit | null>(null)
+  const [opened, setEdit] = useState<Edit | null>(() => { const item = menu.items.find(i => i.id === product); return item ? { item, version: menu.version } : null })
   // An untouched product follows the published menu, so one opened just after publishing never asks to be reopened.
   const edit = opened && !opened.held && opened.item.id
     ? { ...opened, item: menu.items.find(item => item.id === opened.item.id) ?? opened.item, version: menu.version } : opened

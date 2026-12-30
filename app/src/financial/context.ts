@@ -7,7 +7,7 @@ import type { Lists } from "./model"
 
 export type Section = "overview" | "pay" | "series" | "staff" | "loans" | "receive" | "deposits" | "credit" | "accounts" | "movements" | "flow" | "reconcile" | "orders" | "suppliers" | "result" | "cmv" | "margins" | "breakeven" | "budget" | "forecast" | "sales" | "closing" | "reports" | "setup" | "history"
 export type Focus = Record<string, string | undefined>
-export type FinanceValue = { access: Access; lists: Lists; refresh: number; changed: (message?: string) => void; open: (section: Section, focus?: Focus) => void; leave: (view: "cash" | "stock" | "delivery") => void; focus: Focus }
+export type FinanceValue = { access: Access; lists: Lists; refresh: number; changed: (message?: string) => void; open: (section: Section, focus?: Focus) => void; leave: (view: "cash" | "stock" | "delivery") => void; focus: Focus; /** Counts the times a section was opened, so what it keeps in the history belongs to one visit. */ visit: number; /** Opens a product in Cardápio, for whoever may change it. */ edit?: (product: string) => void }
 export const FinanceContext = createContext<FinanceValue | null>(null)
 export function useFinance() {
   const value = useContext(FinanceContext)

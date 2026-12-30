@@ -65,12 +65,14 @@ test("products and peak hours agree with the receipts, filter, compare and keep 
   await page.screenshot({ path: info.outputPath("products.png"), fullPage: true })
   await tap(list.getByRole("button", { name: /^Maior contribuição/ }))
   await expect(list).toContainText("Nenhum produto com custo completo")
-  await tap(list.getByRole("button", { name: /^Custo a conferir/ }))
+  await tap(list.getByRole("button", { name: /^Sem custo completo/ }))
   await expect(list).toContainText("Custo incompleto")
   const download = page.waitForEvent("download")
   await tap(panel.getByRole("link", { name: "Baixar CSV" }))
   const csv = readFileSync(await (await download).path(), "utf8")
-  expect(csv.split("\r\n")).toHaveLength(products.length + 2)
+  // The rows of the list on screen, then what they are.
+  for (const { name } of products) expect(csv).toContain("\r\n" + name + ";")
+  expect(csv).toContain("Lista: Sem custo completo")
 
   await tap(button("Horários"))
   const { current } = await (await page.request.get(`/api/manager/peaks?from=${day}&to=${day}`, { headers })).json()

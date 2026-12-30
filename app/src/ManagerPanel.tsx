@@ -26,6 +26,7 @@ import DataPanel from "./DataPanel"
 import FinancePanel from "./FinancePanel"
 import type { Focus, Section } from "./financial/context"
 import { FinanceSummary } from "./financial/Overview"
+import { ProfitSummary } from "./financial/Profit"
 import CrmSummary from "./crm/CrmSummary"
 import type { CustomerSection, PromotionSection } from "./crm/context"
 import TimesPanel from "./TimesPanel"
@@ -143,6 +144,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Hoje" && access["reports.view"] && <>
       <Operations {...props} refresh={retry} section={go} />
       {props.finance && access["finance.view"] && !data?.blind && <FinanceSummary access={access} refresh={retry} open={props.finance} />}
+      {props.finance && access["finance.costs"] && access["finance.results"] && !data?.blind && <ProfitSummary access={access} refresh={retry} open={props.finance} />}
       {props.crm && (access["customers.view"] || access["promotions.view"]) && <CrmSummary access={access} refresh={retry} open={props.crm} />}
       {data?.report && <Overview {...props} data={data.report} />}
       {data?.blind && <Notice severity="info">Vendas do dia aparecem depois que você fechar seu caixa.</Notice>}

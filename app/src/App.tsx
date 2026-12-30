@@ -132,6 +132,9 @@ function Workspace() {
   const [visit, setVisit] = useState(0)
   const [found, setFound] = useState<Feature>()
   if (found && found.view !== requestedView) setFound(undefined)
+  // A product another screen asked to see in Cardápio.
+  const [menuProduct, setMenuProduct] = useState<string>()
+  if (menuProduct && requestedView !== "menu") setMenuProduct(undefined)
   const [stockStart, setStockStart] = useState<StockStart>()
   const [financeStart, setFinanceStart] = useState<{ section: Section; focus?: Focus }>()
   const [crmStart, setCrmStart] = useState<{ section: CustomerSection | PromotionSection; focus?: CrmFocus }>()
@@ -328,7 +331,8 @@ function Workspace() {
     <PasswordButton />
     <HelpMenuButton place={activeView} />
   </Operator>
-  const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
+  const editProduct = menu?.canEdit ? (id: string) => { setActiveView("menu"); setMenuProduct(id) } : undefined
+  const finance = <Suspense fallback={<Loading page>Abrindo o Financeiro…</Loading>}><FinanceBoard access={access} start={financeStart} edit={editProduct} leave={view => { if (views.some(v => v.view === view)) setActiveView(view) }} /></Suspense>
   const openCrm = (section: CustomerSection | PromotionSection, focus?: CrmFocus) => {
     setCrmStart({ section, focus })
     setActiveView(view => view === "customers" ? "promotions" : "customers")
@@ -630,7 +634,7 @@ function Workspace() {
         {search(views)}
         {operator}
       </TopBar>
-      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager key={visit} menu={menu} start={menuTabs.find(tab => found?.view === "menu" && tab === found.tab)} /> : <Page>
+      {!terminal && activeView === "menu" && menu.canEdit ? <MenuManager key={visit} menu={menu} product={menuProduct} start={menuTabs.find(tab => found?.view === "menu" && tab === found.tab)} /> : <Page>
         {apiError && (activeView !== "kitchen" || connection === "offline") && <Notice severity="error"
           action={<Button onClick={retry}>Tentar novamente</Button>}>{apiError}</Notice>}
         {!terminal && online && access["printers.manage"] && activeView !== "manager" && <PrinterAlert />}
@@ -677,7 +681,7 @@ function Workspace() {
               here={dispatch} start={deliveryTabs.find(tab => found?.view === "delivery" && tab === found.tab)} />
           : !terminal && access["stock.manage"] && activeView === "stock"
           ? <StockBoard menu={menu} start={stockStart} leave={() => setStockStart(undefined)}
-              access={access} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}/>
+              access={access} edit={editProduct} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}/>
           : canOpenFinance(access) && activeView === "finance"
           ? finance
           : canOpenManagement(access) && activeView === "manager"
