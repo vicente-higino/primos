@@ -117,7 +117,7 @@ test("agents enroll once, print each slip once, report failures and lose access 
     assert.equal(await status(ignored), "retry")
     assert.deepEqual(await call("jobs/" + lost + "/take"), { payload: null })
     waits.print = 300
-    await db.printJob.update({ where: { id: ignored.id }, data: { availableAt: new Date(0) } })
+    await db.printJob.update({ where: { id: ignored.id }, data: { availableAt: new Date() } })
     const again = processOne()
     const { job: silent } = await call("poll")
     assert.ok((await call("jobs/" + silent + "/take")).payload)
@@ -166,7 +166,7 @@ test("agents enroll once, print each slip once, report failures and lose access 
       rmSync(join(folder, "saida.json"))
       server.listen(port, "127.0.0.1")
       await once(server, "listening")
-      await db.printJob.update({ where: { id: meanwhile.id }, data: { availableAt: new Date(0) } })
+      await db.printJob.update({ where: { id: meanwhile.id }, data: { availableAt: new Date() } })
       const seen = agentsSeen().get(id)!
       for (let i = 0; i < 100 && agentsSeen().get(id) === seen; i++) await new Promise(resolve => setTimeout(resolve, 200))
       await processOne()
@@ -190,6 +190,14 @@ test("agents enroll once, print each slip once, report failures and lose access 
       for (let i = 0; i < 100 && agentsSeen().get(id) === cut; i++) await new Promise(resolve => setTimeout(resolve, 200))
       assert.equal(await processOne(), false, "an uncertain slip is never sent again by itself")
       assert.equal(times(), "x")
+      // A script that breaks before printing is safe to send again. After it starts printing, a person checks the paper.
+      for (const [lines, expected] of [["throw 'x'", "retry"], ["exit 4", "retry"], ["[Console]::Out.WriteLine('printing')\r\nthrow 'x'", "uncertain"]]) {
+        writeFileSync(join(folder, "imprimir.ps1"), "\ufeff" + lines + "\r\n")
+        const broken = await slip()
+        await processOne()
+        assert.equal(await status(broken), expected, lines)
+        await db.printJob.update({ where: { id: broken.id }, data: { status: "dismissed" } })
+      }
       // The real print script refuses a queue this Windows does not have, before anything is spooled.
       copyFileSync(join(folder, "real.ps1"), join(folder, "imprimir.ps1"))
       const missing = await slip()

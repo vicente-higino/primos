@@ -4,7 +4,7 @@ import type { Outcome } from "./adapters.ts"
 // Computers with a USB printer hold a request open and receive only a job number. The slip leaves the
 // server when the agent takes that job, so an offer nobody took is a confirmed failure and safe to retry.
 // After the slip was taken, silence means the paper has to be checked.
-export type AgentResult = "sent" | "incompatible" | "offline" | "uncertain"
+export type AgentResult = "sent" | "incompatible" | "offline" | "attention" | "unavailable" | "uncertain"
 /** `qr`: rows of 0 and 1. An agent installed before it existed prints the slip without the code. */
 type Slip = { queue: string; slips: string[]; large: boolean; qr?: string[] }
 type Job = { id: string; slip: Slip; taken: boolean; finish: (outcome: Outcome) => void }
@@ -18,6 +18,8 @@ const outcomes: Record<AgentResult, Outcome> = {
   sent: { status: "sent", note: "Envio concluído. Papel não confirmado." },
   incompatible: { status: "failed", note: "Fila ou papel incompatível no outro computador." },
   offline: { status: "failed", note: "Impressora desligada ou desconectada." },
+  attention: { status: "failed", note: "Impressora pausada, sem papel, aberta ou com erro." },
+  unavailable: { status: "failed", note: "O Windows do outro computador não conseguiu começar a impressão." },
   uncertain: { status: "uncertain", note: "Confirme no papel antes de repetir." },
 }
 const unreachable: Outcome = { status: "failed", note: "Computador da impressora desligado ou sem conexão." }

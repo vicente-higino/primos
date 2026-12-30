@@ -5,12 +5,15 @@ import { closeAgents, openAgents } from "./agents.ts"
 import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
 
 const waiting = ["pending", "retry"]
+/** Minutes a slip may wait, such as on a paused printer, before a person decides whether it is still needed. */
+const patience = 30
+const oldest = () => new Date(Date.now() - patience * 60_000)
 // One outstanding write per printer. Other printers continue while one is offline or out of paper.
 async function claim() {
   return db.$transaction(async tx => {
     const [next] = await tx.$queryRaw<{ id: number }[]>`
       SELECT j.id FROM "PrintJob" j JOIN "Printer" p ON p.id = j."printerId"
-      WHERE p.enabled AND j.status IN ('pending','retry') AND j."availableAt" <= now()
+      WHERE p.enabled AND j.status IN ('pending','retry') AND j."availableAt" <= now() AND j."availableAt" > ${oldest()}
         AND NOT EXISTS (SELECT FROM "PrintJob" prev WHERE prev."printerId" = p.id
           AND (prev.status = 'sending' OR (prev.status IN ('pending','retry') AND prev.id < j.id)))
       ORDER BY j.id LIMIT 1 FOR UPDATE OF p, j SKIP LOCKED`
@@ -25,6 +28,12 @@ async function claim() {
 export async function recoverJobs() {
   return db.printJob.updateMany({ where: { status: "sending", updatedAt: { lt: new Date(Date.now() - 90000) } },
     data: { status: "uncertain", note: "Envio interrompido. Confira o papel." } })
+}
+
+/** Slips that waited too long become failures to check instead of coming out hours later. Trying again starts a new wait. */
+export async function holdOldJobs() {
+  return db.printJob.updateMany({ where: { status: { in: waiting }, availableAt: { lte: oldest() } },
+    data: { status: "failed", note: `Mais de ${patience} minutos na fila. Confira se ainda precisa sair.` } })
 }
 
 async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) {
@@ -85,7 +94,7 @@ export function startPrinting() {
     try {
       if (recovery < Date.now()) {
         recovery = Date.now() + 30000
-        if ((await recoverJobs()).count) ordersChanged()
+        if ((await recoverJobs()).count + (await holdOldJobs()).count) ordersChanged()
       }
       if (!stopping && active < 4) {
         active++

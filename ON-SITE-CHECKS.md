@@ -74,6 +74,7 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 - [ ] On the real printer: roll width, paper feed, cut, and recovery after it was offline or out of paper.
 - [ ] Print from the installed Windows service.
+- [ ] Pause the printer in Windows, then open it or take out its paper, and see whether Primos shows a failure. Some drivers do not tell Windows.
 - [ ] Print on a USB printer connected to another PC, then restart that PC and check the agent starts at sign-in.
 
 ## Staff and approvals (Milestones 39, 40)

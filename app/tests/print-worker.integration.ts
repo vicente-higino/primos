@@ -3,7 +3,7 @@ import test from "node:test"
 import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { db } from "../server/db.ts"
-import { processOne, recoverJobs } from "../server/printing/worker.ts"
+import { holdOldJobs, processOne, recoverJobs } from "../server/printing/worker.ts"
 import { isolated } from "./operations.ts"
 
 test("virtual captures, FIFO, competing workers, recovery and bounded fallback", { skip: !isolated }, async () => {
@@ -31,7 +31,7 @@ test("virtual captures, FIFO, competing workers, recovery and bounded fallback",
     assert.equal((await read(independent.id)).output, "Feijão")
     assert.equal((await read(blocked.id)).attempts, 0)
     for (let i = 0; i < 2; i++) {
-      await db.printJob.update({ where: { id: jam.id }, data: { availableAt: new Date(0) } })
+      await db.printJob.update({ where: { id: jam.id }, data: { availableAt: new Date() } })
       await processOne()
     }
     assert.equal((await read(jam.id)).status, "redirected")
@@ -68,9 +68,27 @@ test("virtual captures, FIFO, competing workers, recovery and bounded fallback",
     await processOne()
     assert.match((await read(offline.id)).note, /desconectada/)
     await db.printer.update({ where: { id: 1 }, data: { simulation: "normal" } })
-    await db.printJob.update({ where: { id: offline.id }, data: { availableAt: new Date(0) } })
+    await db.printJob.update({ where: { id: offline.id }, data: { availableAt: new Date() } })
     await processOne()
     assert.equal((await read(offline.id)).output, "Feijão")
     assert.equal((await read(offline.id)).attempts, 2)
+
+    // A slip that waited too long, as on a paused printer, never comes out by itself. One from a moment ago still does.
+    const stale = await create()
+    const recent = await create()
+    const waited = (id: number, minutes: number) => db.printJob.update({ where: { id }, data: { availableAt: new Date(Date.now() - minutes * 60_000) } })
+    await waited(stale.id, 31)
+    await waited(recent.id, 29)
+    assert.equal(await processOne(), false, "not even before the queue is reviewed")
+    assert.equal((await holdOldJobs()).count, 1)
+    await processOne()
+    assert.equal((await read(stale.id)).status, "failed")
+    assert.match((await read(stale.id)).note, /30 minutos/)
+    assert.equal((await read(recent.id)).output, "Feijão")
+    // Trying again starts a new wait, whatever its age.
+    await db.printJob.update({ where: { id: stale.id }, data: { status: "pending", availableAt: new Date() } })
+    assert.equal((await holdOldJobs()).count, 0)
+    await processOne()
+    assert.equal((await read(stale.id)).output, "Feijão")
   } finally { await db.$disconnect() }
 })

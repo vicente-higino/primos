@@ -118,7 +118,7 @@ test("system health follows screens, printers and copies through failure and rec
       const slip = async (target = settings.target) => {
         const { id: job } = await db.printJob.create({ data: { printerId: id, kind: "test", target, event: randomUUID(), label: "Teste", content: "Segredo da comanda" } })
         return async () => {
-          await db.printJob.update({ where: { id: job }, data: { availableAt: new Date(0) } })
+          await db.printJob.update({ where: { id: job }, data: { availableAt: new Date() } })
           await processOne()
         }
       }

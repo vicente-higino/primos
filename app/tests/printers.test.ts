@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createServer } from "node:net"
+import { spawnSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
 import { once } from "node:events"
 import { parseQueues } from "../server/printing/discovery.ts"
 import { validTarget } from "../server/printing/adapters.ts"
-import { formatSlip, escpos, sendTcp } from "../server/printing/adapters.ts"
+import { formatSlip, escpos, plain, sendTcp, windowsOutcome } from "../server/printing/adapters.ts"
 import decodeQR from "qr/decode.js"
 
 test("only literal private IPv4 destinations and safe Windows queue names are accepted", () => {
@@ -46,6 +48,40 @@ test("paper width, copies and line spacing are applied before output", () => {
     assert.match(slips[1], /VIA 2\/2/)
     assert.ok(slips.every(s => s.split("\n").every(line => line.length <= max)))
   }
+})
+
+test("network printers get readable text instead of question marks", () => {
+  assert.equal(plain("½ salsicha + 1½ linguiça — “sem” cebola… 1º · 2× −R$ 5"), '1/2 salsicha + 1 1/2 linguica - "sem" cebola... 1o - 2x -R$ 5')
+  const settings = { width: 58, large: false, spacing: 0, copies: 1 }, text = "½ calabresa + ½ quatro queijos especial"
+  const [network] = formatSlip(text, { ...settings, target: "tcp:192.168.1.50" })
+  assert.ok(network.startsWith("1/2 calabresa"))
+  assert.ok(network.split("\n").every(line => line.length <= 32))
+  assert.ok(formatSlip(text, { ...settings, target: "windows:Caixa" })[0].startsWith("½ calabresa"))
+})
+
+test("a Windows slip is repeated only when nothing went to the printer", () => {
+  assert.equal(windowsOutcome(0, "printing\r\n").status, "sent")
+  for (const code of [1, null, 2, 3, 4]) assert.equal(windowsOutcome(code, "").status, "failed")
+  for (const code of [1, null]) assert.equal(windowsOutcome(code, "printing\r\n").status, "uncertain")
+})
+
+test("the Windows script stops before printing on a missing, stopped or blocked printer", { skip: process.platform !== "win32" }, () => {
+  const script = fileURLToPath(new URL("../server/printing/windows.ps1", import.meta.url)), env = { ...process.env, PSModulePath: undefined }
+  const run = (...args: string[]) => {
+    const { status, stdout } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", ...args],
+      { env, windowsHide: true, encoding: "utf8", timeout: 30_000, input: JSON.stringify({ queue: "Primos teste", slips: ["x"], large: false }) })
+    assert.ok(!stdout.includes("printing"))
+    return status
+  }
+  // Stands in for the list of printers of this Windows.
+  const listing = (body: string) => run("-ExecutionPolicy", "RemoteSigned", "-Command", `function Get-Printer { ${body} }; & '${script}'; exit $LASTEXITCODE`)
+  const queue = (state: string) => `[pscustomobject]@{ Name = 'Primos teste'; DriverName = 'Generic'; PortName = 'USB001'; PrinterStatus = '${state}' }`
+  assert.equal(listing(""), 2)
+  assert.equal(listing(queue("Offline")), 3)
+  for (const state of ["Paused", "PaperOut", "Printing, DoorOpen"]) assert.equal(listing(queue(state)), 4, state)
+  assert.equal(listing(queue("Normal")), 2, "goes on to the queue itself, which does not exist")
+  assert.equal(listing("throw 'spooler'"), 1)
+  assert.equal(run("-ExecutionPolicy", "Restricted", "-File", script), 1)
 })
 
 test("loopback printer receives ESC/POS bytes with one cut per copy and no embedded user controls", async () => {

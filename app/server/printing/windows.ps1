@@ -1,11 +1,14 @@
 # Receive only structured UTF-8 data on stdin. The Windows queue owns roll size and cutter settings.
 $ErrorActionPreference = 'Stop'
+# Any error up to the first Print() ends without the line "printing", so the caller knows that nothing went out.
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 $job = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $queue = Get-Printer | Where-Object { $_.Name -ceq $job.queue }
 if (!$queue -or $queue.DriverName -match 'pdf|xps|onenote|\bfax\b' -or $queue.PortName -match '^(file|portprompt|nul):?$') { exit 2 }
 # Do not spool to an unplugged printer: the slip would come out later, after a retry or a backup already printed it.
-if ("$($queue.PrinterStatus)" -match 'Offline') { exit 3 }
+$state = "$($queue.PrinterStatus)"
+if ($state -match 'Offline') { exit 3 }
+if ($state -match 'Paused|Error|Paper(Jam|Out|Problem)|DoorOpen|NotAvailable|UserIntervention|PendingDeletion') { exit 4 }
 Add-Type -AssemblyName System.Drawing
 $document = [System.Drawing.Printing.PrintDocument]::new()
 $document.PrinterSettings.PrinterName = $job.queue
@@ -47,6 +50,7 @@ $document.add_PrintPage({
 })
 $script:qr = @($job.qr | Where-Object { $_ })
 try {
+  [Console]::Out.WriteLine('printing')
   foreach ($slip in $job.slips) {
     $script:lines = $slip.Split([char]10)
     $script:offset = 0

@@ -29,6 +29,8 @@ const command = z.discriminatedUnion("action", [
 ])
 const query = z.strictObject({ before: cursor, filter: z.enum(["all", "problems", "pending"]).default("all") })
 const problems = ["retry", "failed", "uncertain"]
+// Slips held by a paused printer count too: nothing else would tell that they are waiting.
+const needsAttention = { OR: [{ status: { in: problems } }, { status: { in: ["pending"] }, printer: { enabled: false } }] }
 const conflict = () => new InputError("A fila ou a configuração mudou. Atualize e confira.", 409)
 const actions = { test: "Teste de impressão", save: "Configuração de impressora", dismiss: "Impressão encerrada",
   retry: "Nova tentativa de impressão", redirect: "Impressão redirecionada", reprint: "Segunda via" }
@@ -56,20 +58,20 @@ export function registerPrinters(app: Api) {
   })
   app.get("/api/printers/alerts", async c => {
     operator(c, "printers.manage", true)
-    return c.json({ problems: await db.printJob.count({ where: { status: { in: problems } } }) })
+    return c.json({ problems: await db.printJob.count({ where: needsAttention }) })
   })
   app.get("/api/printers", async c => {
     operator(c, "printers.manage", true)
     const { filter, before } = parse(query, c.req.query())
-    const states = filter === "problems" ? problems : filter === "pending" ? pendingStates : undefined
+    const shown = filter === "problems" ? needsAttention : filter === "pending" ? { status: { in: pendingStates } } : {}
     const [agents, printers, jobs, pending, attention] = await Promise.all([
       printAgents(),
       db.printer.findMany({ orderBy: { id: "asc" } }),
-      db.printJob.findMany({ where: { id: before ? { lt: before } : undefined, status: states ? { in: states } : undefined },
+      db.printJob.findMany({ where: { id: before ? { lt: before } : undefined, ...shown },
         select: { id: true, printerId: true, target: true, status: true, attempts: true, label: true, note: true, createdAt: true, updatedAt: true },
         orderBy: { id: "desc" }, take: 31 }),
       db.printJob.count({ where: { status: { in: pendingStates } } }),
-      db.printJob.count({ where: { status: { in: problems } } }),
+      db.printJob.count({ where: needsAttention }),
     ])
     return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: trusted(c) })
   })

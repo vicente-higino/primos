@@ -18,12 +18,21 @@ export function validTarget(value: string): boolean {
     (/^windows:[^\p{Cc}]{1,150}$/u.test(value) && !/pdf|xps|onenote|\bfax\b/i.test(value))
 }
 
-export function formatSlip(content: string, printer: Pick<Printer, "width" | "large" | "spacing" | "copies">) {
+/** Letters every ESC/POS printer has, whatever its code page. */
+export function plain(text: string) {
+  return text.replace(/(\d)(?=[¼-¾⅐-⅞])/g, "$1 ").normalize("NFKD").replace(/\p{M}/gu, "").replace(/⁄/g, "/")
+    .replace(/[·•−‐-―]/g, "-").replace(/×/g, "x").replace(/°/g, "o").replace(/[‘’‚′]/g, "'").replace(/[“”„″«»]/g, '"').replace(/€/g, "EUR")
+    .replace(/[^ -~\n]/g, "?")
+}
+
+export function formatSlip(content: string, printer: Pick<Printer, "width" | "large" | "spacing" | "copies"> & { target?: string }) {
   const columns = (printer.width === 58 ? 32 : 48) / (printer.large ? 2 : 1)
   const lines: string[] = []
   // Keep LF for our layout. Strip ESC/POS commands, control characters and bidirectional overrides from free text.
   for (const raw of content.normalize("NFC").split("\n")) {
-    let line = raw.replace(/[\p{Cc}\p{Cf}\p{Zs}]/gu, " ").trimEnd()
+    const clean = raw.replace(/[\p{Cc}\p{Cf}\p{Zs}]/gu, " ").trimEnd()
+    // Before wrapping: "½" takes three columns as "1/2".
+    let line = printer.target?.startsWith("tcp:") ? plain(clean) : clean
     while (line.length > columns) {
       const end = line.lastIndexOf(" ", columns)
       const cut = end < columns / 2 ? columns : end
@@ -41,8 +50,7 @@ export function escpos(slips: string[], large: boolean, cut: boolean, qr?: strin
   const code = qr ? qrImage(qr) : Buffer.alloc(0)
   return Buffer.concat(slips.flatMap(text => [
     Buffer.from([27, 64, 29, 33, large ? 17 : 0]),
-    Buffer.from(text.normalize("NFD").replace(/\p{M}/gu, "").replace(/·/g, "-").replace(/×/g, "x").replace(/º/g, "o")
-      .replace(/ª/g, "a").replace(/[^ -~\n]/g, "?") + "\n", "ascii"),
+    Buffer.from(plain(text) + "\n", "ascii"),
     code, Buffer.from("\n\n\n"),
     Buffer.from(cut ? [29, 86, 1] : []),
   ]))
@@ -66,17 +74,27 @@ export function sendTcp(host: string, bytes: Buffer, port = 9100): Promise<Outco
   })
 }
 
+/** The script says "printing" right before the first slip leaves. Without it nothing went out, however it ended. */
+export function windowsOutcome(code: number | null, output: string): Outcome {
+  if (code === 0) return sent
+  if (output.includes("printing")) return unknown
+  return failed(code === 2 ? "Fila ou papel incompatível no Windows." : code === 3 ? "Impressora desligada ou desconectada."
+    : code === 4 ? "Impressora pausada, sem papel, aberta ou com erro." : "O Windows não conseguiu começar a impressão.")
+}
+
 function windows(queue: string, slips: string[], large: boolean, qr?: string[]): Promise<Outcome> {
   return new Promise(resolve => {
     const script = fileURLToPath(new URL("./windows.ps1", import.meta.url))
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", script],
-      { windowsHide: true, stdio: ["pipe", "ignore", "ignore"] })
+    // Windows blocks every script unless told otherwise, so the policy cannot be left to the computer.
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", script],
+      { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] })
+    let output = ""
+    child.stdout.setEncoding("utf8").on("data", chunk => { output += chunk })
     const timer = setTimeout(() => { child.kill(); resolve(unknown) }, 30000)
     child.once("error", () => { clearTimeout(timer); resolve(failed("Serviço Windows indisponível.")) })
     child.once("close", code => {
       clearTimeout(timer)
-      resolve(code === 0 ? sent : code === 2 ? failed("Fila ou papel incompatível no Windows.")
-        : code === 3 ? failed("Impressora desligada ou desconectada.") : unknown)
+      resolve(windowsOutcome(code, output))
     })
     child.stdin.on("error", () => { /* use the process result */ })
     child.stdin.end(JSON.stringify({ queue, slips, large, qr }))

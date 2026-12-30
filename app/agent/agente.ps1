@@ -32,13 +32,17 @@ function Out-Slip([string]$payload) {
   $start.UseShellExecute = $false
   $start.CreateNoWindow = $true
   $start.RedirectStandardInput = $true
+  $start.RedirectStandardOutput = $true
   try { $process = [Diagnostics.Process]::Start($start) } catch { return 'incompatible' }
   try {
     $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
-    $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-    $process.StandardInput.BaseStream.Close()
+    # A script that Windows blocked is gone before reading. Its output tells what happened.
+    try { $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $process.StandardInput.BaseStream.Close() } catch { }
     if (!$process.WaitForExit(30000)) { $process.Kill(); return 'uncertain' }
-    switch ($process.ExitCode) { 0 { 'sent' } 2 { 'incompatible' } 3 { 'offline' } default { 'uncertain' } }
+    if ($process.ExitCode -eq 0) { return 'sent' }
+    # Without this line nothing went to the printer, so the server may send the slip again.
+    if ($process.StandardOutput.ReadToEnd() -match 'printing') { return 'uncertain' }
+    switch ($process.ExitCode) { 2 { 'incompatible' } 3 { 'offline' } 4 { 'attention' } default { 'unavailable' } }
   } catch { 'uncertain' }
   finally { $process.Dispose() }
 }

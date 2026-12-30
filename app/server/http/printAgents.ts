@@ -15,7 +15,7 @@ const body = async (c: RequestContext) => decodeJson(await readBounded(c.req.raw
 const jobId = z.uuid()
 const enrollment = z.strictObject({ code: z.string().regex(/^[\w-]{43}$/) })
 const poll = z.strictObject({ queues: queueList.max(50).optional() })
-const result = z.strictObject({ result: z.enum(["sent", "incompatible", "offline", "uncertain"]) })
+const result = z.strictObject({ result: z.enum(["sent", "incompatible", "offline", "attention", "unavailable", "uncertain"]) })
 
 /**
  * Routes for the agent program itself. They run before the staff access middleware because the agent has its

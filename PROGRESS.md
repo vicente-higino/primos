@@ -3,6 +3,20 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Printing: five fixes before the first real printer
+
+Fixed on 2026-12-30 (owner request, after a review). Unreleased. No migration.
+
+- **USB on the server:** Windows blocks scripts by default, so on another PC no slip would print. The server now allows its own script.
+- **Failures before printing** (blocked script, stopped print service) are confirmed failures, with retries and the backup printer. They used to ask to check the paper. The script now says when it starts printing.
+- **Paused, out of paper, open or in error** in Windows is a failure instead of **Enviado**.
+- **Network printers** print "½" as "1/2", and dashes and quotes, instead of "?".
+- **Old slips:** after 30 minutes in the queue a slip becomes a failure to decide on. Slips held by a paused printer show as a problem. The 30 minutes are mine.
+
+Computers with the print agent need their installer downloaded and run again. No physical printer was used.
+
+Open, for the owner: kitchen and packing slips show no table or customer name, and the order number has the same size as everything else.
+
 ## WhatsApp: one sandwich's removals on another
 
 Fixed on 2026-12-30 (owner report, order #1129 of 2026-12-29). Unreleased. No migration.
