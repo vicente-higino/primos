@@ -67,6 +67,10 @@ Second paid run on 2026-12-30, approved by the owner up to US$ 1; US$ 0.20 spent
 - Mistakes the server let through, for either setup: "pizza família de atum sem cebola e uma coca lata" became only the Coca, without a question (`17:nov-396`, thinking a little); "aumenta pra três" repeated the same summary (`17:nov-523`, Luna); "não mandaram o guaraná" was taken for an order (`15:sem-9`, Luna). Not fixed.
 - Recordings: this run is in `app/data/wa-compare`, the first in `app/data/wa-compare-first`.
 
+### Turned on in the agent
+
+The agent's first reading now thinks a little (owner decision, 2026-12-30). Not released. No migration. A test checks that the agent sends exactly the request that was measured. In the comparison tool, `luna` is now the one without thinking and `luna-low` the agent of today; the recordings are the same. Not tried with real customers. Next: the three mistakes the server let through, above.
+
 ## WhatsApp: model calls side by side
 
 Fixed on 2026-12-30 (owner request). Not released. No migration.

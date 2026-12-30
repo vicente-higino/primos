@@ -3,17 +3,17 @@
 const luna = { input: 100, cached: 10, write: 125, output: 500 }, terra = { input: 1000, cached: 50, write: 1250, output: 5000 }
 /** `first` reads each message and `second` reads the whole conversation again before the summary. */
 export const variants = {
-  luna: { title: "Luna, as today", model: "gpt-6-luna", first: "none", second: "low", rates: luna },
-  "luna-low": { title: "Luna, thinking a little", model: "gpt-6-luna", first: "low", second: "low", rates: luna },
+  luna: { title: "Luna, without thinking", model: "gpt-6-luna", first: "none", second: "low", rates: luna },
+  "luna-low": { title: "Luna, as today", model: "gpt-6-luna", first: "low", second: "low", rates: luna },
   terra: { title: "Terra", model: "gpt-6.1-terra", first: "none", second: "low", rates: terra },
 } as const
 export type Variant = keyof typeof variants
 export const isVariant = (name: string): name is Variant => Object.hasOwn(variants, name)
 
-/** The agent's own request with another model. Thinking counts as output, so a first reading that thinks gets more room. */
+/** The agent's own request with another model. Thinking counts as output, so a first reading that thinks gets more room, and one that does not keeps the 1500 it had. */
 export function dress(body: string, variant: Variant) {
   const { model, first, second } = variants[variant], request = JSON.parse(body), again = request.text.format.name === "conferencia", effort = again ? second : first
-  return JSON.stringify({ ...request, model, reasoning: { effort }, max_output_tokens: again || effort === "none" ? request.max_output_tokens : 4000 })
+  return JSON.stringify({ ...request, model, reasoning: { effort }, max_output_tokens: again ? request.max_output_tokens : effort === "none" ? 1500 : 4000 })
 }
 type Usage = { input_tokens: number; output_tokens: number; input_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } }
 /** Millionths of a dollar. */
