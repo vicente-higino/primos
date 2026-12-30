@@ -14,6 +14,7 @@ import { brotliDecompressSync } from "node:zlib"
 import pg from "pg"
 import { packageFiles, packFiles } from "../scripts/pack.ts"
 import { appDirectory, version } from "../server/paths.ts"
+import { reservePorts } from "./package-ports.ts"
 import { downloadPieces, listName, missingPieces, piecesSize, readList, writeList } from "../server/updateFiles.ts"
 
 const folder = join(appDirectory, "data", "package", version)
@@ -24,9 +25,10 @@ const name = "PrimosTeste", old = "0.0.1", good = "0.0.2", broken = "0.0.3"
 const keys = [0, 1].map(() => generateKeyPairSync("rsa", { modulusLength: 2048 }))
 const probe = join("prisma", "migrations", "299912310000_probe")
 const computers: Computer[] = []
+const ports = await reservePorts()
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
 
-const environment = (): NodeJS.ProcessEnv => ({ SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(), USERPROFILE: process.env.USERPROFILE, PRIMOS_TEST: "1" })
+const environment = (): NodeJS.ProcessEnv => ({ SystemRoot: windows, PATH: join(windows, "System32"), TEMP: tmpdir(), TMP: tmpdir(), USERPROFILE: process.env.USERPROFILE, ...ports.env })
 const link = (target: string, path: string) => symlinkSync(target, path, "junction")
 
 /** One restaurant PC: its versions, data, services and power. */
@@ -35,6 +37,8 @@ class Computer {
   readonly home: string
   registered: string
   listed = old
+  /** Free bytes on the disk, or empty for the real figure. */
+  free = ""
   /** Cuts the power when the installer asks for this. */
   cutAt?: (verb: string, value: string) => boolean
   service?: ChildProcess
@@ -51,7 +55,7 @@ class Computer {
     }
     cpSync(join(root, "modelo"), this.home, { recursive: true })
     const config = JSON.parse(readFileSync(join(this.home, "config.json"), "utf8"))
-    writeFileSync(join(this.home, "config.json"), JSON.stringify({ ...config, apiPort: 16100 + n * 10, databasePort: 16105 + n * 10 }))
+    writeFileSync(join(this.home, "config.json"), JSON.stringify({ ...config, apiPort: ports.port(100 + n * 10), databasePort: ports.port(105 + n * 10) }))
     this.registered = this.version(old)
     computers.push(this)
   }
@@ -68,7 +72,7 @@ class Computer {
       if (verb === "list") this.listed = value
       if (verb === "start") this.start()
       if (verb === "stop") await this.stop()
-      response.end(verb === "installed" ? this.registered : verb === "stopped" && !this.service ? "yes" : "")
+      response.end(verb === "free" ? this.free : verb === "installed" ? this.registered : verb === "stopped" && !this.service ? "yes" : "")
     })
     await new Promise<void>(done => this.server.listen(0, "127.0.0.1", done))
     return this
@@ -197,13 +201,13 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
       const bytes = readFileSync(join(installed, path))
       return { path, size: bytes.length, offset: 0, packed: 0, sha256: createHash("sha256").update(bytes).digest("hex") }
     })))
-    // The restaurant's data, made by the old version with its own ports so other tests can run at the same time.
+    // The restaurant's data, made by the old version.
     const home = join(root, "modelo")
     mkdirSync(home)
-    writeFileSync(join(home, "config.json"), JSON.stringify({ apiPort: 16100, databasePort: 16105, databasePassword: "a".repeat(64), adminPassword: "b".repeat(64) }))
+    writeFileSync(join(home, "config.json"), JSON.stringify({ apiPort: ports.port(100), databasePort: ports.port(105), databasePassword: "a".repeat(64), adminPassword: "b".repeat(64) }))
     const first = spawn(join(root, "comum", old, "PrimosService.exe"), ["console", name, home], { env: environment(), windowsHide: true, stdio: ["pipe", "ignore", "ignore"] })
-    for (let i = 0; i < 900 && !await fetch("http://127.0.0.1:16100/api/health").then(r => r.ok, () => false); i++) await wait(100)
-    const made = await fetch("http://127.0.0.1:16100/api/setup", { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })
+    for (let i = 0; i < 900 && !await fetch(`http://127.0.0.1:${ports.port(100)}/api/health`).then(r => r.ok, () => false); i++) await wait(100)
+    const made = await fetch(`http://127.0.0.1:${ports.port(100)}/api/setup`, { method: "POST", body: JSON.stringify({ login: "ana", secret: "senha de teste" }) })
     assert.equal(made.status, 201)
     const ended = new Promise(done => first.once("exit", done))
     first.stdin.end()
@@ -211,6 +215,7 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
   })
   after(async () => {
     for (const each of computers) await each.close()
+    await ports.release()
     await wait(500)
     rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
   })
@@ -252,6 +257,20 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
     assert.ok(readdirSync(pc.home).some(item => item.endsWith(".failed")), "the database that did not open is kept")
   })
 
+  test("without room to go back: nothing changes, and it says how much space is missing", async test => {
+    const pc = await computer(test)
+    pc.start()
+    for (let i = 0; i < 600 && await pc.health() !== old; i++) await wait(100)
+    pc.free = "1200000000"
+    const { code, output } = await pc.run(good, "install")
+    assert.equal(code, 1)
+    assert.match(output, /Falta espaço livre no disco. Libere pelo menos \d+ GB/)
+    for (let i = 0; i < 600 && await pc.health() !== old; i++) await wait(100)
+    pc.free = ""
+    await pc.settled(old)
+    assert.equal((await pc.run(good, "install")).code, 0, "works once there is room")
+    await pc.settled(good)
+  })
   test("while the data is being put back: it is put back, and never replaced by an empty database", async test => {
     const pc = await computer(test)
     pc.cutAt = (verb, value) => verb === "register" && value.endsWith(old)

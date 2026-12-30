@@ -8,6 +8,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 Done on 2026-12-30 (owner request). Not released. No migration. Findings, measurements and what is still open: [docs/reliability-audit.md](docs/reliability-audit.md).
 
 - **Start:** Primos notices when its database ends and opens again, survives a damaged `config.json`, and takes another port when its own is lost meanwhile. The package tests no longer share ports with each other or with the installed Primos.
+- **Updates:** one starts only with room to return to the previous version, and a failed start of the service is tried again by Windows.
 
 Defaults of mine: 8 seconds in line and 16 connections, 500 MB kept free before a copy, 10 minutes for repeating a form, a warning after 10 days without a rehearsal, and 1 to 3 GB of room for an update.
 

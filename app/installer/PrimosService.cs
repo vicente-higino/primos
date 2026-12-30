@@ -182,6 +182,7 @@ class PrimosService : ServiceBase
     internal class Machine
     {
         public virtual string Installed(string name) { return InstalledFolder(name); }
+        public virtual long Free(string folder) { return new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace; }
         public virtual void Register(string name, string home, string folder) { PrimosService.Register(name, home, folder); }
         public virtual void Protect(string name, string home) { PrimosService.Protect(name, home); }
         public virtual void Close(string folder) { Tool("icacls.exe", "\"" + folder + "\" /inheritance:r /grant *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F"); }
@@ -283,6 +284,15 @@ class PrimosService : ServiceBase
         public void Dispose() { file.Dispose(); }
     }
 
+    const long Spare = 1073741824;
+    static bool SameDrive(string a, string b) { return Path.GetPathRoot(a).Equals(Path.GetPathRoot(b), StringComparison.OrdinalIgnoreCase); }
+    static long SizeOf(string folder)
+    {
+        long size = 0;
+        foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) size += new FileInfo(file).Length;
+        return size;
+    }
+
     static string Cluster(string home) { return Path.Combine(home, "pg17"); }
     static string Saved { get { return Path.Combine(Root, "before-update"); } }
 
@@ -316,6 +326,10 @@ class PrimosService : ServiceBase
                     {
                         StopDatabase(previous, home);
                         DeleteFolder(Saved);
+                        // Going back needs a second copy beside the first. Better not to start than to be unable to return.
+                        long size = SizeOf(Cluster(home));
+                        if (machine.Free(home) < size + Spare || machine.Free(Root) < size + Spare || machine.Free(home) < (SameDrive(home, Root) ? 2 : 1) * size + Spare)
+                            throw new Exception("Falta espaço livre no disco. Libere pelo menos " + Math.Ceiling((2 * size + Spare) / 1073741824.0) + " GB e tente de novo.");
                         Directory.CreateDirectory(Saved);
                         machine.Close(Saved);
                         CopyFolder(Cluster(home), Saved);
@@ -342,7 +356,8 @@ class PrimosService : ServiceBase
                 }
                 machine.List(name, Path.GetFileName(Folder));
                 journal.Finish(Root);
-                DeleteFolder(Saved);
+                // The new version already works. What is left to tidy up must not be told as a failure.
+                try { DeleteFolder(Saved); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         Installed(name, home, previous);
     }
@@ -424,11 +439,11 @@ class PrimosService : ServiceBase
         string current = machine.Installed(name), previous = journal.Previous, back = Path.GetFileName(previous);
         if (journal.Step == Journal.Copying || (journal.Step == Journal.Trying && previous.Equals(current, StringComparison.OrdinalIgnoreCase)))
         {
-            // The new version never ran, so the data is untouched.
+            // The new version never ran, so the data is untouched. The restaurant opens before anything is tidied up.
             journal.Finish(Root);
-            DeleteFolder(Saved);
             machine.List(name, back);
             machine.Start(name);
+            try { DeleteFolder(Saved); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return "A atualização foi interrompida antes de trocar a versão. A versão " + back + " continua.";
         }
         if (journal.Step == Journal.Trying)
@@ -466,6 +481,8 @@ class PrimosService : ServiceBase
         Tool("sc.exe", Create(name) + " binPath= \"" + Command(folder, "run", name, home) + "\" start= auto obj= \"" + account + "\" DisplayName= \"" + name + "\"");
         Tool("sc.exe", "description " + name + " \"Servidor local do restaurante e sua base de dados.\"");
         Tool("sc.exe", "failure " + name + " reset= 86400 actions= restart/5000/restart/30000/restart/60000");
+        // Also when the service could not even start its programs, such as while an antivirus holds them.
+        Tool("sc.exe", "failureflag " + name + " 1");
         // Installing needs the system account. This helper runs only when asked, and only installs signed versions.
         string helper = Updater(name);
         Tool("sc.exe", Create(helper) + " binPath= \"" + Command(folder, "update", name, home) + "\" start= demand obj= LocalSystem DisplayName= \"" + name + " - atualização\"");
@@ -547,7 +564,13 @@ class PrimosService : ServiceBase
         foreach (string folder in Directory.GetDirectories(Path.GetDirectoryName(cluster), "pg17.*"))
             if (Regex.IsMatch(folder, @"\.[0-9a-f]{32}$")) DeleteFolder(folder);
         string fresh = cluster + "." + Guid.NewGuid().ToString("N"), failed = fresh + ".failed";
-        CopyFolder(saved, fresh);
+        try { CopyFolder(saved, fresh); }
+        catch (Exception)
+        {
+            // Half a copy only takes the room that the next try needs.
+            try { DeleteFolder(fresh); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
         if (Directory.Exists(cluster)) Directory.Move(cluster, failed);
         Directory.Move(fresh, cluster);
         if (keepFailed) return;

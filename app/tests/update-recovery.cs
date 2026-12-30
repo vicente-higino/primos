@@ -20,6 +20,8 @@ class UpdateRecovery : PrimosService.Machine
 
     public override string Installed(string name) { string folder = Ask("installed"); return folder == "" ? null : folder; }
     public override void Register(string name, string home, string folder) { Ask("register", folder); }
+    /// <summary>A full disk, when the test asks for one.</summary>
+    public override long Free(string folder) { string free = Ask("free"); return free == "" ? base.Free(folder) : long.Parse(free); }
     public override void Protect(string name, string home) { }
     public override void Close(string folder) { Ask("close"); }
     public override void Start(string name) { Ask("start"); }

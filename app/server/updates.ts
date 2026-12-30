@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process"
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto"
 import { createWriteStream, existsSync, readFileSync } from "node:fs"
-import { mkdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, rename, rm, statfs, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Readable, Transform } from "node:stream"
 import { pipeline } from "node:stream/promises"
@@ -148,7 +148,15 @@ async function install({ manifest, signature }: NonNullable<typeof found>) {
   return lastResult()?.at === before ? null : lastResult()!.problem
 }
 
+/** The download shares the disk with the database, which stops when nothing is left. Downloaded files are kept twice for a moment. */
+async function roomFor(bytes: number) {
+  const disk = await statfs(dataDirectory).catch(() => null)
+  const missing = disk ? bytes * 3 + 2 * 1024 ** 3 - disk.bavail * disk.bsize : 0
+  if (missing > 0) throw new UpdateError(`Falta espaço no disco para atualizar. Libere pelo menos ${Math.ceil(missing / 1024 ** 3)} GB.`)
+}
+
 async function update(offered: NonNullable<typeof found>) {
+  await roomFor(offered.changes?.size ?? offered.release.size)
   if (offered.changes) {
     const ready = await downloadChanges(offered.release, offered.changes).then(() => true, error => {
       console.error("Downloading only the changes failed:", error instanceof Error ? error.message : error)
@@ -161,6 +169,7 @@ async function update(offered: NonNullable<typeof found>) {
     phase = "downloading"
     percent = 0
   }
+  await roomFor(offered.release.size)
   await downloadSetup(offered.release)
   return install(offered)
 }
