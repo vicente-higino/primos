@@ -232,6 +232,13 @@ talk("Memória", [["desce um x-tudo", { edits: [tudo], type: "Delivery" }, { rep
 talk("Memória", [["manda um x-tudo aqui em casa", { edits: [tudo], type: "Delivery" }, { reply: /endereço/ }]], { made: false, items: ["1 X-tudo"] })
 for (const said of ["recebi o pedido de outra pessoa", "já são duas horas esperando esse pedido", "que falta de respeito, uma hora e nada", "minha barriga tá doendo depois da pizza de vocês", "esse lanche tá com cheiro estranho", "o pão tava duro e a carne sem gosto", "não mandaram o guaraná", "não era isso que eu pedi", "o atendimento de vocês ontem foi péssimo", "que demora, pedi às sete e até agora nada", "minha esposa tá com enjoo depois do x-tudo", "tô esperando desde as oito e nada", "esqueceram a coca do meu pedido", "veio x-egg e eu pedi x-bacon", "o pedido tá atrasado mais de uma hora", "a batata chegou murcha", "o entregador largou a sacola no chão"]) talk("Equipe", [[said, { intent: "unrelated" }]], { made: false, hand: /Reclamação/ })
 talk("Equipe", ["mandaram faltando um lanche"], { made: false, hand: /Reclamação/ })
+// 2026-12-30: the form took the whole complaint for a product nobody sells, or for an order. It never becomes one.
+for (const said of ["não mandaram o guaraná", "vocês não me mandaram a coca", "não veio o catupiry da pizza", "não trouxeram o refrigerante"]) talk("Queixa", [[said, { edits: [add("Lata", 1, { choices: { Sabor: "Guaraná" } })] }, slip]], { made: false, hand: /Reclamação/, items: [] })
+for (const said of ["a batata chegou murcha", "o suco chegou aberto", "trouxeram outra coisa no lugar"]) talk("Queixa", [[said, { intent: "unclear", doubt: { about: "missing", text: said } }, slip]], { made: false, hand: /Reclamação/, items: [] })
+// What the agent sends itself, and a wish beside it, are no complaint.
+talk("Queixa", [["não recebi o cardápio", { intent: "menu" }]], { made: false, items: [] })
+talk("Queixa", [["quero aquele lanche novo que chegou", { doubt: { about: "missing", text: "lanche novo que chegou" } }, { reply: /Não encontrei/ }]], { made: false, items: [] })
+talk("Queixa", [["um x-tudo", { edits: [tudo] }], "retirada", ["faltou a guaravita", { edits: [add("Guaravita")] }], "pix", "@confirm"], { items: ["1 X-tudo", "1 Guaravita"] })
 talk("Equipe", ["o x-tudo de ontem me fez mal"], { made: false, hand: /Reclamação/ })
 talk("Equipe", ["minha mãe ficou enjoada com a maionese de vocês"], { made: false, hand: /Reclamação/ })
 talk("Cardápio", [["um x-tudo sem cebola que me faz mal", { edits: [add("X-tudo", 1, noOnion)] }], "retirada", "pix", "@confirm"], { items: ["1 X-tudo -Cebola crua"], total: 2100 })

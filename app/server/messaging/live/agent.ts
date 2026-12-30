@@ -101,6 +101,8 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
 /** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
 const concerns = (text: string) => { const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
+/** What came, or should have come, with no wish for anything beside it. */
+const arrived = (text: string) => { const said = simple(text); return /\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram|trouxeram|esqueceram|faltou|faltaram)\b/.test(said) && !/\b(?:quer\w*|gostaria|manda|me ve|pode|coloca|bota|traz|faz|dizer|falar|pedir)\b/.test(said) }
 const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
 /** Said to close a conversation, in the many ways these customers do it. */
@@ -720,7 +722,9 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // "A média", of the fries already in it, changes nothing.
   if (nothing && !cart.asked && cart.lines.length && spelled(text).replace(/[^a-z0-9]+/g, " ").trim().split(" ").every(w => courtesy.has(w) || /^(o|a|os|as|um|uma)$/.test(w) || cart.lines.some(l => [l.name, ...Object.entries(l.changes).filter(([k]) => !/^[-+#]/.test(k)).map(([, v]) => v)].some(n => flat(n).split(" ").includes(w))))) return go(cart)
   // About something they already got, and the model found no order in it. A person reads it, whatever way it was said.
-  if (nothing && !cart.lines.length && !question(text) && ["unrelated", "unclear", "status", "order"].includes(d.intent) && concerns(text)) return { do: "hand", reason: reasons.complaint, body: words.handoff }
+  // The form may also take the whole complaint for a product that is not on the menu.
+  const unmet = !d.edits.length && d.doubt?.about === "missing" && !!d.doubt.text && !d.doubt.products.length && arrived(text)
+  if (((nothing && concerns(text)) || unmet) && !cart.lines.length && !question(text) && ["unrelated", "unclear", "status", "order"].includes(d.intent)) return { do: "hand", reason: reasons.complaint, body: words.handoff }
   if (nothing) {
     const until = claimed.open.open ? claimed.open.until : null
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }
