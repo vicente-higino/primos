@@ -10,7 +10,7 @@ import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { currentMenu, publish } from "../../server/menu.ts"
 import { saveSettings } from "../../server/settings.ts"
 
-const s = await store({ kinds: { delivery: true, pickup: true, table: true }, acceptance: { automatic: false, minutes: 10 },
+const s = await store({ kinds: { delivery: true, pickup: true, table: true }, acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 },
   texts: { about: "Lanches e pizzas desde sempre, em um restaurante de teste.", pickup: "Entre pela porta lateral.", delivery: "", payment: "", cancellation: "Antes do preparo, cancele pelo acompanhamento do pedido.", privacy: "Texto fictício para teste.", terms: "" }, faq: [{ question: "Tem estacionamento?", answer: "Sim, na rua ao lado." }] })
 { const { version, items } = await currentMenu(), sandwich = items.find(i => i.removable.length > 1 && plain(i) && i.availability === "active")!, side = items.find(i => /batata/i.test(i.name) && plain(i))!, pizza = items.find(i => i.groups.some(g => g.halves))!
   const base = { station: "Packing", availability: "active", minutes: null, prices: {}, parts: [], category: "Combos" }

@@ -112,9 +112,9 @@ test("pix before preparation", { skip: !isolated, timeout: 110_000 }, async t =>
   })
 
   await t.test("automatic acceptance shows the code at once and still waits", async () => {
-    await s.set({ acceptance: { automatic: true, minutes: 10 } })
+    await s.set({ acceptance: { automatic: true, fromWhatsApp: false, minutes: 10 } })
     const { track, input } = await s.sent({ ...now, lines: [line(plain[5])] }), { orderId } = await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } })
-    assert.ok(track.pix?.code); assert.equal(await cooking(orderId!), false); await s.set({ acceptance: { automatic: false, minutes: 10 } })
+    assert.ok(track.pix?.code); assert.equal(await cooking(orderId!), false); await s.set({ acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 } })
   })
 
   await t.test("an earlier version of the page never brings back an earlier key", async () => {

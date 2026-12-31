@@ -324,12 +324,13 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
 
 /** Errors staff can act on, kept with the request. */
 export const explained = (error: unknown) => error instanceof StoreError || error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError
-/** The automatic rule. A request it cannot accept waits for a person, with the reason. */
+/** The automatic rule, one for ordinary orders and another for those started in a WhatsApp chat. A request it cannot accept waits for a person, with the reason. */
 export async function acceptAutomatically(id: string, now = Date.now()) {
-  const here = await db.onlineOrder.findFirst({ where: { id, totem: true }, select: { whatsapp: true } })
-  if (here) return acceptPaid(id, now, here.whatsapp ? chatAgent : totem)
-  const state = await readState(), published = await publishedConfig(state)
-  if (!published?.config.acceptance.automatic || (state.manualUntil && +state.manualUntil > now)) return false
+  const here = await db.onlineOrder.findUnique({ where: { id }, select: { totem: true, whatsapp: true, startedInWhatsApp: true } })
+  if (!here) return false
+  if (here.totem) return acceptPaid(id, now, here.whatsapp ? chatAgent : totem)
+  const state = await readState(), rules = (await publishedConfig(state))?.config.acceptance
+  if (!rules?.[here.startedInWhatsApp ? "fromWhatsApp" : "automatic"] || (state.manualUntil && +state.manualUntil > now)) return false
   try { await accept(id, {}, machine, now); return true } catch (error) {
     if (!explained(error)) throw error
     await db.onlineOrder.updateMany({ where: { id, state: "submitted" }, data: { issue: (error as Error).message.slice(0, 300) } })
