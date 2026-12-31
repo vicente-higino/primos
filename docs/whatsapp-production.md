@@ -321,7 +321,25 @@ In these sentences the server's own reading of the words spoiled or questioned 2
 
 The one left is 79, where both readings counted one sandwich too few. The server did ask, and the script kept the smaller number. Samples 16 and 17 give the same orders as before, with fewer questions in 16. This is a replay of answers given to the version before it, so a second reading that now comes earlier gets the answer recorded for a later moment. **Only a new paid run on new conversations measures it.** The handoffs did not change.
 
-**Why a person is needed** (`team` in the form, `forTeam` in `agent.ts`, owner request, same day). The first reading also says whether somebody of the team has to read the message and why: health, food, delivery, payment, cancel or person. It does not depend on what else the message asks, so a warning beside an order counts. The fixed words of `subjects.ts` still come first and need no model. Each reason goes to the queue as the fixed words would send it, food and delivery as **Reclamação**, with the same fixed answers, and the message appears among the warnings of the chat. Correcting or giving up what is still being put together calls nobody. **The instructions of the model changed, and the real model was not asked with them:** tested only with simulated answers. The recorded answers have no reason in them, so replays say nothing about it.
+**Why a person is needed** (`team` in the form, `forTeam` in `agent.ts`, owner request, same day). The first reading also says whether somebody of the team has to read the message and why: health, food, delivery, payment, cancel or person. It does not depend on what else the message asks, so a warning beside an order counts. The fixed words of `subjects.ts` still come first and need no model. Each reason goes to the queue as the fixed words would send it, food and delivery as **Reclamação**, with the same fixed answers, and the message appears among the warnings of the chat. Correcting or giving up what is still being put together calls nobody. The answers recorded before it have no reason in them, so replays of those say nothing about it.
+
+#### The fifth holdout again, with both changes
+
+2026-12-31, approved by the owner up to US$ 0.10, spent **US$ 0.0372**. The same 187 conversations, once, on `e51a3c1`. The answers are in ignored `app/data/wa-attendant/real2-reserva5/`.
+
+| Real model, both readings | First run, `57e42b4` | With both changes, `e51a3c1` |
+| --- | ---: | ---: |
+| Wrong orders | 2 of 105 | **1 of 107** |
+| Reached a person, of 50 | 45 | **50** |
+| With the right reason | 37 | **49** |
+| Called for nothing | 7 | **5** |
+| Needless questions | 27 | **11** |
+| Questions/order | 2.56 | **2.28** |
+
+- **The reason of the model** was given in 15 conversations, all of which needed a person. The other 35 were found by the fixed words or by the intent. 148 was called without a reason.
+- **Called for nothing:** four by the fixed words of the server (156, 158, 178 and 183) and 171, which is reasonable.
+- **The wrong order**, 73, came from a needless question that does not say which of the two sandwiches it is about. The script answered it for the other one. Two conversations stopped: 13, where the script refused a wrong reading and said no more, and 94, which the script cannot answer.
+- **This is no independent proof.** The set had been read before the changes were made, and one run says little about a rate this small. A sixth set, by somebody else and asked of the real model, is what may pass stage 1.
 
 ### Fifth holdout review
 
@@ -516,7 +534,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked once on the fifth, made two wrong orders with both readings and left five of 50 without a person: [results](#the-real-model-on-the-fifth-holdout).
+**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout).
 
 ### Stop at once
 
