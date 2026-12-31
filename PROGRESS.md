@@ -14,7 +14,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 The waits, the number of tries, what counts as in progress and the texts are defaults of mine. The protections of the installer and the new version work from the first update to this version. Those of the download and the screens work from the one after it.
 
-All 42 suites selected by `npm test -- changed` passed. One desktop group retried because port 30313 was busy. Checked with fictional data, the packaged programs and a stand-in for Windows Services. The PrimosTeste setups compile. Not run: `updates.ps1` and `installer.ps1`, which need an administrator, and a real power cut. Next: [the administrator's rehearsal](ON-SITE-CHECKS.md#installation-and-recovery-milestones-14-30-54-55), before publishing this in a version.
+All 42 suites selected by `npm test -- changed` passed. One desktop group retried because port 30313 was busy. Checked with fictional data, the packaged programs and a stand-in for Windows Services. The PrimosTeste setups compile. On 2026-12-31 `installer.ps1` passed on real Windows services. `updates.ps1` updated with only the changed files, then stopped because Primos was still removing its old download when the test placed new files there. No other update starts now until that is done. Still to run: the rest of `updates.ps1`, and a real power cut. Next: [the administrator's rehearsal](ON-SITE-CHECKS.md#installation-and-recovery-milestones-14-30-54-55), before publishing this in a version.
 
 ## Printer reliability and monitoring
 

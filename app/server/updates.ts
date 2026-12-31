@@ -286,7 +286,7 @@ async function update(offered: NonNullable<typeof found>) {
 /** Starts the download and returns at once. The view reports its progress. again: a version that already returned here. */
 export async function startUpdate(wanted: string, again = false) {
   if (!service || !key) throw new UpdateError("Atualize pelo Primos instalado no Windows.")
-  if (await helperWorks() || phase !== "idle") throw new UpdateError("Uma atualização já está em andamento.")
+  if (await helperWorks() || settling || phase !== "idle") throw new UpdateError("Uma atualização já está em andamento.")
   if (!found || found.release.version !== wanted || !newer(wanted, version)) throw new UpdateError("Procure atualizações novamente.")
   if (!again && returnedVersion() === wanted) throw new UpdateError(`A versão ${wanted} já voltou uma vez neste computador. Confirme para tentar de novo.`)
   phase = "downloading"
@@ -319,7 +319,14 @@ async function dropDownload(partial: boolean) {
 
 /** An update ends with this server closed, so whoever starts next removes what it downloaded. */
 export async function clearDownload() {
-  try { while (await helperWorks()) await new Promise(done => setTimeout(done, 1000).unref()) } finally { settling = false }
+  // Nobody starts another one until the old files are gone, or this would remove the new ones.
+  try {
+    while (await helperWorks()) await new Promise(done => setTimeout(done, 1000).unref())
+    await dropOld()
+  } finally { settling = false }
+}
+
+async function dropOld() {
   if (phase !== "idle" || !existsSync(folder)) return
   const attempt = lastAttempt(), last = latestResult(helperResult(), attempt, false)
   await dropDownload(attempt?.from === version && (attempt.state === "waiting" || last?.cause === "internet" || last?.cause === "interrupted"))

@@ -20,7 +20,10 @@ function Until($seconds, $test) { $end = (Get-Date).AddSeconds($seconds); while 
 function Publish($version) { Remove-Item "$www\*" -Force; Copy-Item "$Folder\$version\*" $www }
 function Api($path, $method = 'Get', $body = $null) { Invoke-RestMethod (Url $path) -Method $method -Headers $script:headers -Body $body -TimeoutSec 30 }
 function Last { $file = "$programs\update-result.json"; if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json } }
+# The last update is over: its result told, its helper ended and its download removed.
+function Settled { try { (Api '/api/data/update').phase -eq 'idle' -and (Get-Service "${name}Updater").Status -eq 'Stopped' } catch { $false } }
 function Begin($version, $again = $false) {
+  Check 'ready for another update' (Until 90 { Settled })
   $view = Api '/api/data/update/check' Post
   Check "offers $version" ($view.ready -and $view.available.version -eq $version)
   $null = Api '/api/data/update' Post (@{ version = $version; again = $again } | ConvertTo-Json)
@@ -75,6 +78,8 @@ try {
   Check 'the session still works' ((Api '/api/data/update').version -eq '0.3.1')
   Check 'keeps the previous version for returning' (Test-Path "$programs\versions\0.3.0\PrimosService.exe")
 
+  Check 'removes what it downloaded' ((Until 90 { Settled }) -and -not (Test-Path "$data\updates"))
+
   # What the limited account could do by itself: place its own files and call the helper.
   $null = New-Item -ItemType Directory -Force "$data\updates"
   Copy-Item "$Folder\0.3.2\*" "$data\updates"
@@ -122,6 +127,8 @@ try {
   Begin '0.3.2' $true
   Check 'reaches the new version' (Until 300 { (Test-Path $steps) -and (Get-Content $steps -ErrorAction SilentlyContinue) -contains 'trying' })
   Get-Process | Where-Object { $_.Path -like "$programs\*" -or $_.Name -like "$name-Setup-*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  # Windows takes a moment to notice, and leaves a version on trial stopped until the computer starts again.
+  $null = Until 30 { (Get-Service $name).Status -eq 'Stopped' }
   if ((Get-Service $name).Status -eq 'Stopped') { Start-Service $name -ErrorAction SilentlyContinue }
   Check 'an interrupted update is settled by itself' ((Until 400 { (Last).at -ne $at }) -and (Last).problem -match 'interrompida' -and (Last).cause -eq 'interrupted')
   Note "     $((Last).problem)"
