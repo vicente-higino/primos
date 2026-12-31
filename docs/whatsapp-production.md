@@ -157,7 +157,7 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 
 ### The attendant's conversations on the restaurant's menu
 
-`npm run eval:quality -- --attendant`, from `app`, runs 407 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva` and `reserva2` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs the three sets and fails on a wrong order, a missed handoff or a new unnecessary question.
+`npm run eval:quality -- --attendant`, from `app`, runs 576 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva`, `reserva2` and `reserva3` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs the four sets and fails on a wrong order, a missed handoff or a new unnecessary question, except the 13 conversations of the third holdout that are still open, listed in it by name.
 
 **What it measures.** The words the server reads by itself are real. Whatever goes to the model gets a form made from the expected order, so this says nothing about how the real model reads. The customer confirms any summary, right or wrong, so a mistake becomes an order instead of being caught by whoever reads it. Without `--second` it also measures the server with the second reading failing.
 
@@ -167,9 +167,15 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 | **First holdout, 115** | 95 / 3 / 8 | **101 / 3 / 2** |
 | **Second holdout, 101** | 83 / 2 / 7 | **92 / 1 / 4** |
 | Second holdout with the second reading | 84 / 0 / 7 | 92 / 0 / 4 |
+| **Third holdout, 169**, written after the fixes | — | **156 / 6 / 0** |
+| Third holdout with the second reading | — | 161 / 0 / 0 |
 
-- The two holdout rows are the independent results. The first one was run once, and its failures were fixed only after the second was written and frozen. One of its three wrong orders was a fault of the scoring: another reading marked as right was counted as an order nobody wanted.
-- The failures of both were fixed afterwards. They now pass with four questions more than needed, which proves only that those same conversations work. **A new claim of accuracy needs new conversations.** Never edit the two holdout files: the suite checks their digests.
+- **Third holdout:** frozen and committed before it was run, and nothing was fixed after it. All 31 conversations that needed a person reached one, and none did for no reason. Two of its messages were already in the first set ("quero meu dinheiro de volta" and "kkkkk"), so 167 are new. Both passed.
+- **Its wrong orders without the second reading:** an add-on spelt "ovu" was dropped, "nos dois tira a cebola" after a greeting reached one item only, "sem cebola em vez de sem tomate" and "sem tomate, não sem cebola" kept both removals, and "outro igual mas de picanha" added the meat instead of changing it. The sixth was counted because the scripted customer accepted a cheddar that the agent should not have offered. The second reading noticed all five and the customer chose the right one.
+- **Still open in both runs:** eight needless questions. After two of them the script had no answer, so no order was made: "hamburgão simples sem batata palha" was asked which potato, and "um de cada sem cebola" which item.
+- The simulated second reading is always right. The real one is not, so its zero shows that the check works, not how often it will.
+- The first two holdouts were independent when they were first run. The first one was run once, and its failures were fixed only after the second was written and frozen. One of its three wrong orders was a fault of the scoring: another reading marked as right was counted as an order nobody wanted.
+- The failures of both were fixed afterwards. They now pass with four questions more than needed, which proves only that those same conversations work. **A new claim of accuracy needs new conversations.** Never edit the holdout files: the suite checks their digests.
 - All were written by whoever wrote the fixes, so they may miss what real customers write.
 - Recorded answers of the real model: samples 16 and 17 and the 500 of the stress test give the same orders as before, with 9 fewer first readings in 1,200 conversations. No paid run was made for this change.
 
@@ -260,7 +266,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Today:** stage 1 is not passed. The last holdout had one wrong order without the second reading and none with it, and four missed handoffs. Those were fixed, and new conversations have to show it. `--pay` was not run on this version.
+**Today:** stage 1 is not passed. The third holdout had no missed handoff and no wrong order with the second reading, but five wrong orders of 131 without it. Those are not fixed yet. `--pay` was not run on this version.
 
 ### Stop at once
 
