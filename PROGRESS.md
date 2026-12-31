@@ -1626,3 +1626,5 @@ Newest first. Move older entries to the archive.
 - 2026-12-21 — 0.5.0: couriers on mobile data, and a choice of network card for the HTTPS address.
 - 2026-12-21 — 0.4.0: HTTPS for other screens, and editable stations.
 - 2026-12-21 — 0.3.0: first published release, with signed updates from Gestão.
+
+The sixth WhatsApp attendant set (reserva6) is frozen with 220 fictional conversations. It has not been measured and is excluded from the default runs.

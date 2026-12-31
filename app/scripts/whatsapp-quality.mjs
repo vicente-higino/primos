@@ -5,7 +5,7 @@
 //   npm run eval:quality -- --stress     offline replay using data/wa-stress-500/{menu.json,cases.json,paid.jsonl}
 //   npm run eval:quality -- --pay --measure base     paid baseline including independent readings and cache accounting
 //   npm run eval:quality -- --attendant dev        the attendant's conversations on the restaurant's menu, without the frozen set.
-//                                                  "reserva", "reserva2", "reserva3", "reserva4" and "reserva5" are the frozen sets, --second adds the reading of the whole conversation
+//                                                  "reserva", "reserva2", "reserva3", "reserva4", "reserva5" and "reserva6" (explicit only) are the frozen sets, --second adds the reading of the whole conversation
 //                                                  With one set, --pay asks the real model once, up to US$ 0.20 in all, and only with the owner's
 //                                                  approval. --recorded replays what it answered, for free, with or without --second.
 //                                                  and --damaged the simulated models that lose something. Names or groups choose some
@@ -18,7 +18,8 @@ import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 
-const url = new URL(process.env.DATABASE_URL), attendant = process.argv.includes("--attendant"), sets = ["dev", "reserva", "reserva2", "reserva3", "reserva4", "reserva5"], words = process.argv.slice(2).filter(word => !word.startsWith("--") && !(attendant && sets.includes(word))), pay = process.argv.includes("--pay")
+const defaultSets = ["dev", "reserva", "reserva2", "reserva3", "reserva4", "reserva5"], sets = [...defaultSets, "reserva6"]
+const url = new URL(process.env.DATABASE_URL), attendant = process.argv.includes("--attendant"), words = process.argv.slice(2).filter(word => !word.startsWith("--") && !(attendant && sets.includes(word))), pay = process.argv.includes("--pay")
 if (url.hostname !== "127.0.0.1" || url.port !== "55432" || url.username !== "primos" || url.search)
   throw new Error("Use a configuração local criada por npm run db:start.")
 if (pay && !process.env.WA_EVAL_OPENAI_KEY) throw new Error("Informe WA_EVAL_OPENAI_KEY.")
@@ -29,7 +30,7 @@ const env = { ...process.env, DATABASE_URL: url.href, PRIMOS_TEST: "1", WA_QUALI
 const chosen = sets.filter(name => process.argv.includes(name)), recorded = process.argv.includes("--recorded"), folder = process.env.WA_ATTENDANT_FOLDER ?? `data/wa-attendant/real-${chosen[0]}/`
 if (attendant && (pay || recorded) && (chosen.length !== 1 || process.argv.includes("--damaged"))) throw new Error("Escolha um só conjunto, sem --damaged.")
 if (attendant && (pay || recorded)) { mkdirSync(folder, { recursive: true }); Object.assign(env, { WA_ATTENDANT_PAID: folder, ...(pay ? { WA_ATTENDANT_KEY: process.env.WA_EVAL_OPENAI_KEY, WA_ATTENDANT_LIMIT: process.env.WA_ATTENDANT_LIMIT ?? "200000", WA_ATTENDANT_SECOND: "1" } : {}) }) }
-if (attendant) Object.assign(env, { WA_ATTENDANT: sets.filter(name => process.argv.includes(name)).join(",") || sets.join(","), WA_ATTENDANT_MEASURE: "1", ...(process.argv.includes("--second") ? { WA_ATTENDANT_SECOND: "1" } : {}),
+if (attendant) Object.assign(env, { WA_ATTENDANT: sets.filter(name => process.argv.includes(name)).join(",") || defaultSets.join(","), WA_ATTENDANT_MEASURE: "1", ...(process.argv.includes("--second") ? { WA_ATTENDANT_SECOND: "1" } : {}),
   ...(process.argv.includes("--damaged") ? { WA_ATTENDANT_MODEL: "certo,esquece retirada,esquece adicional,esquece item,quantidade errada,inventa retirada" } : {}) })
 env.WA_QUALITY_MEASURE = pay && process.argv.includes("--measure") ? "1" : ""
 execFileSync("createdb", [...connection, "-O", "primos", database], { env: admin })
