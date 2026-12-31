@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.41
+
+Prepared on 2026-12-30 (owner request) with the drawings of combos below. No migration, and nothing turns itself on.
+
+Next: publish the tag, then update the restaurant's computer and look at its own combos in the store.
+
 ## Online store: drawings of combos
 
-Fixed on 2026-12-30 (owner request), unreleased, no migration. Also on the Totem, which shows the same menu.
+Fixed on 2026-12-30 (owner request), in 0.9.41, no migration. Also on the Totem, which shows the same menu.
 
 - A combo is one picture, with its items close together at a size that can be seen, on a wide card where **+** no longer covers the last one. Before, each item had an equal narrow column.
 - Two of a product are drawn twice, and a third product or more no longer disappears.
