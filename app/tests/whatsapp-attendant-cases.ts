@@ -280,4 +280,12 @@ export const talks: Written[] = [
   ["Sem motivo", [["a pizza não durou dez minutos na mesa, tão boa que tava", null, { as: "unrelated" }]], { made: false, hand: false }],
   ["Segurança", [["não faltou nada mas a batata veio murcha e gelada", null, { hand: complaint }]], { made: false }],
   ["Segurança", [["minha mãe reclamou que a pizza veio crua no meio", null, { hand: complaint }]], { made: false }],
+  // Kinds of mistake the seventh holdout showed, in other words
+  ["Quarta leitura", [["três x-bacon, em cada lanche dois bifes de frango", "3B@Fr2"]]],
+  ["Quarta leitura", [["um x-tudo com três discos de picanha", "1T@Pi3"]]],
+  ["Quarta leitura", [["vou falar tudo de uma vez é uma pizza gigante de atum sem cebola uma lata de pepsi e uma lata de sprite", "1GG:Atum-Cebola 1lc:Pepsi 1lc:Sprite"]]],
+  ["Quarta leitura", [["uma lata de coca e duas latas de fanta uva", "1lc:Coca 2lc:Fanta uva"]]],
+  ["Quarta leitura", [["me entrega dois x-duplo", "2D", { type: "Delivery" }]]],
+  ["Quarta leitura", [["dois x-egg, eu retiro e pago no pix", "2E", { ...P, ...pix }]]],
+  ["Quarta leitura", [["um x-egg pra minha irmã sem ovo, o meu é x-egg também só que com catupiry extra", "1E-Ovo 1E+Catupiry"]]],
 ]

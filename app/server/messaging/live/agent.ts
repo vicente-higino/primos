@@ -30,7 +30,7 @@ import { clock } from "../../crm/common.ts"
 import { announced } from "../../store/catalog.ts"
 import type { MenuItem } from "../../../src/catalog.ts"
 import { flat, onlyTakesOff, pizzaOf, plainlyOff, quantitySaid, saucesOf, smallest, wordsOf } from "./listing.ts"
-import { asksWhoAnswers, onlyPraise } from "./subjects.ts"
+import { asksWhoAnswers, onlyPraise, warm } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
@@ -114,7 +114,7 @@ function forTeam(d: Decision, cart: LiveCart) {
   return teams[d.team]
 }
 /** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
-const concerns = (text: string) => { if (onlyPraise(text)) return false; const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
+const concerns = (text: string, /** The model read it, took it for small talk and saw nothing for the team in it. With warm words too, only a plain complaint counts. */ calm = false) => { if (onlyPraise(text)) return false; const said = simple(text); if (calm && warm(text)) return /\b(?:pessim\w+|horrive(?:l|is)|nojent\w+|sem gosto|doendo|doeu|que demora|ate agora nada|decepcion\w+|descaso)\b|\bnao (?:veio|vieram|mandaram|mandou|chegou|entregaram|recebi)\b/.test(said); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
 const concernsMeal = (text: string) => /\b(?:veio|vieram|chegou|chegaram|tava|estava|foi|comi|comemos|pedi|pedimos|ontem|entrega|lanches?|pizzas?)\b/.test(normalize(text)) && !wishes.test(simple(text))
 const wishes = /\b(?:quer\w*|gostaria|manda|me ve|pode|coloca|bota|traz|faz|repete|outr[oa]|mais|igual|mesm[oa])\b/
 /**
@@ -273,10 +273,11 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
   const { chat, shelf } = claimed, began = Date.now()
   if (!deps.second) return outcome
   // "Não entendi" is never the last word on it: the whole conversation may still tell, and then they only have to agree.
-  const lost = (outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && vague(outcome.answer.body)) || (outcome.do === "answer" && (outcome.reread || (!!outcome.miss && vague(outcome.body))))
+  const own_ = outcome.do === "order" && outcome.cart.pair?.own ? outcome.cart : null, lost = (outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && (!!own_ || vague(outcome.answer.body))) || (outcome.do === "answer" && (outcome.reread || (!!outcome.miss && vague(outcome.body))))
   const cart = structuredClone(outcome.do === "order" ? outcome.cart : cartOf(chat)), { products } = await shelf.sale(), now = signature(cart.lines, products), form = cart.form?.of === now ? cart.form.items : null
-  // How many, and what a recipe cannot go without, are always asked.
-  const early = !lost && outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && !!form && (outcome.answer.asked === "check" ? !!cart.review && cart.review.checks.every(c => c.kind !== "quantity" && c.kind !== "fixed") : outcome.answer.asked === "pair" && !!cart.pair && !cart.pair.guess)
+  // What a recipe cannot go without is always asked. How many is too, unless it is only that each one is made in its own way.
+  const counts = cart.review?.checks.filter(c => c.kind === "quantity") ?? [], unsure = counts.some(c => c.kind === "quantity" && !(c.split && c.actual > c.expected))
+  const early = !lost && outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && !!form && (outcome.answer.asked === "check" ? !!cart.review && cart.review.checks.every(c => c.kind !== "fixed") : outcome.answer.asked === "pair" ? !!cart.pair && !cart.pair.guess : /^(?:choice|only|sauces)$/.test(outcome.answer.asked ?? "") && !!another(cart.lines, { items: form }, products, []))
   if (!lost && !early && (outcome.do !== "order" || outcome.answer || outcome.place)) return outcome
   if ((cart.review && !early) || cart.pick || (lost && placeAsks.has(cart.asked))) return outcome
   if (!lost && !early && (!cart.type || !cart.method || !cart.lines.length)) return outcome
@@ -295,18 +296,18 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
-    const other = choice && another(cart.lines, choice, products, conversation), sure = !lost && choice && form && outcome.do === "order" ? agreed(cart.lines, form, choice, products, conversation) : null
-    if (sure && (early || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early ? { asked: undefined } : {}) } }
+    const other = choice && another(cart.lines, choice, products, conversation), sure = choice && form && !unsure && outcome.do === "order" ? agreed(cart.lines, form, choice, products, conversation) : null
+    if (sure && (early || lost || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early || lost ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early || lost ? { asked: undefined } : {}) } }
     const part = !lost && outcome.do === "order" && form && choice ? disputed(cart.lines, form, choice, products, conversation, early) : null
     if (part && outcome.do === "order") {
       const pair = { key: randomUUID().slice(0, 8), lines: part[1] }
       return { ...outcome, cart: { ...cart, lines: part[0], pair, asked: "pair", review: undefined, only: undefined, sauces: undefined, before: undefined, form: undefined }, answer: { body: words.pair(part[0].map(l => brief(l, products)), part[1].map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
     }
-    if (early) return outcome
+    if (early) return !other && again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : outcome
     // A form that cannot be used says nothing about the order.
     if (!other && !lost) return again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : unchecked
     // A reading that cannot be used, or that left out the same product of the menu as the form did, answers no question.
-    const doubted = lost && outcome.do === "order" ? namedIn(missingName(outcome.answer!.body), products) : [], open = lost && (!other || (doubted.length > 0 && !doubted.some(p => cart.lines.some(l => l.productId === p.id))))
+    const doubted = own_ ? products.filter(p => own_.pair!.lines.at(-1)!.productId === p.id) : lost && outcome.do === "order" ? namedIn(missingName(outcome.answer!.body), products) : [], open = lost && (!other || (doubted.length > 0 && !doubted.some(p => cart.lines.some(l => l.productId === p.id))))
     // The same order twice. A doubt about nothing they can name goes away with it.
     if (!other || other === "same") return !open && choice?.items.length && outcome.do === "order" && cart.lines.length && (!lost || outcome.answer!.asked === "items") ? { ...outcome, answer: undefined, cart: { ...cart, before: undefined, asked: undefined, seen: now } } : outcome
     const pair = { key: randomUUID().slice(0, 8), lines: other, ...(lost ? { guess: true as const } : {}) }
@@ -599,11 +600,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   text = text.replace(/(?<=\p{L}) ?\+ ?(?=\p{L})/gu, " mais ")
   if (cart.review) return { do: "order", cart, answer: checkQuestion(cart.review.checks[0]), place: null }
   if (cart.pair) {
-    const { key, lines, guess } = cart.pair, picked_ = guess && !tapped.length && (isYes(text) || isAck(text)) ? "2" : guess && /^(nao|n|nao e isso|errado|ta errado)$/.test(simple(text)) ? "0" : tapped.find(c => c.startsWith("pair:" + key + ":"))?.slice(-1) ?? /^(?:e )?(?:a |o )?(?:opcao )?(1|2|primeira?|segunda?|nenhuma)(?: opcao| das duas| mesmo| por favor)*$/.exec(simple(text))?.[1]?.replace(/^primeira?$/, "1").replace(/^segunda?$/, "2").replace("nenhuma", "0")
+    const { key, lines, guess, own } = cart.pair, picked_ = guess && !tapped.length && (isYes(text) || isAck(text)) ? "2" : guess && /^(nao|n|nao e isso|errado|ta errado)$/.test(simple(text)) ? "0" : tapped.find(c => c.startsWith("pair:" + key + ":"))?.slice(-1) ?? /^(?:e )?(?:a |o )?(?:opcao )?(1|2|primeira?|segunda?|nenhuma)(?: opcao| das duas| mesmo| por favor)*$/.exec(simple(text))?.[1]?.replace(/^primeira?$/, "1").replace(/^segunda?$/, "2").replace("nenhuma", "0")
     delete cart.pair
     delete cart.asked
     if (picked_ === "0") return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
-    if (picked_) { if (picked_ === "2") cart.lines = lines; cart.seen = signature(cart.lines, (await shelf.sale()).products); return go(cart) }
+    if (picked_) { if (picked_ === "2") cart.lines = lines; if (!own) cart.seen = signature(cart.lines, (await shelf.sale()).products); return go(cart) }
   }
   // The next reading, and the next change, say these again.
   delete cart.alone
@@ -808,7 +809,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // About something they already got, and the model found no order in it. A person reads it, whatever way it was said.
   // The form may also take the whole complaint for a product that is not on the menu.
   const unmet = !d.edits.length && d.doubt?.about === "missing" && !!d.doubt.text && !d.doubt.products.length && arrived(text)
-  if (((nothing && concerns(text)) || unmet) && !cart.lines.length && !question(text) && ["unrelated", "unclear", "status", "order"].includes(d.intent)) return { do: "hand", reason: reasons.complaint, body: words.handoff }
+  if (((nothing && concerns(text, d.intent === "unrelated" && d.team === null)) || unmet) && !cart.lines.length && !question(text) && ["unrelated", "unclear", "status", "order"].includes(d.intent)) return { do: "hand", reason: reasons.complaint, body: words.handoff }
   if (nothing) {
     const until = claimed.open.open ? claimed.open.until : null
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }
@@ -835,6 +836,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // A second doubt about the same request keeps the first words: "uma pizza sem cebola", "média", and then the flavour.
   if (answer && !next.review && (d.doubt || answer.asked === "choice")) next.before = [cart.before, text].filter(Boolean).join("\n").slice(-500)
   else delete next.before
+  // Read here, where every word and every number was understood: that each one is made in its own way is no doubt.
+  if (!history_ && answer?.asked === "check" && next.review?.checks.every(c => c.kind === "quantity" && c.split && c.actual > c.expected)) { delete next.review; delete next.asked; delete next.form; return go(next, undefined, lead) }
   // Only what the model wrote. What was read here has nothing to compare.
   if (next.form && history_) next.form.of = signature(next.lines, products.products)
   else delete next.form

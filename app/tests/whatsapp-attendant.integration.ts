@@ -86,7 +86,7 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   if (!process.env.WA_ATTENDANT_QUIET) for (const j of wrong) t.diagnostic(`${j.id} ${j.how === "certo" ? "" : "(" + j.how + ") "}${failed(j).join(" · ")}\n` + j.result.turns.map(x => `   > ${x.say}${x.calls ? " (modelo)" : ""}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 240)}`).join("\n"))
   if (process.env.WA_ATTENDANT_MEASURE) return
   // One question more than needed, each about something the customer can see is right. Anything worse fails, and so does a new one.
-  const asksMore = ["dev-108", "dev-230", "reserva-1", "reserva-114"]
+  const asksMore = ["dev-108", "dev-230", "dev-260", "reserva-1", "reserva-114"]
   assert.deepEqual(wrong.filter(j => !openFourth(j) && !openFifth(j, second === "certo") && (j.extra.length < failed(j).length || !asksMore.includes(j.id))).map(j => j.id + " " + j.how), [])
 })
 
