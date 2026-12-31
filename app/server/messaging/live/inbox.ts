@@ -11,7 +11,7 @@ import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
 import { cancelPaying, endPaying, payingOf } from "./payments.ts"
 import { isThanks } from "./speech.ts"
-import { revokeSessions } from "./storeSession.ts"
+import { hideLinks, inviteId, invitesOpen, revokeSessions } from "./storeSession.ts"
 import { aboutCancel, aboutDelivery, aboutHealth, aboutPaid, asksForPerson, asksWhoAnswers, receiptOnlyAsked, someoneElse, undenied } from "./subjects.ts"
 import { marks, words, type Choice } from "./words.ts"
 
@@ -50,12 +50,12 @@ export const left = { in: ["accepted", "held", "sent", "delivered", "read"] }
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
 
-type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice" | "payment"; body: string; choices?: Choice[]; key?: string; actor?: string; /** Waits for a person to approve it, whatever the mode. */ hold?: boolean }
+type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice" | "payment"; body: string; choices?: Choice[]; key?: string; actor?: string; /** Waits for a person to approve it, whatever the mode. */ hold?: boolean; /** Secret of the link in it, already encrypted. */ sealed?: string }
 /**
  * Writes what will be sent, in the caller's transaction. Nothing contacts the provider here. A newer answer of the agent
  * replaces one still waiting, so a slow connection never delivers two at once.
  */
-export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "", hold = false }: Said, now = Date.now()) {
+export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "", hold = false, sealed }: Said, now = Date.now()) {
   const window = +(chat.inboundAt ?? 0) + windowMs, held = (config.mode === "review" || hold) && kind === "agent"
   if (kind === "agent") {
     const replaced = (await dropAnswers(tx, chat.id)).count > 0
@@ -64,14 +64,14 @@ export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<W
     else if (replaced) await tx.waChat.updateMany({ where: { id: chat.id, state: "agent" }, data: { waitingSince: null } })
   }
   const life = { agent: held ? 15 : 5, handoff: 15, notice: 15, payment: 15, staff: 60, order: 24 * 60 }[kind] * minute
-  return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(choices?.length ? { choices } : {}),
+  return tx.waOutbound.create({ data: { chatId: chat.id, key: "primos:" + key, kind, body: body.slice(0, 4000), actor, ...(sealed ? { sealed } : {}), ...(choices?.length ? { choices } : {}),
     state: held ? "approval" : "queued", due: held ? null : new Date(now), expiresAt: new Date(Math.min(window, now + life)), createdAt: new Date(now) } })
 }
 
 /** Buttons that mean the same whatever is written above them. The others point at a summary, a reading or a place told in the text. */
 const plainTap = /^(human$|(menu|type|change|pay|say):)/
 /** Whether whoever approves an answer may write it another way. What the customer agrees to, and who they are talking to, stay as the server wrote them. */
-export const mayRewrite = ({ kind, key, body, choices }: { kind: string; key: string; body: string; choices: Prisma.JsonValue }) => kind === "agent" && !key.startsWith("primos:quote:") && !key.startsWith("primos:" + marks.consent)
+export const mayRewrite = ({ kind, key, body, choices }: { kind: string; key: string; body: string; choices: Prisma.JsonValue }) => kind === "agent" && !key.startsWith("primos:quote:") && !key.startsWith("primos:" + marks.invite) && !key.startsWith("primos:" + marks.consent)
   && !body.includes(words.notice) && ((choices ?? []) as Choice[]).every(c => plainTap.test(c.id))
 /** The prices in a text, in cents. "R$ 5", "5,00" and "5 reais" are the same one. */
 const prices = (text: string) => [...text.matchAll(/(R\$\s*)?(?<![\d.,])(\d[\d.]*)(?:,(\d{1,2}))?(?!\d)(\s*(?:reais|real|conto|contos|pila|pilas)\b)?/gi)]
@@ -158,11 +158,12 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
   // A supplier or somebody of the family. What they say is nobody's business here.
   if (chat.mutedAt) return
   // The provider says an echo is only what was typed on the phone. Should one of our own come back, it is no takeover.
+  const text = hideLinks(message.body)
   if (message.origin === "phone") {
     const ours = await tx.waOutbound.findMany({ where: { chatId: chat.id, attempts: { gt: 0 }, createdAt: { gt: new Date(now - 60 * minute) } }, select: { providerId: true, body: true } })
-    if (ours.some(o => (o.providerId && messageKey(config, o.providerId) === message.key) || o.body === message.body)) return
+    if (ours.some(o => (o.providerId && messageKey(config, o.providerId) === message.key) || o.body === text)) return
   }
-  const body = hideCards(message.body)
+  const body = hideCards(text)
   const added = await tx.waMessage.createMany({ skipDuplicates: true, data: [{ chatId: chat.id, key: message.key, origin: message.origin, kind: message.kind, body, choice: message.choice,
     latitude: message.point?.lat, longitude: message.point?.lng, at, createdAt: new Date(now), ...(message.origin === "phone" ? { handledAt: new Date(now) } : {}) }] })
   if (!added.count) return
@@ -376,9 +377,11 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         }
         if (!config) conflict("O envio pelo Primos está desligado. Responda pelo celular.")
         if (now > +(chat.inboundAt ?? 0) + windowMs) conflict("Passaram 24 horas da última mensagem do cliente. O WhatsApp não aceita esta resposta.")
+        const invite = inviteId(row.key)
+        if (invite && !await invitesOpen(tx, invite, now)) conflict("Este link não vale mais. O cliente pode pedir outro na conversa.")
         // Someone looked at the phone and it is not there. Only then does it get a new key.
         await tx.waOutbound.update({ where: { id: row.id }, data: { state: "canceled", problem: "Enviada de novo" } })
-        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : "staff", body: row.body, choices: (row.choices as Choice[] | null) ?? undefined, key: "again:" + row.id, actor }, now)
+        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : "staff", body: row.body, choices: (row.choices as Choice[] | null) ?? undefined, key: "again:" + row.id + (invite ? ":" + marks.invite + invite : ""), sealed: row.sealed ?? undefined, actor }, now)
         return note(tx, chat.id, actor, "Enviou de novo uma mensagem que não chegou")
       }
       case "erase":

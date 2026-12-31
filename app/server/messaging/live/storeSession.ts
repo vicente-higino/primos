@@ -4,6 +4,7 @@ import { db } from "../../db.ts"
 import type { Tx } from "../../stock.ts"
 import { digest } from "../../store/state.ts"
 import type { LiveLine } from "./cart.ts"
+import { openSecret, sealSecret } from "../../settings.ts"
 
 /*
  * An invitation to put an order together in the online store, sent in a chat (owner request, 2026-12-31). The first browser
@@ -75,3 +76,20 @@ export async function submitSession(tx: Tx, session: WaStoreSession, onlineId: s
 export async function expireSessions(now = Date.now()) {
   await db.waStoreSession.updateMany({ where: { state: openStates, expiresAt: { lte: new Date(now) } }, data: { state: "expired", finishedAt: new Date(now), ...emptied } })
 }
+
+// The link of an invitation. Its secret goes after "#", which no browser sends to a server, and travels in the message only
+// when it leaves: the outbox keeps it encrypted beside a text with a mark in its place.
+const path = "/montar#", hidden = "•••", about = "whatsapp-invite"
+export const inviteUrl = (origin: string) => origin + path + hidden
+export const sealLink = (token: string) => sealSecret(about, token)
+/** The text exactly as the customer gets it, the same at every try. Null when this computer cannot read the secret. */
+export function withLink({ body, sealed }: { body: string; sealed: string | null }) {
+  if (!sealed) return body
+  const token = openSecret(about, sealed)
+  return token === undefined ? null : body.replace(path + hidden, () => path + token)
+}
+/** A private link quoted or sent back in a message opens nothing for whoever reads the conversation. */
+export const hideLinks = (text: string) => text.replace(/(\/montar#)[\w-]{20,}/g, (_, start: string) => start + hidden)
+/** The invitation a message carries, also when somebody of the team sent it again. */
+export const inviteId = (key: string) => /^primos:(?:again:\d+:)?invite:([\w-]{36})$/.exec(key)?.[1] ?? null
+export const invitesOpen = async (tx: Tx, id: string, now: number) => await tx.waStoreSession.count({ where: { id, state: "invited", expiresAt: { gt: new Date(now) } } }) > 0

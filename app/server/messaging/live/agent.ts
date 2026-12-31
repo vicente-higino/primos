@@ -40,6 +40,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
+import { inviteUrl, openSession, sealLink } from "./storeSession.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
 import { beforeSummary, marks, missingName, taps, vague, words, type Choice } from "./words.ts"
 
@@ -70,6 +71,7 @@ const patience = 3
 export type Deps = { read: () => Promise<LiveConfig | null>; fetch: typeof fetch; signal: AbortSignal; now: () => number
   /** Only for the calls to the model, which must not wait for each other. Without it they use `fetch`. */ ask?: typeof fetch
   /** Where customers see the menu (owner request, 2026-12-27). Null while the online store cannot be opened, and then the menu goes as text. */ menuLink: () => Promise<string | null>
+  /** The store's address while customers may put an order together there and come back. Absent or null, nothing offers it. */ buildLink?: () => Promise<string | null>
   /** Only for tests of what the model's form goes through: nothing is read here first. */ askAlways?: true
   /** The whole conversation is read a second time before the summary. Off only in tests that are not about it. */ second?: true
   /** The model cannot look options up. On in the real agent (owner decision, 2026-12-30): the menu has their numbers, and the lookup only brought second calls. */ noLookup?: true }
@@ -198,6 +200,7 @@ type Outcome =
   | { do: "silent" }
   | { do: "order"; cart: LiveCart; place: Answer | null; answer?: Answer; /** Said before the next question. */ lead?: string; consent?: true; /** The payment given up for this. */ unpay?: string }
   | { do: "confirm"; quoteId: string }
+  | { do: "invite"; origin: string }
 
 /** Meters a call before making it. Null when the month or the hour has no room left for it. */
 async function reserveCall(chatId: number, body: string, budget: number, now: number) {
@@ -369,6 +372,14 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   // Nothing here needs the model, so it does not wait for the question about AI either.
   if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
     return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), keepQuote: true }
+  // Asked with the button. The items go with it, and nothing here needs the model either.
+  if (messages.every(m => m.choice === taps.build.id)) {
+    const origin = await deps.buildLink?.(), paying = await payingOf(chat.id)
+    if (paying) return whilePaying(paying, claimed)
+    if (order) return { do: "answer", body: words.status(order.number, order.delivery?.state === "dispatched" ? "saiu para entrega" : states[order.status]), choices: [taps.human], keepQuote: true }
+    if (origin) return { do: "invite", origin }
+    return { do: "answer", ...await menuText(link, null), keepQuote: true }
+  }
   // These answers do not end the pending consent conversation.
   const side = () => "info:" + randomUUID()
   const agreedAlready = !config.askConsent || !!chat.consentAt, info = messages.every(m => m.kind === "text" && !m.choice) ? infoAsk(text, cartOf(chat).asked) : null
@@ -1059,6 +1070,13 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         const result = await confirm(tx, config, chat, outcome.quoteId, now)
         await set({ misses: 0 })
         return result === "paying" ? "paying" : result ? "ordered" : "answered"
+      }
+      case "invite": {
+        const { id, token } = await openSession(tx, chat.id, cartOf(chat).lines, now)
+        await set({ misses: 0 })
+        // Any summary already shown goes on confirming what it shows, until the items come back.
+        await say(tx, config, chat, { kind: "agent", key: marks.invite + id, body: words.invite(inviteUrl(outcome.origin)), sealed: sealLink(token) }, now)
+        return "answered"
       }
       case "hand":
         if (outcome.cart) await set({ cart: json(outcome.cart) })

@@ -4,6 +4,7 @@ import { api, ApiError, loadMenu, noteCampaign, preview, previewPictures, tally 
 import CartPage from "./Cart.tsx"
 import Home from "./Home.tsx"
 import { loadCart, loadLiked, loadTable, saveCart, saveLiked, tokenOf, type Cart, type KeptLine } from "./keep.ts"
+import { linked, nameOf } from "./linked.ts"
 import { Link, Loading } from "./parts.tsx"
 import { go, useScroll, useStep } from "./route.ts"
 import { defaultKind, money, shouldBeOpen, StoreContext, type Store } from "./store.ts"
@@ -36,7 +37,10 @@ export default function App() {
       addEventListener("message", receive); parent.postMessage({ type: "primos-previa-pronta" }, location.origin)
       return () => removeEventListener("message", receive)
     }
-    noteCampaign(); tally("visit", "", true); void reload(); void api<StoreAccountView | null>("account").then(setAccount, () => setAccount(null))
+    if (!linked) noteCampaign()
+    tally("visit", "", true); void reload()
+    // Whoever is signed in here may be somebody else than the customer of the chat.
+    if (linked) setAccount(null); else void api<StoreAccountView | null>("account").then(setAccount, () => setAccount(null))
     if ("serviceWorker" in navigator && isSecureContext) void navigator.serviceWorker.register("/sw.js").catch(() => {})
     // A notice was tapped with the store already open.
     const noticed = (event: MessageEvent) => { if (event.data?.type !== "loja-aviso") return; const token = tokenOf(String(event.data.code)); if (location.pathname !== "/pedido" || location.hash !== "#" + token) go("/pedido" + (token && "#" + token)) }
@@ -48,7 +52,7 @@ export default function App() {
   }, [reload])
   useEffect(() => { if (!preview) saveCart(cart) }, [cart]); useEffect(() => { if (!preview) saveLiked(liked) }, [liked])
   // Another tab changed the cart: show the same one here, so neither overwrites the other.
-  useEffect(() => { const other = (e: StorageEvent) => { if (e.key === "loja-carrinho") setCart(loadCart()) }; addEventListener("storage", other); return () => removeEventListener("storage", other) }, [])
+  useEffect(() => { const other = (e: StorageEvent) => { if (e.key === nameOf("loja-carrinho")) setCart(loadCart()) }; addEventListener("storage", other); return () => removeEventListener("storage", other) }, [])
   const timer = useRef(0), say = useCallback((text: string, undo?: () => void) => { clearTimeout(timer.current); setToast({ text, undo }); timer.current = window.setTimeout(() => setToast(undefined), undo ? 8_000 : 3_500) }, [])
   // Another person in this browser never inherits balances asked for by the first.
   const who = account?.name
@@ -56,13 +60,13 @@ export default function App() {
   if (!view) return <main className="center first">{problem ? <><h1>{problem.code === "unpublished" ? "A loja ainda não abriu" : "Não foi possível confirmar a disponibilidade da loja"}</h1><p>{problem.code === "unpublished" ? "Volte em breve." : "Confira sua conexão ou tente em alguns minutos."}</p><button type="button" className="button" onClick={() => void reload()}>Tentar de novo</button></> : <Loading>Abrindo o cardápio…</Loading>}</main>
   const change = (next: Partial<Cart> | ((cart: Cart) => Partial<Cart>)) => setCart(c => ({ ...c, ...(typeof next === "function" ? next(c) : next) }))
   const kind = table && view.kinds.table ? "table" as const : cart.kind && cart.kind !== "table" && view.kinds[cart.kind] ? cart.kind : defaultKind(view, null)
-  const same = (a: KeptLine, b: KeptLine) => a.productId === b.productId && a.notes === b.notes && a.cents === b.cents && JSON.stringify(Object.entries(a.changes).sort()) === JSON.stringify(Object.entries(b.changes).sort())
+  const same = (a: KeptLine, b: KeptLine) => a.productId === b.productId && a.notes === b.notes && !!a.noted === !!b.noted && a.cents === b.cents && JSON.stringify(Object.entries(a.changes).sort()) === JSON.stringify(Object.entries(b.changes).sort())
   const store: Store = { view, kept, now, cart, kind, change, account, setAccount, table, setTable, liked, reload, say,
     add: line => change(c => { const twin = c.lines.find(l => same(l, line) && l.quantity + line.quantity <= 99); return { lines: twin ? c.lines.map(l => l === twin ? { ...l, quantity: l.quantity + line.quantity } : l) : [...c.lines, line].slice(0, 60) } }),
     like: id => setLiked(list => list.includes(id) ? list.filter(x => x !== id) : [id, ...list].slice(0, 60)) }
   const units = cart.lines.reduce((n, l) => n + l.quantity, 0), at = (pattern: RegExp) => pattern.exec(path)?.[1], editing = cart.lines.find(l => l.id === at(/^\/carrinho\/([\w-]+)$/)), product = at(/^\/p\/([\w-]+)$/), saved = account?.favorites.find(f => f.id === searchParams.get("salva"))
   const home = path === "/" || path.startsWith("/c/"), wanted = searchParams.get("tipo")
-  const page = editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product + (saved?.id ?? "")} id={product} saved={saved} /> : path.startsWith("/carrinho") ? <CartPage /> : path === "/finalizar" ? <Checkout /> : path === "/pedido" ? <TrackPage key={step.key} /> : path === "/conta" ? <Account /> : path.startsWith("/sobre") ? <About section={at(/^\/sobre\/(\w+)$/)} /> : path.startsWith("/mesa/") ? <TablePage code={path.slice(6)} /> : home ? <Home key="home" category={at(/^\/c\/([\w-]+)$/)} /> : <main className="center"><h1>Página não encontrada</h1><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main>
+  const page = editing ? <Product key={editing.id} id={editing.productId} editing={editing} /> : product ? <Product key={product + (saved?.id ?? "")} id={product} saved={saved} /> : path.startsWith("/carrinho") ? <CartPage /> : path === "/finalizar" ? <Checkout /> : path === "/pedido" ? <TrackPage key={step.key} /> : path === "/conta" && !linked ? <Account /> : path.startsWith("/sobre") ? <About section={at(/^\/sobre\/(\w+)$/)} /> : path.startsWith("/mesa/") && !linked ? <TablePage code={path.slice(6)} /> : home ? <Home key="home" category={at(/^\/c\/([\w-]+)$/)} /> : <main className="center"><h1>Página não encontrada</h1><button type="button" className="button" onClick={() => go("/", true)}>Ver o cardápio</button></main>
   return <StoreContext value={store}><div className="app" style={{ "--brand": view.color } as CSSProperties}>
     {(wanted === "entrega" || wanted === "retirada") && <Wanted kind={wanted === "entrega" ? "delivery" : "pickup"} />}
     {kept && home && <Offline view={view} now={now} />}

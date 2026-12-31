@@ -31,6 +31,7 @@ const fixed: Record<Fixed, [moment: Moment, when: string, sample: () => string]>
   items: ["items", "Pergunta os itens", () => words.items],
   menu: ["items", "Cardápio, sem a loja online", () => words.menu([{ name: "Lanches", items: [burger, "X-Tudo"] }, { name: "Bebidas", items: ["Coca-Cola 2 L"] }])],
   store: ["items", "Cardápio, com a loja online", () => words.store(site)],
+  invite: ["items", "Link particular para montar o pedido na loja", () => words.invite(site + "/montar")],
   storeClosed: ["items", "Cardápio com o restaurante fechado", () => words.storeClosed(site)],
   prices: ["items", "Preços de uma categoria", () => words.prices("Lanches", [{ name: burger, cents: 2500, from: false }, { name: pizza, cents: 4500, from: true }])],
   asked: ["items", "Cliente pergunta um preço", () => words.asked([{ name: burger, cents: 2500, from: false, out: false }], null)],

@@ -35,6 +35,8 @@ import { pushKeys } from "./push.ts"
 import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
+import { browserSecret } from "../messaging/live/storeSession.ts"
+import { agentNumber, claimInvite, openInvite } from "./whatsapp.ts"
 import { callStaff, enterTable, visitState } from "./tables.ts"
 import { saidPaid } from "./pix.ts"
 import { byToken, pastOrder, pastOrders, project } from "./track.ts"
@@ -47,7 +49,7 @@ import { byToken, pastOrder, pastOrders, project } from "./track.ts"
 export type Site = { origin: string; host: string; secure: boolean }
 type Env = { Bindings: HttpBindings & { site: Site }; Variables: { session: accounts.Session | null } }
 type C = Context<Env>
-const cookie = "primos_loja", notices = "/api/store/notices/mercado-pago"
+const cookie = "primos_loja", linkedCookie = "primos_montar", linkedPath = "/api/store/whatsapp", notices = "/api/store/notices/mercado-pago"
 
 const text = (max: number) => z.string().max(max).regex(/^[^\p{Cc}]*$/u), long = (max: number) => z.string().max(max), id = z.string().regex(/^[\w-]{1,64}$/), secret = z.string().regex(/^[\w-]{43}$/), cents = z.int().min(0).max(10_000_000)
 const changes = z.record(z.string().max(160), z.string().max(80)).refine(c => Object.keys(c).length <= 80)
@@ -156,6 +158,22 @@ export function createStore() {
     const { html, headers } = await googleMapPage(allow(visitorOf(c.env.incoming, c.env.site), "google", .1, Date.now(), 30))
     return c.html(html, 200, headers)
   })
+
+  // An order started in a WhatsApp chat. Opening the page claims nothing: the browser first gets its own secret, and then
+  // asks for the invitation with it. An answer lost on the way is asked for again by the same browser.
+  const browserOf = (c: C) => { const token = getCookie(c, linkedCookie); return token && secret.safeParse(token).success ? token : undefined }
+  app.post(linkedPath + "/start", async c => {
+    limited(c, "linked", 30); await read(c, z.strictObject({}))
+    setCookie(c, linkedCookie, browserOf(c) ?? browserSecret(), { httpOnly: true, sameSite: "Strict", secure: c.env.site.secure, path: linkedPath, maxAge: 86_400 })
+    return c.json({ whatsapp: await agentNumber() })
+  })
+  app.post(linkedPath + "/claim", async c => {
+    limited(c, "linked", 30)
+    const { token } = await read(c, z.strictObject({ token: secret })), browser = browserOf(c)
+    if (!browser) throw new StoreError("Este navegador não guardou o acesso. Ative os cookies e abra o link de novo.", "cookie")
+    return c.json(await claimInvite(token, browser))
+  })
+  app.post(linkedPath + "/open", async c => { limited(c, "linked", 30); await read(c, z.strictObject({})); return c.json(await openInvite(browserOf(c))) })
 
   app.post("/api/store/check", async c => {
     limited(c, "check", 90)

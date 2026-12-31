@@ -65,6 +65,14 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | POST account/email/finish | attempt, 6 digits; name and phone for a new account | Opens the session or confirms the address. `{ need: "name" }` when a new account still needs one. 409 `code`, `expired`, `used` or `signin` |
 | POST account/email/remove | Customer cookie | The account. 409 when it is the only way in |
 
+**Started in WhatsApp** ([whatsapp.ts](../store/whatsapp.ts)), on the same public listener, all POST under /api/store/whatsapp. Each answers only the browser that claimed the invitation, by its own cookie. Everyone else gets 409 `link`, always the same.
+
+| Endpoint | Inputs | Response |
+| --- | --- | --- |
+| start | `{}` | Sets the browser's cookie, HTTP-only and for this path. The agent's own number, for the way back |
+| claim | `{ token }`, from after "#" in the link | The invitation, for the first browser, and again for it: id, end and items. Never a name, phone, address, payment, note or message |
+| open | `{}` | The same, after a reload |
+
 **Staff** ([store.ts](store.ts)), on the usual listeners.
 
 | Endpoint under /api/online | Permission |

@@ -89,6 +89,9 @@ export type SubmitInput = CheckInput & {
   again?: boolean
 }
 
+/** An order that started in a WhatsApp chat, for the only browser that may see it. `noted`: the chat has a note about the item, which stays there. */
+export type LinkedLine = CartLine & { name: string; cents: number; noted?: true }
+export type LinkedView = { id: string; until: string; lines: LinkedLine[] }
 export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
   /** Made at the restaurant's Totem: its code is the order's number, and the counter answers for it. */ totem?: true

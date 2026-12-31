@@ -123,6 +123,8 @@ DO $$ BEGIN
   IF to_regclass('public."WaStoreSession"') IS NOT NULL THEN
     DELETE FROM public."WaStoreSession" WHERE "onlineId" IS NULL;
     UPDATE public."WaStoreSession" SET "browserHash" = NULL, cart = NULL; END IF;
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'WaOutbound' AND column_name = 'sealed') THEN
+    UPDATE public."WaOutbound" SET sealed = NULL WHERE sealed IS NOT NULL; END IF;
   -- What was open on a card machine ended long ago. Nothing is asked or recorded for it now.
   IF to_regclass('public."MachineCharge"') IS NOT NULL THEN UPDATE public."MachineCharge" SET state = 'failed', "finishedAt" = now() WHERE state IN ('creating', 'waiting', 'check');
     UPDATE public."MachineCharge" SET "checkAt" = NULL; END IF;
