@@ -3,7 +3,7 @@ import { networkInterfaces } from "node:os"
 import { z } from "zod"
 import { privateIPv4, type PrintAgent, type WindowsQueue } from "../../src/printing.ts"
 import { db } from "../db.ts"
-import { agentOnline, dropAgent, finishJob, nextJob, takeJob } from "../printing/agents.ts"
+import { agentInfo, agentOnline, dropAgent, finishJob, nextJob, takeJob } from "../printing/agents.ts"
 import { queueList, usableQueues } from "../printing/discovery.ts"
 import { installer } from "../printing/installer.ts"
 import { key } from "./common.ts"
@@ -14,7 +14,9 @@ const secret = () => randomBytes(32).toString("base64url")
 const body = async (c: RequestContext) => decodeJson(await readBounded(c.req.raw.body, 64_000))
 const jobId = z.uuid()
 const enrollment = z.strictObject({ code: z.string().regex(/^[\w-]{43}$/) })
-const poll = z.strictObject({ queues: queueList.max(50).optional() })
+const startup = z.enum(["boot", "login"])
+const poll = z.strictObject({ queues: queueList.max(50).optional(),
+  info: z.strictObject({ version: z.int().min(1).max(9999), startup, spooler: z.boolean() }).optional() })
 const result = z.strictObject({ result: z.enum(["sent", "incompatible", "offline", "attention", "unavailable", "uncertain"]) })
 
 /**
@@ -47,13 +49,13 @@ export function registerAgentAccess(app: Api) {
   app.post("/api/print-agent/poll", async c => {
     const agent = await identify(c)
     if (!agent) return c.json(unknown, 401)
-    const { queues } = parse(poll, await body(c))
+    const { queues, info } = parse(poll, await body(c))
     if (queues) {
       const usable = usableQueues(queues)
       if (JSON.stringify(usable) !== JSON.stringify(savedQueues(agent.queues)))
         await db.printAgent.updateMany({ where: { id: agent.id }, data: { queues: usable } })
     }
-    return c.json({ job: await nextJob(agent.id, c.req.raw.signal) })
+    return c.json({ job: await nextJob(agent.id, c.req.raw.signal, info) })
   })
   app.post("/api/print-agent/jobs/:id/take", async c => {
     const agent = await identify(c)
@@ -78,7 +80,7 @@ function savedQueues(value: unknown): WindowsQueue[] {
 export async function printAgents(): Promise<PrintAgent[]> {
   const rows = await db.printAgent.findMany({ orderBy: { id: "asc" } })
   return rows.map(row => ({ id: row.id, name: row.name, installed: row.tokenHash !== null,
-    online: row.tokenHash !== null && agentOnline(row.id), queues: savedQueues(row.queues) }))
+    online: row.tokenHash !== null && agentOnline(row.id), info: row.tokenHash ? agentInfo(row.id) : undefined, queues: savedQueues(row.queues) }))
 }
 
 /** Addresses another computer could use to reach this server, home and office ranges first. */
@@ -89,7 +91,7 @@ export function lanAddresses() {
 }
 
 const command = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("install"), id: key.nullable(), name: z.string().trim().min(1).max(48),
+  z.strictObject({ action: z.literal("install"), id: key.nullable(), name: z.string().trim().min(1).max(48), startup: startup.default("login"),
     // Goes into a script: only a plain origin, with no quotes, path or credentials.
     server: z.string().max(200).regex(/^https?:\/\/[a-z0-9][a-z0-9.-]*(:\d{1,5})?$/i) }),
   z.strictObject({ action: z.literal("remove"), id: key }),
@@ -121,6 +123,6 @@ export function registerPrintAgents(app: Api) {
       } else if (!(await tx.printAgent.updateMany({ where: { id: input.id }, data })).count) throw gone()
       await tx.managementEvent.create({ data: { actor, deviceId, action: "Instalador de impressão gerado", target: input.name, detail: input.server } })
     })
-    return c.json({ installer: installer(input.server, code) })
+    return c.json({ installer: installer(input.server, code, input.startup) })
   })
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import type { AgentInfo } from "../../src/printing.ts"
 import type { Outcome } from "./adapters.ts"
 
 // Computers with a USB printer hold a request open and receive only a job number. The slip leaves the
@@ -8,7 +9,7 @@ export type AgentResult = "sent" | "incompatible" | "offline" | "attention" | "u
 /** `qr`: rows of 0 and 1. An agent installed before it existed prints the slip without the code. */
 type Slip = { queue: string; slips: string[]; /** As in layout.ts, one text for each slip. */ styles?: string[]; large: boolean; qr?: string[] }
 type Job = { id: string; slip: Slip; taken: boolean; finish: (outcome: Outcome) => void }
-type Line = { seen: number; freed: number; jobs: Job[]; wake?: (job: string | null) => void }
+type Line = { seen: number; freed: number; jobs: Job[]; info?: AgentInfo; wake?: (job: string | null) => void }
 
 export const waits = { poll: 20_000, online: 35_000, take: 8_000, queue: 40_000, print: 45_000 }
 const lines = new Map<number, Line>()
@@ -31,6 +32,7 @@ export function agentOnline(id: number) {
 
 /** Last contact of each computer since the server started. */
 export const agentsSeen = () => new Map([...lines].map(([id, line]) => [id, line.seen]))
+export const agentInfo = (id: number) => lines.get(id)?.info
 
 export function sendToAgent(agent: number, slip: Slip): Promise<Outcome> {
   const line = lines.get(agent)
@@ -64,9 +66,11 @@ export function sendToAgent(agent: number, slip: Slip): Promise<Outcome> {
 }
 
 /** Waits for the next job. A newer request from the same agent replaces the older one. */
-export function nextJob(agent: number, signal: AbortSignal): Promise<string | null> {
+export function nextJob(agent: number, signal: AbortSignal, info?: AgentInfo): Promise<string | null> {
   let line = lines.get(agent)
   if (!line) lines.set(agent, line = { seen: 0, freed: 0, jobs: [] })
+  // Every installer before the first versioned one ran at sign-in and sent queues only.
+  line.info = info ?? { version: 1, startup: "login" }
   line.seen = Date.now()
   line.wake?.(null)
   const ready = line.jobs.find(j => !j.taken)

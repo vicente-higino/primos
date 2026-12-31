@@ -3,7 +3,7 @@ import Button from "@mui/material/Button"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
 import { useStations } from "./useStations"
 import PrinterDestination from "./PrinterDestination"
-import { privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
+import { networkIP, privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
 import { Notice } from "./Shell"
 
 const initial: PrinterSettings = {
@@ -80,7 +80,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
     </div>
     <footer className="sticky bottom-0 border-t border-rule bg-white p-4">
       {error && submitted === form && <Notice severity="error">{error}</Notice>}
-      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || ["windows:", "agent:"].includes(form.target) || (form.target.startsWith("tcp:") && !privateIPv4(form.target.slice(4)))}
+      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || ["windows:", "agent:"].includes(form.target) || (form.target.startsWith("tcp:") && !privateIPv4(networkIP(form.target)))}
         onClick={save}>{busy ? "Salvando…" : "Salvar impressora"}</Button>
     </footer>
   </Modal>

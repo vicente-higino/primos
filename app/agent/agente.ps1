@@ -6,9 +6,17 @@ $mutex = [Threading.Mutex]::new($false, 'Local\PrimosPrintAgent')
 try { if (!$mutex.WaitOne(0)) { exit } } catch [Threading.AbandonedMutexException] { }
 
 $config = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'config.json') | ConvertFrom-Json
-# DPAPI: only this Windows user on this computer can read the credential.
-$token = [Net.NetworkCredential]::new('', (ConvertTo-SecureString $config.token)).Password
-$log = Join-Path $PSScriptRoot 'agente.log'
+if ($config.startup -eq 'boot') {
+  # The installer restricts the machine-protected file to administrators, SYSTEM and Local Service.
+  Add-Type -AssemblyName System.Security
+  $token = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect(
+    [Convert]::FromBase64String($config.token), $null, [Security.Cryptography.DataProtectionScope]::LocalMachine))
+  $log = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Primos-Impressao.log'
+  if ($env:PRIMOS_AGENT_DIR) { $log = Join-Path $PSScriptRoot 'agente.log' }
+} else {
+  $token = [Net.NetworkCredential]::new('', (ConvertTo-SecureString $config.token)).Password
+  $log = Join-Path $PSScriptRoot 'agente.log'
+}
 
 # Connection and result lines only. Never write slip text here.
 function Write-Log([string]$text) {
@@ -48,13 +56,16 @@ function Out-Slip([string]$payload) {
 }
 
 $list = [DateTime]::MinValue
+$info = @{ version = [int]'@@VERSION@@'; startup = $config.startup; spooler = $true }
 while ($true) {
   try {
-    $body = @{}
+    $body = @{ info = $info }
     if ([DateTime]::UtcNow -ge $list) {
       # With the print service stopped this computer still answers, so the server can say what is wrong here.
       try { $body.queues = @(Get-Printer | Select-Object -First 50 @{ n = 'Name'; e = { [string]$_.Name } },
-        @{ n = 'DriverName'; e = { [string]$_.DriverName } }, @{ n = 'PortName'; e = { [string]$_.PortName } }) } catch { Write-Log 'Servico de impressao parado.' }
+        @{ n = 'DriverName'; e = { [string]$_.DriverName } }, @{ n = 'PortName'; e = { [string]$_.PortName } })
+        $info.spooler = $true
+      } catch { $info.spooler = $false; Write-Log 'Servico de impressao parado.' }
       $list = [DateTime]::UtcNow.AddSeconds(60)
     }
     $clock = [Diagnostics.Stopwatch]::StartNew()

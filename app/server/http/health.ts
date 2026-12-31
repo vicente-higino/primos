@@ -2,7 +2,8 @@ import { statfs } from "node:fs/promises"
 import type { AgentHealth, HealthView, PrinterHealth } from "../../src/health.ts"
 import { connection } from "../../src/health.ts"
 import type { Access } from "../../src/permissions.ts"
-import { agentTarget } from "../../src/printing.ts"
+import { agentTarget, equipmentWarnings } from "../../src/printing.ts"
+import { paperReadings } from "../printing/adapters.ts"
 import { backupHealth } from "../backupHealth.ts"
 import { db } from "../db.ts"
 import { openScreens } from "../live.ts"
@@ -60,27 +61,35 @@ async function printing(now: number): Promise<HealthView["printing"]> {
   ])
   const count = (...states: string[]) => counts.filter(row => states.includes(row.status)).reduce((sum, row) => sum + row._count, 0)
   const seen = agentsSeen()
+  const paper = paperReadings(printers, now)
+  const issues = equipmentWarnings(printers, agents, paper)
   return {
+    issues,
     printers: printers.map(({ id, name, enabled, target }): PrinterHealth => {
       const job = jobs.find(row => row.printerId === id)
-      const base = { id, name, virtual: target === "virtual", note: "", lastAt: job?.updatedAt.toISOString() ?? null }
+      const base = { id, name, virtual: target === "virtual", note: "", lastAt: job?.updatedAt.toISOString() ?? null, paper: paper[id] }
       if (!enabled) return { ...base, state: "paused" }
+      if (base.paper && !["present", "low"].includes(base.paper.state)) return { ...base, state: "unavailable" }
       const remote = agentTarget(target)
       if (remote) {
         const agent = agents.find(row => row.id === remote.id)
         const note = !agent ? "Computador removido" : !agent.online ? agent.name + " desligado ou sem conexão"
+          : agent.info?.spooler === false ? "Serviço de impressão indisponível em " + agent.name
           : !agent.queues.some(queue => queue.supported && queue.name === remote.queue) ? "Não encontrada em " + agent.name : ""
         if (note) return { ...base, state: "unavailable", note }
       }
       if (!job) return { ...base, state: "unknown" }
       // Redirected: this printer failed and the slip went to another one.
-      if (["retry", "failed", "redirected"].includes(job.status))
-        return { ...base, state: "unavailable", note: job.status === "redirected" ? "Falha no último envio" : job.note }
+      if (["retry", "failed", "redirected"].includes(job.status)) {
+        const note = job.status === "redirected" ? "Falha no último envio" : job.note
+        issues.push(name + " · " + (note || "Indisponível"))
+        return { ...base, state: "unavailable", note }
+      }
       return { ...base, state: job.status === "uncertain" ? "check" : ["sent", "captured"].includes(job.status) ? "ok" : "unknown" }
     }),
-    agents: agents.map(({ id, name, installed }): AgentHealth => {
+    agents: agents.map(({ id, name, installed, info }): AgentHealth => {
       const seenAt = Math.max(seen.get(id) ?? 0, saved.find(row => row.id === id)?.lastSeenAt?.getTime() ?? 0) || null
-      return { id, name, installed, lastSeenAt: iso(seenAt), state: installed && agentOnline(id) ? "active" : connection(false, seenAt, now) }
+      return { id, name, installed, info, lastSeenAt: iso(seenAt), state: installed && agentOnline(id) ? "active" : connection(false, seenAt, now) }
     }),
     failed: count("failed"), uncertain: count("uncertain"), retry: count("retry"), pending: count(...pendingStates),
   }

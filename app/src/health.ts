@@ -1,4 +1,5 @@
 import type { BackupHealth, OutsideProblem } from "./backups.ts"
+import type { AgentInfo, PaperReading } from "./printing.ts"
 import type { Station } from "./domain.ts"
 import type { TunnelStatus } from "./network.ts"
 import type { Terminal } from "./terminals.ts"
@@ -28,11 +29,12 @@ export type DeviceHealth = {
 }
 export type PrinterHealth = {
   id: number; name: string; virtual: boolean
+  paper?: PaperReading
   /** ok: the last slip was handed over. Nothing confirms the paper, so it is never called available. */
   state: "ok" | "unavailable" | "check" | "unknown" | "paused"
   note: string; lastAt: string | null
 }
-export type AgentHealth = { id: number; name: string; installed: boolean; state: Connection; lastSeenAt: string | null }
+export type AgentHealth = { id: number; name: string; installed: boolean; state: Connection; lastSeenAt: string | null; info?: AgentInfo }
 export type UpdateHealth = { supported: boolean; available: string | null; checkedAt: string | null; phase: "idle" | "downloading" | "installing"; problem: string }
 
 /** Sections are null without their permission. "unavailable": the server could not read it. */
@@ -43,7 +45,7 @@ export type HealthView = {
   whatsapp?: { stopped: boolean; warnings: string[]; heardAt: string | null } | null
   now: string; startedAt: string; version: string
   devices: { list: DeviceHealth[]; revoked: { id: string; name: string; at: string }[] } | null
-  printing: { printers: PrinterHealth[]; agents: AgentHealth[]; failed: number; uncertain: number; retry: number; pending: number } | null
+  printing: { printers: PrinterHealth[]; agents: AgentHealth[]; issues?: string[]; failed: number; uncertain: number; retry: number; pending: number } | null
   data: { backups: BackupHealth | "unavailable"; /** When Primos came back by itself after a power cut or a fault, for a day. */ interruptedAt: string | null; update: UpdateHealth; disk: { free: number; total: number; low: boolean } | "unavailable" } | null
 }
 
@@ -88,10 +90,13 @@ export function healthWarnings({ devices, printing, data, store, whatsapp, now }
     if ((device.station || device.terminal) && device.state === "disconnected" && !device.signedOut)
       add("Dispositivos", "warning", device.name + " · Sem conexão")
   if (printing) {
-    for (const printer of printing.printers) if (printer.state === "unavailable")
-      add("Impressoras", "error", printer.name + " · " + (printer.note || "Indisponível"), "Confira se está ligada, com papel e fechada.")
-    if (printing.failed) add("Impressoras", "error", "Impressões com falha · " + printing.failed, "Confira a impressora e tente de novo cada uma.")
-    if (printing.uncertain) add("Impressoras", "warning", "Impressões para conferir no papel · " + printing.uncertain, "Veja se cada uma saiu antes de imprimir de novo.")
+    const issues = [...(printing.issues ?? [])]
+    const unavailable = printing.printers.filter(p => p.state === "unavailable")
+    if (!printing.issues) for (const p of unavailable) issues.push(p.name + " · " + (p.note || "Indisponível"))
+    if (printing.failed) issues.push("Impressões com falha · " + printing.failed)
+    if (printing.uncertain) issues.unshift("Confira no papel antes de repetir · " + printing.uncertain)
+    if (issues.length) add("Impressoras", printing.failed || unavailable.length ? "error" : "warning",
+      issues.length === 1 ? issues[0] : "Impressão precisa de atenção", issues.length === 1 ? "Abra Impressoras para conferir." : issues.join(" • "))
   }
   if (store === "unavailable") add("Loja online", "warning", "Não foi possível consultar a loja")
   else if (store?.local === "failed") add("Loja online", "error", "Loja online indisponível no servidor")

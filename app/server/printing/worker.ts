@@ -1,8 +1,8 @@
 import { db } from "../db.ts"
 import { ordersChanged } from "../live.ts"
-import { sendToPrinter, type Outcome } from "./adapters.ts"
+import { monitorPaper, sendToPrinter, type Outcome } from "./adapters.ts"
 import { closeAgents, openAgents } from "./agents.ts"
-import { agentTarget } from "../../src/printing.ts"
+import { agentTarget, paperPrefix } from "../../src/printing.ts"
 import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
 
 const waiting = ["pending", "retry"]
@@ -114,6 +114,10 @@ export function startPrinting() {
       if (recovery < performance.now()) {
         recovery = performance.now() + 30000
         if ((await recoverJobs()).count + (await holdOldJobs()).count) ordersChanged()
+        if (!stopping && process.env.PRIMOS_TEST !== "1") {
+          const sensors = await db.printer.findMany({ where: { enabled: true, target: { startsWith: paperPrefix } }, select: { target: true } })
+          if (!stopping) for (const printer of sensors) monitorPaper(printer.target)
+        }
       }
       if (!stopping && active < 4) {
         active++

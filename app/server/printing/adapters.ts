@@ -1,4 +1,4 @@
-import { agentTarget, privateIPv4 } from "../../src/printing.ts"
+import { agentTarget, networkIP, paperLabels, paperPrefix, privateIPv4, type Paper, type PaperReading } from "../../src/printing.ts"
 import { sendToAgent } from "./agents.ts"
 import { formatSlip, plain, type Slip } from "./layout.ts"
 import { qrImage, qrRows } from "./qr.ts"
@@ -15,7 +15,7 @@ const sent: Outcome = { status: "sent", note: "Envio concluído. Papel não conf
 export function validTarget(value: string): boolean {
   const remote = agentTarget(value)
   if (remote) return validTarget("windows:" + remote.queue)
-  return value === "virtual" || (value.startsWith("tcp:") && privateIPv4(value.slice(4))) ||
+  return value === "virtual" || (value.startsWith("tcp:") && privateIPv4(networkIP(value))) ||
     (/^windows:[^\p{Cc}]{1,150}$/u.test(value) && !/pdf|xps|onenote|\bfax\b/i.test(value))
 }
 
@@ -34,29 +34,83 @@ export function escpos(slips: Slip[], large: boolean, cut: boolean, qr?: string 
   ]))
 }
 
-export function sendTcp(host: string, bytes: Buffer, port = 9100): Promise<Outcome> {
+// Epson ESC/POS DLE EOT 4. Accept only the four defined combinations of the two paired sensor bits.
+export function rollStatus(reply: Buffer): Paper {
+  if (reply.length !== 1) return "unknown"
+  switch (reply[0]) {
+    case 0x12: return "present"
+    case 0x1e: return "low"
+    case 0x72: case 0x7e: return "empty"
+    default: return "unknown"
+  }
+}
+
+const readings = new Map<string, PaperReading>()
+export function paperReadings(printers: Pick<Printer, "target" | "enabled" | "id">[], now = Date.now()) {
+  const result: Record<number, PaperReading> = {}
+  for (const { id, target, enabled } of printers) {
+    if (!enabled || !target.startsWith(paperPrefix)) continue
+    const reading = readings.get(networkIP(target))
+    if (reading && Math.abs(now - Date.parse(reading.at)) < 90_000) result[id] = reading
+  }
+  return result
+}
+
+const busy = new Set<string>()
+export function sendTcp(host: string, bytes: Buffer, port = 9100, sensor = false): Promise<Outcome & { paper?: Paper }> {
   return new Promise(resolve => {
     const socket = createConnection({ host, port })
+    let paper: Paper | undefined = sensor ? "offline" : undefined
+    let done = false
     let writing = false, settled: NodeJS.Timeout | undefined
     const timer = setTimeout(() => finish(writing ? unknown : failed("Impressora sem resposta.")), 6000)
     function finish(result: Outcome) {
+      if (done) return
+      done = true
       clearTimeout(timer)
       clearTimeout(settled)
       socket.destroy()
-      resolve(result)
+      if (paper) {
+        if (readings.size >= 64 && !readings.has(host)) readings.delete(readings.keys().next().value!)
+        readings.set(host, { state: paper, at: new Date().toISOString() })
+      }
+      resolve(paper ? { ...result, paper } : result)
     }
     socket.once("error", () => finish(writing ? unknown : failed("Sem conexão com a impressora.")))
+    socket.once("close", () => { if (!writing) finish(failed("Sem resposta da impressora.")) })
     socket.once("connect", () => {
+      if (!sensor) return print()
+      paper = "unknown"
+      settled = setTimeout(() => finish(failed(paperLabels.unknown)), 1500)
+      socket.once("data", reply => {
+        if (done) return
+        clearTimeout(settled)
+        paper = Buffer.isBuffer(reply) ? rollStatus(reply) : "unknown"
+        if (paper === "unknown" || paper === "empty") return finish(failed(paperLabels[paper]))
+        print()
+      })
+      socket.write(Buffer.from([0x10, 0x04, 0x04]))
+    })
+    function print() {
+      if (done) return
       writing = true
       // The network accepting the bytes is not the printer accepting them: one that drops the connection right after says so
       // now. Most printers close when they have read everything; the others are given a moment.
       socket.end(bytes, () => {
-        if (!bytes.length) return finish(sent)
+        if (done || !bytes.length) return finish(sent)
         settled = setTimeout(() => finish(sent), 1000)
         socket.once("close", () => finish(sent)).resume()
       })
-    })
+    }
   })
+}
+
+/** Probe only opted-in printers. A print waits for a running probe, never for another printer. */
+const probes = new Map<string, Promise<unknown>>()
+export function monitorPaper(target: string) {
+  const ip = networkIP(target)
+  if (process.env.PRIMOS_TEST === "1" || !target.startsWith(paperPrefix) || !validTarget(target) || busy.has(ip) || probes.has(ip)) return
+  probes.set(ip, sendTcp(ip, Buffer.alloc(0), 9100, true).catch(() => {}).finally(() => probes.delete(ip)))
 }
 
 /** The script says "printing" right before the first slip leaves. Without it nothing went out, however it ended. */
@@ -112,5 +166,11 @@ export async function sendToPrinter(printer: Printer, content: string, qr?: stri
     if (process.platform !== "win32") return failed("A fila exige um servidor Windows.")
     return windows(printer.target.slice(8), slips, printer.large, code)
   }
-  return sendTcp(printer.target.slice(4), escpos(slips, printer.large, printer.cut, qr))
+  const ip = networkIP(printer.target)
+  busy.add(ip)
+  try {
+    await probes.get(ip)
+    const { status, note } = await sendTcp(ip, escpos(slips, printer.large, printer.cut, qr), 9100, printer.target.startsWith(paperPrefix))
+    return { status, note }
+  } finally { busy.delete(ip) }
 }

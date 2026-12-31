@@ -135,9 +135,9 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 
 ## Remaining risks
 
-1. **A network printer cannot say that it is out of paper.** The slip shows **Enviado**. It needs a status query for each model, to be tried on the real one.
-2. **The print agent starts only when someone signs in to Windows on that computer.** After a power cut without a sign-in, that printer stays off, and Diagnóstico says so.
-3. **Print agents have no version.** One installed before 0.9.37 may report a paused printer as printed. Run its installer again.
+1. **Paper checks depend on the model.** Test DLE EOT 4 before enabling it for a network printer. A sensor reading cannot confirm that a slip came out.
+2. **Boot printing needs a machine-wide Windows queue.** Restart and test before login. User-only queues still need someone to sign in.
+3. **Older agents need reinstalling.** A connected agent without a version now triggers a warning. An old one may report a paused printer as printed. Check every computer after updating the server.
 4. **Without an outside copy, the loss of the computer loses everything.** The owner must choose the folder. Hourly copies now go there by default when configured. Check the newest file and, for a synced folder, its remote copy.
 5. **A second server cannot be detected automatically.** Full recovery from an imported file now requires the operator to confirm that only one server will take orders. Keep the old one off.
 6. **A slip in doubt depends on somebody looking.** Whoever follows orders sees it in Pedidos, and a slip that failed too, also with kitchen screens (owner decision, 2026-12-30).

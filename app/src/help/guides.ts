@@ -452,6 +452,19 @@ const list = [
     "Se o teste sair, ache a via em **Fila de impressão**.",
     "Toque em **Tentar novamente** ou em **Redirecionar** para outra impressora. Depois toque em um motivo.",
   ], wrong: "Se a via pedir conferência, veja antes se o papel saiu. Se não saiu, toque em **Imprimir 2ª via**. Uma via parada por mais de 30 minutos não sai sozinha: ache-a na fila e escolha." },
+  { id: "printer-paper", title: "Acompanhar a bobina pela rede", at: ["manager/Impressoras"], any: ["printers.manage"], words: "sensor papel ip rede esc pos", steps: [
+    "Confira no manual se a impressora aceita DLE EOT 4. No servidor, abra **Gestão → Impressoras**.",
+    "Toque em **Configurar**, escolha **Rede por IP** e confira o endereço.",
+    "Toque em **Consultar ESC/POS** e em **Testar conexão**. Confira se a leitura bate com a bobina.",
+    "Toque em **Salvar impressora** e em **Testar**. Confira a via no papel.",
+  ], wrong: "Sem papel ou sem resposta válida, o envio para essa impressora fica bloqueado. Se o modelo não aceitar a consulta, escolha **Sem consulta**." },
+  { id: "printer-agent", title: "Instalar ou atualizar o agente de impressão", at: ["manager/Impressoras"], any: ["printers.manage"], words: "outro pc computador windows usb desatualizado antes login", steps: [
+    "Em **Gestão → Impressoras**, toque em **Conectar computador** ou em **Reinstalar** no computador da lista.",
+    "Confira o nome e o endereço do servidor. Para imprimir antes do login, escolha **Ao ligar o PC**.",
+    "Toque em **Baixar instalador**. Leve o arquivo ao computador da impressora e execute como administrador.",
+    "Confira se o computador aparece conectado e se a impressora está na lista.",
+    "No servidor, confira o destino **Outro PC** e toque em **Testar**. Confira a via no papel.",
+  ], wrong: "Se a impressora só funciona na sua conta, escolha **Ao entrar no Windows** e abra o instalador nessa conta, sem elevar os privilégios." },
   { id: "rehearsal", title: "Testar a recuperação dos dados", at: ["manager/Dados"], any: ["data.manage"], words: "ensaio backup cópia verificação desastre restauração", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",
     "Em Cópias de segurança, toque em **Salvar e testar cópia**. O ensaio usa uma base separada.",

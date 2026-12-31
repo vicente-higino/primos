@@ -47,11 +47,12 @@ test("agents enroll once, print each slip once, report failures and lose access 
     assert.equal((await post("printers/agents", {}, install)).status, 401)
     for (const bad of ["http://a'; calc", "ftp://a", "http://a/b", "http://u:p@a", "http://$(calc)", ""])
       assert.equal((await post("printers/agents", boss, { ...install, server: bad })).status, 400, bad)
-    const generate = async (id: number | null = null) => {
-      const response = await post("printers/agents", boss, { ...install, id })
+    const generate = async (id: number | null = null, startup?: string) => {
+      const response = await post("printers/agents", boss, { ...install, id, startup })
       assert.equal(response.status, 200)
       const { installer } = await response.json() as { installer: string }
       assert.ok(!installer.includes("@@"))
+      assert.ok(installer.includes("$startup = '" + (startup ?? "login") + "'"))
       return { installer, code: installer.match(/"code":"([\w-]{43})"/)![1] }
     }
     const panel = async () => (await (await fetch(origin + "/api/printers", { headers: boss })).json()) as PrintPanel
@@ -80,8 +81,17 @@ test("agents enroll once, print each slip once, report failures and lose access 
     const call = async (path: string, body: unknown = {}) => (await post("print-agent/" + path, agent, body)).json()
     assert.deepEqual(await call("poll", { queues: [{ Name: "Térmica", DriverName: "Generic", PortName: "USB001" },
       { Name: "Microsoft Print to PDF", DriverName: "Microsoft Print To PDF", PortName: "PORTPROMPT:" }] }), { job: null })
-    assert.deepEqual((await panel()).agents[0], { id, name: "Balcão", installed: true, online: true,
+    assert.deepEqual((await panel()).agents[0], { id, name: "Balcão", installed: true, online: true, info: { version: 1, startup: "login" },
       queues: [{ name: "Térmica", supported: true }, { name: "Microsoft Print to PDF", supported: false }] })
+    const info = { version: 2, startup: "boot", spooler: false }
+    for (const bad of [{ version: 0 }, { startup: "admin" }, { spooler: 0 }, { extra: "" }])
+      assert.equal((await post("print-agent/poll", agent, { info: { ...info, ...bad } })).status, 400)
+    await call("poll", { info })
+    assert.deepEqual((await panel()).agents[0].info, info)
+    const alerts = async () => (await (await fetch(origin + "/api/printers/alerts", { headers: boss })).json()) as { issues: string[] }
+    assert.match((await alerts()).issues.join(), /serviço de impressão/)
+    await call("poll", { info: { ...info, spooler: true } })
+    assert.deepEqual((await alerts()).issues, [])
     const { id: printerId, version, ...settings } = await db.printer.findUniqueOrThrow({ where: { id: 1 } })
     const save = (target: string) => post("printers", boss, { action: "save", id: printerId, version, settings: { ...settings, target } })
     for (const target of ["agent:" + id + ":Outra", "agent:999:Térmica", "agent:" + id + ":Microsoft Print to PDF", "agent:0:Térmica"])
@@ -150,6 +160,8 @@ test("agents enroll once, print each slip once, report failures and lose access 
         { windowsHide: true, stdio: "ignore" })
       for (let i = 0; i < 100 && !(await panel()).agents[0].online; i++) await new Promise(resolve => setTimeout(resolve, 200))
       assert.equal((await panel()).agents[0].online, true)
+      assert.equal((await panel()).agents[0].info?.startup, "login")
+      assert.equal((await panel()).agents[0].info?.version, 2)
       const real = await slip()
       await processOne()
       assert.equal(await status(real), "sent")
@@ -207,6 +219,30 @@ test("agents enroll once, print each slip once, report failures and lose access 
       assert.match(refused.note, /incompatível no outro computador/)
       await db.printJob.update({ where: { id: missing.id }, data: { status: "dismissed" } })
       assert.ok(!readFileSync(join(folder, "agente.log"), "utf8").includes("Feij"))
+
+      // Exercise machine protection and the boot agent with no changes to Windows startup or physical printers.
+      agentProcess.kill()
+      await once(agentProcess, "close")
+      const boot = join(folder, "boot")
+      env.PRIMOS_AGENT_DIR = boot
+      writeFileSync(setupFile, (await generate(id, "boot")).installer)
+      const installed = spawn(process.env.ComSpec!, ["/d", "/s", "/c", `""${setupFile}""`],
+        { env, windowsHide: true, windowsVerbatimArguments: true })
+      let bootOutput = ""
+      installed.stdout.on("data", chunk => { bootOutput += chunk })
+      installed.stderr.on("data", chunk => { bootOutput += chunk })
+      await once(installed, "close")
+      assert.match(bootOutput, /Pronto\./, bootOutput)
+      const protectedConfig = JSON.parse(readFileSync(join(boot, "config.json"), "utf8").replace(/^\ufeff/, ""))
+      assert.ok(protectedConfig.startup === "boot" && protectedConfig.token.length > 100)
+      writeFileSync(join(boot, "imprimir.ps1"), "exit 0\r\n")
+      agentProcess = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", join(boot, "agente.ps1")],
+        { env, windowsHide: true, stdio: "ignore" })
+      for (let i = 0; i < 100 && !(await panel()).agents[0].online; i++) await new Promise(resolve => setTimeout(resolve, 200))
+      assert.equal((await panel()).agents[0].info?.startup, "boot")
+      const beforeLogin = await slip()
+      await processOne()
+      assert.equal(await status(beforeLogin), "sent")
     }
 
     // Removal cuts access at once. Its printer reports a confirmed failure and can still be paused.

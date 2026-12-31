@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { once } from "node:events"
 import { parseQueues } from "../server/printing/discovery.ts"
-import { validTarget } from "../server/printing/adapters.ts"
+import { paperReadings, validTarget } from "../server/printing/adapters.ts"
+import { equipmentWarnings } from "../src/printing.ts"
 import { escpos, sendTcp, windowsOutcome } from "../server/printing/adapters.ts"
 import { big, formatSlip, pair, plain, rule, strong } from "../server/printing/layout.ts"
 import decodeQR from "qr/decode.js"
@@ -22,6 +23,47 @@ test("only literal private IPv4 destinations and safe Windows queue names are ac
   ]))
   assert.deepEqual(queues, [{ name: "Balcão", supported: true }, { name: "Salvar", supported: false },
     { name: "Arquivo", supported: false }])
+})
+
+test("only opted-in printers report paper and only a valid roll status lets a slip through", async () => {
+  assert.ok(validTarget("tcp:paper:192.168.1.5"))
+  for (const ip of ["127.0.0.1", "192.168.1.5:80", "8.8.8.8", "paper:10.1.1.1"]) assert.ok(!validTarget("tcp:paper:" + ip))
+  const host = "127.0.0.1"
+  const printer = { id: 1, name: "Copa", enabled: true, target: "tcp:paper:" + host }
+  for (const [reply, state, status] of [
+    [[0x12], "present", "sent"], [[0x1e], "low", "sent"], [[0x72], "empty", "failed"], [[0x7e], "empty", "failed"],
+    [[0x16], "unknown", "failed"], [[0x12, 0x72], "unknown", "failed"], [[], "unknown", "failed"], [[0x12], "present", "uncertain"],
+  ] as const) {
+    const bytes: number[] = []
+    const device = createServer(socket => {
+      socket.on("error", () => {})
+      socket.on("data", data => {
+        bytes.push(...data)
+        if (bytes.length === 3 && reply.length) socket.write(Buffer.from(reply))
+        if (bytes.length > 3 && status === "uncertain") socket.resetAndDestroy()
+      })
+    }).listen(0, host)
+    await once(device, "listening")
+    const slip = Buffer.from("Pedido")
+    try {
+      const result = await sendTcp(host, slip, (device.address() as AddressInfo).port, true)
+      assert.equal(result.status, status)
+      assert.equal(result.paper, state)
+      assert.deepEqual(bytes, [16, 4, 4, ...status === "failed" ? [] : slip])
+      const paper = paperReadings([printer, { ...printer, id: 2, enabled: false }, { ...printer, id: 3, target: "tcp:" + host }])
+      assert.deepEqual(Object.keys(paper), ["1"])
+      assert.equal(paper[1].state, state)
+      assert.deepEqual(paperReadings([printer], Date.parse(paper[1].at) + 90_000), {})
+      assert.equal(equipmentWarnings([printer], [], paper).length, state === "present" ? 0 : 1)
+    } finally { device.close() }
+  }
+})
+
+test("one warning per disconnected computer even when it serves several printers", () => {
+  const printer = { id: 1, name: "Copa", enabled: true, target: "agent:3:A" }
+  const agent = { id: 3, name: "Caixa", installed: true, online: false, queues: [] }
+  assert.equal(equipmentWarnings([printer, { ...printer, id: 2, target: "agent:3:B" }], [agent], {}).length, 1)
+  assert.deepEqual(equipmentWarnings([{ ...printer, enabled: false }], [agent], {}), [])
 })
 
 test("checking connectivity sends no print data", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import { privateIPv4, targetName, type PrintAgent, type WindowsQueue } from "./printing"
+import { networkIP, paperLabels, paperPrefix, privateIPv4, targetName, type Paper, type PrintAgent, type WindowsQueue } from "./printing"
 import { ChoiceGroup, Field, Loading } from "./ui"
 
 function WindowsPrinters({ target, change }: { target: string; change: (value: string) => void }) {
@@ -33,23 +33,30 @@ function WindowsPrinters({ target, change }: { target: string; change: (value: s
   </div>
 }
 
-function NetworkPrinter({ ip, change }: { ip: string; change: (value: string) => void }) {
+function NetworkPrinter({ target, change }: { target: string; change: (value: string) => void }) {
+  const ip = networkIP(target)
+  const sensor = target.startsWith(paperPrefix)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const valid = privateIPv4(ip)
   async function check() {
     setBusy(true)
     try {
-      const result = await request<{ connected: boolean }>("/api/printers/check", { method: "POST", body: JSON.stringify({ ip }) })
-      setMessage(result.connected ? "Porta 9100 acessível. Salve e use Testar para conferir o papel."
+      const result = await request<{ connected: boolean; paper?: Paper }>("/api/printers/check", { method: "POST", body: JSON.stringify({ ip, sensor }) })
+      setMessage(result.paper ? paperLabels[result.paper] : result.connected ? "Porta 9100 acessível. Salve e use Testar para conferir o papel."
         : "Sem conexão. Confira o IP, a rede e a alimentação da impressora.")
     } catch (error) { setMessage(error instanceof Error ? error.message : "Falha ao verificar a conexão.") }
     finally { setBusy(false) }
   }
   return <div className="grid gap-2">
     <Field label="IP da impressora" value={ip} placeholder="192.168.1.50" input={{ inputMode: "decimal", maxLength: 15 }}
-      disabled={busy} error={!!ip && !valid} onChange={e => { setMessage(""); change("tcp:" + e.target.value.trim().replaceAll(",", ".")) }}
+      disabled={busy} error={!!ip && !valid} onChange={e => { setMessage(""); change((sensor ? paperPrefix : "tcp:") + e.target.value.trim().replaceAll(",", ".")) }}
       hint={ip && !valid ? "Use um IPv4 privado, como 192.168.1.50." : "ESC/POS na porta 9100. Use um IP fixo na rede local."} />
+    <ChoiceGroup label="Sensor de papel" disabled={busy} value={sensor ? "on" : "off"}
+      options={[["off", "Sem consulta"], ["on", "Consultar ESC/POS"]]}
+      change={value => { setMessage(""); change((value === "on" ? paperPrefix : "tcp:") + ip) }}
+      hint={sensor ? "Teste antes de salvar. Sem papel ou sem resposta válida, a via fica bloqueada nesta impressora."
+        : "Ative só em modelos com consulta de papel DLE EOT 4."} />
     <Button className="min-h-12" variant="outlined" disabled={busy || !valid} onClick={check}>
       {busy ? "Verificando…" : "Testar conexão"}</Button>
     {message && <p role="status" className="text-sm">{message}</p>}
@@ -78,6 +85,6 @@ export default function PrinterDestination({ target, original, local, agents, ch
       hint={mode === "virtual" ? "Simula a impressão no servidor." : "Confirme o destino antes de enviar dados de clientes."} />
     {mode === "windows:" && <WindowsPrinters target={target} change={change} />}
     {mode === "agent:" && <AgentPrinters target={target} agents={agents} change={change} />}
-    {mode === "tcp:" && <NetworkPrinter ip={target.slice(4)} change={change} />}
+    {mode === "tcp:" && <NetworkPrinter target={target} change={change} />}
   </div>
 }

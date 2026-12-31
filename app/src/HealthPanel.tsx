@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { rehearsalLabels } from "./backups"
+import { agentDescription, paperLabels } from "./printing"
 import { healthWarnings, type Connection, type DeviceHealth, type HealthView, type PrinterHealth } from "./health"
 import { useLive } from "./live"
 import { Notice } from "./Shell"
@@ -71,10 +72,10 @@ function Printing({ printing, open }: { printing: NonNullable<HealthView["printi
     <Row title="Na fila" detail={printing.retry > 0 && printing.retry + " em nova tentativa"} state={String(printing.pending)} />
     <h3 className="mt-5 mb-2 font-bold">Impressoras</h3>
     {printing.printers.map(printer => <Row key={printer.id} title={printer.name + (printer.virtual ? " · Virtual" : "")}
-      detail={[printer.note, printer.lastAt && "Último envio em " + when(printer.lastAt)].filter(Boolean).join(" · ")}
+      detail={[printer.paper && paperLabels[printer.paper.state] + " em " + when(printer.paper.at), printer.note, printer.lastAt && "Último envio em " + when(printer.lastAt)].filter(Boolean).join(" · ")}
       state={printerStates[printer.state][0]} tone={printerStates[printer.state][1]} />)}
     {printing.agents.length > 0 && <><h3 className="mt-5 mb-2 font-bold">Computadores de impressão</h3>
-      {printing.agents.map(agent => <Row key={agent.id} title={agent.name} detail={seen(agent.lastSeenAt)}
+      {printing.agents.map(agent => <Row key={agent.id} title={agent.name} detail={[seen(agent.lastSeenAt), agentDescription(agent.info)].filter(Boolean).join(" · ")}
         state={agent.installed ? connections[agent.state][0] : "Não instalado"} tone={agent.installed ? connections[agent.state][1] : "text-muted"} />)}</>}
   </Panel>
 }

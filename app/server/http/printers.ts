@@ -1,8 +1,8 @@
 import { z } from "zod"
 import { db } from "../db.ts"
 import { installedPrinters } from "../printing/discovery.ts"
-import { agentTarget, privateIPv4, simulations, triggers } from "../../src/printing.ts"
-import { sendTcp, slipText, validTarget } from "../printing/adapters.ts"
+import { agentTarget, equipmentWarnings, privateIPv4, simulations, triggers } from "../../src/printing.ts"
+import { paperReadings, sendTcp, slipText, validTarget } from "../printing/adapters.ts"
 import { big, formatSlip, pair, rule, strong } from "../printing/layout.ts"
 import { pendingStates } from "../printing/worker.ts"
 import { stationList } from "../stations.ts"
@@ -52,14 +52,19 @@ export function registerPrinters(app: Api) {
   app.post("/api/printers/check", async c => {
     operator(c, "printers.manage", true)
     if (!trusted(c)) throw localOnly()
-    const { ip } = parse(z.strictObject({ ip: z.string().max(15).refine(privateIPv4) }), await readJson(c))
+    const { ip, sensor } = parse(z.strictObject({ ip: z.string().max(15).refine(privateIPv4), sensor: z.boolean().optional() }), await readJson(c))
     if (process.env.PRIMOS_TEST === "1") throw new InputError("Conexões físicas desativadas no ambiente de teste.", 403)
-    const result = await sendTcp(ip, Buffer.alloc(0))
-    return c.json({ connected: result.status === "sent" })
+    const result = await sendTcp(ip, Buffer.alloc(0), 9100, sensor)
+    return c.json({ connected: result.paper ? result.paper !== "offline" : result.status === "sent", paper: result.paper })
   })
   app.get("/api/printers/alerts", async c => {
     operator(c, "printers.manage", true)
-    return c.json({ problems: await db.printJob.count({ where: needsAttention }) })
+    const [problems, printers, agents] = await Promise.all([
+      db.printJob.count({ where: needsAttention }),
+      db.printer.findMany({ where: { enabled: true }, select: { id: true, name: true, target: true, enabled: true } }),
+      printAgents(),
+    ])
+    return c.json({ problems, issues: equipmentWarnings(printers, agents, paperReadings(printers)) })
   })
   app.get("/api/printers", async c => {
     operator(c, "printers.manage", true)
@@ -74,7 +79,8 @@ export function registerPrinters(app: Api) {
       db.printJob.count({ where: { status: { in: pendingStates } } }),
       db.printJob.count({ where: needsAttention }),
     ])
-    return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: trusted(c) })
+    return c.json({ agents, addresses: lanAddresses(), origin: networkStatus().origin, printers, paper: paperReadings(printers),
+      jobs: jobs.slice(0, 30), more: jobs.length > 30, pending, problems: attention, localSetup: trusted(c) })
   })
   app.get("/api/printers/jobs/:id", async c => {
     operator(c, "printers.manage", true)

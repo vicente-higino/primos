@@ -3,7 +3,7 @@ import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import { request } from "./api"
 import { ChoiceGroup, CloseButton, FilterButton, FilterGroup, Modal, Loading } from "./ui"
-import { targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
+import { equipmentWarnings, paperLabels, paperPrefix, targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 import ReasonField from "./ReasonField"
@@ -28,8 +28,10 @@ function requestId() {
 }
 
 export function PrinterAlert() {
-  const { data } = usePolling<{ problems: number }>(endpoint + "/alerts", true, 10000)
-  return data?.problems ? <Notice severity="warning">Impressões para conferir · {data.problems}. Acesse Gestão → Impressoras.</Notice> : null
+  const { data } = usePolling<{ problems: number; issues?: string[] }>(endpoint + "/alerts", true, 10000)
+  if (!data?.problems && !data?.issues?.length) return null
+  return <Notice severity="warning">{data.problems > 0 && <>Impressões para conferir · {data.problems}. </>}
+    {data.issues?.[0]} Acesse Gestão → Impressoras.</Notice>
 }
 
 function JobDialog({ job, data, busy, error, close, submit }: {
@@ -93,6 +95,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
+  const queue = useRef<HTMLHeadingElement>(null)
   function show(next?: Dialog) {
     setDialog(next)
     setMessage("")
@@ -121,13 +124,18 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
   if (!online) return <Notice severity="warning">Reconecte para consultar as impressoras.</Notice>
   if (!data) return failed ? <Notice severity="error">Falha ao carregar. Toque em Atualizar painel.</Notice> : <Loading>Carregando impressoras…</Loading>
   const shared = { data, busy, submit, error, close: () => show() }
+  const issues = equipmentWarnings(data.printers, data.agents, data.paper)
   const selected = dialog?.type === "job" ? data.jobs.find(job => job.id === dialog.job.id) ?? dialog.job : undefined
   return <section aria-label="Impressoras e fila" className="grid gap-4">
     {failed && <Notice severity="error">A fila pode estar desatualizada. Confira a conexão.</Notice>}
     {!dialog && error && <Notice severity="error">{error}</Notice>}
     {message && <Notice severity="success">{message}</Notice>}
-    {data.problems > 0 && <Notice severity="warning" action={<Button onClick={() => { setBefore([]); setFilter("problems") }}>Ver falhas</Button>}>
-      Impressões para conferir · {data.problems}</Notice>}
+    {(data.problems > 0 || issues.length > 0) && <Notice severity="warning" action={data.problems > 0 && <Button onClick={() => {
+      setBefore([]); setFilter("problems"); queue.current?.focus()
+    }}>Ver falhas</Button>}>
+      {data.problems > 0 && <p>Impressões para conferir · {data.problems}. Confira o papel antes de repetir uma via incerta.</p>}
+      {issues.map(issue => <p key={issue}>{issue}</p>)}
+    </Notice>}
     <div className={managementPanel}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold">Impressoras</h2>
@@ -136,6 +144,9 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
       {data.printers.map(p => <div key={p.id} className={managementRow}>
         <div className="mr-auto"><b>{p.name}</b> · {p.enabled ? "Ativa" : "Pausada"}
           <small>{targetName(p.target, data.agents)} · {p.width} mm · {p.copies} {p.copies === 1 ? "via" : "vias"}{p.id === 1 ? " · Padrão" : ""}</small>
+          {p.enabled && p.target.startsWith(paperPrefix) && <small>{data.paper?.[p.id]
+            ? paperLabels[data.paper[p.id].state] + " · " + new Date(data.paper[p.id].at).toLocaleTimeString("pt-BR")
+            : "Aguardando leitura do sensor"}</small>}
           {p.target === "virtual" && p.simulation !== "normal" && <b className="text-warning">Simulação de falha ativa</b>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -148,7 +159,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
     </div>
     <PrintAgents data={data} reload={() => update(n => n + 1)} />
     <div className={managementPanel}>
-      <h2 className="mb-3 text-xl font-bold">Fila de impressão</h2>
+      <h2 ref={queue} tabIndex={-1} className="mb-3 text-xl font-bold">Fila de impressão</h2>
       <FilterGroup label="Filtrar impressões" className="mb-3">
         {[["all", "Todas"], ["pending", "Na fila · " + data.pending], ["problems", "Conferir · " + data.problems]].map(([key, label]) =>
           <FilterButton key={key} pressed={filter === key} onClick={() => { setBefore([]); setFilter(key) }}>{label}</FilterButton>)}

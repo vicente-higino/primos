@@ -1,8 +1,8 @@
 import { useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import { agentTarget, type PrintAgent, type PrintPanel } from "./printing"
-import { CloseButton, Field, Modal } from "./ui"
+import { agentDescription, agentTarget, type AgentInfo, type PrintAgent, type PrintPanel } from "./printing"
+import { ChoiceGroup, CloseButton, Field, Modal } from "./ui"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 
@@ -27,6 +27,7 @@ function InstallDialog({ agent, addresses, origin, close, done }: {
   agent: PrintAgent | null; addresses: string[]; origin: string | null; close: () => void; done: () => void
 }) {
   const [name, setName] = useState(agent?.name ?? "")
+  const [startup, setStartup] = useState<AgentInfo["startup"]>(agent?.info?.startup ?? "boot")
   const [server, setServer] = useState(() => origin ?? serverAddress(addresses))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -36,7 +37,7 @@ function InstallDialog({ agent, addresses, origin, close, done }: {
     setError("")
     try {
       const { installer } = await post<{ installer: string }>({ action: "install", id: agent?.id ?? null,
-        name, server: server.trim().replace(/\/+$/, "") })
+        name, startup, server: server.trim().replace(/\/+$/, "") })
       download(installer)
       setReady(true)
       done()
@@ -51,9 +52,11 @@ function InstallDialog({ agent, addresses, origin, close, done }: {
     {ready ? <div className="mt-3 grid gap-4">
       <Notice severity="success">Instalador baixado. Vale por 30 minutos e uma instalação.</Notice>
       <ol className="grid list-decimal gap-2 pl-5">
-        <li>No computador da impressora, abra <b>Primos-Impressora.cmd</b>.</li>
-        <li>Aguarde <b>Pronto</b>.</li>
-        <li>No computador do servidor, configure a impressora com o destino <b>Outro PC</b>.</li>
+        <li>No computador da impressora, {startup === "boot"
+          ? <>clique com o botão direito em <b>Primos-Impressora.cmd</b> e escolha <b>Executar como administrador</b>.</>
+          : <>abra <b>Primos-Impressora.cmd</b> com a conta que vai imprimir.</>}</li>
+        <li>Aguarde <b>Pronto</b> e confira se o computador aparece como <b>Conectado</b>.</li>
+        <li>No servidor, confira o destino <b>Outro PC</b> e toque em <b>Testar</b>.</li>
       </ol>
       <Button variant="contained" className="min-h-12" onClick={close}>Concluir</Button>
     </div> : <div className="mt-3 grid gap-4">
@@ -61,6 +64,10 @@ function InstallDialog({ agent, addresses, origin, close, done }: {
         onChange={e => setName(e.target.value)} />
       <Field label="Endereço do servidor" value={server} input={{ inputMode: "url", maxLength: 200 }} disabled={busy}
         onChange={e => setServer(e.target.value)} />
+      <ChoiceGroup label="Iniciar o agente" value={startup} change={setStartup} disabled={busy}
+        options={[["boot", "Ao ligar o PC"], ["login", "Ao entrar no Windows"]]}
+        hint={startup === "boot" ? "Imprime antes do login. Requer administrador e impressora instalada para todo o computador."
+          : "Use para impressoras da sua conta. É preciso entrar no Windows para imprimir."} />
       {error && <Notice severity="error">{error}</Notice>}
       <Button variant="contained" className="min-h-12" disabled={busy || !name.trim() || !server.trim()} onClick={() => void install()}>
         {busy ? "Gerando…" : "Baixar instalador"}</Button>
@@ -111,7 +118,9 @@ export default function PrintAgents({ data, reload }: { data: PrintPanel; reload
       return <div key={agent.id} className={managementRow}>
         <div className="mr-auto min-w-0 [overflow-wrap:anywhere]">
           <b>{agent.name}</b> · <span className={agent.installed && !agent.online ? "font-bold text-danger" : ""}>{state(agent)}</span>
-          {agent.installed && <small>{queues.join(", ") || "Nenhuma impressora compatível no Windows"}</small>}
+          {agent.installed && agent.info && <small>{agentDescription(agent.info)}</small>}
+          {agent.installed && <small>{agent.info?.spooler === false ? "Não foi possível consultar as impressoras do Windows."
+            : queues.join(", ") || "Nenhuma impressora compatível no Windows"}</small>}
         </div>
         <div className="flex flex-wrap gap-4">
           <Button aria-label={"Reinstalar " + agent.name} onClick={() => setDialog({ type: "install", agent })}>Reinstalar</Button>

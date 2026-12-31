@@ -153,6 +153,13 @@ test("system health follows screens, printers and copies through failure and rec
       await post("print-agent/poll", agent, { queues })
       assert.equal((await printer()).state, "unknown", "earlier results belong to another destination")
       assert.equal((await read()).printing!.agents[0].state, "active")
+      assert.match((await read()).printing!.issues!.join(), /desatualizado/)
+      const info = { version: 2, startup: "boot", spooler: false }
+      await post("print-agent/poll", agent, { info })
+      assert.match((await printer()).note, /Serviço de impressão/)
+      assert.deepEqual((await read()).printing!.agents[0].info, info)
+      await post("print-agent/poll", agent, { info: { ...info, spooler: true }, queues })
+      assert.deepEqual((await read()).printing!.issues, [])
       waits.online = -1
       assert.equal((await printer()).state, "unavailable")
       assert.equal((await read()).printing!.agents[0].state, "disconnected")

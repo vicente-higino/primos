@@ -59,11 +59,12 @@ Repeat for each printer model.
 | P1 | USB | Printer on the server, installed Primos | **Gestão → Impressoras → Testar** | The slip comes out | Test page from Windows. The driver first, then Primos | | |
 | P2 | Network | Its IP reserved in the router | As P1 | The slip comes out | Print its self-test and compare the IP | | |
 | P3 | Cut and width | P1 or P2, 58 or 80 mm | Print a test and a real order with a half-and-half pizza and "pão à parte" | Cut after the last line, nothing lost at the sides, ½ and accents readable | Change width, or the cut in the driver | | |
-| P4 | Out of paper | P3 | Take the paper out, send an order, put it back | USB: **Não imprimiu**, or the next try prints. Network: Primos may show **Enviado** although nothing came out. Note which | If it shows Enviado, whoever packs must check each slip on paper | | |
+| P4 | Out of paper | P3 | Take the paper out, send an order, put it back | USB should show **Não imprimiu** or print on retry. Network with **Sem consulta** may show **Enviado** without paper. Record the result and check P9 | Always check the paper before repeating a slip | | |
 | P5 | Off and on | P3 | Turn it off, send an order, turn it on within 10 seconds, then after a minute | First: it prints by itself. Second: Pedidos or Impressoras asks, and nothing prints twice | Note how many came out | | |
 | P6 | Backup | Two paper printers | Choose one as **Impressora reserva**, turn the first off, send an order | It comes out on the other, once | Check that the backup is on and not paused | | |
-| P7 | Printer on another PC | Agent installed again from Gestão | Print. Restart that PC, sign in, print again. Stop its print service, print | Two slips. Then a failure that names the problem | Windows must be signed in on that PC | | |
+| P7 | Printer on another PC | Update server first. Look for **Agente desatualizado** and use **Reinstalar** with **Ao ligar o PC** as administrator | Print, restart just the printer PC and print before signing in. Stop its spooler for two minutes, then restart it | Two slips, v2 or later, one warning that clears after recovery | Check Local Service access to the queue. For per-user queues repeat with **Ao entrar no Windows** after sign-in | | |
 | P8 | Doubt | A long slip | Turn the printer off in the middle | **Confira se saiu no papel**, and no second slip by itself | Report it: a slip that repeats by itself is a serious defect | | |
+| P9 | Network roll sensor | Model supports DLE EOT 4 | Choose **Consultar ESC/POS**. Use **Testar conexão** with a full, nearly empty and missing roll. Save only if accurate. Send a test with no paper, replace roll and inspect the queue | No paper printed by the query. **Pouco papel** where supported. **Sem papel** blocks the slip at this printer. Reading clears within a minute. At most one slip including any backup | Switch to **Sem consulta** for an incompatible model and check every slip | | |
 
 ### Couriers
 

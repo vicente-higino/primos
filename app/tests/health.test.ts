@@ -23,6 +23,10 @@ const calm: HealthView = {
 }
 test("warnings name the section that fixes them and skip normal absences", () => {
   assert.deepEqual(healthWarnings(calm), [])
+  const grouped = healthWarnings({ ...calm, printing: { ...calm.printing!, failed: 1, uncertain: 2, issues: ["Caixa · Sem papel"] } })
+  assert.equal(grouped.length, 1)
+  assert.equal(grouped[0].page, "Impressoras")
+  assert.match(grouped[0].next!, /Confira no papel antes de repetir · 2.*Sem papel.*falha · 1/)
   assert.deepEqual(healthWarnings({ ...calm, devices: null, printing: null, data: null }), [])
   const screen = { id: "a", name: "Tela", station: null, terminal: null, outsideLogin: null, state: "disconnected" as const, lastSeenAt: null, signedOut: false }
   const pages = (view: Partial<HealthView>) => healthWarnings({ ...calm, ...view }).map(w => w.page + ": " + w.text)

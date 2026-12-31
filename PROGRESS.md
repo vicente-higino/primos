@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Printer reliability and monitoring
+
+2026-12-31, owner request. Unreleased, no migration. **Gestão → Impressoras** now offers **Consultar ESC/POS** for network printers with DLE EOT 4. It defaults off. Primos checks enabled sensors about every 30 seconds and before sending each slip. Low paper warns. No paper or no valid answer stops that attempt before any ticket bytes leave, allowing the existing retries and backup. A lost connection after sending starts still requires paper inspection.
+
+**Conectar computador** offers **Ao ligar o PC** for a machine-wide queue, with an administrator installing a Local Service startup task, or **Ao entrar no Windows** for a user queue. New computers default to boot and reinstalls retain the reported mode. Connected older agents prompt **Reinstalar**. Agent v2 reports startup mode and whether Windows listed the queues. **Diagnóstico** groups equipment and slip problems in one warning that opens **Impressoras**. See [printer setup](docs/using-primos.md).
+
+All 38 suites selected by `npm test -- changed` passed with fictional data, including `print-safety`, Windows PowerShell in temporary folders, a simulated TCP printer, desktop mouse and emulated phone touch. The browser fixtures passed after updating the grouped warning expectations. One desktop group retried on another port after 30313 was busy. Windows accepted the task definition in memory. No task was registered and no restaurant settings changed.
+
+Next on site, update the server first and reinstall each agent. [Check the actual printers](ON-SITE-CHECKS.md#by-equipment), especially P4, P7 and P9. Test printing before sign-in after reboot and the paper sensor on each model. A status reading never proves that a slip came out.
+
 ## Hourly backups and recovery on another computer
 
 2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados → Cópias a cada hora** offers all day, one daily window including overnight shifts, or daily only. Defaults chosen here are all day on non-demo installations, a check every minute, an extra copy at closing and 24 hourly copies kept separately from the existing history. The daily copy and weekly rehearsal continue. A damaged schedule raises a warning and keeps daily backups.

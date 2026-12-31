@@ -1,5 +1,21 @@
 import type { Station } from "./domain.ts"
 
+/** Existing tcp: destinations remain write-only. Only an explicitly selected profile may send a status command. */
+export const paperPrefix = "tcp:paper:"
+export const networkIP = (target: string) => target.slice(target.startsWith(paperPrefix) ? paperPrefix.length : 4)
+export const paperLabels = {
+  present: "Com papel", low: "Pouco papel", empty: "Sem papel", unknown: "Sensor sem resposta válida", offline: "Sem conexão",
+}
+export type Paper = keyof typeof paperLabels
+export type PaperReading = { state: Paper; at: string }
+export const agentVersion = 2
+export type AgentInfo = { version: number; startup: "boot" | "login"; spooler?: boolean }
+export function agentDescription(info?: AgentInfo) {
+  if (!info) return ""
+  if (info.version < agentVersion) return "Agente desatualizado"
+  return "Agente v" + info.version + (info.startup === "boot" ? " · Inicia com o Windows" : " · Inicia ao entrar no Windows")
+}
+
 /** A USB printer on another computer: "agent:<PrintAgent id>:<Windows queue>". */
 export function agentTarget(target: string) {
   const [, id, queue] = /^agent:([1-9]\d{0,8}):(.*)$/s.exec(target) ?? []
@@ -8,6 +24,7 @@ export function agentTarget(target: string) {
 export function targetName(target: string, agents: PrintAgent[] = []) {
   const remote = agentTarget(target)
   if (remote) return (agents.find(a => a.id === remote.id)?.name ?? "PC removido") + " · " + remote.queue
+  if (target.startsWith(paperPrefix)) return "Rede · " + networkIP(target) + " · Sensor de papel"
   return target === "virtual" ? "Virtual" : target.replace("tcp:", "Rede · ").replace("windows:", "Windows · ")
 }
 export const triggers = ["kitchen", "addition", "correction", "cancel", "packing", "receipt", "refund", "delivery", "closing"] as const
@@ -44,11 +61,38 @@ export function privateIPv4(ip: string) {
 
 export type WindowsQueue = { name: string; supported: boolean }
 /** installed: the agent enrolled with its installer at least once. online: it is waiting for jobs now. */
-export type PrintAgent = { id: number; name: string; installed: boolean; online: boolean; queues: WindowsQueue[] }
+export type PrintAgent = { id: number; name: string; installed: boolean; online: boolean; queues: WindowsQueue[]; info?: AgentInfo }
 export type PrintPanel = {
   agents: PrintAgent[]
+  paper?: Record<number, PaperReading>
   /** Private IPv4 addresses of the server, for the installer. */
   addresses: string[]; /** HTTPS address of the installed Primos. */ origin: string | null
   localSetup: boolean
   printers: PrinterConfig[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
+}
+
+/** Tell the team once per computer when several destinations share the same problem. */
+export function equipmentWarnings(printers: Pick<PrinterConfig, "id" | "name" | "target" | "enabled">[], agents: PrintAgent[], paper: PrintPanel["paper"]) {
+  const issues = new Set<string>()
+  for (const agent of agents) {
+    if (!agent.installed || !agent.online) continue
+    if (agent.info && agent.info.version < agentVersion) issues.add(agent.name + " · Agente desatualizado. Toque em Reinstalar.")
+    if (agent.info?.spooler === false) issues.add(agent.name + " · Confira o serviço de impressão do Windows.")
+  }
+  for (const printer of printers) {
+    if (!printer.enabled) continue
+    const remote = agentTarget(printer.target)
+    if (remote) {
+      const agent = agents.find(a => a.id === remote.id)
+      if (!agent?.installed) issues.add(printer.name + " · Configure o computador da impressora.")
+      else if (!agent.online) issues.add(agent.name + " · Confira a rede e se o agente está em execução.")
+      else if (agent.info?.spooler !== false && !agent.queues.some(q => q.name === remote.queue && q.supported))
+        issues.add(printer.name + " · Confira a fila no Windows de " + agent.name + ".")
+    }
+    const state = paper?.[printer.id]?.state
+    if (state && state !== "present") issues.add(printer.name + " · " + paperLabels[state] + ". " + (
+      state === "low" ? "Separe outra bobina." : state === "empty" ? "Troque a bobina e feche a tampa."
+        : state === "offline" ? "Confira a rede e a alimentação." : "Confira se o modelo aceita a consulta de papel."))
+  }
+  return [...issues]
 }

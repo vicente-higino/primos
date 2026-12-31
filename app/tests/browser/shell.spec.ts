@@ -223,8 +223,10 @@ function health(changes: Partial<HealthView> = {}): HealthView {
       { ...screen, id: "5", name: "Navegador fechado", state: "disconnected" },
       { ...screen, id: "3", name: "Notebook antigo", state: "inactive" },
     ], revoked: [{ id: "4", name: "Celular perdido", at }] },
-    printing: { printers: [{ id: 1, name: "Cozinha", virtual: false, state: "ok", note: "", lastAt: at }],
-      agents: [{ id: 1, name: "Balcão", installed: true, state: "active", lastSeenAt: at }], failed: 1, uncertain: 1, retry: 1, pending: 1 },
+    printing: { printers: [{ id: 1, name: "Cozinha", virtual: false, state: "ok", note: "", lastAt: at, paper: { state: "low", at } }],
+      issues: ["Cozinha · Pouco papel. Separe outra bobina."],
+      agents: [{ id: 1, name: "Balcão", installed: true, state: "active", lastSeenAt: at, info: { version: 2, startup: "boot" } }],
+      failed: 1, uncertain: 1, retry: 1, pending: 1 },
     data: { backups: { latest: at, latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: true, overdue: false, outside: null }, interruptedAt: null, disk: { free: 90 * 1024 ** 3, total: 200 * 1024 ** 3, low: false },
       update: { supported: true, available: null, checkedAt: null, phase: "idle", problem: "" } },
     ...changes,
@@ -240,12 +242,16 @@ test("system health separates device states, links each warning and recovers", a
       data: { ...health().data!, backups: { latest: "2026-12-22T12:00:00Z", latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: false, overdue: false, outside: null } } }) }))
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=devices.manage,printers.manage,data.manage,store.publish,settings.manage#/gestao")
   // The home page already counts what needs attention.
-  await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("5 avisos").filter({ visible: true })).toHaveCount(1)
+  await expect(page.getByRole("group", { name: "Seções da gestão" }).getByText("4 avisos").filter({ visible: true })).toHaveCount(1)
   const open = () => openSection(page, "Diagnóstico", activate)
   await open()
   const summary = page.getByRole("region", { name: "Situação agora" })
   const devices = page.getByRole("region", { name: "Dispositivos" })
-  await expect(summary).toContainText("5 avisos")
+  await expect(summary).toContainText("4 avisos")
+  await expect(summary).toContainText("Confira no papel antes de repetir · 1")
+  await expect(summary).toContainText("Cozinha · Pouco papel. Separe outra bobina.")
+  await expect(summary).toContainText("Impressões com falha · 1")
+  await expect(page.getByRole("region", { name: "Impressão" })).toContainText("Agente v2 · Inicia com o Windows")
   await expect(page.getByRole("region", { name: "Mercado Pago" })).toContainText("não foi testada")
   await expect(page.getByRole("region", { name: "Loja online" })).toContainText("Falhou")
   await expect(devices).toContainText("Ativos agora · 1")
@@ -262,7 +268,7 @@ test("system health separates device states, links each warning and recovers", a
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   for (const button of await page.getByRole("list", { name: "Avisos" }).getByRole("button").all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
 
-  for (const [warning, section] of [["Tablet da chapa · Sem conexão", "Dispositivos"], ["Impressões com falha · 1", "Impressoras"], ["Falha na cópia diária", "Dados"]]) {
+  for (const [warning, section] of [["Tablet da chapa · Sem conexão", "Dispositivos"], ["Impressão precisa de atenção", "Impressoras"], ["Falha na cópia diária", "Dados"]]) {
     await activate(page.getByRole("button", { name: `Abrir ${section} · ${warning}` }))
     await expect(page.getByRole("heading", { level: 1, name: section, exact: true })).toBeVisible()
     await open()
@@ -294,7 +300,7 @@ test("system health hides what the role cannot manage", async ({ page }) => {
   await openSection(page, "Diagnóstico")
   await expect(page.getByRole("region", { name: "Impressão" })).toBeVisible()
   for (const name of ["Dispositivos", "Dados e versão", "Loja online", "Mercado Pago"]) await expect(page.getByRole("region", { name })).toHaveCount(0)
-  await expect(page.getByRole("list", { name: "Avisos" }).getByRole("button")).toHaveCount(2)
+  await expect(page.getByRole("list", { name: "Avisos" }).getByRole("button")).toHaveCount(1)
   requested = 0
   await page.goto("about:blank")
   await page.goto("/tests/browser/shell.html?manager=1&operations=1&can=reports.view,audit.view#/gestao")
@@ -324,7 +330,7 @@ test("live operations counts orders once and links to the relevant work", async 
   await activate(day.getByRole("button", { name: "Ver o dia" }))
   const panel = page.getByRole("region", { name: "Operação agora" })
   for (const text of ["Cozinha · 3 pedidos ativos", "1 em preparo", "1 atrasado", "1 próximo do prazo",
-    "#100", "#101", "Prontos aguardando · 2", "1 sem entregador", "1 aguardando saída", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 4 avisos"]) {
+    "#100", "#101", "Prontos aguardando · 2", "1 sem entregador", "1 aguardando saída", "#104", "2 ingredientes", "Comprar em breve · 4 podem faltar no próximo atendimento", "Ingrediente 2, Ingrediente 3, Ingrediente 4 e mais 1", "1 sem previsão", "Validade · 2 ingredientes vencendo", "Queijo · venceu ontem, Alface · vence amanhã", "Impressões para conferir · 3", "20/12/2026", "Falha na cópia diária", "Diagnóstico · 3 avisos"]) {
     await expect(panel).toContainText(text)
   }
   await expect(panel).not.toContainText("#102")
