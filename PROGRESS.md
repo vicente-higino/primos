@@ -11,6 +11,12 @@ The full test set was stopped before it ended and skipped (owner decision). The 
 
 Next: publish the tag, then update the restaurant's computer and look at its own combos in the store.
 
+**Full test set** (owner request, `--low`, 2026-12-30, 68 min): it began on dee6fc0 (0.9.40 and a change of tests), and 0.9.41 was merged into the same folder 20 minutes later, so its last parts ran on that. 158 of 161 parts passed the first time.
+
+- `whatsapp-answers` still expected the first question of before 0.9.40. Only the test was wrong. Corrected, and it passed.
+- `shift` found port 30318 taken by a server left from another test run that was stopped. It passed alone.
+- `package` ran nothing, since the version changed after the package was built. Built again and run for 0.9.41: all 9 checks passed.
+
 ## Online store: drawings of combos
 
 Fixed on 2026-12-30 (owner request), in 0.9.41, no migration. Also on the Totem, which shows the same menu.

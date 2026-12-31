@@ -17,7 +17,7 @@ test("answers the team wrote for common questions", { skip: !isolated }, async t
   w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
 
   await t.test("without an answer, the question goes on as before", async () => {
-    assert.match(await w.say("tem estacionamento?", rui), /Pode ser\?/)
+    assert.match(await w.say("tem estacionamento?", rui), /Posso anotar o seu pedido por aqui\?/)
   })
 
   await t.test("answered before the question about AI, and without the model", async () => {
@@ -29,7 +29,7 @@ test("answers the team wrote for common questions", { skip: !isolated }, async t
   })
 
   await t.test("in the first message with an order, it is told once and the order goes on", async () => {
-    assert.match(await w.say("Quero um x-tudo. Tem estacionamento?"), /Pode ser\?/)
+    assert.match(await w.say("Quero um x-tudo. Tem estacionamento?"), /Posso anotar o seu pedido por aqui\?/)
     const next = await w.say("sim")
     assert.match(next, /^Temos vagas na rua ao lado\.\n\n/); assert.match(next, /entrega ou retirada\?/)
     assert.equal(next.match(/vagas/g)!.length, 1)
