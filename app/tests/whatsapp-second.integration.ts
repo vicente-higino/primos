@@ -3,7 +3,7 @@ import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
-import { command } from "../server/messaging/live/inbox.ts"
+import { command, handoffReason } from "../server/messaging/live/inbox.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import { another } from "../server/messaging/live/second.ts"
 import { halfKeys } from "../src/recipes.ts"
@@ -161,5 +161,24 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup" }); await w.say("um x-tudo, retirada")
     await db.waUsage.create({ data: { chatId: (await w.chat(ana)).id, month: (await db.waUsage.findFirstOrThrow({ orderBy: { id: "desc" } })).month, microUsd: 1_000_000_000, state: "settled" } })
     await waiting(await w.say("pix")); assert.equal(state.seconds, 0)
+  })
+  await t.test("why the model says a person is needed, when the fixed words found nothing", async () => {
+    state.second = () => read(["X-tudo"]); await db.waUsage.deleteMany(); await db.order.updateMany({ data: { status: "completed" } })
+    const allergy = "Alergia ou restrição alimentar", complaint = "Reclamação", warned = async () => (await conversation((await w.chat()).id, true))!.alerts.map(a => [a.reason, ...a.messages.map(m => m.text)])
+    for (const [said, team, reason] of [["o recheio tava com uma cor bem estranha", "food", complaint], ["o rapaz deixou a sacola com o vizinho e sumiu", "delivery", complaint], ["minha tia já acertou com a menina daí", "payment", "Cliente falou de um pagamento"],
+      ["pode desmarcar aquela encomenda da festa", "cancel", "Cancelamento ou reembolso"], ["me liga aí rapidinho", "person", "Cliente pediu atendimento humano"], ["meu olho fecha todo se eu comer isso aí", "health", allergy]] as const) {
+      assert.equal(handoffReason(said), null, said)
+      await fresh(); state.script = () => ({ intent: "unrelated", team }); await w.say(said)
+      const chat = await w.chat(); assert.deepEqual([chat.state, chat.reason], ["waiting", reason], said)
+      assert.deepEqual(await warned(), team === "person" ? [] : [[reason, said]], "in their own words")
+    }
+    // With items in the same message, a warning still comes first. The answer about it is the fixed one.
+    await fresh(); state.script = (_, at) => ({ team: "health", edits: [item(at("X-tudo"))] })
+    assert.match(await w.say("um x-tudo, meu olho fecha todo se tiver uma coisa aí"), /quem responde sobre alergia/); assert.equal((await w.chat()).reason, allergy)
+    // Changing or giving up what is still being put together needs nobody.
+    for (const [team, more] of [["cancel", { intent: "discard" }], ["food", { edits: [{ op: "remove", line: 1 }] }]] as const) {
+      await fresh(); state.script = (_, at) => ({ edits: [item(at("X-tudo"))] }); await w.say("um x-tudo")
+      state.script = () => ({ team, ...more }) as never; await w.say("não era nada disso que eu tinha em mente"); assert.equal((await w.chat()).state, "agent", team)
+    }
   })
 })

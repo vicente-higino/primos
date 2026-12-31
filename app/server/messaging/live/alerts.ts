@@ -8,7 +8,7 @@ const quoted = 3
 
 /**
  * What the customer wrote that whoever serves them or makes their order has to know, in their own words. Found by the same
- * fixed words that call the team, never by the model. It ends with what it was about: an order of this chat, or the agent
+ * fixed words that call the team. When only the model saw why, it is the message that made it call them. It ends with what it was about: an order of this chat, or the agent
  * starting a new conversation. Giving the chat back to the agent settles everything but an allergy, which still counts for
  * the order being put together.
  */
@@ -29,6 +29,11 @@ export async function chatAlerts(chatId: number, reason: string, now = Date.now(
     const alert = found.get(kind) ?? { reason: kind, messages: [] }
     if (alert.messages.length < quoted && !alert.messages.some(m => m.text === body)) alert.messages.unshift({ text: body.slice(0, 300), at: createdAt.toISOString() })
     found.set(kind, alert)
+  }
+  for (const kind of seriousReasons) {
+    if (found.has(kind)) continue
+    const paused = await db.waAudit.findFirst({ where: { chatId, action: "Pausado · " + kind, createdAt: { gt: kind === reasons.allergy ? new Date(start) : new Date(settled) } }, orderBy: { id: "desc" }, select: { createdAt: true } }), message = paused && said.find(m => m.createdAt <= paused.createdAt)
+    if (message) found.set(kind, { reason: kind, messages: [{ text: message.body.slice(0, 300), at: message.createdAt.toISOString() }] })
   }
   return seriousReasons.flatMap(kind => found.get(kind) ?? [])
 }
