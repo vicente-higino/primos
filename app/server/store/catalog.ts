@@ -27,7 +27,7 @@ const cleanOption = ({ id, label, price, stockOut, parts }: Option, drawings?: S
   parts: parts.filter(p => p.removable).map(p => ({ name: p.name, amount: 0, unit: "un" as const, station: "", removable: true })),
   ...(drawings?.on && parts.length ? { look: parts.map(p => ({ ...(pizza ? toppedLook : shownLook)(p, drawings), ...(p.removable ? { name: p.name } : {}) })).filter(l => l.as !== "none").slice(0, pizza ? 16 : 8) } : {}) })
 
-export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves),
+export const drawable = (item: MenuItem): Drawable => ({ id: item.id, name: item.name, category: item.category, removable: item.removable, halves: item.groups.some(g => g.halves), ...(item.components?.length ? { combo: true as const } : {}),
   parts: item.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })),
   choices: item.groups.filter(g => !g.halves).map(g => { const usual = g.options.find(o => o.label === g.defaultLabel) ?? g.options.find(o => !o.stockOut) ?? g.options[0]; return { label: g.label, units: (g.max ?? 1) > 1 ? g.min ?? 1 : 1, parts: (usual?.parts ?? []).map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } }),
   ...(item.groups.some(g => g.halves) ? { sample: item.groups.find(g => g.halves)!.options.toSorted((a, b) => b.parts.length - a.parts.length)[0]?.parts.map(({ name, amount, unit, ingredientId }) => ({ name, amount, unit, ingredientId })) } : {}) })

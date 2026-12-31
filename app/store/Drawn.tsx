@@ -1,7 +1,7 @@
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { halfKeys, initialChoices, prepare, type Choices } from "../src/recipes.ts"
 import { Drawing } from "../src/store/Sketch.tsx"
-import { fromRecipe, isBread, isLayer, withAdded, withChosen, type Look, type Piece } from "../src/store/drawing.ts"
+import { fromRecipe, isBread, isLayer, sceneHeight, together, withAdded, withChosen, type Look, type Piece } from "../src/store/drawing.ts"
 import type { DrawnOption, StoreItem } from "../src/store/model.ts"
 import { tally } from "./api.ts"
 import { outOfStock, servedNow } from "./menu.ts"
@@ -50,10 +50,22 @@ const sample = (item: StoreItem): Look[][] => flavours(item).filter(o => !o.stoc
 const usual = (item: StoreItem): Choices => Object.fromEntries(item.groups.filter(g => !g.halves && (g.min ?? 1) > 0 && !chosen(g, {}).length).flatMap(g => { const o = g.options.find(x => !x.stockOut) ?? g.options[0]; return o ? [[(g.max ?? 1) > 1 ? "#" + o.id : g.label, (g.max ?? 1) > 1 ? String(g.min ?? 1) : o.label]] : [] }))
 
 const inside = (changes: Choices, id: string) => Object.fromEntries(Object.entries(changes).flatMap(([k, v]) => k.startsWith("@" + id + ":") ? [[k.slice(id.length + 2), v]] : []))
-/** `changes` missing: the product as it comes, for the menu. A combo is the drawings of what it takes. */
+const mostUnits = 4, mostDrawn = 6
+/** What a combo is drawn with, once for each unit. With too many to draw, every product still appears. */
+export function partsDrawn(item: StoreItem, items: readonly StoreItem[]): StoreItem[] {
+  if (item.drawing?.figure !== "plate") return []
+  const parts = (item.components ?? []).flatMap(c => { const child = items.find(i => i.id === c.productId && i.drawing); return child ? [{ child, units: Math.min(mostUnits, c.quantity) }] : [] })
+  const picked = Array.from({ length: mostUnits }, (_, unit) => parts.filter(p => p.units > unit)).flat().slice(0, mostDrawn)
+  return parts.flatMap(p => picked.filter(x => x === p).map(() => p.child))
+}
+/** `changes` missing: the product as it comes, for the menu. A combo is the drawings of what it takes, as one picture. */
 export function ItemDrawing({ item, changes, room }: { item: StoreItem; changes?: Choices; room?: number }) {
-  const { view } = useStore(), parts = (item.components ?? []).flatMap(c => view.items.find(i => i.id === c.productId && i.drawing) ?? []).slice(0, 3)
-  if (parts.length && item.drawing?.figure === "plate") return <span className="together">{parts.map(p => <ItemDrawing key={p.id} item={p} changes={changes && inside(changes, p.id)} room={room} />)}</span>
+  const { view } = useStore(), parts = partsDrawn(item, view.items)
+  if (parts.length) {
+    const { wide, spots } = together(parts.map(p => p.drawing!)), part = (n: number, whole: number) => (n / whole * 100).toFixed(2) + "%"
+    return <span className="together"><span style={{ "--wide": (wide / sceneHeight).toFixed(3) } as CSSProperties}>{parts.map((p, i) => { const { left, width, height, depth } = spots[i]
+      return <span key={i} style={{ left: part(left, wide), width: part(width, wide), height: part(height, sceneHeight), zIndex: depth }}><ItemDrawing item={p} changes={changes && inside(changes, p.id)} /></span> })}</span></span>
+  }
   if (!item.drawing) return null
   const halves = !flavours(item).length ? undefined : changes ? halvesFor(item, changes) : sample(item)
   return <Drawing drawing={item.drawing} pieces={piecesFor(item, changes ?? usual(item))} halves={halves && (halves.length === 2 ? halves : [halves[0], halves[0]])} room={room} />

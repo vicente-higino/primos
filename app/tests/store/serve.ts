@@ -16,9 +16,13 @@ const s = await store({ kinds: { delivery: true, pickup: true, table: true }, ac
   const base = { station: "Packing", availability: "active", minutes: null, prices: {}, parts: [], category: "Combos" }
   await publish({ version, product: { ...base, name: "Combo da casa", base: 27, components: [{ productId: sandwich.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
   await publish({ version: version + 1, product: { ...base, name: "Combo pizza", base: 80, components: [{ productId: pizza.id, quantity: 1 }, { productId: side.id, quantity: 1 }] } }, "test")
+  // Its name says a portion and a drink, but it is drawn with everything it takes.
+  const can = items.find(i => i.name === "Lata")!
+  await publish({ version: version + 2, product: { ...base, name: "2 lanches + batata + lata", base: 55, components: [{ productId: sandwich.id, quantity: 2 }, { productId: side.id, quantity: 1 }, { productId: can.id, quantity: 1 }] } }, "test")
+  await publish({ version: version + 3, product: { ...base, name: "Pizza + lata", base: 75, components: [{ productId: pizza.id, quantity: 1 }, { productId: can.id, quantity: 1 }] } }, "test")
   // An option sold by quantity, as the meats of a real menu.
   const { id: _, extrasLinkId: _link, ...like } = items.find(i => i.extras.length > 1 && i.limit > 2 && plain(i) && i.availability === "active")!, option = (label: string, price: number) => ({ label, price, parts: [] })
-  await publish({ version: version + 2, product: { ...like, name: "X-carnes", extras: like.extras.map(({ id: _own, ...e }) => e), groups: [{ label: "Carne", min: 1, max: 3, extraPrice: 6, defaultLabel: "Hambúrguer", options: [option("Hambúrguer", 0), option("Hambúrguer de picanha", 5)] }] } }, "test") }
+  await publish({ version: version + 4, product: { ...like, name: "X-carnes", extras: like.extras.map(({ id: _own, ...e }) => e), groups: [{ label: "Carne", min: 1, max: 3, extraPrice: 6, defaultLabel: "Hambúrguer", options: [option("Hambúrguer", 0), option("Hambúrguer de picanha", 5)] }] } }, "test") }
 const { items } = await s.menu(), named = (test: (i: typeof items[number]) => boolean) => items.find(i => !i.inside && test(i))!
 const burger = named(i => i.removable.length > 1 && plain(i)), pizza = named(i => i.groups.some(g => g.halves)), meats = named(i => i.name === "X-carnes"), combo = named(i => i.name === "Combo da casa"), drink = named(i => /refrigerante|coca|suco|água/i.test(i.name + i.category))
 await s.set({ products: { [burger.id]: { featured: true, description: "Pão, carne e o molho da casa.", aliases: "xburger sanduba", suggest: drink ? [drink.id] : [] }, ...(pizza ? { [pizza.id]: { description: "Um sabor ou meio a meio." } } : {}) } })

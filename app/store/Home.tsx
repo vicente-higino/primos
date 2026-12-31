@@ -5,7 +5,7 @@ import { slug } from "../src/store/slug.ts"
 import { fromRecipe, isLayer } from "../src/store/drawing.ts"
 import type { StoreItem } from "../src/store/model.ts"
 import { tally } from "./api.ts"
-import { hasLayers, Picture, QuickAdd } from "./Drawn.tsx"
+import { hasLayers, partsDrawn, Picture, QuickAdd } from "./Drawn.tsx"
 import { InstallInvite } from "./Install.tsx"
 import { addSearch, loadSearches } from "./keep.ts"
 import { outOfStock, servedNow } from "./menu.ts"
@@ -28,7 +28,8 @@ export function Row({ item, level = 3 }: { item: StoreItem; level?: 3 | 4 }) {
 }
 /** The picture leads. The words come first for a screen reader, and below it for the eye. */
 function Card({ item }: { item: StoreItem }) {
-  return <div className="entry card"><Link to={"/p/" + item.id} aria-disabled={outOfStock(item) || undefined}><Words item={item} level={3} /><Picture item={item} sizes="(min-width: 760px) 260px, 50vw" /></Link><QuickAdd item={item} /></div>
+  const { view } = useStore(), wide = !item.pictures?.length && partsDrawn(item, view.items).length > 1
+  return <div className="entry card" data-wide={wide || undefined}><Link to={"/p/" + item.id} aria-disabled={outOfStock(item) || undefined}><Words item={item} level={3} /><Picture item={item} sizes="(min-width: 760px) 260px, 50vw" /></Link><QuickAdd item={item} /></div>
 }
 /** Cards where the picture says something: a photo, or a drawing made from the recipe. A bottle needs only a line. */
 function Items({ items }: { items: StoreItem[] }) {

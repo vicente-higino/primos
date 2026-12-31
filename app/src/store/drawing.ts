@@ -45,6 +45,7 @@ export type Drawable = {
   id: string; name: string; category: string; removable: readonly string[]
   parts: readonly Pick<Portion, "name" | "amount" | "unit" | "ingredientId">[]
   /** Flavours chosen by half. */ halves: boolean
+  /** Drawn as the products it takes, never by a word in its name. */ combo?: true
   /** Groups the customer chooses from, as the patties: how many come at least, and what the usual option takes. */ choices?: readonly { label: string; units: number; parts: Drawable["parts"] }[]
   /** The flavour with most ingredients, only to show in Gestão how they look. */ sample?: readonly Pick<Portion, "name" | "amount" | "unit" | "ingredientId">[]
 }
@@ -82,6 +83,7 @@ const usual: [RegExp, Exclude<Figure, "none">, string][] = [
 ]
 /** What is drawn while nobody chose it. A recipe or flavours say more than any name, and the product more than its category. */
 export function suggestedFigure(item: Drawable, config: DrawingConfig): Required<FigureChoice> {
+  if (item.combo) return { figure: "plate", color: "#8795a3" }
   if (item.halves) return { figure: "disc", color: "#f29a38" }
   const seen = item.parts.map(p => lookOf(p, config))
   if (seen.some(l => l.as === "long")) return { figure: "hotdog", color: "#f29a38" }
@@ -191,4 +193,31 @@ export function drawingOf(item: Drawable, config: DrawingConfig, chosen: FigureC
   const pieces = () => { const all = piecesOf(item.parts, config, item.removable); return ordered ? [...all.filter(p => isBread(p.as)), ...layersOf(item, config, figure, order).flatMap(r => r.id !== chosenId ? [r.piece] : order!.includes(chosenId) ? [place] : []), ...(figure === "stack" ? all.filter(p => isMark(p.as)) : [])] : all }
   const known = stands[figure]
   return { figure: known ?? figure, ...(known ? { shape: figure } : {}), color: chosen?.color ?? usually.color, scale: size && largest ? Math.max(.5, size / largest) : sized(item, figure), pieces: fromRecipe(figure) ? pieces() : figure === "disc" && !item.halves ? topped(item, config) : figure === "box" || figure === "bowl" ? piecesOf(item.parts, config, item.removable).filter(p => p.color !== unknown) : [], ...(ordered ? { ordered: true as const } : {}) }
+}
+
+/** How wide each figure really is inside its 240, so what stands beside it comes close. */
+const widths: Partial<Record<Figure, number>> = { stack: 216, hotdog: 284, disc: 226, can: 88, bottle: 90, cup: 122, juice: 134, coffee: 170, bowl: 194, cake: 168 }
+const drinks: readonly Figure[] = ["can", "bottle", "cup", "juice", "coffee"], mains: readonly Figure[] = ["stack", "hotdog", "disc"]
+/** The height every drawing has in a combo. Sandwiches taller than this shrink to fit. */
+export const sceneHeight = 236
+/** Where one drawing of a combo stands, in the units of the drawings. `depth`: the higher ones are in front. */
+export type Spot = { left: number; width: number; height: number; depth: number }
+/**
+ * A combo as one picture: what is eaten first in front at the left, drinks standing behind it and portions at the right.
+ * Neighbours overlap a little, and a second sandwich stands behind the first, so two never look like one. `spots` follows the order received.
+ */
+export function together(drawings: readonly Pick<Drawing, "figure" | "shape" | "scale">[]): { wide: number; spots: Spot[] } {
+  const each = drawings.map((d, at) => {
+    const figure = d.shape ?? d.figure, rank = mains.includes(figure) ? 0 : drinks.includes(figure) ? 1 : 2, again = rank === 0 && drawings.findIndex(x => (x.shape ?? x.figure) === figure) < at, size = [again ? .86 : 1, .94, .8][rank], box = (figure === "hotdog" ? 300 : 240) * size
+    // Sandwiches and hot dogs always fill their box.
+    return { at, figure, rank, box, size, seen: (widths[figure] ?? 206) * size * (fromRecipe(figure) ? 1 : d.scale) }
+  }).toSorted((a, b) => a.rank - b.rank || a.at - b.at)
+  const spots: Spot[] = []; let middle = 0, end = 0
+  each.forEach((e, i) => {
+    const before = each[i - 1]
+    if (before) middle += (before.seen + e.seen) / 2 - Math.min(before.seen, e.seen) * (before.figure === e.figure ? .22 : .16); else middle = e.seen / 2
+    end = Math.max(end, middle + e.seen / 2)
+    spots[e.at] = { left: middle - e.box / 2, width: e.box, height: sceneHeight * e.size, depth: [2, 1, 3][e.rank] * 10 - i }
+  })
+  return { wide: end, spots }
 }

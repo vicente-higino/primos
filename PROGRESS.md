@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Online store: drawings of combos
+
+Fixed on 2026-12-30 (owner request), unreleased, no migration. Also on the Totem, which shows the same menu.
+
+- A combo is one picture, with its items close together at a size that can be seen, on a wide card where **+** no longer covers the last one. Before, each item had an equal narrow column.
+- Two of a product are drawn twice, and a third product or more no longer disappears.
+- A combo whose name has a word such as "batata" or "lata" is drawn with everything it takes, not only as that. Gestão calls this **Itens do combo**. A drawing chosen by a manager still wins.
+
+The arrangement, sizes and limits (four of each, six in all) are defaults of mine. Checked in Chromium with a mouse and emulated touch, not on a physical phone.
+
 ## Release 0.9.40
 
 Prepared on 2026-12-30 (owner request) with everything below down to 0.9.39: the WhatsApp conversation that fits the screen, replies nobody missed, warnings kept, payments that ask before ending, answers changed before approving, ready answers, who has each chat and the next one, what the agent says when something ran out, and a first question that only says "atendente virtual", without OpenAI or artificial intelligence (owner decision). One migration, `202612300030_whatsapp_answers`, which only adds a table. Nothing turns itself on.

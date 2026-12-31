@@ -29,7 +29,7 @@ The style is direction A, "Forno" (owner decision, 2026-12-26): volume and baked
 - **On a pizza** each ingredient has a shape of its own, **Na pizza**: slices, rings, leaves, shreds, rays of catupiry and others. It is suggested from the name until someone chooses it. Add-ons appear on the half or the whole they were asked for, and what the customer leaves out disappears. Without cheese the sauce shows. A pizza sold without flavours to choose is drawn from its recipe when its **Desenho** is **Pizza**.
 - **Sauces, corn, peas and the like** are icons beside the sandwich.
 - **Drinks, portions and sweets** have simple figures, among them juice, coffee, a bowl, nuggets, onion rings and cake. The size follows the millilitres, litres or grams in the name, softened so small ones can be seen. Cheddar, bacon and the like are drawn over a portion. Choose one for a category or a product in **Produtos**.
-- A **combo** shows the drawings of what it takes.
+- A **combo** is one picture of what it takes, whatever its name says: sandwiches and pizzas in front, drinks behind and portions at the side. Two of a product are drawn twice, up to four of each and six in all. On the menu it has a wide card. Another **Desenho** chosen for the combo or its category replaces the picture.
 - A product with a photo shows it first. A sandwich or pizza has **Foto** and **Desenho**, and the first change goes to the drawing.
 
 An ingredient nobody edited gets a look from common words in its name, and an unknown one a grey icon. Choices are kept by the ingredient's code, so renaming it changes nothing.

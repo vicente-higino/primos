@@ -4,7 +4,7 @@ import { halfPlan, melted, type Topped } from "../src/store/toppings.ts"
 import { lyingKey, placesOn, sausages } from "../src/store/sausages.ts"
 import type { StoreView } from "../src/store/model.ts"
 import test from "node:test"
-import { chosenId, contents, drawingOf, isLayer, layersOf, lookOf, piecesOf, shownLook, suggestedFigure, suggestedLook, topOf, toppedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
+import { chosenId, contents, drawingOf, isLayer, layersOf, lookOf, piecesOf, sceneHeight, shownLook, suggestedFigure, suggestedLook, together, topOf, toppedLook, withAdded, withChosen, type Drawable, type DrawingConfig } from "../src/store/drawing.ts"
 
 const auto: DrawingConfig = { on: true, looks: {} }
 const part = (name: string, amount = 1, ingredientId?: number, unit: "un" | "porção" = "un") => ({ name, amount, unit, ingredientId })
@@ -132,4 +132,18 @@ test("the menu travels with each look once, and arrives the same", () => {
   const cheese = { as: "sheet", color: "#ffc629", top: "cover" }, half = { as: "thick", color: "#c9583f", short: true }, one = (id: string) => ({ id, groups: [{ label: "Recheio", options: [{ label: "Meio", price: 0, parts: [], look: [{ ...half, name: "Salsicha" }] }, { label: "Nada", price: 0, parts: [] }] }], extras: [{ label: "Queijo", price: 6, parts: [], look: [cheese] }], drawing: { figure: "stack", color: "#d98e3a", scale: 1, pieces: [{ as: "bread", color: "#d98e3a" }, { ...cheese, name: "Queijo" }, cheese] } })
   const view = { name: "x", items: [one("a"), one("b"), { id: "c", groups: [], extras: [] }] } as unknown as StoreView, sent = JSON.parse(JSON.stringify(fold(view)))
   assert.equal(sent.looks.length, 3); assert.deepEqual(unfold(sent), view); assert.equal(unfold(view), view, "one from before arrives whole")
+})
+test("a combo is drawn as what it takes, whatever its name says", () => {
+  const combo = item({ name: "X-burger + batata + lata", category: "Combos", parts: [], combo: true })
+  assert.equal(suggestedFigure(combo, auto).figure, "plate"); assert.equal(suggestedFigure({ ...combo, combo: undefined }, auto).figure, "box")
+  assert.equal(drawingOf(combo, auto, { figure: "box" })!.figure, "box", "a manager's choice still wins")
+})
+test("the drawings of a combo stand close together, inside the picture, with the food in front of the drinks", () => {
+  const one = (figure: "stack" | "disc" | "box" | "can" | "hotdog", scale = 1) => ({ figure, scale }), { wide, spots: [fries, can, burger, second] } = together([one("box"), one("can"), one("stack"), one("stack")])
+  const middle = (s: typeof can) => s.left + s.width / 2
+  assert.ok(middle(burger) < middle(second) && middle(second) < middle(can) && middle(can) < middle(fries))
+  assert.ok(burger.depth > second.depth && second.depth > can.depth && fries.depth > can.depth); assert.ok(second.height < burger.height && burger.height === sceneHeight)
+  assert.ok(wide < 240 * 3, "narrower than equal columns")
+  for (const list of [[one("stack")], [one("disc", .5), one("disc")], [one("hotdog"), one("can", .6)], [one("can", .6), one("box", .6), one("stack")]]) { const scene = together(list)
+    assert.equal(scene.spots.length, list.length); for (const s of scene.spots) assert.ok(middle(s) > 0 && middle(s) < scene.wide) }
 })
