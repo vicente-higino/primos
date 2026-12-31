@@ -243,6 +243,9 @@ export const conflict = (message = "A conversa mudou. Atualize e tente de novo."
 type Staff = { actor: string; assign: boolean }
 export const eligible = { enabled: true, role: { archivedAt: null, OR: [{ system: true }, { permissions: { hasEvery: ["orders.view", "messaging.view", "messaging.reply"] } }] } } satisfies Prisma.StaffWhereInput
 
+/** Whether the customer wrote after this moment and the agent has not read it yet. */
+export const unreadSince = async (tx: Tx | typeof db, chatId: number, at: Date) => await tx.waMessage.count({ where: { chatId, origin: "customer", handledAt: null, createdAt: { gt: at } } }) > 0
+
 /** Answers nobody approved in time. The customer is still waiting, so the team gets the chat. */
 export async function expireApprovals(now: number) {
   const due = await db.waOutbound.findMany({ where: { state: "approval", expiresAt: { lte: new Date(now) } }, distinct: ["chatId"], select: { chatId: true } })
@@ -343,6 +346,8 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       case "approve": case "discard": {
         const row = await tx.waOutbound.findFirst({ where: { id: input.outboundId, chatId: chat.id, state: "approval" } }) ?? conflict("Esta resposta já foi decidida.")
         if (input.action === "approve" && (!config || +row.expiresAt < now)) conflict("Esta resposta venceu. Responda você ou assuma o atendimento.")
+        // Written before the customer's last message, it may confirm what they have just changed. Once the agent has read that message, it either replaced this answer or had nothing to add.
+        if (input.action === "approve" && await unreadSince(tx, chat.id, row.createdAt)) conflict("O cliente escreveu depois desta resposta. Espere a nova ou assuma o atendimento.")
         if (input.action === "discard") await mayEndPayment()
         const written = input.action === "approve" && input.body !== undefined && input.body !== row.body ? input.body : undefined
         if (written !== undefined) {

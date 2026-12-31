@@ -6,18 +6,21 @@ import { listed } from "../../customers.ts"
 import { addressParts } from "../../entrances.ts"
 import { recentOrdersFor } from "../../orders.ts"
 import { settingField } from "../../../src/settings.ts"
-import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatFilter, type ChatView, type OrderDraft, type OrderMethod, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatFilter, type ChatView, type OrderDraft, type OrderMethod, type Reading, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
 import { chatAlerts } from "./alerts.ts"
 import { drawerOpen, serviceHours } from "./agent.ts"
 import { cartOf, type LiveCart } from "./cart.ts"
+import { brief } from "./second.ts"
+import { sellable } from "./model.ts"
+import { stockMenu } from "../../stock.ts"
 import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
 import { payingOf, payOptions } from "./payments.ts"
 import type { Choice } from "./words.ts"
-import { eligible, mayRewrite, windowMs } from "./inbox.ts"
+import { eligible, mayRewrite, unreadSince, windowMs } from "./inbox.ts"
 import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, upNext, type Cursor } from "./list.ts"
 import { whatsappTunnelStatus } from "./tunnel.ts"
 
@@ -54,6 +57,16 @@ function draftOf(cart: LiveCart): OrderDraft {
   return { lines: cart.lines, type: cart.type ?? null, address: address ? { street: address.street, number: address.number, complement: address.complement, district: address.district, reference: address.reference, city: address.city } : null, point: cart.point ?? null,
     area: cart.area ?? null, method: cart.method ?? null, tender: typeof tender === "number" ? (tender / 100).toFixed(2).replace(".", ",") : "", name: cart.name ?? "" }
 }
+/** What whoever supervises needs to know of the draft besides the draft: what the last message changed, what is still missing and what is in doubt. */
+async function readingOf(cart: LiveCart): Promise<Reading> {
+  const name = async (lines: LiveCart["lines"]) => { const products = sellable((await db.$transaction(tx => stockMenu(tx))).items); return lines.map(l => brief(l, products)) }
+  const now = cart.was || cart.pair ? await name(cart.lines) : [], was = cart.was ? await name(cart.was) : [], left = [...was], added = now.filter(line => { const at = left.indexOf(line); if (at >= 0) left.splice(at, 1); return at < 0 })
+  const check = cart.review?.checks[0]
+  return { added: cart.was ? added : [], gone: left,
+    missing: cart.lines.length ? [...(!cart.type ? ["entrega ou retirada"] : cart.type === "Delivery" && !(cart.address?.street && cart.address.number) ? ["endereço"] : []), ...(!cart.method ? ["pagamento"] : [])] : [],
+    doubt: check ? check.name + ": " + ("label" in check ? check.label.toLowerCase() : check.kind === "flavour" ? "sabor" : "quantidade") : cart.pick ? "Em qual item: " + cart.pick.titles.filter(t => t !== "Todos").join(" ou ") : cart.before ? "“" + cart.before.replace(/\s+/g, " ").slice(0, 120) + "”" : null,
+    pair: cart.pair && !cart.pair.guess ? [now, await name(cart.pair.lines)] : null, alone: !!cart.alone }
+}
 async function methodsOf(): Promise<OrderMethod[]> {
   const found = new Map<string, OrderMethod>()
   for (const type of ["Delivery", "Pickup"] as const) for (const m of await db.$transaction(tx => payOptions(tx, type))) {
@@ -68,14 +81,16 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   const { cart } = chat, until = +(chat.inboundAt ?? 0) + windowMs, where = { chatId: id, ...(before ? { createdAt: { lt: before } } : {}) }
   const said = await db.waMessage.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
   const sent = await db.waOutbound.findMany({ where, orderBy: { createdAt: "desc" }, take: page + 1 })
+  const held = sent.find(m => m.state === "approval"), late = !!held && await unreadSince(db, id, held.createdAt)
   const entries: Entry[] = [
     ...said.map(m => ({ id: "m" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.origin === "phone" ? "phone" as const : "customer" as const, ...(m.latitude !== null && m.longitude !== null ? { location: { lat: m.latitude, lng: m.longitude } } : {}) })),
-    ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null, ...(m.state === "approval" && mayRewrite(m) ? { mayEdit: true } : {}), ...(m.choices ? { buttons: (m.choices as Choice[]).map(c => c.title) } : {}) })),
+    ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null, ...(m.state === "approval" && mayRewrite(m) ? { mayEdit: true } : {}), ...(m.state === "approval" && late ? { late: true } : {}), ...(m.choices ? { buttons: (m.choices as Choice[]).map(c => c.title) } : {}) })),
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
   const paying = await payingOf(id)
   return { ...summary, alerts: chat.mutedAt ? [] : await chatAlerts(id, summary.reason), draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
+    reading: await readingOf(cartOf({ cart })),
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,

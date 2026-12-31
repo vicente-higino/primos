@@ -76,6 +76,28 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
     } finally { w.values.WA_LIVE_MODE = "on" }
   })
 
+  await t.test("an answer older than the customer's last message is never approved, and the draft says what changed", async () => {
+    w.values.WA_LIVE_MODE = "review"
+    try {
+      await db.$transaction(tx => tx.waChat.findMany().then(rows => eraseChats(tx, rows.map(r => r.id))))
+      const view = async () => (await conversation((await w.chat(rui)).id, true))!, held = () => db.waOutbound.findFirstOrThrow({ where: { state: "approval" }, orderBy: { id: "desc" } }), approve = async (outboundId: number) => command({ action: "approve", chatId: (await w.chat(rui)).id, outboundId }, staff, w.config)
+      const script = w.state.script
+      w.state.script = (input, at) => input.cart.lines.length ? { edits: [{ ...item(at("X-tudo"), { without: ["Cebola crua"] }), op: "set", line: 1 }] } : { edits: [item(at("X-tudo"))], type: "Pickup" }
+      await w.say("um x-tudo pra retirar", rui)
+      assert.deepEqual((await view()).reading, { added: [], gone: [], missing: ["pagamento"], doubt: null, pair: null, alone: false })
+      const old = await held()
+      assert.equal(await w.webhook(w.message("sem cebola", rui)), 204)
+      const late = async () => (await view()).entries.filter(e => "late" in e && e.late).length
+      assert.equal(await late(), 1)
+      await assert.rejects(approve(old.id), /escreveu depois/); assert.equal((await db.waOutbound.findUniqueOrThrow({ where: { id: old.id } })).state, "approval")
+      await w.step()
+      assert.equal((await db.waOutbound.findUniqueOrThrow({ where: { id: old.id } })).state, "canceled"); assert.equal(await late(), 0)
+      const { reading } = await view(); assert.deepEqual([reading.gone, reading.added], [["1× X-tudo"], ["1× X-tudo · sem cebola crua"]])
+      const next = await held(); await approve(next.id); await assert.rejects(approve(next.id), /já foi decidida/)
+      w.state.script = script
+    } finally { w.values.WA_LIVE_MODE = "on" }
+  })
+
   await t.test("whoever approves an answer may rewrite it, but never a summary or a price", async () => {
     w.values.WA_LIVE_MODE = "review"
     try {
@@ -162,6 +184,10 @@ test("the list of conversations: who waits, pages and search", { skip: !isolated
   await t.test("the next one waits longest, and is with nobody else", async () => {
     const next = async (filter: ChatFilter = "all") => (await list(filter)).upNext.map(c => c.id)
     assert.deepEqual(await next(), [older.id, old.id]); assert.deepEqual(await next("mine"), [older.id, old.id], "whatever is shown")
+    // An allergy nobody answered goes ahead of who waits longer, and pages still follow one another.
+    const { reason } = await db.waChat.findUniqueOrThrow({ where: { id: old.id } })
+    await db.waChat.update({ where: { id: old.id }, data: { reason: "Alergia ou restrição alimentar" } }); assert.deepEqual((await next())[0], old.id)
+    await db.waChat.update({ where: { id: old.id }, data: { reason } }); assert.deepEqual((await next())[0], older.id)
     await db.waChat.update({ where: { id: older.id }, data: { state: "human", assignee: "ana" } }); assert.deepEqual(await next(), [old.id, approve.id])
     await db.waChat.update({ where: { id: older.id }, data: { assignee: "gerente" } }); assert.deepEqual(await next(), [older.id, old.id], "one of theirs, not answered")
     await db.waChat.update({ where: { id: older.id }, data: { state: "waiting", assignee: null } })

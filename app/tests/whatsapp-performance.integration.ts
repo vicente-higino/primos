@@ -6,7 +6,7 @@ import { correct } from "../server/messaging/live/correct.ts"
 import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
 import { closeDays, examples, performance, personal } from "../server/messaging/live/performance.ts"
 import { conversation } from "../server/messaging/live/view.ts"
-import { sumFigures, type Performance, type WhatsappOrder } from "../src/whatsapp/model.ts"
+import { kindOf, middle, sumFigures, sumMore, type Performance, type WhatsappOrder } from "../src/whatsapp/model.ts"
 import { audit, enroll, isolated, manager } from "./operations.ts"
 import { ana, codeOf, item, rui, world } from "./whatsapp-live-tools.ts"
 
@@ -91,7 +91,40 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     // Another answer takes the example away.
     assert.equal((await review({ id, verdict: "customer", example: "dois x-tudo" })).status, 200)
     assert.deepEqual(await examples(), [])
+    // A kind the manager chose, and otherwise the first guess. A question for nothing leaves no order to test.
+    const kinds = async () => (await performance(7)).corrections.map(c => [c.sent, c.verdict, c.kind])
+    assert.equal((await review({ id, verdict: "agent", kind: "removal", example: "dois x-tudo sem cebola" })).status, 200); assert.deepEqual(await kinds(), [["customer", "agent", "removal"]])
+    assert.equal((await review({ id, verdict: "agent", kind: "question", example: "dois x-tudo sem cebola" })).status, 200); assert.deepEqual(await examples(), [])
+    assert.equal((await review({ id, verdict: "agent", kind: "inventado", example: "" })).status, 400)
+    assert.equal((await review({ id, verdict: "customer", example: "" })).status, 200); assert.deepEqual(await kinds(), [["customer", "customer", "quantity"]])
+    const mark = (body: object, headers: Record<string, string> = boss) => app.request("/api/whatsapp/mistake", { method: "POST", headers, body: JSON.stringify(body) }), corrected = (await totals()).corrected
+    assert.equal((await mark({ chatId, kind: "handoff", example: "" }, other)).status, 403)
+    assert.equal((await mark({ chatId, kind: "handoff", example: "sou o Rui" })).status, 409)
+    assert.equal((await mark({ chatId, kind: "handoff", example: "" })).status, 200); assert.equal((await mark({ chatId, kind: "handoff", example: "" })).status, 409, "said twice is one")
+    assert.deepEqual((await kinds())[0], ["marked", "agent", "handoff"]); assert.equal((await totals()).corrected, corrected, "nobody changed an order"); assert.deepEqual(await examples(), [])
+    await db.waCorrection.deleteMany({ where: { sent: "marked" } })
     assert.equal((await review({ id: 999_999, verdict: "other", example: "" })).status, 409)
+  })
+
+  await t.test("questions, waits and unconfirmed summaries are counted from what happened", async () => {
+    const more = async () => sumMore((await performance(7)).days)!, before = await more()
+    assert.equal(before.orders, (await totals()).orders); assert.ok(before.replySeconds >= 0)
+    assert.equal(before.teamWaits.reduce((a, b) => a + b, 0) + before.untouched, 1, "two allergy messages of one customer are one wait")
+    await again(ana)
+    const script = w.state.script
+    w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+    await w.say("um x-tudo"); await w.say("retirada")
+    const summary = await w.say("pix")
+    assert.equal((await more()).questions, before.questions, "no order yet")
+    await db.waQuote.updateMany({ where: { state: "open" }, data: { expiresAt: new Date(Date.now() - 1000) } })
+    assert.equal((await more()).unconfirmed, before.unconfirmed + 1)
+    await w.say(codeOf(await w.say(codeOf(summary))))
+    const after = await more(); assert.equal(after.unconfirmed, before.unconfirmed, "it became an order"); assert.equal(after.questions, before.questions + 2, "how it goes and how it is paid")
+    w.state.script = script
+    assert.deepEqual([middle([0, 0]), middle([3, 1, 1]), middle([1, 1, 4])], [null, 0, 2])
+    const line = (name: string, quantity = 1, changes = {}) => ({ name, quantity, changes }), order = (...lines: ReturnType<typeof line>[]) => ({ lines, type: null, method: null })
+    for (const [a, b, kind] of [[order(line("A")), order(line("B")), "product"], [order(line("A")), order(line("A", 2)), "quantity"], [order(line("A")), order(line("A", 1, { "-X": "remove" })), "removal"], [order(line("A")), order(line("A", 1, { "+X": "1" })), "detail"], [order(line("P", 1, { "1ª metade": "a" })), order(line("P", 1, { "1ª metade": "b" })), "pizza"]] as const) assert.equal(kindOf(a, b, ["items"]), kind)
+    assert.equal(kindOf(order(), order(), ["address"]), "address")
   })
 
   await t.test("a day that ended keeps its figures when the conversations go", async () => {

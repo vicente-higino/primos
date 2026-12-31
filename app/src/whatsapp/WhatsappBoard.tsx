@@ -21,9 +21,10 @@ import AgentClosed from "./AgentClosed"
 import { at, nameOf, phoneText, timeOf } from "./labels"
 import { useRoom } from "./useRoom"
 import WhatsappList, { Filters, Wait } from "./WhatsappList"
-import { ChatAlerts, Messages, type SentEntry } from "./WhatsappMessages"
+import { ChatAlerts, DraftReading, Messages, type SentEntry } from "./WhatsappMessages"
 import WhatsappOrder from "./WhatsappOrder"
 import WhatsappPerformance from "./WhatsappPerformance"
+import WhatsappMistake from "./WhatsappMistake"
 import WhatsappTexts from "./WhatsappTexts"
 import { ReadyAnswers } from "./ReadyAnswers"
 import type { Ready } from "./answers"
@@ -91,7 +92,7 @@ function Status({ health, access, call }: { health: WhatsappHealth; access: Acce
 }
 
 function Thread({ id, health, agents, access, call, refresh, back, order, beside, setBeside, typed, edits, seen, next, show }: { /** Who waits longest besides this one. */ next?: ChatRow; show: (id: number) => void; id: number; health: WhatsappHealth; agents: string[]; access: Access; call: Call; refresh: number; back: () => void; order: ShowOrder; beside: boolean; setBeside: (shown: boolean) => void; typed: Typed; edits: Edits; /** Tells the list how the conversation is now. */ seen: (chat: ChatRow) => void }) {
-  const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setText] = useState(() => typed.get(id)?.body ?? ""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | SentEntry>(), [interrupt, setInterrupt] = useState<Interrupt>()
+  const { orders, staff, clock, menu } = useLive(), [before, setBefore] = useState(""), [body, setText] = useState(() => typed.get(id)?.body ?? ""), [login, setLogin] = useState(""), [said, setSaid] = useState(""), [ask, setAsk] = useState<"erase" | "mute" | "order" | "mistake" | SentEntry>(), [interrupt, setInterrupt] = useState<Interrupt>()
   const [profile, setProfile] = useState(false), [editing, setEditing] = useState<{ chat: ChatView; previous?: RestaurantOrder; chosen?: ChatPlace }>()
   const [person, setPerson] = useState<{ customer?: Customer; shared: boolean; start?: "edit" }>()
   const [opened, setOpened] = useState<{ id: string; number: string }>()
@@ -233,6 +234,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
           </div>}
           {may && !chat.muted && !health.demo && <div className="grid gap-1"><strong>Fornecedor, família ou outro contato</strong>
             <Button variant="outlined" className="justify-self-start" disabled={call.blocked} onClick={() => { call.setError(""); setAsk("mute") }}>Nunca atender este contato</Button></div>}
+          {access["messaging.automate"] && !chat.muted && !health.demo && <Button variant="outlined" className="justify-self-start" disabled={call.blocked} onClick={() => { call.setError(""); setAsk("mistake") }}>Apontar erro do atendente</Button>}
           <div className="grid gap-1"><strong>Registro de atendimento</strong>
             <ol className="m-0 pl-5 text-sm [overflow-wrap:anywhere]">{chat.audit.map(a => <li key={a.id}>{at(a.at)} · {a.actor} · {a.action}</li>)}</ol></div>
           {access["customers.consent"] && access["messaging.reply"] && !health.demo && <Button color="error" className="mt-3 justify-self-start" disabled={call.blocked} onClick={() => setAsk("erase")}>Apagar conversa</Button>}
@@ -262,6 +264,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
             <div className="flex flex-wrap items-center gap-x-2"><strong>{chat.quote ? "Aguardando confirmação" : "Rascunho"}</strong><span>{draftPrice(chat, menu)}</span>{chat.quote && <span className="text-warning">até {timeOf(chat.quote.expiresAt)}</span>}</div>
             {chat.quote || chat.cart.length > 1 ? <details><summary className="flex min-h-12 cursor-pointer touch-manipulation items-center gap-2 text-ink"><span className="min-w-0 truncate">{chat.cart.join(" · ")}</span><span className="shrink-0 font-semibold text-ok underline">Ver resumo</span></summary><p className="mt-0 whitespace-pre-wrap">{chat.quote?.text ?? chat.cart.join("\n")}</p></details>
               : <div className="truncate">{chat.cart[0]}</div>}
+            <DraftReading reading={chat.reading} />
           </div>}
           {canEdit && <Button className="ml-auto shrink-0" variant="outlined" disabled={blocked} onClick={() => void edit()}>{chat.cart.length ? "Corrigir pedido" : "Montar pedido"}</Button>}
         </div>}
@@ -305,6 +308,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
         <Submit busy={call.busy} disabled={call.blocked} error={call.error} back={() => setAsk(undefined)}>Nunca atender</Submit>
       </form>
     </Dialog>}
+    {ask === "mistake" && <WhatsappMistake chatId={chat.id} close={() => setAsk(undefined)} done={() => { setAsk(undefined); setSaid("Erro anotado em Desempenho."); call.refresh() }} />}
     {picking && ready && <ReadyAnswers answers={ready} asked={chat.entries.findLast(e => e.from === "customer")?.body ?? ""} room={1000 - (body.trim() ? body.trimEnd().length + 1 : 0)} close={() => setPicking(false)}
       choose={text => { setBody(body.trim() ? body.trimEnd() + "\n" + text : text); setPicking(false); requestAnimationFrame(() => composer.current?.querySelector<HTMLTextAreaElement>("textarea:not([aria-hidden])")?.focus()) }} />}
     {interrupt && paying && <Dialog title="Interromper o pagamento?" busy={call.busy} close={() => setInterrupt(undefined)}>
@@ -320,7 +324,7 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
       setUndo(discarded !== undefined ? { ...editing.chat.draft, send: "draft", chatId: id, version: discarded + 1 } : undefined)
       setEditing(undefined); setAsk(undefined); setProfile(false); setSaid(message); call.refresh()
     }} />}
-    {ask && ask !== "erase" && ask !== "mute" && ask !== "order" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
+    {ask && typeof ask === "object" && <Dialog title="Enviar esta mensagem de novo?" busy={call.busy} close={() => setAsk(undefined)}>
       <form onSubmit={event => { event.preventDefault(); void call.command({ action: "resend", chatId: chat.id, outboundId: ask.outboundId }).then(ok => { if (ok) setAsk(undefined) }) }}>
         <p>Confira antes no celular do restaurante. Se a mensagem estiver lá, o cliente vai receber duas.</p>
         <p className="rounded-md border border-solid border-rule p-3 whitespace-pre-wrap">{ask.body}</p>

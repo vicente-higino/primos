@@ -556,6 +556,9 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (picked_ === "0") return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
     if (picked_) { if (picked_ === "2") cart.lines = lines; cart.seen = signature(cart.lines, (await shelf.sale()).products); return go(cart) }
   }
+  // The next reading, and the next change, say these again.
+  delete cart.alone
+  delete cart.was
   for (const choice of tapped) await tap(cart, choice, shelf)
   if (pin) { cart.point = { lat: pin.latitude!, lng: pin.longitude! }; cart.pin = "said"; delete cart.near; cart.type = "Delivery"; if (!text) return go(cart) }
   if (!text) return go(cart)
@@ -924,7 +927,7 @@ class Changed extends Error {}
 /** Shows the order with its own buttons. The ones of any earlier summary stop confirming in the same transaction. */
 export async function offer(tx: Tx, config: Pick<LiveConfig, "mode">, chat: WaChat, cart: LiveCart, priced: Priced, now: number, lead = "") {
   await voidQuotes(tx, chat.id)
-  const quote = await tx.waQuote.create({ data: { id: priced.order.id, chatId: chat.id, cart: { ...cart, kept: undefined, last: undefined } as unknown as Prisma.InputJsonValue, summary: priced.summary, totalCents: priced.totalCents,
+  const quote = await tx.waQuote.create({ data: { id: priced.order.id, chatId: chat.id, cart: { ...cart, kept: undefined, last: undefined, was: undefined, alone: undefined } as unknown as Prisma.InputJsonValue, summary: priced.summary, totalCents: priced.totalCents,
     expiresAt: new Date(now + quoteLife), createdAt: new Date(now) } })
   await say(tx, config, chat, { kind: "agent", key: "quote:" + quote.id, choices: taps.confirm(quote.id, !!priced.ahead), body: (lead ? lead + "\n\n" : "") + words.review(priced.summary) }, now)
 }
@@ -1016,13 +1019,16 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         await voidQuotes(tx, chat.id)
         const lead = [outcome.lead, await dropOut(tx, cart)].filter(Boolean).join("\n") || undefined
         const step = answer ?? await nextStep(tx, chat, cart, now, place)
+        const { products } = await sale(tx), old = cartOf(chat), moved = old.lines.length > 0 && signature(cart.lines, products) !== signature(old.lines, products)
+        // What it was, so whoever approves the answer sees at once what the last message changed.
+        if (moved) cart.was = old.lines
         if (!("body" in step)) {
           delete cart.asked
           await set({ cart: json(cart), misses: 0 })
           await offer(tx, config, chat, cart, step, now, lead)
           return "answered"
         }
-        const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && JSON.stringify({ ...cart, asked: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0 })
+        const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && !moved && JSON.stringify({ ...cart, asked: 0, was: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0, was: 0 })
         // Something was told before the question, so the message was understood.
         const misses = same && !lead ? chat.misses + 1 : 0
         cart.asked = step.asked
@@ -1030,7 +1036,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         if (step.hand || misses >= patience) { await pauseChat(tx, config, chat, step.hand ?? "O atendente não entendeu o cliente", step.hand ? step.body : words.lost, now); await leaveOpen(tx, chat.id, cart, messages); return "handed" }
         const key = cart.review ? "check:" + cart.review.checks[0].id + ":" + randomUUID() : cart.before && answer && (answer.asked === "choice" || answer.body === words.quantity) ? "doubt:" + randomUUID() : undefined
         // The same question again, after a change: what is in the order now is shown first, so nobody wonders whether it was read.
-        const { products } = await sale(tx), old = cartOf(chat), noted = !answer && !lead && !!step.asked && step.asked === asked && old.lines.length > 0 && cart.lines.length > 0 && cart.lines.length <= 6 && signature(cart.lines, products) !== signature(old.lines, products)
+        const noted = moved && !answer && !lead && !!step.asked && step.asked === asked && cart.lines.length > 0 && cart.lines.length <= 6
         await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : noted ? words.noted(cart.lines.map(l => brief(l, products))) + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }

@@ -3,6 +3,7 @@ import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
+import { conversation } from "../server/messaging/live/view.ts"
 import { another } from "../server/messaging/live/second.ts"
 import { halfKeys } from "../src/recipes.ts"
 import { audit, isolated } from "./operations.ts"
@@ -58,7 +59,17 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
   await t.test("without an answer of the model the summary goes on", async () => {
     await fresh()
     state.second = () => null
-    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/); assert.equal(state.seconds, 1)
+    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/); assert.equal(state.seconds, 1, "refused for good, it is not asked again")
+    // Whoever supervises knows that nobody checked this one, until it is read again.
+    const alone = async () => (await conversation((await w.chat()).id, true))!.reading.alone
+    assert.equal(await alone(), true)
+    state.second = () => read(["X-tudo"], ["Guaravita"]); state.script = (_, at) => ({ edits: [item(at("Guaravita"))] })
+    assert.match(await w.say("e uma guaravita"), /Confira o seu pedido/); assert.equal(await alone(), false)
+    await fresh()
+    // One that cannot be used is asked for once more.
+    let tries = 0
+    state.second = () => read([tries++ ? "X-tudo" : "X-salada"])
+    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/); assert.equal(state.seconds, 2); assert.equal(await alone(), false)
     await fresh()
     // A name that is not on the menu proves nothing against the order.
     state.second = () => read(["X-salada"])

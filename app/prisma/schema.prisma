@@ -3182,11 +3182,13 @@ model WaCorrection {
   before     Json
   after      Json
   changed    String[]
-  /// customer or kitchen. Empty while it is only a draft.
+  /// customer or kitchen. Empty while it is only a draft, and marked when a manager pointed at a mistake in a conversation.
   sent       String    @default("")
   sentAt     DateTime? @db.Timestamptz(3)
   /// agent, customer or other, once a manager looked.
   verdict    String    @default("")
+  /// Of a mistake of the agent: product, quantity, removal and the others of mistakeKinds.
+  kind       String    @default("")
   reviewedBy String    @default("")
   /// Written by the manager without anybody's data, for the tests.
   example    String    @default("")

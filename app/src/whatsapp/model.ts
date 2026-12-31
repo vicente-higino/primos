@@ -42,7 +42,7 @@ export type ChatRow = {
 }
 export type Entry = { id: string; at: string; body: string } & (
   | { from: "customer" | "phone"; location?: { lat: number; lng: number } }
-  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Whoever approves it may write it another way. */ mayEdit?: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
+  | { from: "agent" | "staff"; outboundId: number; state: OutboundState; problem: string; actor: string; canResolve: boolean; /** Whoever approves it may write it another way. */ mayEdit?: boolean; /** The customer wrote after it, and the agent has not read that yet. It cannot be approved. */ late?: boolean; /** Buttons the customer sees under it. */ buttons?: string[] })
 /** An order of a chat as the team edits it. Products and options are checked again on the server. */
 export type OrderLine = { id: string; productId: string; name: string; quantity: number; changes: Record<string, string>; notes?: string }
 export type OrderPlace = { street: string; number: string; complement: string; district: string; reference: string; city: string }
@@ -61,8 +61,16 @@ export type ChatProfile = {
 export type OrderMethod = { id: string; name: string; cash: boolean; ahead: boolean; types: ("Delivery" | "Pickup")[] }
 /** Something the customer wrote that matters to whoever serves them, by its reason and in their own words. */
 export type ChatAlert = { reason: string; messages: { text: string; at: string }[] }
+/** Beside the draft, for whoever supervises. Lines as the customer would read them. */
+export type Reading = {
+  /** What the customer's last message put in the order, and what it took out. */ added: string[]; gone: string[]
+  /** What is still to be told before a summary. */ missing: string[]
+  /** What the agent is asking about, or could not read. */ doubt: string | null
+  /** The two readings of the whole conversation, when they are not the same order. */ pair: [string[], string[]] | null
+  /** The conversation could not be read a second time, so nobody checked the summary. */ alone: boolean
+}
 export type ChatView = ChatRow & {
-  alerts: ChatAlert[]
+  alerts: ChatAlert[]; reading: Reading
   draft: OrderDraft; methods: OrderMethod[]
   /** Until when free text may be sent, or null when it may not. */
   openUntil: string | null
@@ -129,12 +137,39 @@ export type DayFigures = {
   chats: number; orders: number; /** Made without anybody of the team in the conversation. */ alone: number; canceled: number
   /** Conversations handed over, by reason. */ handoffs: Record<string, number>; corrected: number
   /** Answers by how long they took, as in replyLimits. */ replies: number[]; calls: number; microUsd: number
+  /** Counted since 2026-12-31. A day closed before has none, and is left out of these figures. */ more?: MoreFigures
 }
 export const noFigures: DayFigures = { chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [...replyLimits.map(() => 0), 0], calls: 0, microUsd: 0 }
+export type MoreFigures = {
+  /** Every counted answer together, for the average. */ replySeconds: number
+  /** Conversations handed over, by how long until somebody of the team did something, as in teamLimits, and those nobody took up. */ teamWaits: number[]; teamSeconds: number; untouched: number
+  /** Questions of the agent before each order, and the same question twice in a row. */ questions: number; repeated: number
+  /** Conversations with a summary nobody confirmed, and no order or person after it. */ unconfirmed: number
+  /** Sendings without a confirmation, or not delivered. */ unsure: number
+}
+export const noMore: MoreFigures = { replySeconds: 0, teamWaits: [0, 0, 0, 0, 0], teamSeconds: 0, untouched: 0, questions: 0, repeated: 0, unconfirmed: 0, unsure: 0 }
+/** Minutes that end each group of waits for the team. */
+export const teamLimits = [2, 5, 15, 60] as const
+/** What a manager may say a mistake of the agent was. */
+export const mistakeKinds = { product: "Item errado", quantity: "Quantidade", detail: "Adicional ou opção", removal: "Ingrediente tirado", pizza: "Pizza", type: "Entrega ou retirada", method: "Pagamento", address: "Endereço", question: "Pergunta à toa", handoff: "Chamou a equipe à toa", other: "Outro" } as const
+export type MistakeKind = keyof typeof mistakeKinds
+/** The kinds that say something of the order. The others have no order to compare in the tests. */
+export const orderKinds: MistakeKind[] = ["product", "quantity", "detail", "removal", "pizza", "type", "method"]
+/** A first guess, from what the team changed. The manager says what it was. */
+export function kindOf(before: Snapshot, after: Snapshot, changed: string[]): MistakeKind {
+  const units = (s: Snapshot) => s.lines.reduce((all, l) => all.set(l.name, (all.get(l.name) ?? 0) + l.quantity), new Map<string, number>()), a = units(before), b = units(after)
+  if (changed.includes("items")) {
+    if ([...a.keys()].sort().join() !== [...b.keys()].sort().join()) return "product"
+    if ([...a].some(([name, n]) => b.get(name) !== n)) return "quantity"
+    const keys = (s: Snapshot, test: (key: string) => boolean) => s.lines.flatMap(l => Array.from({ length: l.quantity }, () => l.name + Object.entries(l.changes).filter(([k]) => test(k)).map(e => e.join("=")).sort().join())).sort().join("|"), differ = (test: (key: string) => boolean) => keys(before, test) !== keys(after, test)
+    return differ(k => /metade/.test(k)) ? "pizza" : differ(k => k.startsWith("-")) ? "removal" : "detail"
+  }
+  return changed.includes("type") ? "type" : changed.includes("method") ? "method" : changed.includes("address") ? "address" : "other"
+}
 export type Snapshot = { lines: { name: string; quantity: number; changes: Record<string, string> }[]; type: "Delivery" | "Pickup" | null; method: string | null }
 export const verdicts = { agent: "Erro do atendente", customer: "Cliente mudou", other: "Outro motivo" } as const
 export type Verdict = keyof typeof verdicts
-export type Correction = { id: number; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen"; before: Snapshot; after: Snapshot; changed: string[]; verdict: Verdict | null; example: string }
+export type Correction = { id: number; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Snapshot; after: Snapshot; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
 export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
 export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }
 /** A line of a draft, as the team reads it. */
@@ -142,6 +177,20 @@ export const lineText = ({ name, quantity, changes }: Snapshot["lines"][number],
 /** The days together. */
 export const sumFigures = (days: DayFigures[]): DayFigures => days.reduce((sum, d) => ({ chats: sum.chats + d.chats, orders: sum.orders + d.orders, alone: sum.alone + d.alone, canceled: sum.canceled + d.canceled, corrected: sum.corrected + d.corrected, calls: sum.calls + d.calls, microUsd: sum.microUsd + d.microUsd,
   handoffs: Object.entries(d.handoffs).reduce((all, [reason, n]) => ({ ...all, [reason]: (all[reason] ?? 0) + n }), sum.handoffs), replies: sum.replies.map((n, i) => n + (d.replies[i] ?? 0)) }), noFigures)
+/** The later figures, only of the days that have them, with what they are a share of. Null when none has. */
+export function sumMore(days: DayFigures[]): (MoreFigures & { orders: number; answers: number }) | null {
+  const own = days.filter(d => d.more)
+  if (!own.length) return null
+  const add = (a: number[], b: number[]) => a.map((n, i) => n + (b[i] ?? 0))
+  return own.reduce((sum, d) => ({ orders: sum.orders + d.orders, answers: sum.answers + d.replies.reduce((a, b) => a + b, 0), replySeconds: sum.replySeconds + d.more!.replySeconds, teamWaits: add(sum.teamWaits, d.more!.teamWaits), teamSeconds: sum.teamSeconds + d.more!.teamSeconds, untouched: sum.untouched + d.more!.untouched,
+    questions: sum.questions + d.more!.questions, repeated: sum.repeated + d.more!.repeated, unconfirmed: sum.unconfirmed + d.more!.unconfirmed, unsure: sum.unsure + d.more!.unsure }), { ...noMore, orders: 0, answers: 0 })
+}
+/** The group where the middle one falls, from 0. Null when there is nothing. */
+export function middle(groups: number[]): number | null {
+  const all = groups.reduce((a, b) => a + b, 0)
+  let seen = 0
+  return all ? groups.findIndex(n => (seen += n) * 2 >= all) : null
+}
 
 export type WhatsappCommand = { chatId: number } & (
   | { action: "take" | "mute"; version: number; endPayment?: true }

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { chatFilters, type ChatFilter, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
+import { chatFilters, mistakeKinds, type ChatFilter, type MistakeKind, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
 import { limits, type AnswerCommand } from "../../src/whatsapp/answers.ts"
 import { textKeys } from "../../src/whatsapp/messages.ts"
 import { ordersChanged } from "../live.ts"
@@ -9,7 +9,7 @@ import { correct } from "../messaging/live/correct.ts"
 import { answersView, readyAnswers, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
 import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
-import { examples, performance, reviewCorrection } from "../messaging/live/performance.ts"
+import { examples, markMistake, performance, reviewCorrection } from "../messaging/live/performance.ts"
 import { loadTexts, saveText } from "../messaging/live/texts.ts"
 import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
@@ -39,6 +39,7 @@ const written = (max: number) => z.string().max(max).refine(s => Buffer.from(s).
 /** Loose here: what is wrong with an answer is said by its own rules. */
 const answer: z.ZodType<AnswerCommand> = z.strictObject({ id: z.uuid(), title: written(200), phrases: z.array(written(200)).max(limits.phrases * 2), text: written(2000), active: z.boolean(), seen: z.number().int().min(0).max(2_147_483_647) })
 
+const mistake = z.enum(Object.keys(mistakeKinds) as [MistakeKind, ...MistakeKind[]])
 const filter = z.enum(Object.keys(chatFilters) as [ChatFilter, ...ChatFilter[]]).default("all")
 /** Where a page ended, as `next` says it: a moment and a chat. */
 const after = z.string().regex(/^\d{1,15}\.\d{1,10}$/).transform(text => { const [at, id] = text.split(".").map(Number); return { at: new Date(at), id } }).refine(({ id }) => key.safeParse(id).success).optional()
@@ -79,7 +80,15 @@ export function registerWhatsapp(app: Api, demo: boolean) {
   app.post("/api/whatsapp/correction", async c => {
     const { actor, access } = inboxAccess(c)
     if (demo || !access["messaging.automate"]) forbidden()
-    await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), kind: mistake.optional(), example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    return c.json({ ok: true })
+  })
+  // Only whoever controls the agent says that something was its mistake.
+  app.post("/api/whatsapp/mistake", async c => {
+    const { actor, access } = inboxAccess(c)
+    if (demo || !access["messaging.automate"]) forbidden()
+    await markMistake(parse(z.strictObject({ ...chat, kind: mistake, example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    ordersChanged()
     return c.json({ ok: true })
   })
   // What the agent says, for whoever controls it. A demonstration only shows it.

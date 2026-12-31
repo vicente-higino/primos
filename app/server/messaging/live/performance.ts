@@ -1,13 +1,13 @@
 import type { Prisma, WaChat } from "../../../generated/prisma/client.ts"
 import { shiftDay } from "../../../src/analysis.ts"
 import { normalize } from "../../../src/search.ts"
-import { noFigures, replyLimits, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
+import { kindOf, mistakeKinds, noFigures, orderKinds, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { InputError } from "../../http/context.ts"
 import { financialDate } from "../../../src/finance.ts"
 import type { Tx } from "../../stock.ts"
 import { cartOf, type LiveCart } from "./cart.ts"
-import { conflict, corrected, reasons } from "./inbox.ts"
+import { conflict, corrected, left, lockChat, note, reasons } from "./inbox.ts"
 import { agentActor } from "./payments.ts"
 
 /** The day of the restaurant, which starts three hours after the one of UTC. */
@@ -15,7 +15,44 @@ const range = (day: string) => ({ from: new Date(day + "T03:00:00.000Z"), to: ne
 /** Somebody of the team stepped in by themselves, or the customer left. Nobody was handed over. */
 const notHanded: string[] = [reasons.takeover, corrected, reasons.withdrawn, "Número fora dos atendidos"]
 /** What the team does without touching what the agent understood. */
-const harmless = ["Aprovou a resposta", "Conferiu no celular", "Enviou de novo"]
+const harmless = ["Apontou um erro", "Aprovou a resposta", "Conferiu no celular", "Enviou de novo"]
+
+const sent = left.in
+/** Figures added on 2026-12-31. Each is counted from what was recorded, and never from what the agent thinks of itself. */
+async function moreOf(from: Date, to: Date, seconds: number[]): Promise<MoreFigures> {
+  const agent = agentActor.actor
+  // From being handed over to the first thing the team did: an answer, also on the phone, or taking, passing on or settling it.
+  const waits = await db.$queryRaw<{ chatId: number; action: string; start: Date; end: Date | null }[]>`SELECT a."chatId", a.action, a."createdAt" AS start, n.at AS "end" FROM "WaAudit" a
+    LEFT JOIN LATERAL (SELECT min(x.at) AS at FROM (
+      SELECT m."createdAt" AS at FROM "WaMessage" m WHERE m."chatId" = a."chatId" AND m.origin = 'phone' AND m."createdAt" > a."createdAt"
+      UNION ALL SELECT o."createdAt" FROM "WaOutbound" o WHERE o."chatId" = a."chatId" AND o.kind = 'staff' AND o."createdAt" > a."createdAt"
+      UNION ALL SELECT t."createdAt" FROM "WaAudit" t WHERE t."chatId" = a."chatId" AND t.actor NOT IN (${agent}, 'Cliente') AND t."createdAt" > a."createdAt") x) n ON true
+    WHERE a.actor = ${agent} AND a.action LIKE 'Pausado · %' AND a."createdAt" >= ${from} AND a."createdAt" < ${to} ORDER BY a.id`
+  const teamWaits = [...teamLimits.map(() => 0), 0], counted = new Set<string>()
+  let teamSeconds = 0, untouched = 0
+  for (const { chatId, action, start, end } of waits) {
+    // Another reason while they already waited is the same wait.
+    const key = chatId + "." + (end ? +end : "")
+    if (notHanded.includes(action.slice(10)) || counted.has(key)) continue
+    counted.add(key)
+    if (!end) { untouched++; continue }
+    const took = (+end - +start) / 1000, at = teamLimits.findIndex(limit => took <= limit * 60)
+    teamSeconds += took; teamWaits[at < 0 ? teamLimits.length : at]++
+  }
+  // Every question but the summary, since the order before or in the three hours before this one.
+  const [{ questions }] = await db.$queryRaw<{ questions: number }[]>`SELECT count(*)::int AS questions FROM "Order" o JOIN "WaQuote" q ON q."orderId" = o.id JOIN "WaOutbound" s ON s."chatId" = q."chatId"
+    WHERE o."createdAt" >= ${from} AND o."createdAt" < ${to} AND s.kind = 'agent' AND s.state = ANY(${sent}) AND s.body LIKE '%?%' AND s.key NOT LIKE 'primos:quote:%' AND s."createdAt" < o."createdAt" AND s."createdAt" > o."createdAt" - interval '3 hours'
+      AND s."createdAt" > COALESCE((SELECT max(b."createdAt") FROM "Order" b JOIN "WaQuote" p ON p."orderId" = b.id WHERE p."chatId" = q."chatId" AND b."createdAt" < o."createdAt"), '-infinity')`
+  const [{ repeated }] = await db.$queryRaw<{ repeated: number }[]>`SELECT count(*)::int AS repeated FROM (SELECT body, "createdAt", lag(body) OVER w AS before, lag("createdAt") OVER w AS "beforeAt" FROM "WaOutbound"
+      WHERE kind = 'agent' AND state = ANY(${sent}) AND "createdAt" >= ${new Date(+from - 1_800_000)} AND "createdAt" < ${to} WINDOW w AS (PARTITION BY "chatId" ORDER BY id)) s
+    WHERE body = before AND body LIKE '%?%' AND "createdAt" - "beforeAt" < interval '30 minutes' AND "createdAt" >= ${from}`
+  // Nobody knows why they stopped, so this is never called a lost sale.
+  const [{ unconfirmed }] = await db.$queryRaw<{ unconfirmed: number }[]>`SELECT count(DISTINCT q."chatId")::int AS unconfirmed FROM "WaQuote" q WHERE q."createdAt" >= ${from} AND q."createdAt" < ${to} AND q."expiresAt" < now()
+    AND NOT EXISTS (SELECT FROM "Order" o JOIN "WaQuote" p ON p."orderId" = o.id WHERE p."chatId" = q."chatId" AND o."createdAt" BETWEEN q."createdAt" AND q."createdAt" + interval '3 hours')
+    AND NOT EXISTS (SELECT FROM "WaAudit" a WHERE a."chatId" = q."chatId" AND a."createdAt" BETWEEN q."createdAt" AND q."createdAt" + interval '3 hours' AND (a.actor NOT IN (${agent}, 'Cliente') AND NOT a.action LIKE ANY(${harmless.map(h => h + "%")}) OR a.action LIKE 'Pausado · %'))`
+  return { replySeconds: Math.round(seconds.reduce((a, b) => a + b, 0)), teamWaits, teamSeconds: Math.round(teamSeconds), untouched, questions, repeated, unconfirmed,
+    unsure: await db.waOutbound.count({ where: { state: { in: ["uncertain", "failed"] }, createdAt: { gte: from, lt: to } } }) }
+}
 
 /** What happened on one day, by the time each thing happened. */
 async function figuresOf(day: string): Promise<DayFigures> {
@@ -41,7 +78,7 @@ async function figuresOf(day: string): Promise<DayFigures> {
   const replies = [...replyLimits.map(() => 0), 0]
   for (const { seconds } of waits) { const at = replyLimits.findIndex(limit => seconds <= limit); replies[at < 0 ? replyLimits.length : at]++ }
   const spent = await db.waUsage.aggregate({ where: { createdAt: { gte: from, lt: to } }, _count: true, _sum: { microUsd: true } })
-  return { chats, orders: made.orders, alone: made.alone, canceled, handoffs, corrected: await db.waCorrection.count({ where: { sentAt: { gte: from, lt: to } } }), replies, calls: spent._count, microUsd: spent._sum.microUsd ?? 0 }
+  return { chats, orders: made.orders, alone: made.alone, canceled, handoffs, corrected: await db.waCorrection.count({ where: { sent: { not: "marked" }, sentAt: { gte: from, lt: to } } }), more: await moreOf(from, to, waits.map(w => w.seconds)), replies, calls: spent._count, microUsd: spent._sum.microUsd ?? 0 }
 }
 
 /**
@@ -64,9 +101,11 @@ export async function performance(days: number, now = Date.now()): Promise<Perfo
   const saved = await db.waDay.findMany({ where: { day: { gte: from, lt: today } }, orderBy: { day: "asc" } })
   const rows = await db.waCorrection.findMany({ where: { sentAt: { gte: since } }, orderBy: { sentAt: "desc" }, take: 200 })
   return { days: [...saved.map(d => ({ day: d.day, ...noFigures, ...d.figures as Partial<DayFigures> })), { day: today, ...await figuresOf(today) }],
-    corrections: rows.map((r): Correction => ({ id: r.id, chatId: r.chatId, at: r.sentAt!.toISOString(), actor: r.actor, sent: r.sent === "kitchen" ? "kitchen" : "customer", before: r.before as Snapshot, after: r.after as Snapshot, changed: r.changed, verdict: (r.verdict || null) as Verdict | null, example: r.example })),
-    examples: await db.waCorrection.count({ where: { verdict: "agent", example: { not: "" } } }) }
+    corrections: rows.map((r): Correction => ({ id: r.id, chatId: r.chatId, at: r.sentAt!.toISOString(), actor: r.actor, sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: r.before as Snapshot, after: r.after as Snapshot, changed: r.changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(r.before as Snapshot, r.after as Snapshot, r.changed), example: r.example })),
+    examples: await db.waCorrection.count({ where: usable }) }
 }
+/** A mistake of the order itself, with a request somebody rewrote. A question or a handoff has no order to compare. */
+const usable = { verdict: "agent", example: { not: "" }, sent: { not: "marked" }, kind: { in: ["", ...orderKinds] } } satisfies Prisma.WaCorrectionWhereInput
 
 /** What of a draft may be kept: never a name, an address or what was written by hand. */
 async function snapshot(tx: Tx, cart: LiveCart): Promise<Snapshot> {
@@ -114,16 +153,32 @@ export function personal(text: string, chat: Pick<WaChat, "name" | "phone" | "ca
   return [...telling(chat.name), ...telling(address?.street ?? "")].some(w => words.has(w))
 }
 
-export async function reviewCorrection({ id, verdict, example }: { id: number; verdict: Verdict; example: string }, actor: string) {
+export async function reviewCorrection({ id, verdict, kind, example }: { id: number; verdict: Verdict; kind?: MistakeKind; example: string }, actor: string) {
   const row = await db.waCorrection.findFirst({ where: { id, sentAt: { not: null } }, include: { chat: { select: { name: true, phone: true, cart: true } } } }) ?? conflict("Esta correção não existe mais.")
   const text = verdict === "agent" ? example.trim() : ""
   if (text && personal(text, row.chat)) throw new InputError("Tire nome, telefone e endereço do exemplo. Se precisar de um endereço, use Rua Teste.", 409)
-  await db.waCorrection.update({ where: { id }, data: { verdict, example: text, reviewedBy: actor } })
+  const said = verdict === "agent" ? kind ?? kindOf(row.before as Snapshot, row.after as Snapshot, row.changed) : ""
+  await db.waCorrection.update({ where: { id }, data: { verdict, kind: said, example: text, reviewedBy: actor } })
+}
+
+/** A mistake that left no correction behind, such as a question for nothing or a person called for nothing. Said by a manager, looking at the conversation. */
+export async function markMistake({ chatId, kind, example }: { chatId: number; kind: MistakeKind; example: string }, actor: string, now = Date.now()) {
+  await db.$transaction(async tx => {
+    const chat = await lockChat(tx, chatId) ?? conflict()
+    if (chat.mutedAt) conflict("O atendente nunca responde este contato.")
+    const text = example.trim()
+    if (text && personal(text, chat)) throw new InputError("Tire nome, telefone e endereço do exemplo. Se precisar de um endereço, use Rua Teste.", 409)
+    // The same thing said twice is one mistake.
+    if (await tx.waCorrection.count({ where: { chatId, sent: "marked", kind, sentAt: { gt: new Date(now - 3_600_000) } } })) conflict("Este erro já foi apontado nesta conversa.")
+    const seen = await snapshot(tx, cartOf(chat)) as unknown as Prisma.InputJsonValue
+    await tx.waCorrection.create({ data: { chatId, actor, before: seen, after: seen, changed: [], sent: "marked", sentAt: new Date(now), createdAt: new Date(now), verdict: "agent", kind, example: text, reviewedBy: actor } })
+    await note(tx, chatId, actor, "Apontou um erro do atendente · " + mistakeKinds[kind])
+  })
 }
 
 const lineOf = (l: Snapshot["lines"][number]) => [l.quantity + " " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v)].join(" ")
 /** For tests/whatsapp-learned.json. Only what a manager rewrote and called a mistake of the agent. */
 export async function examples() {
-  const rows = await db.waCorrection.findMany({ where: { verdict: "agent", example: { not: "" } }, orderBy: { id: "asc" } })
+  const rows = await db.waCorrection.findMany({ where: usable, orderBy: { id: "asc" } })
   return rows.map(r => { const after = r.after as Snapshot, before = r.before as Snapshot; return { id: r.id, say: r.example, items: after.lines.map(lineOf), type: after.type, was: before.lines.map(lineOf) } })
 }

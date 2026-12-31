@@ -1,8 +1,9 @@
+import type { ReactNode } from "react"
 import Button from "@mui/material/Button"
 import type { Access } from "../permissions"
 import { dayOf, timeOf } from "./labels"
 import { WhoIcon } from "./WhatsappWho"
-import { allergyReason, outboundStates, type ChatAlert, type Entry, type OutboundState, type WhatsappCommand } from "./model"
+import { allergyReason, outboundStates, type ChatAlert, type Entry, type OutboundState, type Reading, type WhatsappCommand } from "./model"
 
 export type SentEntry = Entry & { from: "agent" | "staff" }
 /** What can be done about a message. Without it, the conversation is only read. */
@@ -18,9 +19,10 @@ function Bubble({ entry, first, actions }: { entry: Entry; /** Of whoever wrote 
     {sent?.buttons && <ul aria-label="Botões da mensagem" className="m-0 flex list-none flex-wrap gap-1.5 p-0">{sent.buttons.map(title => <li key={title} className="rounded-md border border-solid border-rule bg-white px-2 py-1 text-sm">{title}</li>)}</ul>}
     {"location" in entry && entry.location && <a className="inline-flex min-h-12 items-center font-semibold text-ok underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${entry.location.lat},${entry.location.lng}`}>Abrir no mapa</a>}
     <small className={`justify-self-end text-right ${sent && tones[sent.state] || "text-muted"}`}>{timeOf(entry.at)}{sent && <> · <span className={tones[sent.state] ? "font-bold" : ""}>{outboundStates[sent.state]}</span>{sent.problem && " · " + sent.problem}</>}</small>
+    {sent?.late && <strong role="status" className="text-sm text-danger">O cliente escreveu depois desta resposta. O atendente está lendo.</strong>}
     {sent?.state === "approval" && actions?.editing === sent.outboundId ? <strong className="text-sm text-warning">Em edição</strong> : actions && sent?.state === "approval" && actions.access["messaging.reply"] && <div className="mt-1 flex flex-wrap gap-4">
-      {actions.access["orders.create"] && <Button variant="contained" color="primary" disabled={actions.blocked} onClick={() => actions.command({ action: "approve", chatId: actions.chatId, outboundId: sent.outboundId })}>Enviar resposta</Button>}
-      {actions.access["orders.create"] && sent.mayEdit && <Button variant="outlined" disabled={actions.blocked} onClick={() => actions.edit(sent)}>Mudar resposta</Button>}
+      {actions.access["orders.create"] && !sent.late && <Button variant="contained" color="primary" disabled={actions.blocked} onClick={() => actions.command({ action: "approve", chatId: actions.chatId, outboundId: sent.outboundId })}>Enviar resposta</Button>}
+      {actions.access["orders.create"] && !sent.late && sent.mayEdit && <Button variant="outlined" disabled={actions.blocked} onClick={() => actions.edit(sent)}>Mudar resposta</Button>}
       <Button color="error" disabled={actions.blocked} onClick={() => actions.discard(sent.outboundId)}>Descartar e assumir</Button>
     </div>}
     {actions && sent?.canResolve && actions.access["messaging.reply"] && actions.access["messaging.recover"] && <div className="mt-1 flex flex-wrap gap-4">
@@ -39,6 +41,20 @@ export function Messages({ entries, actions }: { entries: Entry[]; actions?: Act
       <Bubble entry={entry} first={day || authorOf(before) !== authorOf(entry)} actions={actions} />
     </div>
   })
+}
+
+/** What to look at in the draft before an answer goes out: only what there is something to say about. */
+export function DraftReading({ reading }: { reading: Reading }) {
+  const { added, gone, missing, doubt, pair, alone } = reading
+  if (!added.length && !gone.length && !missing.length && !doubt && !pair && !alone) return null
+  const row = (label: string, text: ReactNode, tone = "") => <div className="flex gap-2"><dt className="shrink-0 font-semibold">{label}</dt><dd className={"m-0 min-w-0 " + tone}>{text}</dd></div>
+  return <dl aria-label="Leitura do pedido" className="m-0 grid gap-0.5 text-sm [overflow-wrap:anywhere]">
+    {(added.length > 0 || gone.length > 0) && row("Mudou", <>{gone.map((line, i) => <span key={"g" + i} className="block text-muted"><span className="sr-only">Saiu: </span><span aria-hidden>− </span>{line}</span>)}{added.map((line, i) => <span key={"a" + i} className="block"><span className="sr-only">Entrou: </span><span aria-hidden>+ </span>{line}</span>)}</>)}
+    {missing.length > 0 && row("Falta", missing.join(" e "))}
+    {doubt && row("Em dúvida", doubt, "text-warning")}
+    {pair && row("Duas leituras", <>{pair.map((lines, i) => <span key={i} className="block">{i + 1}. {lines.join("; ")}</span>)}</>, "text-warning")}
+    {alone && row("Confira", "O pedido só foi lido uma vez. Compare com a conversa.", "text-danger font-semibold")}
+  </dl>
 }
 
 /** What the customer warned about, in their own words, wherever they are served or their order is made. */

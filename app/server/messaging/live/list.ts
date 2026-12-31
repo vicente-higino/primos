@@ -1,7 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
 import { phoneKey } from "../../../src/customers.ts"
 import { searchTerms } from "../../../src/search.ts"
-import type { ChatCounts, ChatFilter, ChatRow, ChatState } from "../../../src/whatsapp/model.ts"
+import { allergyReason, type ChatCounts, type ChatFilter, type ChatRow, type ChatState } from "../../../src/whatsapp/model.ts"
 import { listed } from "../../customers.ts"
 import { db } from "../../db.ts"
 
@@ -34,9 +34,11 @@ const where = (filter: ChatFilter, actor: string) => ({ needs, approval, problem
 /** Since when the team is needed. Chats from before it was recorded count from the customer's last message. */
 const since = sql`CASE WHEN c."mutedAt" IS NOT NULL THEN NULL WHEN c.state = 'waiting' THEN COALESCE(c."waitingSince", c."inboundAt", c."createdAt")
   WHEN p.approvals > 0 THEN COALESCE(c."waitingSince", p."approvalAt") WHEN c.state = 'human' THEN c."waitingSince" END`
-/** Who waits longest comes first where the team has work, and the latest message everywhere else. */
+/** Allergies and then who waits longest come first where the team has work, and the latest message everywhere else. */
 const queued = (filter: ChatFilter) => filter === "needs" || filter === "approval" || filter === "problems"
-const place = (filter: ChatFilter) => queued(filter) ? sql`COALESCE(${since}, p."problemAt", c."createdAt")` : sql`COALESCE(c."inboundAt", c."createdAt")`
+/** An allergy nobody has answered comes before every wait: it goes to the head of the same order, so pages still follow one another. */
+const urgent = sql`CASE WHEN c.reason = ${allergyReason} AND c.state <> 'agent' AND c."mutedAt" IS NULL AND ${since} IS NOT NULL THEN interval '40 years' ELSE interval '0' END`
+const place = (filter: ChatFilter) => queued(filter) ? sql`(COALESCE(${since}, p."problemAt", c."createdAt") - ${urgent})` : sql`COALESCE(c."inboundAt", c."createdAt")`
 
 type Found = { id: number; phone: string; name: string; state: ChatState; reason: string; assignee: string | null; version: number; withdrawn: boolean; muted: boolean; since: Date | null; approvals: number; problems: number; place: Date
   theirs: string | null; origin: string | null; theirsAt: Date | null; ours: string | null; oursAt: Date | null }

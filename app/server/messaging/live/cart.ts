@@ -66,6 +66,8 @@ export type LiveCart = {
   /** The address given before they chose to pick it up, should they change their mind again. Never leaves this order. */
   kept?: Pick<LiveCart, "address" | "point" | "pin" | "area">
   /** The other reading of the whole order, while they are asked which one is right, and the order both readings agreed on. */
+  /** The items before the customer's last change, for whoever supervises. */
+  was?: LiveLine[]
   /** The whole conversation could not be read again before the summary, so whoever approves it is told. */
   alone?: true
   pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true }; seen?: string

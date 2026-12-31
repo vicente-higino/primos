@@ -7,7 +7,7 @@ import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup } from "../ui"
 import { useReport } from "../useReport"
-import { changedText, lineText, replyLimits, sumFigures, verdicts, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "./model"
+import { changedText, lineText, middle, mistakeKinds, orderKinds, replyLimits, sumFigures, sumMore, teamLimits, verdicts, type MistakeKind, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "./model"
 
 const periods = [["7", "7 dias"], ["30", "30 dias"], ["90", "90 dias"]] as const
 const count = new Intl.NumberFormat("pt-BR"), share = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 })
@@ -15,6 +15,8 @@ const usd = (micro: number, digits = micro > 0 && micro < 10_000 ? 4 : 2) => "US
 const stamp = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
 const dayText = (day: string) => day.slice(8) + "/" + day.slice(5, 7)
 const handed = (d: DayFigures) => Object.values(d.handoffs).reduce((sum, n) => sum + n, 0)
+const minutes = (seconds: number) => seconds < 60 ? Math.round(seconds) + " s" : Math.round(seconds / 60) + " min"
+const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 const quick = replyLimits.indexOf(10) + 1
 
 function Figure({ label, value, detail, tone = "" }: { label: string; value: string; detail?: string; tone?: string }) {
@@ -24,6 +26,22 @@ function Figure({ label, value, detail, tone = "" }: { label: string; value: str
   </div>
 }
 
+const Group = ({ title, children }: { title: string; children: ReactNode }) => <section aria-label={title}><h3 className="mt-0 mb-2 text-base">{title}</h3><dl className="m-0 grid grid-cols-2 gap-3 min-[760px]:grid-cols-4">{children}</dl></section>
+/** How each figure is counted, in the words of the screen (owner request, 2026-12-31). */
+const rules: [string, string][] = [
+  ["Conversas", "Contatos que escreveram, contados uma vez por dia."],
+  ["Feitos sem a equipe", "Pedidos em que ninguém da equipe assumiu, escreveu ou corrigiu nas 3 horas antes. Aprovar uma resposta não conta como ajuda."],
+  ["Resumos sem confirmação", "Conversas que receberam um resumo e, em 3 horas, não viraram pedido nem passaram à equipe. Não quer dizer venda perdida: o motivo não é conhecido."],
+  ["Passadas à equipe", "Uma vez por conversa, dia e motivo. Quando alguém assume por conta própria, não conta."],
+  ["Espera pela equipe", "Da passagem até a primeira ação da equipe: responder, também pelo celular, assumir, passar ou resolver."],
+  ["Tempo de resposta", "Da última mensagem do cliente até a resposta sair. As que esperam aprovação não entram."],
+  ["Perguntas por pedido", "Perguntas do atendente antes de cada pedido, sem contar o resumo."],
+  ["Perguntas repetidas", "A mesma pergunta duas vezes seguidas, em até 30 minutos."],
+  ["Erros do atendente", "Só o que um gerente marcou como erro. Mudança do cliente e pergunta normal não entram."],
+  ["Envios sem confirmação", "Mensagens que falharam ou ficaram sem resposta do WhatsApp."],
+  ["Consultas à OpenAI", "Chamadas feitas, divididas pelas conversas do período. O custo é o uso cobrado, estimado pela tabela de preços."],
+]
+
 function Order({ title, order }: { title: string; order: Snapshot }) {
   return <div className="min-w-0"><b>{title}</b>
     <ul className="m-0 list-none p-0">{order.lines.map((line, i) => <li key={i}>{lineText(line)}</li>)}</ul>
@@ -32,27 +50,29 @@ function Order({ title, order }: { title: string; order: Snapshot }) {
 }
 
 function Review({ row, open, done }: { row: Correction; open: (chatId: number) => void; done: () => void }) {
-  const { online } = useLive(), [verdict, setVerdict] = useState<Verdict | "">(row.verdict ?? ""), [example, setExample] = useState(row.example), [busy, setBusy] = useState(false), [error, setError] = useState("")
-  const saved = verdict === (row.verdict ?? "") && (verdict !== "agent" || example.trim() === row.example)
+  const { online } = useLive(), [verdict, setVerdict] = useState<Verdict | "">(row.verdict ?? ""), [kind, setKind] = useState<MistakeKind>(row.kind), [example, setExample] = useState(row.example), [busy, setBusy] = useState(false), [error, setError] = useState("")
+  const saved = verdict === (row.verdict ?? "") && (verdict !== "agent" || (example.trim() === row.example && kind === row.kind))
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!verdict || busy) return
     setBusy(true); setError("")
     try {
-      await request("/api/whatsapp/correction", { method: "POST", body: JSON.stringify({ id: row.id, verdict, example: verdict === "agent" ? example.trim() : "" }), signal: AbortSignal.timeout(20_000) })
+      await request("/api/whatsapp/correction", { method: "POST", body: JSON.stringify({ id: row.id, verdict, ...(verdict === "agent" ? { kind } : {}), example: verdict === "agent" ? example.trim() : "" }), signal: AbortSignal.timeout(20_000) })
       done()
     } catch (reason) { setError(reason instanceof ApiError ? reason.message : "Sem resposta do servidor. Tente de novo.") }
     finally { setBusy(false) }
   }
   return <li className="grid gap-3 border-0 border-t border-solid border-rule py-4 first:border-t-0 first:pt-0 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-x-3">
-      <span className="mr-auto"><b>{stamp.format(new Date(row.at))} · {row.actor}</b><br /><small>Mudou: {row.changed.map(c => changedText[c] ?? c).join(", ")}</small></span>
+      <span className="mr-auto"><b>{stamp.format(new Date(row.at))} · {row.actor}</b><br /><small>{row.sent === "marked" ? "Apontado na conversa" : "Mudou: " + row.changed.map(c => changedText[c] ?? c).join(", ")}{row.verdict === "agent" && " · " + mistakeKinds[row.kind]}</small></span>
       {row.chatId !== null && <Button onClick={() => open(row.chatId!)}>Abrir conversa</Button>}
     </div>
-    <div className="grid gap-3 min-[600px]:grid-cols-2"><Order title="Atendente anotou" order={row.before} /><Order title="Equipe deixou" order={row.after} /></div>
+    {row.sent === "marked" ? row.before.lines.length > 0 && <Order title="Pedido naquele momento" order={row.before} />
+      : <div className="grid gap-3 min-[600px]:grid-cols-2"><Order title="Atendente anotou" order={row.before} /><Order title="Equipe deixou" order={row.after} /></div>}
     <form onSubmit={save} className="grid gap-3">
       <ChoiceGroup label="O que houve" options={Object.entries(verdicts) as [Verdict, string][]} value={verdict} change={setVerdict} />
-      {verdict === "agent" && <Field label="Exemplo para os testes (opcional)" hint="Reescreva o pedido do cliente sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />}
+      {verdict === "agent" && <ChoiceGroup label="Tipo de erro" options={Object.entries(mistakeKinds) as [MistakeKind, string][]} value={kind} change={setKind} />}
+      {verdict === "agent" && row.sent !== "marked" && orderKinds.includes(kind) && <Field label="Exemplo para os testes (opcional)" hint="Reescreva o pedido do cliente sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />}
       {error && <p role="alert" className="m-0 text-danger!">{error}</p>}
       {verdict && !saved && <Button type="submit" variant="contained" color="primary" className="justify-self-start" disabled={busy || !online}>{busy ? "Salvando…" : "Salvar revisão"}</Button>}
     </form>
@@ -78,24 +98,42 @@ export default function WhatsappPerformance({ open }: { open: (chatId: number) =
   return <div className="grid gap-4">
     <ChoiceGroup label="Período" options={periods} value={days} change={setDays} />
     <Loaded what="desempenho" data={data} failed={failed} problem={problem}>{found => {
-      const sum = sumFigures(found.days), answers = sum.replies.reduce((a, b) => a + b, 0), fast = sum.replies.slice(0, quick).reduce((a, b) => a + b, 0), mistakes = found.corrections.filter(c => c.verdict === "agent").length, waiting = found.corrections.filter(c => !c.verdict).length
+      const sum = sumFigures(found.days), answers = sum.replies.reduce((a, b) => a + b, 0), fast = sum.replies.slice(0, quick).reduce((a, b) => a + b, 0), mistakes = found.corrections.filter(c => c.verdict === "agent"), more = sumMore(found.days), half = middle(sum.replies), took = more?.teamWaits.reduce((a, b) => a + b, 0) ?? 0, late = teamLimits.indexOf(5) + 1
+      const counted = found.days.find(d => d.more)?.day, partial = more && found.days.some(d => !d.more && d.chats) ? "Desde " + dayText(counted!) : undefined
+      const kinds = [...mistakes.reduce((all, c) => all.set(c.kind, (all.get(c.kind) ?? 0) + 1), new Map<MistakeKind, number>())].sort(([, a], [, b]) => b - a)
+      const waiting = found.corrections.filter(c => !c.verdict).length
       const reasons = Object.entries(sum.handoffs).sort(([, a], [, b]) => b - a), used = found.days.filter(d => d.chats || d.orders || d.calls || handed(d))
       return <>
-        <dl className="m-0 grid grid-cols-2 gap-3 min-[760px]:grid-cols-4">
+        <Group title="Pedidos">
           <Figure label="Pedidos" value={count.format(sum.orders)} detail={sum.chats ? `${count.format(sum.chats)} conversas` : undefined} />
           <Figure label="Feitos sem a equipe" value={sum.orders ? share.format(sum.alone / sum.orders) : "—"} detail={sum.orders ? `${sum.alone} de ${sum.orders}` : undefined} />
-          <Figure label="Passadas à equipe" value={count.format(handed(sum))} />
-          <Figure label="Respostas em até 10 s" value={answers ? share.format(fast / answers) : "—"} detail={answers ? `${count.format(answers)} respostas` : undefined} />
-          <Figure label="Erros do atendente" value={count.format(mistakes)} tone={mistakes ? "text-danger" : ""} detail={waiting ? `${waiting} para revisar` : undefined} />
-          <Figure label="Corrigidos pela equipe" value={count.format(sum.corrected)} />
+          <Figure label="Resumos sem confirmação" value={more ? count.format(more.unconfirmed) : "—"} detail={partial} />
           <Figure label="Cancelados depois" value={count.format(sum.canceled)} />
-          <Figure label="Custo da OpenAI" value={usd(sum.microUsd)} detail={sum.orders ? usd(sum.microUsd / sum.orders, 4) + " por pedido" : undefined} />
-        </dl>
+        </Group>
+        <Group title="Erros">
+          <Figure label="Erros do atendente" value={count.format(mistakes.length)} tone={mistakes.length ? "text-danger" : ""} detail={waiting ? `${waiting} para revisar` : undefined} />
+          <Figure label="Cliente mudou" value={count.format(found.corrections.filter(c => c.verdict === "customer").length)} />
+          <Figure label="Corrigidos pela equipe" value={count.format(sum.corrected)} />
+          <Figure label="Envios sem confirmação" value={more ? count.format(more.unsure) : "—"} detail={partial} />
+        </Group>
+        <Group title="Conversa e equipe">
+          <Figure label="Tempo de resposta" value={more?.answers ? minutes(more.replySeconds / more.answers) + " em média" : "—"} detail={answers ? `${half === null ? "" : half < replyLimits.length ? `Metade em até ${replyLimits[half]} s · ` : `Metade passa de ${replyLimits.at(-1)} s · `}${share.format(fast / answers)} em até 10 s` : undefined} />
+          <Figure label="Perguntas por pedido" value={more?.orders ? decimal.format(more.questions / more.orders) : "—"} detail={more ? `${count.format(more.repeated)} repetidas` : undefined} />
+          <Figure label="Passadas à equipe" value={count.format(handed(sum))} detail={more?.untouched ? `${more.untouched} sem resposta da equipe` : undefined} />
+          <Figure label="Espera pela equipe" value={took ? minutes(more!.teamSeconds / took) + " em média" : "—"} detail={took ? `${more!.teamWaits.slice(0, late).reduce((a, b) => a + b, 0)} de ${took} em até ${teamLimits[late - 1]} min` : undefined} />
+        </Group>
+        <Group title="OpenAI">
+          <Figure label="Custo" value={usd(sum.microUsd)} />
+          <Figure label="Custo por pedido" value={sum.orders ? usd(sum.microUsd / sum.orders, 4) : "—"} />
+          <Figure label="Consultas à OpenAI" value={sum.chats ? decimal.format(sum.calls / sum.chats) + " por conversa" : "—"} detail={sum.calls ? `${count.format(sum.calls)} no período` : undefined} />
+        </Group>
+        {kinds.length > 0 && <Panel title="Erros por tipo">{kinds.map(([kind, n]) => <Line key={kind} label={mistakeKinds[kind]} value={count.format(n)} />)}</Panel>}
         <Corrections data={found} open={open} done={() => setRefresh(n => n + 1)} />
         <Panel title="Por que passou à equipe">{reasons.length ? reasons.map(([reason, n]) => <Line key={reason} label={reason} value={count.format(n)} />) : <Empty>Nenhuma conversa passou à equipe neste período.</Empty>}</Panel>
         <Panel title="Por dia">{used.length ? <details><summary className={summaryClass}>{used.length === 1 ? "1 dia com movimento" : used.length + " dias com movimento"}</summary>
           <DataTable label="Desempenho por dia" columns={[{ title: "Dia" }, { title: "Conversas", end: true }, { title: "Pedidos", end: true }, { title: "Sem a equipe", end: true }, { title: "Passadas", end: true }, { title: "Corrigidos", end: true }, { title: "OpenAI", end: true }]}
             rows={used.toReversed().map(d => ({ key: d.day, cells: [dayText(d.day), d.chats, d.orders, d.alone, handed(d), d.corrected, usd(d.microUsd)] }))} /></details> : <Empty>Sem movimento neste período.</Empty>}</Panel>
+        <details className="rounded-lg border border-solid border-rule bg-white px-3"><summary className={summaryClass}>Como cada número é contado</summary><dl className="m-0 grid gap-2 pb-3">{rules.map(([name, how]) => <div key={name}><dt className="font-semibold">{name}</dt><dd className="m-0">{how}</dd></div>)}</dl></details>
       </>
     }}</Loaded>
   </div>
