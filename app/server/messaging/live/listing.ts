@@ -9,7 +9,7 @@ import { spoken } from "./prices.ts"
  * How the customers of this restaurant write, from their own messages (owner, 2026-12-28): "catchup" and "katchup",
  * "parmesão" for the grated cheese and "molho cru" for the molho.
  */
-const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? (?:de )?(?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bum dos molhos\b/g, ""], [/\bmolhos? prontos?\b/g, "ketchup mostarda maionese"],
+const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? (?:de )?(?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bum dos molhos\b/g, ""], [/\bqueijo (?=cheddar\b|catupiry\b)/g, ""], [/\bmolhos? prontos?\b/g, "ketchup mostarda maionese"],
   [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
 export const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), spelled(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim()
 export const wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
@@ -455,6 +455,8 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
       if (count && expected && said[from] === "de" && product.groups.some(g => g.options.some(o => (" " + said.slice(from + 1).join(" ") + " ").startsWith(" " + flat(o.label) + " ")))) { pieces.push(count); continue }
       // "Dois normais e mais um sem batata palha" are three.
       if (count && expected && said[i - 1] === "mais" && /^(sem|com|complet[oa]s?|normal|normais)$/.test(said[i + 1] ?? "") && product.removable.length) { expected += count; continue }
+      // "Um x-tudo pra mim sem pimentão, um pra ela sem ervilha".
+      if (count && expected && product.removable.length && /^(?:pra|para|pro) (?:\w+ ){1,3}?(?:sem|com|complet[oa]|normal)\b/.test(said.slice(i + 1, i + 6).join(" "))) { expected += count; continue }
       if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
       let joined = ""
       // "Uma pizza média de calabresa e uma média de atum".

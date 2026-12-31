@@ -127,7 +127,9 @@ export async function play(w: Parameters<typeof converse>[0], [group, turns, end
     if (itemAsk(first) && (wants[k] || made)) judged.extra.push(`${k + 1}: item claro · ${bare(first.reply).slice(0, 120)}`)
     if (!right && !extra.made && all.at(-1)!.cart?.asked !== "pair") judged.misread.push(`${k + 1}: ${JSON.stringify(cart)}, esperado ${JSON.stringify(lines(wants[k]))}`)
   }
-  const orders = ends.orders ?? (made && !ends.hand && last ? [last] : turns.some(t => t[2]?.made) ? [wants[turns.findIndex(t => t[2]?.made)]] : [])
+  // Where another reading was right too, the order may be that one.
+  const either = last ? undefined : turns.at(-1)?.[2]?.or?.find(o => result.orders.some(x => same(lines(o), x.items.map(plain))))
+  const orders = ends.orders ?? (made && !ends.hand && (last || either) ? [last || either!] : turns.some(t => t[2]?.made) ? [wants[turns.findIndex(t => t[2]?.made)]] : [])
   if (result.orders.length > orders.length) judged.wrongOrder.push(`${result.orders.length} pedidos, esperado ${orders.length}`)
   if (result.orders.length < orders.length) judged.stuck = true
   const price = (order: string) => expected(order, menu).total + (delivery ? 500 : 0)

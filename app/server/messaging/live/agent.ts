@@ -621,6 +621,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const wish = repeatAsk(text)
   if (wish && (wish.earlier || !cart.lines.length)) {
     const last = await lastOrder(chat)
+    // What else they wrote is still an order.
+    if (!last && wish.rest) return takeOrder(deps, config, { ...claimed, chat: { ...chat, cart: cart as unknown as Prisma.JsonObject } }, wish.rest)
     if (!last) return { do: "answer", body: words.nothingBefore, choices: [taps.menu], keepQuote: true }
     const brought = { ...last.cart, ...(cart.pin && cart.point ? { type: "Delivery" as const, point: cart.point, pin: cart.pin, address: undefined, area: undefined } : {}) }, told = words.repeated(last.day, last.gone)
     if (!wish.rest) return go(brought, undefined, told)
@@ -761,6 +763,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }
     if (d.intent === "status" && cart.lines.length && !cart.before) return beside(words.timeLater)
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
+    // "Dá pra trocar a maionese por catupiry?" is about their order, and the menu does not answer it.
+    if (d.intent === "menu" && cart.lines.length && !cart.before && /\b(?:da pra|da para|tem como|pode|posso|consegue|conseguem) (?:me )?(?:troc|tir|coloc|bot|mud|por\b|vir sem|vir com)/.test(simple(text))) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
     if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
     if (d.intent === "unrelated" && !cart.lines.length) return lost(words.onlyOrders, [taps.menu, taps.human])
     // Nothing understood: the exact question again, never a generic sentence.
