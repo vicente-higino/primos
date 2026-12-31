@@ -28,7 +28,9 @@ import { areaNamed, feeAsk, feeSpan } from "./fees.ts"
 import { programsOn } from "../../crm/quote.ts"
 import { clock } from "../../crm/common.ts"
 import { announced } from "../../store/catalog.ts"
-import { flat, onlyTakesOff, pizzaOf, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
+import type { MenuItem } from "../../../src/catalog.ts"
+import { flat, onlyTakesOff, pizzaOf, plainlyOff, quantitySaid, saucesOf, smallest, wordsOf } from "./listing.ts"
+import { asksWhoAnswers, onlyPraise } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
@@ -101,9 +103,25 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
 /** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
-const concerns = (text: string) => { const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
+const concerns = (text: string) => { if (onlyPraise(text)) return false; const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
+const concernsMeal = (text: string) => /\b(?:veio|vieram|chegou|chegaram|tava|estava|foi|comi|comemos|pedi|pedimos|ontem|entrega|lanches?|pizzas?)\b/.test(normalize(text)) && !wishes.test(simple(text))
+const wishes = /\b(?:quer\w*|gostaria|manda|me ve|pode|coloca|bota|traz|faz|repete|outr[oa]|mais|igual|mesm[oa])\b/
+/**
+ * A whole sentence that is no order, no question about the menu and nothing the server or the model could name. Asking "o que
+ * você vai querer?" would leave whoever has a problem without an answer, so a person reads it.
+ */
+export function beyond(text: string, items: MenuItem[]) {
+  const said = wordsOf(text), telling = said.filter(w => !courtesy.has(w) && w.length > 2)
+  // A question gets the button to call somebody, and whoever says goodbye or will come back needs nobody.
+  if (question(text) || /\b(?:obrigad\w+|valeu|foi mal|engano|numero errado|sem querer|mais tarde|(?:depois|ja|logo) (?:eu |te |lhe )*(?:falo|chamo|volto|peco|retorno|aviso)|vou (?:ver|mostrar|perguntar|pensar|falar|olhar|decidir))\b/.test(simple(text))) return false
+  if (said.length < 6 || telling.length < 4 || wishes.test(simple(text).replace(/\bquer\w* (?:saber|dizer|falar|entender|reclamar|resolver|avisar)\b/g, ""))) return false
+  if (/\b(?:cardapio|menu|lanches?|sanduiches?|bebidas?|comida|comer|porcao|porcoes|promoc\w+|sabor(?:es)?|opcao|opcoes|tamanhos?|combos?)\b/.test(simple(text))) return false
+  const menu = new Set(items.flatMap(p => [p.name, p.category, ...p.removable, ...p.extras.map(e => e.label), ...p.groups.flatMap(g => g.options.map(o => o.label))]).flatMap(wordsOf).filter(w => w.length > 3))
+  return !telling.some(w => menu.has(w) || menu.has(w.replace(/s$/, "")))
+}
 /** What came, or should have come, with no wish for anything beside it. */
 const arrived = (text: string) => { const said = simple(text); return /\b(?:veio|vieram|chegou|chegaram|mandaram|entregaram|trouxeram|esqueceram|faltou|faltaram)\b/.test(said) && !/\b(?:quer\w*|gostaria|manda|me ve|pode|coloca|bota|traz|faz|dizer|falar|pedir)\b/.test(said) }
+const notUnderstood = "O atendente não entendeu o cliente"
 const question = (text: string) => /[?？❓❔]/u.test(text)
 const isAck = (text: string) => /^(ok(ay)?|sim|s|isso( mesmo)?|certo|ta( bom)?|esta certo|tudo certo|beleza|blz|combinado|perfeito|pode ser|(muito )?obrigad[oa]|valeu|vlw|obg|brigad[oa]|entendi|show|otimo|(ta|esta) otimo|que otimo|sem problemas?|👍+|🙏+|👌+)$/u.test(simple(text)) || isThanks(text)
 const isDone = (text: string) => /^((nao|ok|certo|beleza|por enquanto)[ ,]+)?((e |era )?(so|somente|apenas)( isso| isso ai| esse| esses| essas?)?( mesmo| por enquanto| por hoje)?|(nao quero )?mais nada|nada mais|acho que e (so )?isso|pode fechar|fecha( o pedido)?)([ ,]+((muito )?obrigad[oa]|valeu|por favor))?$/.test(simple(text))
@@ -377,7 +395,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const paying = await payingOf(chat.id)
   if (paying) return whilePaying(paying, claimed)
   // Before consent the same words refuse it, above.
-  if (/\bnao quero (?:falar|conversar|ser atendid[oa]|papo) (?:com|por|pel[oa]) (?:um |uma |o |a )?(?:robo|maquina|bot|ia)\b/.test(normalize(text))) return { do: "hand", reason: reasons.human, body: words.handoff }
+  if (/\bn(?:ao)? quero (?:mais )?(?:falar|conversar|ser atendid[oa]|papo) (?:com|por|pel[oa]) (?:um |uma |o |a )?(?:robo|maquina|bot|ia)\b/.test(normalize(text))) return { do: "hand", reason: reasons.human, body: words.handoff }
   const file = messages.find(m => m.kind === "other")
   if (file) return { do: "hand", reason: reasons.file, body: words.file }
   const pin = messages.findLast(m => m.kind === "location")
@@ -459,6 +477,10 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   if (!pin && (wantsEdit || (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? ""))) && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
   if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
+  // Who answers is told plainly, whatever is in the order.
+  if (!pin && asksWhoAnswers(text) && !cartOf(chat).lines.length) return { do: "answer", body: words.notice, choices: [taps.menu, taps.human], keepQuote: true }
+  // Praise for what came asks for nothing.
+  if (!pin && onlyPraise(text) && !cartOf(chat).asked && concernsMeal(text)) return { do: "silent" }
   const greeted = !pin && isGreeting(text) && !cartOf(chat).lines.length && await db.waOutbound.count({ where: { chatId: chat.id, OR: [{ key: { startsWith: "primos:" + marks.greeting } }, { body: { startsWith: words.greeting } }], state: left, createdAt: { gt: new Date(now - 30 * minute) } } }) > 0
   if (greeted) return { do: "answer", choices: [taps.menu, taps.human], body: words.greetingAgain, keepQuote: true }
   if (!pin && isGreeting(text) && !cartOf(chat).lines.length) return { do: "answer", key: marks.greeting + randomUUID(), choices: [taps.menu, taps.human], body: chat.consentAt || await db.waOutbound.count({ where: { chatId: chat.id } }) ? words.greeting : words.greeting + "\n\n" + words.notice }
@@ -769,6 +791,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (d.intent === "menu" && cart.lines.length && !cart.before && /\b(?:da pra|da para|tem como|pode|posso|consegue|conseguem) (?:me )?(?:troc|tir|coloc|bot|mud|por\b|vir sem|vir com)/.test(simple(text))) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
     if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
     if (d.intent === "unrelated" && !cart.lines.length) return lost(words.onlyOrders, [taps.menu, taps.human])
+    // Nothing of a whole sentence was understood, with nothing being put together.
+    if (["order", "unclear"].includes(d.intent) && !cart.lines.length && !cart.asked && !cart.before && !cart.type && !cart.method && !pin && beyond(text, listed)) return { do: "hand", reason: notUnderstood, body: words.lost }
     // Nothing understood: the exact question again, never a generic sentence.
     const copy = structuredClone(cart), place = await resolvePlace(copy)
     const step = place && settling ? place : await db.$transaction(tx => nextStep(tx, chat, copy, deps.now(), place))
@@ -777,7 +801,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     // "Deixa assim": what was in doubt is given up, and the rest of the order goes on.
     if (cart.before && cart.lines.length && d.intent === "order") { delete cart.before; delete cart.asked; return go(cart) }
     // "Ele é grande?", under the summary: it is shown again, with nothing to change.
-    return "body" in step ? lost(only + step.body, step.choices) : only ? go(cart, undefined, only.trim()) : lost(words.line)
+    return "body" in step ? lost(only + step.body, only && step.asked === "items" ? [taps.menu, taps.human] : step.choices) : only ? go(cart, undefined, only.trim()) : lost(words.line)
   }
   const products = await shelf.sale(), methods = await shelf.ways(cart.type)
   const { cart: next, answer, lead } = applyDecision(cart, d, [cart.before, text].filter(Boolean).join("\n"), products, methods, history.filter(t => t.from === "customer").map(t => t.text).join("\n"))

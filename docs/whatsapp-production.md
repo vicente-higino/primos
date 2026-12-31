@@ -157,7 +157,7 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 
 ### The attendant's conversations on the restaurant's menu
 
-`npm run eval:quality -- --attendant`, from `app`, runs 766 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva`, `reserva2`, `reserva3` and `reserva4` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs all five sets. It fails on new faults and records known open ones. See the [fourth holdout review](#fourth-holdout-review) before interpreting a green run.
+`npm run eval:quality -- --attendant`, from `app`, runs 792 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva`, `reserva2`, `reserva3` and `reserva4` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs all five sets. It fails on a wrong order, a missed handoff or a new unnecessary question, except seven conversations of the fourth holdout that its review found to be faults of the script or of the expectation.
 
 **What it measures.** The words the server reads by itself are real. Whatever goes to the model gets a form made from the expected order, so this says nothing about how the real model reads. The customer confirms any summary, right or wrong, so a mistake becomes an order instead of being caught by whoever reads it. Without `--second` it also measures the server with the second reading failing.
 
@@ -178,13 +178,20 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 - **Fixed afterwards, the same day:** all 13. The third holdout now gives 169 / 0 / 0 without the second reading, which proves only those conversations. 26 variations of them went into `dev`, some of them sentences that look alike and mean something else, such as "não, sem cebola". They showed one more mistake, also fixed. The recorded real answers gave the same results as before: samples 16 and 17, the practice set and the 500 of the stress test, whose orders were compared one by one.
 - The simulated second reading is always right. The real one is not, so its zero shows that the check works, not how often it will.
 - The first two holdouts were independent when they were first run. The first one was run once, and its failures were fixed only after the second was written and frozen. One of its three wrong orders was a fault of the scoring: another reading marked as right was counted as an order nobody wanted.
-- The failures of both were fixed afterwards. They now pass with three questions more than needed, which proves only that those same conversations work. **A new claim of accuracy needs new conversations.** Never edit the holdout files: the suite checks their digests.
+- The failures of both were fixed afterwards. They now pass with two questions more than needed, which proves only that those same conversations work. **A new claim of accuracy needs new conversations.** Never edit the holdout files: the suite checks their digests.
 - The first three sets were written by whoever wrote the fixes, so they may miss what real customers write.
 - Recorded answers of the real model: samples 16 and 17 and the 500 of the stress test give the same orders as before, with 9 fewer first readings in 1,200 conversations. No paid run was made for this change.
 
 To measure the real model on it, samples 16 and 17 have to be asked again, since the recording holds the answers to the old conversations. From `app`, with `WA_HOLDOUT_SET=17`, `WA_QUALITY_KEY` and `WA_HOLDOUT_LIMIT=200000` on a copy of `data/wa-holdout-17` without `paid.jsonl`: `node --test tests/whatsapp-holdout.ts`. About US$ 0.10 for 600 conversations, by the cost of the last run, and it stops at US$ 0.20. **Only with the owner's approval.**
 
 ### Fourth holdout review
+
+**Fixed afterwards, the same day,** with rules and not sentence by sentence. The tables below stay as they were measured on `1d832e4`, and the file references are of that version.
+
+- **Subjects** (`live/subjects.ts`): health, money already sent, something ordered before, cancelling it and asking for a person are found by kinds of word used together, in any order. A subject that is denied, imagined or only named calls nobody. Over 8,297 messages of all the test files, 30 changed and all as intended. On 82 sentences written after the rules, 3 of 37 were missed and 1 of 45 called for nothing. Those four were fixed or accepted and all are now unit tests.
+- **Nothing understood** (`beyond` in `agent.ts`): a whole sentence with no order, no question and nothing of the menu in it, with nothing being put together, goes to the team instead of "O que você vai querer?". A question gets the button to call somebody instead.
+- **Meats**: one rule for how many come in each sandwich (`meatsSaid` and `sharesOf`), which the second reading also follows.
+- **Result on this holdout:** no wrong order, no missed and no needless handoff, no unnecessary question. The seven left are the six simulations and 122. It is spent, so this proves only these conversations. The recorded real answers gave the same results as before.
 
 **Stage 1 failed both ways.** The server made the same wrong order in both runs and missed two food safety warnings. No fixes were made. Local master was `1d832e4`. An independent author froze [164 fictional conversations](../app/tests/whatsapp-attendant-holdout-4.ts) in `8348266` before the first replay, without reading the attendant or previous results. Every order passed `expected()`. No full conversation repeated within the set or against development or the first three holdouts after ignoring case, accents, punctuation and message boundaries.
 
@@ -356,7 +363,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. The real model was not run.
+**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. All were fixed, and a fifth set by somebody else has to show it. The real model was not run.
 
 ### Stop at once
 
