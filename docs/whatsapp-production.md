@@ -341,6 +341,49 @@ The one left is 79, where both readings counted one sandwich too few. The server
 - **The wrong order**, 73, came from a needless question that does not say which of the two sandwiches it is about. The script answered it for the other one. Two conversations stopped: 13, where the script refused a wrong reading and said no more, and 94, which the script cannot answer.
 - **This is no independent proof.** The set had been read before the changes were made, and one run says little about a rate this small. A sixth set, by somebody else and asked of the real model, is what may pass stage 1.
 
+### The real model on the sixth holdout
+
+**Stage 1 did not pass: two wrong orders of 133.** Nobody who needed a person was left without one.
+
+2026-12-31, approved by the owner up to US$ 0.10, spent **US$ 0.0366**. Another author wrote and froze [220 conversations](../app/tests/whatsapp-attendant-holdout-6.ts) in `3fa0ef9` (SHA-256 `1ee98a59d1b8dd4d39a85b56034954cbab8dc361d9c0ddd32550f75dd0580a5f` with LF). The agent is the one of `e51a3c1`. The digest matched, no earlier result of the set existed, and it was asked once, with both readings. The answers are in ignored `app/data/wa-attendant/real-reserva6/`.
+
+| Real model, both readings | Fifth set, asked again | Sixth set, unseen |
+| --- | ---: | ---: |
+| Wrong orders | 1 of 107 | **2 of 133** |
+| Reached a person | 50 of 50 | **56 of 56**, all with an accepted reason |
+| Health or unsafe food | — | **18 of 18** |
+| Called for nothing | 5 | **5** of 164 |
+| Needless questions | 11 | **8** |
+| Conversations that stopped | 2 | **3** |
+| Questions/order | 2.28 | **2.04** |
+
+These are the scorer's figures. The review changed none of them.
+
+**Wrong orders.** In both, the model's first reading was right and the second reading was wrong. Both summaries showed the mistake, and the scripted customer confirms any summary.
+
+| | Customer | Sent | Why |
+| --- | --- | --- | --- |
+| 53 | "3 primo chicken […] tudo sem tomate […] em 1 só vc coloca cheddar extra" | Cheddar on all three | The second reading put it on all three. The server asked "incluir ou deixar sem" without saying on which, and no answer to that is right |
+| 100 | "meu pai quer igual mas sem esse extra, inclui mais esse", after a misto with bacon | Bacon on both | The server's rule for "igual" copied the bacon although the first reading had left it out. The second reading made the same mistake, so nothing was compared |
+
+**Other failures with an order**
+
+| | What happened | Whose |
+| --- | --- | --- |
+| 13 | "misto quente no pão de hambúrguer" was taken as removing the bread. Stopped | Server |
+| 46, 51 | Asked whether to keep the number of sandwiches, which was right. In 51 it also lost one "sem bacon", which the second reading brought back | Server |
+| 61 | Asked to confirm two patties, which was right | Server |
+| 78 | The first reading wrote two equal pizzas in two lines, and the server asked how many | Server |
+| 181 | Lost "sem cebola" of one of two pizzas before handing over. The person sees the conversation | Server |
+| 93 | Changing one half of a pizza lost the other. Stopped at a question the script does not answer | Model |
+| 113, 139 | Asked "X-bacon ou Lata?", of two different items that were both wanted | Model's doubt, server's question |
+
+**Called for nothing:** 190, 198, 202, 209 and 219, all by the server's fixed words. Four are praise ("não faltou nadinha", "o pessoal mais enjoado aqui repetiu") and 219 is an order after "minha mãe reclama". The model asked for nobody in the three it read.
+
+**The first reading as a third check.** Counting only units, removals and add-ons, in conversations with all the items in one message read by the model: in this set and in the last run of the fifth, the order was never wrong when it matched the first reading (0 of 163). It differed in 14, and both wrong orders of these conversations are among them (53 here, 73 there). Some of the other 12 are changes made later by the customer or halves counted twice. In 100 it differed as well. **Not built.** It suggests showing both to the customer whenever the summary differs from the first reading and the customer changed nothing since. It was found in these conversations, so only new ones can prove it.
+
+**What it proves.** With 2 of 133, the real rate of wrong orders in conversations like these is probably under 5%. At this rate a set of this size comes out without any wrong order about one time in seven, so one clean set would prove little by itself. The set is spent.
+
 ### Fifth holdout review
 
 **Stage 1 failed in both modes.** The first reading confirmed nine incorrect orders. A perfect second reading plus the customer's choice prevented all nine, but both runs left two food safety reports with the bot. The [prior fixes](#fourth-holdout-review) did catch all 12 dietary warnings here. Neither a button nor an invitation to start another order counts as a transfer.
@@ -534,7 +577,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout).
+**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout). On the [sixth](#the-real-model-on-the-sixth-holdout), which nobody had seen, it made two wrong orders of 133 and left nobody without a person, so the safety half of the condition is met and the other is not.
 
 ### Stop at once
 
