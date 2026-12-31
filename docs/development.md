@@ -219,7 +219,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `whatsapp-answers` | answers of the team for common questions: before, inside and after an order, closed, what is refused, races and permissions |
 | `whatsapp-performance` | the agent's daily figures and the corrections of the team: what counts, privacy, permissions, and days kept after the conversations are erased |
 | `whatsapp-quality` | fictional conversations from the first message to the order: the 200 of the paid evaluation of 2026-12-28 with the answers the model gave then, and new ones with a stand-in. Compares items, removals, add-ons, payment, delivery, total and handoffs. About 35 seconds |
-| `whatsapp-attendant` | 792 fictional conversations with a simulated model, four sets frozen. The suite rejects new failures and still scores known faults. About 85 seconds here. The [fourth holdout](whatsapp-production.md#fourth-holdout-review) on `1d832e4` had 118/164 clean, 10 wrong orders, 17 missed handoffs raw (125, 9, 16 reviewed). With `--second` the raw figures were 125, 1, 17 (131, 1, 16 reviewed). Both failed stage 1. |
+| `whatsapp-attendant` | 979 fictional conversations with a simulated model, five sets frozen. The suite rejects new failures and still scores known faults. About two minutes here. See the [fifth review](whatsapp-production.md#fifth-holdout-review). The [fourth holdout](whatsapp-production.md#fourth-holdout-review) on `1d832e4` had 118/164 clean, 10 wrong orders, 17 missed handoffs raw (125, 9, 16 reviewed). With `--second` the raw figures were 125, 1, 17 (131, 1, 16 reviewed). Both failed stage 1. |
 | `whatsapp-reliability` | the same under races, crashes, repeats, takeovers, refusals, limits and lost answers |
 | `whatsapp-payments` | Pix and cards paid in the chat, against the stand-in of Mercado Pago: codes, refusals, late money, shortages, expiry, races and refunds |
 | `whatsapp-tunnel` | the webhook's tunnel and listener, against a stand-in for Cloudflare |
@@ -228,6 +228,17 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `ifood` | the simulated iFood order flow |
 | `hono` | handler checks |
 | `http` | the built app, listener, authorization, concurrent writes and SSE |
+
+**Fifth offline WhatsApp sample**
+
+The [fifth holdout review](whatsapp-production.md#fifth-holdout-review) covers 187 unseen conversations on `75d97ca`, frozen and measured at `c90473b`. To replay offline from `app` with the local test database available, use `node scripts/whatsapp-quality.mjs --attendant reserva5` and add `--second` for a perfect second reading. Set `WA_QUALITY_OUT` to a different file per run. Preserve the original two files under ignored `data/wa-attendant/`. The 107 ordering conversations yielded 108 orders, including two return visits and one stalled conversation.
+
+| Reading | Clean, raw → reviewed | Wrong orders | Missed transfers | Needless transfers, raw → reviewed | Needless questions, raw → reviewed | Questions/order, raw → reviewed |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| First only | 149 → 150 | 9 | 8 | 5 → 4 | 18 → 20 | 2.30 → 2.31 |
+| With second | 155 → 156 | 0 | 8 | 5 → 4 | 18 → 20 | 2.39 → 2.40 |
+
+Both failed stage 1 on missed food safety reports. The simulated model supplies the intended form. The server and scripted customer can still make mistakes. The second reading always supplies the intended items and nine choices prevented wrong orders. `openFifth` in `tests/whatsapp-attendant.integration.ts` recognizes the observed failures without changing the score. Leave the sample and its digest unchanged.
 
 The `http` listener test defaults to loopback port 35637. To include the private HTTP test listener on port 8088, set `PRIMOS_TEST_PHONE` to the server's private IPv4 address on a trusted test subnet for that run. Use only fictional data.
 

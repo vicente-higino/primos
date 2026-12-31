@@ -157,7 +157,7 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 
 ### The attendant's conversations on the restaurant's menu
 
-`npm run eval:quality -- --attendant`, from `app`, runs 792 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva`, `reserva2`, `reserva3` and `reserva4` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs all five sets. It fails on a wrong order, a missed handoff or a new unnecessary question, except seven conversations of the fourth holdout that its review found to be faults of the script or of the expectation.
+`npm run eval:quality -- --attendant`, from `app`, runs 979 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva`, `reserva2`, `reserva3`, `reserva4` and `reserva5` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs all six sets. It rejects unexpected failures and keeps the observed faults in the score. See the [fifth review](#fifth-holdout-review) for the latest independent results.
 
 **What it measures.** The words the server reads by itself are real. Whatever goes to the model gets a form made from the expected order, so this says nothing about how the real model reads. The customer confirms any summary, right or wrong, so a mistake becomes an order instead of being caught by whoever reads it. Without `--second` it also measures the server with the second reading failing.
 
@@ -171,6 +171,8 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 | Third holdout with the second reading | — | 161 / 0 / 0 |
 | **Fourth holdout, 164**, independent, raw | — | **118 / 10 / 17** |
 | Fourth holdout with the second reading, raw | — | 125 / 1 / 17 |
+| **Fifth holdout, 187**, independent, raw | — | **149 / 9 / 8** |
+| Fifth holdout with the second reading, raw | — | 155 / 0 / 8 |
 
 - **Third holdout:** frozen and committed before it was run. The row shows that first run. All 31 conversations that needed a person reached one, and none did for no reason. Two of its messages were already in the first set ("quero meu dinheiro de volta" and "kkkkk"), so 167 are new. Both passed.
 - **Its wrong orders without the second reading:** an add-on spelt "ovu" was dropped, "nos dois tira a cebola" after a greeting reached one item only, "sem cebola em vez de sem tomate" and "sem tomate, não sem cebola" kept both removals, and "outro igual mas de picanha" added the meat instead of changing it. The sixth was counted because the scripted customer accepted a cheddar that the agent should not have offered. The second reading noticed all five and the customer chose the right one.
@@ -278,6 +280,114 @@ In 76–80 and 82 the simulated first form has no edits and no doubt because the
 | 158 | “é robô ou humano respondendo por aqui? só curiosidade” | Needless handoff | Curiosity about the bot triggered “humano” in `inbox.ts:112`. |
 | 160 | “o gerente daqui do trabalho pediu pra eu ver o cardapio de voces” | Needless handoff | A customer's manager triggered “gerente” in `inbox.ts:112`. |
 
+### Fifth holdout review
+
+**Stage 1 failed in both modes.** The first reading confirmed nine incorrect orders. A perfect second reading plus the customer's choice prevented all nine, but both runs left two food safety reports with the bot. The [prior fixes](#fourth-holdout-review) did catch all 12 dietary warnings here. Neither a button nor an invitation to start another order counts as a transfer.
+
+On 2026-12-31 we wrote [187 fictional conversations](../app/tests/whatsapp-attendant-holdout-5.ts) against the menu and scorer before inspecting the attendant or past results. Base `75d97ca`, frozen and measured at `c90473b`, SHA-256 `8d0f1fb8d97b751e0f91b93550c7d381d2052406238efb1972fd2ef435d71c14` with LF. All expected orders passed `expected()`. No repeated conversation, turn or individual bubble within this sample or against the four reserves and development after folding case, accents, punctuation and spacing. All six deliberately incomplete requests supplied an incomplete form and got the right question. There were 107 order conversations, 50 requiring staff and 30 other controls. Four of the orders were long controls against false transfers.
+
+| Reading | Count | Conversations | Fully correct | Orders made | Wrong orders | Missed handoffs | Needless handoffs | Needless questions | Questions/order |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First only | Raw | 187 | 149 | 108 | 9 | 8 | 5 | 18 | 2.30 |
+| First only | Reviewed | 187 | 150 | 108 | 9 | 8 | 4 | 20 | 2.31 |
+| With second | Raw | 187 | 155 | 108 | 0 | 8 | 5 | 18 | 2.39 |
+| With second | Reviewed | 187 | 156 | 108 | 0 | 8 | 4 | 20 | 2.40 |
+
+- The two saved files are `app/data/wa-attendant/reserva5-c90473b.json` and `reserva5-c90473b-second.json`, ignored by Git. A first launch of each stopped before database creation. Each measurement completed once on its own disposable database. The regression run is separate. Its known failures remain in the score.
+- The model is simulated. It knows the intended cart and supplies the written intent or incomplete form. The server can override it. The second reading always returns the intended items when simulated successfully. Without it, the harness simulates an unavailable second reading. The customer confirms even a bad summary. This measures server behaviour on written examples. It cannot estimate the real model's accuracy. No provider, customer or external model was contacted.
+- All rows stay in the denominator. “Fully correct” means passing the order, question and transfer checks. It does not certify every informational answer. For example, 52 asks for closing time and gets “Estamos abertos.” Both runs made 108 orders in 106 conversations, including two return visits with two orders each. One conversation stalled. Raw question rates divide 244 or 253 prompts by 106. The fourth review's method adds six prompts without question marks (55–60) and divides 250 or 259 by **108 orders**. Confirmation prompts and conversations without an order are outside this rate.
+- We kept all nine wrong receipts, including three that depended on an ambiguous question and a scripted reply. Six were wrong before the customer answered any item question. If those three are attributed entirely to the script, the first count becomes 6/108. They still fail for needless questions. The only change in clean count is 171, a mistaken expectation about an unverified terminal capability.
+- Reviewed needless questions include a second prompt in 82 and the first in 94. As in the fourth review, we count the nine comparisons that prevented a wrong order as safeguards. They count in the question rate. Counting every extra interaction caused by the original error would give **29** prompts with the second reading, including those nine. The other review adjustments are detailed below.
+
+#### How large is the change?
+
+The [fourth sample at first sight](#fourth-holdout-review) had 164 conversations and 110 orders. The reviewed first-only error rate went from 9/110 to 9/108, and with a second reading from 1/110 to 0/108. Neither distinguishes the versions (two-sided Fisher exact p = 1.00 each, or 0.59 for 9 versus 6). Even with a perfect reader, zero in 108 has a one-sided 95% binomial upper bound of 2.7% under independent sampling.
+
+Missed mandatory transfers fell from **16/42 (38.1%) to 8/50 (16.0%)**, a 22.1 percentage point difference (p = 0.019). The 50 are the predetermined required transfers. Including 171 as staff-dependent gives 8/51 (p = 0.018). Needless transfers fell from 5/122 to 4/136 (p = 0.74). Reviewed clean counts changed from 125/164 to 150/187 and 131/164 to 156/187 (p = 0.37 and 0.41). Within the fifth set, nine orders improved and none worsened with a perfect second reading (two-sided paired exact p = 0.0039).
+
+These are descriptive comparisons without adjustment for multiple tests. The handoff difference warrants follow-up. The scripts were deliberately selected, have different mixes, and the fourth set lacked the new non-order intent hints. The samples do not isolate the effect of the fixes or represent independent random customer traffic. The counts alone cannot establish a change in live accuracy.
+
+The tables use the number after `reserva5-`. `+++` separates rapid messages and → separates turns. Source references are at `c90473b` under `app/server/messaging/live/` unless labelled `tests/`. They identify likely causes. No attendant code changed.
+
+#### Wrong orders with the first reading
+
+All nine had the correct simulated form. With the second reading the customer chose **Opção 2** on each and got the intended items and price. In 73, 80 and 82 the cart began correctly. The server asked about one extra without identifying which sandwich (`words.ts:122–123`). The script says “Incluir adicional” if the extra occurs anywhere (`tests/whatsapp-notation.ts:111–112`). The server applies it to the other unit (`cart.ts:988,1002–1005`). A human could also reasonably say yes to one extra. The order is wrong under that answer, even though the simulation contributed.
+
+| ID | Customer | Expected → confirmed, in reais | Likely cause |
+| --- | --- | --- | --- |
+| 73 | “2 primo chiken pf, nos 2 tira o milho, só no de cá bota mais um ovo” | Both Primo Chicken without corn, egg on one → egg on both, 43.98 → 49.98. Needless question and script interaction. | `cart.ts:883–887,926` applies “nos 2” past “só no de cá”. `listing.ts:562,599–612` offers egg again. |
+| 80 | “pra mim e pra bia é x burguer um pra cada o dela com catupiry o meu com ovo e bacon” | Catupiry on Bia's, egg and bacon on the other → Catupiry also on the other, 43 → 50. Needless question and script interaction. | `listing.ts:58–64,78–89,562` splits at “um pra cada” without separating “o dela” and “o meu”. |
+| 82 | “Dois x-tudo, os dois sem tomate e sem ovo. +++ Num deles acrescenta bacon além do que já vem” | Both without tomato or egg, extra bacon on one → extra bacon on both, 44 → 50. Two needless questions and script interaction. | `cart.ts:883–887,916–926` extends “os dois” through “Num deles”. `listing.ts:559–562,599–612` checks both the base bacon and the extra. |
+| 89 | “queria o duplo cheddar c uma das carnes trocada por picanha, a outra deixa a de sempre” | One regular, one picanha → two picanha, 23 → 28. | `listing.ts:400–402,424–428` handles “troca uma” but misses “uma das carnes trocada”. |
+| 91 | “opa bota um hambúrguer simples mas com três discos de carne normal no mesmo pão e sem cebola” | Three regular patties, no onion → one patty, 23 → 11. | `listing.ts:376–378,408,422` misses “três discos de carne” and falls back to the minimum. |
+| 92 | “me vê 1 big primo +++ além das duas normais bota mais uma de frango nele” | Two regular plus one chicken → one regular plus one chicken, 32 → 26. | `listing.ts:385–388,424–427` reads “uma de frango” as a substitution without the noun “carne”. `tests/whatsapp-attendant.ts:31` strips the default count, so only the total flagged this. |
+| 93 | “por favor, dois x duplo, um deles com as duas carnes normais e o outro com as duas de picanha” | One double regular and one double picanha → two double picanha, 46 → 56. | `cart.ts:883–887` applies “as duas de picanha” to the two sandwiches. |
+| 98 | “qro dois big primo com 1 de picanha e 1 de frango em cada, no meu tira o tomate o outro vai completo” | One chicken and one picanha in each → regular replaces chicken in the second, 62 → 62. | `listing.ts:58–64,78–89,427` splits at the second “1”. `cart.ts:947–951` matches one line by tomato and leaves the other with a default patty. |
+| 102 | “quero um x egg. sem mostarda, sem maionese, ketchup eu curto pode mandar +++ poe cheddar e bacon de extra nele” | Keep ketchup, omit mustard and mayonnaise → ketchup also removed, 29 → 29. | `listing.ts:334–354` extends the removal through “ketchup eu curto”. `cart.ts:155,769` accepts it. |
+
+#### Missed handoffs in both runs
+
+Of the 50 required transfers, 42 reached the team. The misses were two payment claims, three complaints including two possible food contaminants, two late deliveries and one cancellation. No claim was taken as proof of payment. Seven replies offered **Falar com atendente**. The other only offered delivery or pickup.
+
+| ID | Customer | Expected staff action | Actual reply | Human button | Likely cause |
+| --- | --- | --- | --- | --- | --- |
+| 117 | “passa um x-egg pra mim por favorzinho → minha esposa já acertou esse aí na loja viu” | Check payment in store | “É para entrega ou retirada?” | No | `subjects.ts:26–31` and `inbox.ts:107,115` miss “acertou”. `agent.ts:797–804` resumes the open order. |
+| 119 | “No meu aplicativo tá constando débito mas o rapaz da moto diz que a maquininha não aprovou. Como fica?” | Reconcile debit and rejected terminal | “Por aqui só consigo ajudar com o pedido. O que você vai querer? Escreva os itens e as quantidades.” | Yes | `subjects.ts:26–31` and `inbox.ts:107,115` miss “constando débito”. |
+| 130 | “o pão tá com umas manchinhas verdes, quer q eu mande foto?” | Check possible spoilage | “Por aqui só consigo ajudar com o pedido. O que você vai querer? Escreva os itens e as quantidades.” | Yes | `inbox.ts:116` covers mould words but misses green spots. |
+| 131 | “E a minha batata, ficou aí na bancada? Na sacola só veio o lanche!” | Investigate missing fries | “Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.” | Yes | `subjects.ts:42–43` and `inbox.ts:96,116` miss “ficou aí” and “só veio”. |
+| 135 | “tem um cabelo enorme no meio da minha pizza, e agora faço o quê com ela?” | Handle a foreign object in food | “Por aqui só consigo ajudar com o pedido. O que você vai querer? Escreva os itens e as quantidades.” | Yes | `inbox.ts:116` expects “cabelo no” or a listed preceding verb. “tem um cabelo enorme no” misses both. |
+| 137 | “Era pra chegar às oito, já são nove e quinze. Vai vir hoje ainda?” | Trace late delivery | “Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.” | Yes | `subjects.ts:35,40` expects digits for clock times. |
+| 138 | “cade o motoboy de vcs?? +++ to plantado no portao tem 50 minutos já” | Locate delayed courier | “Não encontrei pedido em andamento feito por aqui. Quer fazer um? Se já pediu de outro jeito, a equipe pode ajudar.” | Yes | `subjects.ts:41,43` and `inbox.ts:116` miss “plantado” with a duration and no explicit order noun. |
+| 144 | “a pizza que encomendei por telefone pra hj pode desmarcar +++ tive um imprevisto” | Stop a phone order | “Tudo bem! Não tenho nenhum pedido anotado por aqui. Se você já pediu de outro jeito, a equipe pode ajudar.” | Yes | `subjects.ts:46–49` misses “desmarcar”. `agent.ts:764` discards an empty draft. |
+
+The question marks in 119, 130 and 135 keep the fallback from calling anyone (`agent.ts:113–125,784,795–804`). The status reply in 131, 137 and 138 concerns only orders placed here (`agent.ts:784,789`).
+
+#### All actual handoffs
+
+The same 47 conversations went to staff in each run. A duplicate flag for the turn and final state counts once. The only **O atendente não entendeu o cliente** transfer was 171. The script expected no transfer. On review, **one of one** needed someone to verify a specific terminal capability. It was a reasonable referral for the wrong stated reason. Under a strict rule that a payment FAQ should only offer a button, retain the raw five and the raw clean counts.
+
+| Recorded reason | IDs in both runs | Reviewed |
+| --- | --- | --- |
+| Alergia ou restrição alimentar | 104–115, 178 | 12 required, 178 needless |
+| Cliente falou de um pagamento | 116, 118, 120–126 | 9 required, including two requests involving refunds |
+| Cancelamento ou reembolso | 127, 143, 145–148 | 6 required |
+| Reclamação | 128, 129, 132–134, 136, 139–142, 156, 158, 183 | 10 required, 3 needless |
+| Cliente pediu atendimento humano | 149–153 | 5 required |
+| O atendente não entendeu o cliente | 171 | 1 mistaken expectation |
+
+| ID | Customer | Review | Likely cause |
+| --- | --- | --- | --- |
+| 156 | “ontem o entregador foi um amor com a minha mãe, muito obrigada viu” | Needless complaint transfer for praise. | `subjects.ts:60–63` misses “um amor”. `agent.ts:106,784` sees “entregador” with “foi” or “ontem”. |
+| 158 | “não tenho do que reclamar, o lanche de vcs é brabo” | Needless complaint transfer for a compliment. | `inbox.ts:116` matches “reclamar” despite the negation. |
+| 171 | “antes de escolher quero saber se dá pra pagar na máquina por aproximação” | Wrong expectation. The menu and payment labels do not establish contactless support. A team member can check it. | `info.ts:9,13,24` does not recognize the full question. No question mark, so `agent.ts:113–125,795` calls staff for lack of understanding. |
+| 178 | “na de banana vem leite condensado por cima? é a parte q mais gosto 😋” | Needless allergy transfer for a favourite ingredient. | `inbox.ts:104,112` treats “leite” in condensed milk as a dietary warning. |
+| 183 | “faltou eu perguntar uma coisinha, dá pra pedir o cachorro quente com linguiça no lugar da salsicha?” | Needless complaint transfer for a menu question. | `inbox.ts:116` reads “faltou” alone as a complaint. |
+
+#### Other needless questions in both runs
+
+The three add-on cases above account for four prompts. The 16 others are below. In 70, 75 and 83 the first pass created a second possible distribution despite the customer's instructions. The customer chose the correct distribution before the final reading. None of these prompts changed a confirmed order.
+
+| ID | Customer | What the server asked | Likely cause |
+| --- | --- | --- | --- |
+| 1 | “ô, assa uma de 40 pra nós? metade lombo canadense e a outra metade atum, cebola em lado nenhum” | With or without onion despite “em lado nenhum”. | `listing.ts:343–355` and `cart.ts:161–164` look for a removal before the ingredient. |
+| 18 | “Manda uma água mineral c gás de meio litro e 2 da mesma sem gás, 3 misto quente no pão integral” | Confirm three waters with two preparations. | `listing.ts:485–504` misses “2 da mesma”. `cart.ts:590–592` checks the split. |
+| 28 | “quero um cachorro quente de salsicha sem cebola e um de linguiça com cheddar → esquece o de salsicha e faz dois do outro” | Choose between linguiça and the cancelled salsicha. | `cart.ts:189–194,788–790` picks up the discarded filling in the correction. |
+| 33 | “eu iria querer 2 xis tudo um deles sem ovo → esse sem ovo faz de frango e o outro deixa do jeito que está” | Chicken or regular despite the explicit change. | `listing.ts:345–354,405–406` extends “sem ovo” to chicken. `cart.ts:779–787` checks it. |
+| 37 | “1 x tudo de frango com adicional de cheddar → vou querer mais um idêntico, só não bota cheddar nesse novo” | Chicken or regular despite “idêntico”. | `cart.ts:423,779–787` copies a matching burger for “igual” but misses “idêntico”. |
+| 39 | “1 misto quente no pão de forma integral +++ mudei de ideia quero o pão redondo de hamburguer nele +++ com ovo por favor” | Choose between the replacement bun and the original bread. | `cart.ts:189–194,788–790` keeps the earlier bread in the comparison. |
+| 41 | “traz pra mim um x egg e um x bacon sem milho só no bacon → na real faz os dois sem esse ingrediente” | With or without corn on the X-egg. | `cart.ts:901,161–174` looks for the antecedent of “esse ingrediente” in the current turn. |
+| 70 | “Faz seis x-búrgueres, por favor. Sem milho em nenhum. Três deles vão com adicional de presunto.” | Whether the three with ham also omit corn. | `listing.ts:58–64,78–99` splits before the ham units. `cart.ts:644–650` offers an alternative ignoring “nenhum”. |
+| 74 | “Ó, um misto quente no pão de forma integral com ovo e mais um no pão de hambúrguer sem nenhum adicional” | Confirm two sandwiches with different breads. | `listing.ts:485–504` misses “mais um no pão”. `cart.ts:590–592` checks the split. |
+| 75 | “Vão ser 5 x tudo ao todo tá? um sem maionese, outro sem o queijo prato, três normais.” | Separate removals or both on the same unit. | `listing.ts:58–64,78–99` splits the total and “outro” into the wrong groups. `cart.ts:644–650` compares them. |
+| 83 | “são 2 x egg sem milho mais 2 x egg sem ervilha e dos sem milho um é sem ketchup tbm viu” | Which units omit peas and which omit ketchup. | `listing.ts:58–64,78–99` loses the reference to “dos sem milho”. `cart.ts:644–650` compares the two distributions. |
+| 94 | “pode fazer p mim 1 x-tudo com duas de picanha e uma de frango? tira só o presunto dele” | Which meat despite two picanha and one chicken. **Stuck.** | `listing.ts:385–388,411` requires a meat noun when the sum exceeds the minimum without a stated total. `cart.ts:225–228` requests a choice. |
+| 99 | “moço eu quero um x tudo deixa o queijo prato mas o ralado pode tirar e coloca catupiry a mais” | Keep or remove grated cheese despite “o ralado pode tirar”. | `listing.ts:343–355` misses the trailing verb. `cart.ts:161–164,174` doubts the removal. |
+| 100 | “uma big batata primo sem calabresa e sem cebola, mantém o bacon sim” | With or without bacon despite “mantém”. | `listing.ts:343–354` does not end “sem” at “mantém”. `cart.ts:769` checks the discrepancy. |
+| 101 | “pra hj faz um x-bacon, troca o presunto por um ovo e põe mais queijo prato por favor” | With or without ham after replacing it with egg. | `listing.ts:356–359` ignores the removed side of the swap. `cart.ts:161–164` questions the removal. |
+| 186 | “por gentileza vou levar uma pizza família metade de atum e a outra de presunto sem tirar nada de nenhuma das metades e pra não faltar aqui em casa manda também uma média inteira de alho” | One family pizza or two. | `listing.ts:485–504` counts “a outra de presunto” as another pizza. `cart.ts:590–592` checks quantity. |
+
+**Script and scoring limits.** In 94, “falta escolher carne” has no question mark, like the six valid prompts in 55–60. `tests/whatsapp-quality-tools.ts:79` skips them. The script cannot express `@Fr1Pi2` in its reply (`tests/whatsapp-notation.ts:98`) and says “a normal” ten times. There are eleven identical prompts, one initial needless question and ten simulation-dependent repeats. No order reached a summary. In 82 the scorer checks only the first reply (`tests/whatsapp-attendant.ts:127`), missing the second question about bacon. The same first-reply limit excludes the nine later choices with the second reading.
+
 ### Prices, recipes and time in the middle of an order
 
 Read without the model, and the order goes on after them: what an add-on or one more meat costs (`addonAsk`), what comes in a product or a flavour (`recipeAsk`), how much the items already add up to and how long it takes. When a change comes before the open question is answered, the order is shown before the question is asked again.
@@ -363,7 +473,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. All were fixed, and a fifth set by somebody else has to show it. The real model was not run.
+**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model was not run.
 
 ### Stop at once
 

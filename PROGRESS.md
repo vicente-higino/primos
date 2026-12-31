@@ -1,10 +1,5 @@
 # Prototype progress
 
-## 2026-12-31 · Fifth WhatsApp sample frozen
-
-- On local master `75d97ca`, wrote and checked 187 fictional conversations before reading the implementation or measuring them. 107 order conversations, 50 requiring a person and 30 other controls. Six mandatory choices have incomplete forms. No normalized duplicate conversations or individual messages against development and the four reserves.
-- Registered `reserva5` with a SHA-256 guard. Next, measure this commit offline with and without a simulated second reading, review both results and keep the file unchanged.
-
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
@@ -29,13 +24,22 @@ Current state and open work. Finished milestones, verification notes and the ful
 | First only | 118 / 10 / 17 | 125 / 9 / 16 | 5 | 7 → 9 | 2.19 → 2.16 |
 | With second | 125 / 1 / 17 | 131 / 1 / 16 | 5 | 7 → 10 | 2.29 → 2.25 |
 
-**Fixed the same day** with general rules: subjects that call the team in `live/subjects.ts`, sentences nobody understood go to the team, one rule for the meats of each sandwich in both readings. The holdout now has no wrong order and no missed handoff, which only a fifth set by somebody else can confirm.
+**Fixed the same day** with general rules: subjects that call the team in `live/subjects.ts`, sentences nobody understood go to the team, one rule for the meats of each sandwich in both readings. The fourth holdout now has no wrong order and no missed handoff. The independent fifth sample below tests how far those fixes extend.
 
 **Stage 1 failed both ways** when measured. Both missed the sesame reaction and sodium restriction and made two single-patty X-tudos in place of doubles. Model and second reading simulated. No fixes or external calls. The three selected suites passed, including 407 unit tests, with known failures listed in the integration test. Raw JSON stays under ignored `app/data/wa-attendant/`.
 
 Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
 
-Next: a fifth set written by somebody else before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
+**Fifth holdout, 2026-12-31. Stage 1 failed both ways.** On `75d97ca`, froze and measured [187 fictional conversations](app/tests/whatsapp-attendant-holdout-5.ts) in `c90473b` before inspecting the implementation. Validated orders and incomplete forms, with no matching conversations or individual messages in development or the earlier reserves. [Every failure, transfer reason and comparison with the fourth set](docs/whatsapp-production.md#fifth-holdout-review). Both runs made 108 orders and missed the same 8 of 50 required transfers including possible contamination of bread and pizza. Seven offered a human button.
+
+| Reading | Clean / wrong orders / missed handoffs, raw | Reviewed | Needless handoffs, raw → reviewed | Needless questions, raw → reviewed | Questions per order, raw → reviewed |
+| --- | --- | --- | --- | --- | --- |
+| First only | 149 / 9 / 8 | 150 / 9 / 8 | 5 → 4 | 18 → 20 | 2.30 → 2.31 |
+| With second | 155 / 0 / 8 | 156 / 0 / 8 | 5 → 4 | 18 → 20 | 2.39 → 2.40 |
+
+The simulated model understands the intended order. With a perfect second reading, customers chose the right alternative nine times. Three errors involved an ambiguous extra and a scripted reply. One contactless question warranted a person. Raw files stay in ignored `app/data/wa-attendant/reserva5-c90473b{,-second}.json`. The three selected suites passed with known faults recorded, including 409 unit tests. No agent changes, provider calls or release. Next, address food safety transfers, the other misses and order errors before another independent sample.
+
+Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry
 
