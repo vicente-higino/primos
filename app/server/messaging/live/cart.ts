@@ -919,8 +919,6 @@ function ofThePair(spoke: string[] | null, adds: Decision["edits"], products: Me
     if (!product || lines.length !== 2) continue
     const units = unitsOf(product, tail ? tail[1] : text), [head, one] = units
     if (!head || head.quantity !== total) continue
-    // "Os dois sem cebola e um com ovo" was shared out already.
-    if (tail && /(?: |^)(?:um|uma|outr[oa]|\d+) (?:d?el[ea]s )?(?:tambem )?(?:sem|com)\b/.test(tail[3])) continue
     if (tail) {
       const off = plainlyOff(product, tail[3])
       // "Os dois" may be of another sandwich there, unless the form has it on these two alone.

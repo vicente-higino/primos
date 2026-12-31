@@ -80,8 +80,8 @@ function cuts(own: string[], others = false) {
   own.forEach((w, i) => { if (!cut.length || (others && /^outr[oa]s?$/.test(w)) || ((quantities.has(w) || /^\d{1,2}x?$/.test(w)) && !(i > 0 && beside.has(own[i - 1]) && own[i - 1] !== "e" && !(own[i - 1] === "mais" && dish.test(own[i + 1] ?? "")))
     // "Quero duas carnes" is of the sandwich before it.
     && !(i > 0 && /^carnes?$/.test(own[i + 1] ?? ""))
-    // "Tira a maionese dos 4" and "as duas de frango" are of what was already said.
-    && !(i > 0 && /^[dn]?[oa]s$/.test(own[i - 1]))
+    // "Tira a maionese dos 4", "as duas de frango" and "sem os três molhos" are of what was already said. "Os dois sem milho" is about more than the last item.
+    && !(i > 0 && /^[dn]?[oa]s$/.test(own[i - 1]) && /^(?:de|ketchup|maionese|mostarda|molhos?)?$/.test(own[i + 1] ?? ""))
     // "Coca 2 litros" and "guaraná de 1,5" are one drink.
     && !(i > 0 && /^(litros?|l|ml|gramas?|cm)$/.test(own[i + 1] ?? ""))
     && !(i > 0 && /^\d+$/.test(own[i - 1]) && /^\d+$/.test(w)))) cut.push([w]); else cut.at(-1)!.push(w) })
