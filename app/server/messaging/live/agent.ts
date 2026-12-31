@@ -34,7 +34,7 @@ import { asksWhoAnswers, onlyPraise } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
-import { another, brief, reading, secondBody, signature } from "./second.ts"
+import { agreed, another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
@@ -250,36 +250,41 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
 }
 
 /**
- * Before the summary, the whole conversation is read again without the order made so far. The same order twice goes on. Two
- * different ones are shown, and the customer says which. Without an answer of the model it goes on too: the summary is
- * still theirs to confirm.
+ * Before the summary, the whole conversation is read again without the order made so far. The same order twice goes on, and
+ * so does what both readings of the model wrote when the server made something else of the words. Two different ones are
+ * shown, and the customer says which. A summary nobody could read again waits for a person.
+ *
+ * A doubt that only the server has, about what the model wrote plainly, is settled the same way before anybody is asked.
  */
 async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome: Outcome, again = true): Promise<Outcome> {
   const { chat, shelf } = claimed, began = Date.now()
   if (!deps.second) return outcome
   // "Não entendi" is never the last word on it: the whole conversation may still tell, and then they only have to agree.
   const lost = (outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && vague(outcome.answer.body)) || (outcome.do === "answer" && (outcome.reread || (!!outcome.miss && vague(outcome.body))))
-  if (!lost && (outcome.do !== "order" || outcome.answer || outcome.place)) return outcome
-  const cart = structuredClone(outcome.do === "order" ? outcome.cart : cartOf(chat)), { products } = await shelf.sale()
-  if (cart.review || cart.pick || (lost && placeAsks.has(cart.asked))) return outcome
-  if (!lost && (!cart.type || !cart.method || !cart.lines.length)) return outcome
+  const cart = structuredClone(outcome.do === "order" ? outcome.cart : cartOf(chat)), { products } = await shelf.sale(), now = signature(cart.lines, products), form = cart.form?.of === now ? cart.form.items : null
+  // How many, and what a recipe cannot go without, are always asked.
+  const early = !lost && outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && !!form && (outcome.answer.asked === "check" ? !!cart.review && cart.review.checks.every(c => c.kind !== "quantity" && c.kind !== "fixed") : outcome.answer.asked === "pair" && !!cart.pair && !cart.pair.guess)
+  if (!lost && !early && (outcome.do !== "order" || outcome.answer || outcome.place)) return outcome
+  if ((cart.review && !early) || cart.pick || (lost && placeAsks.has(cart.asked))) return outcome
+  if (!lost && !early && (!cart.type || !cart.method || !cart.lines.length)) return outcome
   // Something is still to be chosen, and will be asked.
-  if (!lost && cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
-  const now = signature(cart.lines, products)
-  if (!lost && cart.seen === now) return outcome
+  if (!lost && !early && cart.lines.some(l => { const p = products.find(x => x.id === l.productId); return !p || p.groups.some(g => (g.min ?? 1) > 0 && !g.defaultLabel && (g.halves ? !l.changes["1ª metade"] || !l.changes["2ª metade"] : (g.max ?? 1) > 1 ? false : !l.changes[g.label])) })) return outcome
+  if (!lost && !early && cart.seen === now) return outcome
   // Where they live and what they are called say nothing about the order, so neither is sent again.
   const own = [cart.address?.street, cart.address?.complement, cart.address?.reference, cart.address?.district, cart.name].flatMap(part => part && part.trim().length > 2 ? [part.trim()] : [])
   const hidden = (text: string) => own.reduce((said, part) => said.replaceAll(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[…]"), text)
   const conversation = (await recentTurns(chat, null, deps.now(), 60, 180)).map(t => ({ ...t, text: hidden(t.text) })), body = secondBody(products, conversation)
-  if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return outcome
+  // Nobody read it twice, so a person reads it before the customer does.
+  const unchecked: Outcome = !lost && !early && outcome.do === "order" ? { ...outcome, cart: { ...outcome.cart, alone: true } } : outcome
+  if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return unchecked
   const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
-  // It goes on, since the summary is still theirs to confirm. Whoever supervises is told that nobody read it twice.
-  const unchecked: Outcome = !lost && outcome.do === "order" ? { ...outcome, cart: { ...outcome.cart, alone: true } } : outcome
   if ("full" in room) return unchecked
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
-    const other = choice && another(cart.lines, choice, products, conversation)
+    const other = choice && another(cart.lines, choice, products, conversation), sure = !lost && choice && form && outcome.do === "order" ? agreed(cart.lines, form, choice, products, conversation) : null
+    if (sure && (early || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early ? { asked: undefined } : {}) } }
+    if (early) return outcome
     // A form that cannot be used says nothing about the order.
     if (!other && !lost) return again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : unchecked
     // A reading that cannot be used, or that left out the same product of the menu as the form did, answers no question.
@@ -749,7 +754,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
       d = { intent: "order", edits: [pie ?? { op: "add", line: null, product: selling.indexOf(one) + 1, quantity: quantitySaid(cart.before), without: off, choices: one.groups.flatMap((g, i) => { const named = g.halves || (g.max ?? 1) > 1 ? [] : g.options.filter(o => !o.stockOut && (" " + flat(cart.before!) + " ").includes(" " + flat(o.label) + " ")); return named.length === 1 ? [{ group: i + 1, option: g.options.indexOf(named[0]) + 1, quantity: 1, half: "both" as const }] : [] }), extras: [], note: null }], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
     }
   }
-  const history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())
+  const history_ = !d, history = d ? [] : await recentTurns(chat, claimed.messages[0].id, deps.now())
   d ??= await interpret(deps, config, claimed, text, cart, history)
   if ("failed" in d) {
     // Nobody knows what it said. It may change the order, so an earlier summary no longer confirms.
@@ -808,6 +813,9 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   // A second doubt about the same request keeps the first words: "uma pizza sem cebola", "média", and then the flavour.
   if (answer && !next.review && (d.doubt || answer.asked === "choice")) next.before = [cart.before, text].filter(Boolean).join("\n").slice(-500)
   else delete next.before
+  // Only what the model wrote. What was read here has nothing to compare.
+  if (next.form && history_) next.form.of = signature(next.lines, products.products)
+  else delete next.form
   return go(next, answer, lead)
 }
 
@@ -957,9 +965,9 @@ class Changed extends Error {}
 /** Shows the order with its own buttons. The ones of any earlier summary stop confirming in the same transaction. */
 export async function offer(tx: Tx, config: Pick<LiveConfig, "mode">, chat: WaChat, cart: LiveCart, priced: Priced, now: number, lead = "") {
   await voidQuotes(tx, chat.id)
-  const quote = await tx.waQuote.create({ data: { id: priced.order.id, chatId: chat.id, cart: { ...cart, kept: undefined, last: undefined, was: undefined, alone: undefined } as unknown as Prisma.InputJsonValue, summary: priced.summary, totalCents: priced.totalCents,
+  const quote = await tx.waQuote.create({ data: { id: priced.order.id, chatId: chat.id, cart: { ...cart, kept: undefined, last: undefined, was: undefined, alone: undefined, form: undefined } as unknown as Prisma.InputJsonValue, summary: priced.summary, totalCents: priced.totalCents,
     expiresAt: new Date(now + quoteLife), createdAt: new Date(now) } })
-  await say(tx, config, chat, { kind: "agent", key: "quote:" + quote.id, choices: taps.confirm(quote.id, !!priced.ahead), body: (lead ? lead + "\n\n" : "") + words.review(priced.summary) }, now)
+  await say(tx, config, chat, { kind: "agent", key: "quote:" + quote.id, hold: cart.alone, choices: taps.confirm(quote.id, !!priced.ahead), body: (lead ? lead + "\n\n" : "") + words.review(priced.summary) }, now)
 }
 
 /** The order and the message with its number are saved together. Neither exists without the other. */
@@ -1058,7 +1066,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
           await offer(tx, config, chat, cart, step, now, lead)
           return "answered"
         }
-        const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && !moved && JSON.stringify({ ...cart, asked: 0, was: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0, was: 0 })
+        const asked = cartOf(chat).asked, same = !!step.asked && step.asked === asked && !moved && JSON.stringify({ ...cart, asked: 0, was: 0, form: 0 }) === JSON.stringify({ ...cartOf(chat), asked: 0, was: 0, form: 0 })
         // Something was told before the question, so the message was understood.
         const misses = same && !lead ? chat.misses + 1 : 0
         cart.asked = step.asked

@@ -3,6 +3,7 @@ import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
+import { command } from "../server/messaging/live/inbox.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import { another } from "../server/messaging/live/second.ts"
 import { halfKeys } from "../src/recipes.ts"
@@ -56,10 +57,27 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     const asked = await order("um x-tudo, retirada", "X-tudo")
     assert.match(await w.say(button(asked, "Nenhuma das duas")), /O que você quer mudar/); assert.deepEqual(await lines(), ["1 X-tudo"])
   })
-  await t.test("without an answer of the model the summary goes on", async () => {
+  /** The summary nobody read twice, which the customer has not received. */
+  const waiting = async (sent: string) => { assert.doesNotMatch(sent, /Confira o seu pedido/); const row = await db.waOutbound.findFirstOrThrow({ where: { state: "approval" }, orderBy: { id: "desc" } }); assert.match(row.body, /Confira o seu pedido/); return row }
+  await t.test("what both readings of the model wrote wins over what the server made of the words", async () => {
+    const said = "um x-egg sem mostarda, sem maionese, ketchup eu curto pode mandar, retirada", took = ["Mostarda", "Maionese"]
+    await fresh()
+    state.second = () => read(["X-egg", 1, took])
+    assert.match(await order(said, "X-egg", 1, { without: took }), /Confira o seu pedido/); assert.deepEqual(await lines(), ["1 X-egg -Maionese -Mostarda"])
+    // Two that differ are still for the customer to tell, and so is how many.
+    for (const other of [read(["X-egg", 1, ["Mostarda"]]), read(["X-egg", 2, took])]) { await fresh(); state.second = () => other; assert.match(await order(said, "X-egg", 1, { without: took }), /qual é o seu pedido\?/) }
+    // A change of the items after it leaves the form behind.
+    await fresh(); state.second = () => read(["X-egg", 1, took])
+    state.script = (_, at) => ({ edits: [item(at("X-egg"), { without: took })], type: "Pickup" }); await w.say(said); assert.match((await lines())[0], /-Ketchup/, "the words alone take off one more"); await w.say("tira o milho")
+    assert.match(await w.say("pix"), /qual é o seu pedido\?/)
+  })
+  await t.test("without an answer of the model the summary waits for a person, in any mode", async () => {
     await fresh()
     state.second = () => null
-    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/); assert.equal(state.seconds, 1, "refused for good, it is not asked again")
+    const held = await waiting(await order("um x-tudo, retirada", "X-tudo")); assert.equal(state.seconds, 1, "refused for good, it is not asked again")
+    assert.ok((await w.chat()).waitingSince, "it shows among who waits for the team")
+    await command({ action: "approve", chatId: held.chatId, outboundId: held.id }, { actor: "Rui", login: "rui", deviceId: "d", assign: true } as never, w.config)
+    assert.equal((await db.waOutbound.findUniqueOrThrow({ where: { id: held.id } })).state, "queued")
     // Whoever supervises knows that nobody checked this one, until it is read again.
     const alone = async () => (await conversation((await w.chat()).id, true))!.reading.alone
     assert.equal(await alone(), true)
@@ -73,7 +91,7 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     await fresh()
     // A name that is not on the menu proves nothing against the order.
     state.second = () => read(["X-salada"])
-    assert.match(await order("um x-tudo, retirada", "X-tudo"), /Confira o seu pedido/)
+    await waiting(await order("um x-tudo, retirada", "X-tudo"))
   })
   await t.test("what was not understood is read back, and enters the order only with a yes", async () => {
     for (const [yes, end] of [["isso", ["1 X-egg"]], ["não", []]] as const) {
@@ -137,11 +155,11 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     const asked = await w.say("pix"); assert.match(asked, /Opção 2/)
     await w.say(button(asked, "Opção 1")); assert.equal((await lines()).length, 8)
   })
-  await t.test("the monthly limit stops the second reading, and not the order", async () => {
+  await t.test("the monthly limit stops the second reading, and the summary waits for a person", async () => {
     await fresh()
     state.second = () => read(["X-tudo", 3])
     state.script = (_, at) => ({ edits: [item(at("X-tudo"))], type: "Pickup" }); await w.say("um x-tudo, retirada")
     await db.waUsage.create({ data: { chatId: (await w.chat(ana)).id, month: (await db.waUsage.findFirstOrThrow({ orderBy: { id: "desc" } })).month, microUsd: 1_000_000_000, state: "settled" } })
-    assert.match(await w.say("pix"), /Confira o seu pedido/); assert.equal(state.seconds, 0)
+    await waiting(await w.say("pix")); assert.equal(state.seconds, 0)
   })
 })

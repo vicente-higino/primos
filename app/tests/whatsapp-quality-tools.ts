@@ -64,7 +64,7 @@ export function answerOf(form: Form | Partial<Decision>, products: MenuItem[], p
     }) }
 }
 
-export type Told = { /** Which step of the script it is. An answer in between has the one before it. */ step: number; say: string; reply: string; calls: number; /** The model was asked and this turn has no answer prepared. */ missing: number; bytes: number; ms: number; form: Decision[]; cart: { lines: string[]; asked?: string; type?: string; method?: string } | null; state: string; reason: string }
+export type Told = { /** Waited for a person, who approved it without reading. */ held?: true; /** Which step of the script it is. An answer in between has the one before it. */ step: number; say: string; reply: string; calls: number; /** The model was asked and this turn has no answer prepared. */ missing: number; bytes: number; ms: number; form: Decision[]; cart: { lines: string[]; asked?: string; type?: string; method?: string } | null; state: string; reason: string }
 export type Result = { /** What the second readings answered, in order. */ second?: unknown[]; id: string; group: string; turns: Told[]; wrong: string[]; orders: { items: string[]; type: string; total: number; pay: string; address: string; notes: string }[]; state: string; reason: string; draft: string[]; clarified: number; /** Something failed or was read wrong on purpose, and the order came out right. */ recovered: boolean; /** Only of a paid run. */ microUsd: number }
 
 /** The queries made to work out and write answers, to compare one version with another. Those of the test itself do not count. */
@@ -149,8 +149,11 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     const ms = performance.now() - start
     // Another conversation may be sending this one's message.
     for (let i = 0; row && i < 200 && await db.waOutbound.count({ where: { chatId: row.id, state: { in: ["queued", "sending"] } } }); i++) { await sendDue(deps); if (i) await new Promise(done => setTimeout(done, 5)) }
+    // A summary nobody read twice waits for a person. Here they approve whatever is there, so a mistake still shows.
+    const held = row ? await db.waOutbound.updateMany({ where: { chatId: row.id, state: "approval" }, data: { state: "queued", due: new Date() } }) : { count: 0 }
+    for (let i = 0; held.count && i < 200 && await db.waOutbound.count({ where: { chatId: row!.id, state: { in: ["queued", "sending"] } } }); i++) { await sendDue(deps); if (i) await new Promise(done => setTimeout(done, 5)) }
     const now = await chat(), cart = now?.cart as LiveCart | null | undefined, reply = w.state.phone.slice(from).filter(p => p.to === phone).map(p => p.body).join("\n---\n")
-    turns.push({ step: done, say: step.say, reply, calls, missing, bytes, ms, form, cart: cart ? { lines: cart.lines.map(show), asked: cart.asked, type: cart.type, method: cart.method } : null, state: now?.state ?? "agent", reason: now?.reason ?? "" })
+    turns.push({ step: done, say: step.say, reply, calls, missing, bytes, ms, form, ...(held.count ? { held: true as const } : {}), cart: cart ? { lines: cart.lines.map(show), asked: cart.asked, type: cart.type, method: cart.method } : null, state: now?.state ?? "agent", reason: now?.reason ?? "" })
     const n = turns.length
     if (step.reply && !step.reply.test(reply)) wrong.push(`turno ${n}: resposta sem ${step.reply}`)
     if (step.never?.test(reply)) wrong.push(`turno ${n}: resposta com ${step.never}`)

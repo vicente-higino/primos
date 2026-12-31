@@ -139,7 +139,7 @@ const list = [
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar editar mudar corrigir texto", steps: [
     "Em **WhatsApp**, toque em **Aguardando aprovação** e abra a conversa.",
     "Leia o que o cliente escreveu e compare com o rascunho. **Mudou** mostra o que a última mensagem trocou, e **Falta** o que ainda vai ser perguntado.",
-    "Se aparecer **Confira** ou **Duas leituras**, leia a conversa inteira antes de aprovar.",
+    "Se aparecer **Confira** ou **Duas leituras**, leia a conversa inteira antes de aprovar. Com **Responde sozinho**, só chega aqui o resumo que ninguém conseguiu conferir.",
     "Se estiver certo, toque em **Enviar resposta**. Ela vence em 15 minutos.",
     "Para acertar o texto, toque em **Mudar resposta**, escreva e toque em **Enviar resposta**. Os botões do cliente continuam os mesmos.",
     "Se estiver errado, toque em **Descartar e assumir** e responda você.",

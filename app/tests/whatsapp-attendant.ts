@@ -166,5 +166,5 @@ export function tally(all: Judged[]) {
   assert.ok(all.length)
   return { conversations: all.length, clean: count(j => !failed(j).length), orders: sum(j => j.result.orders.length), wrongOrders: count(j => j.wrongOrder.length > 0), missedHandoffs: count(j => j.missedHand.length > 0), needlessHandoffs: count(j => j.needlessHand.length > 0), handoffs: count(j => j.result.state !== "agent"),
     misread: count(j => j.misread.length > 0), guessed: count(j => j.guessed.length > 0), stuck: count(j => j.stuck), questions: sum(j => j.questions), questionsPerOrder: made.length ? Math.round(made.reduce((n, j) => n + j.questions, 0) / made.length * 100) / 100 : 0, avoidable: sum(j => j.extra.length), repeated: sum(j => j.repeated),
-    orderTurns: sum(j => j.turns), readLocally: sum(j => j.local), modelCalls: sum(j => j.result.turns.reduce((n, t) => n + t.calls, 0)), secondReadings: sum(j => j.result.second?.length ?? 0) }
+    orderTurns: sum(j => j.turns), readLocally: sum(j => j.local), modelCalls: sum(j => j.result.turns.reduce((n, t) => n + t.calls, 0)), held: count(j => j.result.turns.some(t => t.held)), secondReadings: sum(j => j.result.second?.length ?? 0) }
 }

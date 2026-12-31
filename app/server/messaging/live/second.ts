@@ -5,7 +5,7 @@ import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
 import { counted, flat, like, meatsSaid, pizzaOf, wordsOf } from "./listing.ts"
-import { cachedInput, promptMenu } from "./model.ts"
+import { cachedInput, promptMenu, type Decision } from "./model.ts"
 import { spoken } from "./prices.ts"
 
 /**
@@ -62,7 +62,7 @@ const totals = (lines: LiveLine[]) => { const all = new Map<string, number>(); f
 export const signature = (lines: LiveLine[], products: MenuItem[]) => totals(lines.map(l => { const p = products.find(x => x.id === l.productId); return p ? { ...l, changes: whole(p, l.changes) } : l }))
 
 /** The lines of the second reading when it is another order. Null is a reading that cannot be used, which says nothing about the order and never settles a doubt. */
-export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[]): LiveLine[] | "same" | null {
+export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[], /** One of a dearer meat, where two come, leaves the other as usual. Otherwise it is all of them. */ part = false): LiveLine[] | "same" | null {
   if (!read.items.length) return null
   const said = conversation.filter(t => t.from === "customer").map(t => t.text).join("\n"), words = wordsOf(said), named = (label: string) => words.some(w => like(w, wordsOf(label)[0]))
   const mine = lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [{ ...l, changes: whole(p, l.changes) }] : [] })
@@ -95,7 +95,9 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
         if (halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
       else if (counted(g)) {
         const min = g.min ?? 1, sum = picks.reduce((n, c) => n + c.quantity, 0), share = item.quantity > 1 && min > 0 && sum === min * item.quantity && !picks.some(c => meatsSaid(g, said) === c.quantity) ? item.quantity : 1
-        for (const c of picks) changes["#" + c.o.id] = String(picks.length === 1 ? Math.max(min, c.quantity / share) : c.quantity)
+        const usual = g.options.find(o => o.label === g.defaultLabel)
+        if (part && picks.length === 1 && usual && picks[0].o !== usual && picks[0].quantity < min) changes["#" + usual.id] = String(min - picks[0].quantity)
+        for (const c of picks) changes["#" + c.o.id] = part && picks.length === 1 && c.quantity < min ? String(c.quantity) : String(picks.length === 1 ? Math.max(min, c.quantity / share) : c.quantity)
       } else if ((g.max ?? 1) === 1) { if (picks[0]) changes[g.label] = picks[0].o.label; else if (!g.defaultLabel && (g.min ?? 1) > 0) return null }
       else for (const c of picks) changes["#" + c.o.id] = String(c.quantity)
     }
@@ -125,6 +127,47 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
     if (twin.notes) line.notes = twin.notes
   }
   return totals(mine) === totals(theirs) ? "same" : theirs
+}
+
+type Edit = Decision["edits"][number]
+/**
+ * The whole order as the model wrote it, before any rule about the customer's words: its form on top of the order it was
+ * shown. In names, to be compared with the second reading. Null when it cannot stand on its own, such as with something that ran out.
+ */
+export function literal(before: LiveLine[], edits: Edit[], products: MenuItem[]): Reading2["items"] | null {
+  type Item = Reading2["items"][number]
+  const out: (Item | null)[] = []
+  for (const line of before) {
+    const p = products.find(x => x.id === line.productId), extras = Object.entries(line.changes).filter(([k]) => k.startsWith("+")), half = (value: string) => value === "1" || value === "inteira" ? "both" as const : value === halfKeys[0] ? "first" as const : value === halfKeys[1] ? "second" as const : null
+    if (!p || extras.some(([, v]) => half(v) === null)) return null
+    out.push({ product: p.name, quantity: line.quantity, without: Object.keys(line.changes).filter(k => k.startsWith("-")).map(k => k.slice(1)), extras: extras.map(([k, v]) => ({ extra: k.slice(1), half: half(v)! })),
+      choices: p.groups.flatMap((g): Item["choices"] => g.halves ? halfKeys.flatMap((k, i) => line.changes[k] ? [{ group: g.label, option: line.changes[k], quantity: 1, half: i ? "second" as const : "first" as const }] : [])
+        : g.options.flatMap(o => line.changes["#" + o.id] ? [{ group: g.label, option: o.label, quantity: Number(line.changes["#" + o.id]), half: "both" as const }] : line.changes[g.label] === o.label ? [{ group: g.label, option: o.label, quantity: 1, half: "both" as const }] : [])) })
+  }
+  for (const edit of edits) {
+    if (edit.op !== "add" && !before[(edit.line ?? 0) - 1]) return null
+    if (edit.op === "remove") { out[edit.line! - 1] = null; continue }
+    const p = edit.product === null ? undefined : products[edit.product - 1]
+    if (!p || !edit.quantity) return null
+    const picks = edit.choices.map(c => ({ c, g: p.groups[c.group - 1], o: p.groups[c.group - 1]?.options[c.option - 1] })), extras = edit.extras.map(x => ({ x, e: p.extras[x.extra - 1] }))
+    if (picks.some(({ o }) => !o || o.stockOut) || extras.some(({ x, e }) => !e || e.stockOut || x.quantity !== 1)) return null
+    const item: Item = { product: p.name, quantity: edit.quantity, without: edit.without, extras: extras.map(({ x, e }) => ({ extra: e.label, half: x.half })), choices: picks.map(({ c, g, o }) => ({ group: g.label, option: o.label, quantity: c.quantity, half: c.half })) }
+    if (edit.op === "set") out[edit.line! - 1] = item
+    else out.push(item)
+  }
+  return out.filter(item => item !== null)
+}
+/**
+ * The order both readings of the model wrote, whatever the server made of the words. In four samples of the real model it
+ * was the right one in 820 of 823 orders. How many of each product there are must also be what the server counted.
+ */
+export function agreed(lines: LiveLine[], form: Reading2["items"], choice: Reading2, products: MenuItem[], conversation: Turn[]): LiveLine[] | null {
+  const read = (items: Reading2["items"], part = false) => { const found = another(lines, { items }, products, conversation, part); return found === "same" ? lines : found }, one = read(form)
+  // What a recipe cannot go without is left out of a reading in silence, so it is no agreement.
+  const goes = (item: Reading2["items"][number]) => { const p = products.find(x => flat(x.name) === flat(item.product)); return !!p && item.without.every(n => p.removable.includes(n) || p.groups.some(g => g.options.some(o => o.parts.some(x => x.removable && x.name === n)))) }
+  if (!one || ![...form, ...choice.items].every(goes)) return null
+  const units = (all: LiveLine[]) => JSON.stringify(products.map(p => all.filter(l => l.productId === p.id).reduce((n, l) => n + l.quantity, 0)))
+  return units(one) === units(lines) && [read(choice.items), read(choice.items, true)].some(two => two && signature(one, products) === signature(two, products)) ? one : null
 }
 
 /** A line in a few words, without its price: "2× X-tudo · frango · sem cebola · com cheddar". */

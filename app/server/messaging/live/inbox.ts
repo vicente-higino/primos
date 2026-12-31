@@ -49,13 +49,13 @@ export const left = { in: ["accepted", "held", "sent", "delivered", "read"] }
 const dropAnswers = (tx: Tx, chatId: number) => tx.waOutbound.updateMany({ where: { chatId, kind: "agent", state: { in: ["queued", "approval"] }, attempts: 0 }, data: { state: "canceled", due: null } })
 export const voidQuotes = (tx: Tx, chatId: number) => tx.waQuote.updateMany({ where: { chatId, state: "open" }, data: { state: "void" } })
 
-type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice" | "payment"; body: string; choices?: Choice[]; key?: string; actor?: string }
+type Said = { kind: "agent" | "order" | "handoff" | "staff" | "notice" | "payment"; body: string; choices?: Choice[]; key?: string; actor?: string; /** Waits for a person to approve it, whatever the mode. */ hold?: boolean }
 /**
  * Writes what will be sent, in the caller's transaction. Nothing contacts the provider here. A newer answer of the agent
  * replaces one still waiting, so a slow connection never delivers two at once.
  */
-export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "" }: Said, now = Date.now()) {
-  const window = +(chat.inboundAt ?? 0) + windowMs, held = config.mode === "review" && kind === "agent"
+export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<WaChat, "id" | "inboundAt">, { kind, body, choices, key = randomUUID(), actor = "", hold = false }: Said, now = Date.now()) {
+  const window = +(chat.inboundAt ?? 0) + windowMs, held = (config.mode === "review" || hold) && kind === "agent"
   if (kind === "agent") {
     const replaced = (await dropAnswers(tx, chat.id)).count > 0
     // Approving takes a person, so the customer waits for one. An answer that only replaces another keeps the first moment.
