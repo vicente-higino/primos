@@ -1628,3 +1628,5 @@ Newest first. Move older entries to the archive.
 - 2026-12-21 — 0.3.0: first published release, with signed updates from Gestão.
 
 The sixth WhatsApp attendant set (reserva6) is frozen with 220 fictional conversations. It was measured once, on the same day ([results](docs/whatsapp-production.md#the-real-model-on-the-sixth-holdout)), and is excluded from the default runs.
+
+The seventh independent WhatsApp set (reserva7) is frozen with 330 fictional conversations. It remains unmeasured and runs only when explicitly selected.

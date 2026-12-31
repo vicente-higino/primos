@@ -18,10 +18,12 @@ import { talks as holdoutThird } from "./whatsapp-attendant-holdout-3.ts"
 import { talks as holdoutFourth } from "./whatsapp-attendant-holdout-4.ts"
 import { talks as holdoutFifth } from "./whatsapp-attendant-holdout-5.ts"
 import { talks as holdoutSixth } from "./whatsapp-attendant-holdout-6.ts"
+import { talks as holdoutSeventh } from "./whatsapp-attendant-holdout-7.ts"
 import type { Result } from "./whatsapp-quality-tools.ts"
 import { world } from "./whatsapp-live-tools.ts"
 
 /** Nobody changes what a frozen conversation expects. */
+const frozenSeventh = "71a62de03788b8f1d1a2490f0526ac10dd85a25afa8e38c886d983a02f066488"
 const frozenSixth = "1ee98a59d1b8dd4d39a85b56034954cbab8dc361d9c0ddd32550f75dd0580a5f"
 const frozenFifth = "8d0f1fb8d97b751e0f91b93550c7d381d2052406238efb1972fd2ef435d71c14"
 const frozenFourth = "dff9b9d5010b4d02ab9c1eded54716452987db8e2e842dcaf97f6eb152071a81"
@@ -36,10 +38,11 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-4.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenFourth, "the fourth holdout changed")
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-5.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenFifth, "the fifth holdout changed")
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-6.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenSixth, "the sixth holdout changed")
+  assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-7.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenSeventh, "the seventh holdout changed")
   const w = await world({ WA_LIVE_PHONES: "todos" }, menuItems)
   w.state.store = "https://loja.exemplo.invalid"
   await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
-  const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain, reserva3: holdoutThird, reserva4: holdoutFourth, reserva5: holdoutFifth, reserva6: holdoutSixth }
+  const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain, reserva3: holdoutThird, reserva4: holdoutFourth, reserva5: holdoutFifth, reserva6: holdoutSixth, reserva7: holdoutSeventh }
   const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva,reserva2,reserva3,reserva4,reserva5").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
   assert.ok(hows.every(h => damages.includes(h)))
   // The real model, for one set and only with the owner's approval. Every charge is written down before the next call, so a restart never spends more.
