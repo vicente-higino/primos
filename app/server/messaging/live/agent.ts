@@ -34,7 +34,7 @@ import { asksWhoAnswers, onlyPraise } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
-import { agreed, another, brief, reading, secondBody, signature } from "./second.ts"
+import { agreed, another, brief, disputed, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
@@ -262,10 +262,12 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
 
 /**
  * Before the summary, the whole conversation is read again without the order made so far. The same order twice goes on, and
- * so does what both readings of the model wrote when the server made something else of the words. Two different ones are
- * shown, and the customer says which. A summary nobody could read again waits for a person.
+ * so does what both readings of the model wrote when the server made something else of the words. The first reading counts
+ * too: when only it says something else, two orders are shown and the customer says which. A summary nobody
+ * could read again waits for a person.
  *
- * A doubt that only the server has, about what the model wrote plainly, is settled the same way before anybody is asked.
+ * A doubt that only the server has, about what the model wrote plainly, is settled the same way before anybody is asked. When
+ * the two readings part there, the whole orders are shown instead of a question about one detail.
  */
 async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome: Outcome, again = true): Promise<Outcome> {
   const { chat, shelf } = claimed, began = Date.now()
@@ -295,6 +297,11 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation), sure = !lost && choice && form && outcome.do === "order" ? agreed(cart.lines, form, choice, products, conversation) : null
     if (sure && (early || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early ? { asked: undefined } : {}) } }
+    const part = !lost && outcome.do === "order" && form && choice ? disputed(cart.lines, form, choice, products, conversation, early) : null
+    if (part && outcome.do === "order") {
+      const pair = { key: randomUUID().slice(0, 8), lines: part[1] }
+      return { ...outcome, cart: { ...cart, lines: part[0], pair, asked: "pair", review: undefined, only: undefined, sauces: undefined, before: undefined, form: undefined }, answer: { body: words.pair(part[0].map(l => brief(l, products)), part[1].map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
+    }
     if (early) return outcome
     // A form that cannot be used says nothing about the order.
     if (!other && !lost) return again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : unchecked

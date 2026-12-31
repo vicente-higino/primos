@@ -5,6 +5,7 @@ import type { MenuItem } from "../src/catalog.ts"
 import { handoffReason, reasons as r } from "../server/messaging/live/inbox.ts"
 import { addonAsk, recipeAsk } from "../server/messaging/live/prices.ts"
 import { howItGoes } from "../server/messaging/live/speech.ts"
+import { onlyPraise } from "../server/messaging/live/subjects.ts"
 
 const allergy = "Alergia ou restrição alimentar"
 test("what somebody cannot eat calls a person, however it is said", () => {
@@ -14,6 +15,12 @@ test("what somebody cannot eat calls a person, however it is said", () => {
 test("ordinary remarks and tastes do not", () => {
   for (const said of ["não como cebola", "sem cebola que me faz mal", "me faz um hambúrguer mal passado", "não posso buscar, entrega?", "não posso com cartão, só dinheiro", "minha esposa tá grávida e quer um x-tudo", "não pode vir com milho", "tô passando mal de fome", "um x-tudo bem feito", "não posso esperar muito",
     "pode ser sem tomate", "meu prédio tem portaria", "me dá um x-bacon", "tá fazendo entrega?", "faz mais um", "não posso agora, daqui a pouco peço", "não pode demorar", "um m&m de amendoim", "quero o m&m's amendoim"]) assert.notEqual(handoffReason(said)?.reason, allergy, said)
+})
+test("praise is no complaint, and a complaint inside it still is one", () => {
+  for (const said of ["não faltou nada, tudo certinho, valeu", "a pizza não durou nem dez minutos aqui, de tão boa", "o entregador foi muito querido, obrigado", "vocês arrasaram na batata ontem", "não sobrou nada da pizza, tava muito boa"]) { assert.equal(handoffReason(said), null, said); assert.equal(onlyPraise(said), true, said) }
+  assert.equal(handoffReason("meu marido reclama que eu como sempre o mesmo, me vê um x-tudo"), null)
+  for (const said of ["querida, a pizza veio crua", "vocês arrasaram com meu jantar, chegou tudo revirado", "tava muito boa mas faltou a coca", "não faltou nada mas a batata tava murcha", "minha mãe reclamou que a pizza veio fria", "a pizza não durou nem 5 minutos, veio dura", "tudo certo com o pedido? ainda não chegou", "tava tudo certinho só que cobraram a mais"]) assert.equal(onlyPraise(said), false, said)
+  for (const said of ["querida, a pizza veio crua", "vocês arrasaram com meu jantar, chegou tudo revirado", "tava muito boa mas faltou a coca", "minha mãe reclamou que a pizza veio fria", "meu pai reclamou, a comida veio gelada"]) assert.equal(handoffReason(said)?.reason, "Reclamação", said)
 })
 test("a claim of payment and a long wait call a person", () => {
   for (const [said, reason] of [["pix feito", "Cliente falou de um pagamento"], ["mandei o pagamento agora", "Cliente falou de um pagamento"], ["já tá pago", "Cliente falou de um pagamento"], ["tá demorando demais, já faz duas horas", "Reclamação"]]) assert.equal(handoffReason(said)?.reason, reason, said)

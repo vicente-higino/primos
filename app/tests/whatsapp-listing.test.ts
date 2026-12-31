@@ -305,6 +305,8 @@ test("the courtesy before the first quantity is no item", () => {
   }
 })
 test("troco is money, and does not cancel what was left out", () => {
+  // Picking it up takes nothing off.
+  assert.deepEqual(takenOff("pra retirar no balcão um misto quente no pão de hambúrguer"), []); assert.deepEqual(takenOff("vou retirar aí 2 x-tudo sem milho"), ["milho"]); assert.ok(takenOff("quero retirar o ovo e a cebola").includes("cebola")); assert.ok(takenOff("pra retirar um ovo").includes("ovo"))
   assert.deepEqual(takenOff("um x-duplo sem milho, dinheiro troco 100"), ["milho"]); assert.deepEqual(takenOff("troca o refri por coca"), [])
   assert.deepEqual(off(order("um x-duplo sem milho ervilha e um guaravita, troco pra 50", { name: "X-duplo", without: ["Milho", "Ervilha"] }, { name: "Guaravita" }).cart.lines[0].changes), ["Ervilha", "Milho"])
 })

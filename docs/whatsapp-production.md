@@ -380,9 +380,32 @@ These are the scorer's figures. The review changed none of them.
 
 **Called for nothing:** 190, 198, 202, 209 and 219, all by the server's fixed words. Four are praise ("não faltou nadinha", "o pessoal mais enjoado aqui repetiu") and 219 is an order after "minha mãe reclama". The model asked for nobody in the three it read.
 
-**The first reading as a third check.** Counting only units, removals and add-ons, in conversations with all the items in one message read by the model: in this set and in the last run of the fifth, the order was never wrong when it matched the first reading (0 of 163). It differed in 14, and both wrong orders of these conversations are among them (53 here, 73 there). Some of the other 12 are changes made later by the customer or halves counted twice. In 100 it differed as well. **Not built.** It suggests showing both to the customer whenever the summary differs from the first reading and the customer changed nothing since. It was found in these conversations, so only new ones can prove it.
+**The first reading as a third check.** Counting only units, removals and add-ons, in conversations with all the items in one message read by the model: in this set and in the last run of the fifth, the order was never wrong when it matched the first reading (0 of 163). It differed in 14, and both wrong orders of these conversations are among them (53 here, 73 there). Some of the other 12 are changes made later by the customer or halves counted twice. In 100 it differed as well. It suggested showing both to the customer whenever the summary differs from the first reading and the customer changed nothing since. It was found in these conversations, so only new ones can prove it.
 
 **What it proves.** With 2 of 133, the real rate of wrong orders in conversations like these is probably under 5%. At this rate a set of this size comes out without any wrong order about one time in seven, so one clean set would prove little by itself. The set is spent.
+
+#### What was changed because of it
+
+2026-12-31, owner request. No change in the model, its instructions or its limits, and no paid run.
+
+- **The first reading is compared too** (`disputed` in `second.ts`). When the server and the second reading say the same and only the first says something else, both orders are shown and the customer chooses. When all three differ, the server's and the second reading's are shown, as before: in 68 and 97 of the fifth set the server's was the right one.
+- **When the server alone has a doubt** and the two readings differ, the two whole orders are shown instead of a question about one detail. That is what 53 needed.
+- **Not shown:** a meat or an add-on that is only in the first reading and that the customer never spoke of, and a form that adds to a line already there. Those are slips of the model.
+- **A question about one of two alike says which**, as in "2× Primo Chicken · sem tomate".
+- **Causes:** "igual, mas sem esse extra" no longer copies the extra. "Retirar no balcão" takes nothing off. Praise such as "não faltou nada" and "não durou cinco minutos" is no complaint, and praise with a complaint in it still is one.
+
+| Real answers recorded, replayed | Before | After |
+| --- | ---: | ---: |
+| Wrong orders, sixth set | 2 of 133 | **0 of 135** |
+| Wrong orders, fifth set, last run | 1 of 107 | **0 of 107** |
+| Called for nothing, sixth set | 5 | **0** |
+| Missed handoffs, sixth set | 0 | **0** |
+| Orders changed in samples 15 to 17 and the stress test, 2,295 conversations | — | **none** |
+| Comparisons shown in samples 15 to 17, 1,795 conversations | 38 | **51** |
+
+In 13 and 219 of the sixth set the recording has no second reading, since they had stopped before it. Their summaries were right and waited for a person. Still open there: two needless questions about the number of sandwiches (46, 51), one about two patties (61), one about two equal pizzas (78), 93, 113, 139 and 181.
+
+**This is no independent proof.** The rules were made with these conversations at hand. Only new ones, asked of the real model, can say how much is left.
 
 ### Fifth holdout review
 

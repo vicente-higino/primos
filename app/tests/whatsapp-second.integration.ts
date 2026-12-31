@@ -20,6 +20,7 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
   await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
   const fresh = async () => { await db.waQuote.deleteMany(); await db.waOutbound.deleteMany(); await db.waMessage.deleteMany(); await db.waChat.deleteMany(); state.seconds = 0; state.bodies.length = 0 }
   const lines = async () => ((await w.chat()).cart as { lines: { name: string; quantity: number; changes: Record<string, string> }[] }).lines.map(l => [l.quantity, l.name, ...Object.keys(l.changes)].join(" "))
+  const products = (await currentMenu()).items, extraOf = (name: string, extra: string) => products.find(p => p.name === name)!.extras.findIndex(e => e.label === extra) + 1
   /** An order in one message, so that the summary would be the next thing. */
   const order = async (text: string, name: string, quantity = 1, more = {}) => { state.script = (_, at) => ({ edits: [item(at(name), { quantity, ...more })], type: "Pickup" }); await w.say(text); return w.say("pix") }
 
@@ -70,6 +71,23 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     await fresh(); state.second = () => read(["X-egg", 1, took])
     state.script = (_, at) => ({ edits: [item(at("X-egg"), { without: took })], type: "Pickup" }); await w.say(said); assert.match((await lines())[0], /-Ketchup/, "the words alone take off one more"); await w.say("tira o milho")
     assert.match(await w.say("pix"), /qual é o seu pedido\?/)
+  })
+  await t.test("a first reading that says something else is shown, even when the second made the server's mistake", async () => {
+    const said = "um x-egg sem mostarda, sem maionese, ketchup eu curto pode mandar, retirada", took = ["Mostarda", "Maionese"]
+    await fresh(); state.second = () => read(["X-egg", 1, [...took, "Ketchup"]])
+    const asked = await order(said, "X-egg", 1, { without: took })
+    assert.match(asked, /qual é o seu pedido\?/); assert.equal(await db.waQuote.count({ where: { state: "open" } }), 0)
+    const [server, first] = asked.split("*Opção 2*"); assert.match(server, /sem ketchup/); assert.match(first, /sem mostarda/); assert.doesNotMatch(first, /sem ketchup/)
+    assert.match(await w.say(button(asked, "Opção 2")), /Confira o seu pedido/); assert.deepEqual((await lines()).map(l => l.split(" ").sort().join(" ")), [["1", "X-egg", "-Maionese", "-Mostarda"].sort().join(" ")])
+    assert.equal(state.seconds, 1, "what they chose is settled")
+  })
+  await t.test("one more of the same without \"esse extra\" does not take the extra", async () => {
+    await fresh(); state.second = () => read(["X-egg", 1, [], ["Cheddar"]], ["X-egg"])
+    state.script = (_, at) => { const p = at("X-egg"); return { edits: [item(p, { extras: [{ extra: extraOf("X-egg", "Cheddar"), quantity: 1, half: "both" as const }] })], type: "Pickup" } }
+    await w.say("um x-egg com cheddar extra, retirada")
+    state.script = (_, at) => ({ edits: [item(at("X-egg"))] }); await w.say("mais um igual pro meu irmão, só que sem esse extra")
+    assert.deepEqual((await lines()).sort(), ["1 X-egg", "1 X-egg +Cheddar"])
+    assert.match(await w.say("pix"), /Confira o seu pedido/)
   })
   await t.test("without an answer of the model the summary waits for a person, in any mode", async () => {
     await fresh()

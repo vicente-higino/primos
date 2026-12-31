@@ -146,6 +146,8 @@ export function literal(before: LiveLine[], edits: Edit[], products: MenuItem[])
   }
   for (const edit of edits) {
     if (edit.op !== "add" && !before[(edit.line ?? 0) - 1]) return null
+    // One more, and of a line that is already there: it does not know which.
+    if (edit.op === "add" && edit.line !== null) return null
     if (edit.op === "remove") { out[edit.line! - 1] = null; continue }
     const p = edit.product === null ? undefined : products[edit.product - 1]
     if (!p || !edit.quantity) return null
@@ -168,6 +170,25 @@ export function agreed(lines: LiveLine[], form: Reading2["items"], choice: Readi
   if (!one || ![...form, ...choice.items].every(goes)) return null
   const units = (all: LiveLine[]) => JSON.stringify(products.map(p => all.filter(l => l.productId === p.id).reduce((n, l) => n + l.quantity, 0)))
   return units(one) === units(lines) && [read(choice.items), read(choice.items, true)].some(two => two && signature(one, products) === signature(two, products)) ? one : null
+}
+
+/**
+ * Two orders to be shown when the model's first reading is not the one in the order, and the second agrees with the server.
+ * The second may have made the server's mistake: both wrong orders of the sixth holdout had a first reading that was right.
+ * `doubt` is a question about a detail that only the server has. Null leaves it to what was there before.
+ */
+export function disputed(lines: LiveLine[], form: Reading2["items"], choice: Reading2, products: MenuItem[], conversation: Turn[], doubt = false): [LiveLine[], LiveLine[]] | null {
+  const read = (items: Reading2["items"], part = false) => { const found = another(lines, { items }, products, conversation, part); return found === "same" ? lines : found }, says = (all: LiveLine[]) => signature(all, products)
+  const first = read(form), then = read(choice.items)
+  // With three different orders the server's stays in: it is often what puts a first reading with too much in it right.
+  if (!first || !then || (!doubt && (says(first) === says(lines) || says(then) !== says(lines)))) return null
+  // One position off in the menu: a meat or an add-on that is in no other reading and that nobody spoke of.
+  const names = (all: LiveLine[]) => new Set(all.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [...Object.keys(l.changes).filter(k => k.startsWith("+")).map(k => k.slice(1)), ...p.groups.flatMap(g => counted(g) ? g.options.filter(o => l.changes["#" + o.id]).map(o => o.label) : [])] : [] }))
+  const said = wordsOf(conversation.filter(t => t.from === "customer").map(t => t.text).join("\n")), others = names([...lines, ...then])
+  if ([...names(first)].some(n => !others.has(n) && !wordsOf(n).some(w => w.length > 3 && w !== "hamburguer" && said.some(s => like(s, w))))) return null
+  // The same order twice, and something else to be asked about it, such as how many.
+  if ([then, read(choice.items, true)].some(two => two && says(two) === says(first))) return null
+  return doubt ? [first, then] : [lines, first]
 }
 
 /** A line in a few words, without its price: "2× X-tudo · frango · sem cebola · com cheddar". */
