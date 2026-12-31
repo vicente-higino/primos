@@ -183,7 +183,7 @@ const shared: typeof areas = [
   // Real customers. The simulation and the pilot do not use these, and orders are created by the shared code.
   { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-(live-tools|menu)\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-answers whatsapp-attendant whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-texts whatsapp-tunnel data crm-people health settings live:messaging live:settings live:loading") },
   { files: /^app\/tests\/whatsapp-((baseline|learned)\.json|challenges\.ts)$/, suites: /^whatsapp-quality$/ },
-  { files: /^app\/tests\/whatsapp-(attendant(-cases|-holdout(-2)?)?|notation|quality-tools)\.ts$/, suites: /^whatsapp-(attendant|quality)$/ },
+  { files: /^app\/tests\/whatsapp-(attendant(-cases|-holdout(-[23])?)?|notation|quality-tools)\.ts$/, suites: /^whatsapp-(attendant|quality)$/ },
   { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
 ]

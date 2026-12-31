@@ -219,7 +219,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `whatsapp-answers` | answers of the team for common questions: before, inside and after an order, closed, what is refused, races and permissions |
 | `whatsapp-performance` | the agent's daily figures and the corrections of the team: what counts, privacy, permissions, and days kept after the conversations are erased |
 | `whatsapp-quality` | fictional conversations from the first message to the order: the 200 of the paid evaluation of 2026-12-28 with the answers the model gave then, and new ones with a stand-in. Compares items, removals, add-ons, payment, delivery, total and handoffs. About 35 seconds |
-| `whatsapp-attendant` | 407 fictional conversations on the restaurant's menu, two sets of them frozen, with a simulated model. Fails on a wrong order, a missed handoff, a request lost without a question, or a new unnecessary question. About 45 seconds |
+| `whatsapp-attendant` | 576 fictional conversations on the restaurant's menu, three sets of them frozen, with a simulated model. Fails on a wrong order, a missed handoff, a request lost without a question, or a new unnecessary question. About 45 seconds |
 | `whatsapp-reliability` | the same under races, crashes, repeats, takeovers, refusals, limits and lost answers |
 | `whatsapp-payments` | Pix and cards paid in the chat, against the stand-in of Mercado Pago: codes, refusals, late money, shortages, expiry, races and refunds |
 | `whatsapp-tunnel` | the webhook's tunnel and listener, against a stand-in for Cloudflare |
