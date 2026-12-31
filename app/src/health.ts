@@ -1,3 +1,4 @@
+import { explainUpdate, updateFailure, type UpdateEnd, type UpdateView } from "./updates.ts"
 import type { BackupHealth, OutsideProblem } from "./backups.ts"
 import type { AgentInfo, PaperReading } from "./printing.ts"
 import type { Station } from "./domain.ts"
@@ -35,7 +36,8 @@ export type PrinterHealth = {
   note: string; lastAt: string | null
 }
 export type AgentHealth = { id: number; name: string; installed: boolean; state: Connection; lastSeenAt: string | null; info?: AgentInfo }
-export type UpdateHealth = { supported: boolean; available: string | null; checkedAt: string | null; phase: "idle" | "downloading" | "installing"; problem: string }
+export type UpdateHealth = { supported: boolean; available: string | null; checkedAt: string | null; phase: UpdateView["phase"]
+  last: UpdateEnd | null }
 
 /** Sections are null without their permission. "unavailable": the server could not read it. */
 export type HealthView = {
@@ -82,7 +84,7 @@ export function backupWarnings(backups: BackupHealth | "unavailable", now: numbe
   return list
 }
 
-export function healthWarnings({ devices, printing, data, store, whatsapp, now }: HealthView): HealthWarning[] {
+export function healthWarnings({ devices, printing, data, store, whatsapp, now, version }: HealthView): HealthWarning[] {
   const list: HealthWarning[] = []
   const add = (page: HealthWarning["page"], severity: HealthWarning["severity"], text: string, next?: string) => list.push({ page, severity, text, next })
   // Closing a browser tab or signing out of a till is normal. A dedicated screen that vanished is not.
@@ -108,7 +110,12 @@ export function healthWarnings({ devices, printing, data, store, whatsapp, now }
     if (interruptedAt) add("Dados", "warning", "O servidor voltou a funcionar após uma interrupção", "Confira os últimos pedidos, os pagamentos e as impressões para conferir.")
     if (disk === "unavailable") add("Dados", "warning", "Não foi possível consultar o espaço em disco", "Confira no Windows quanto espaço está livre.")
     else if (disk.low) add("Dados", "error", "Pouco espaço em disco", "Apague arquivos que não são do Primos. Sem espaço, a base de dados para.")
-    if (update.problem) add("Dados", "error", "A última atualização falhou", "A versão anterior continua. Veja o motivo em Dados antes de tentar de novo.")
+    const failure = updateFailure(update.last, version)
+    if (failure) {
+      const { title, why, next } = explainUpdate(failure)
+      add("Dados", failure.outcome === "failed" ? "warning" : "error", title, why + " " + next)
+    }
+    else if (update.phase === "waiting") add("Dados", "warning", "Atualização pronta para instalar", "Escolha em Dados quando o Primos pode fechar por alguns minutos.")
     else if (update.available) add("Dados", "warning", "Versão " + update.available + " disponível")
   }
   return list.sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"))

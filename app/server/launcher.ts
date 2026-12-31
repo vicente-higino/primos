@@ -26,6 +26,11 @@ function run(program: string, args: string[], env = process.env) {
   return result.status
 }
 
+/** Read by the installer, which waits longer for slow work than for a server that does not answer, and names what failed. */
+function stage(name: "database" | "copy" | "migration" | "server") {
+  try { writeFileSync(join(home, "start-stage.txt"), version + " " + name) } catch { /* A full disk must not be what stops Primos. */ }
+}
+
 // Tests start several launchers at once, each inside a block of its own (tests/package-ports.ts).
 const testPorts = process.env.PRIMOS_TEST === "1" ? Number(process.env.PRIMOS_TEST_PORTS) || 0 : 0
 const webPorts = testPorts || 3001
@@ -193,10 +198,12 @@ async function prepareDatabase(config: Config, port: number, env: NodeJS.Process
   const node = (...args: string[]) => spawnSync(process.execPath, args, { cwd: appDirectory, env, windowsHide: true, encoding: "utf8" })
   const label = "before-" + version.replaceAll(".", "-")
   if (applied.length) {
+    stage("copy")
     const backup = node("scripts/db-backup.ts", label)
     if (backup.status !== 0) throw new Error("A cópia antes da atualização falhou. Nada foi alterado.\n" + backup.stderr)
     console.log(backup.stdout.trim())
   }
+  stage("migration")
   // Each migration is one transaction: one cut in the middle changed nothing, but Prisma refuses to go on until told so.
   for (const name of unfinished) node("node_modules/prisma/build/index.js", "migrate", "resolve", "--rolled-back", name)
   const migration = node("node_modules/prisma/build/index.js", "migrate", "deploy")
@@ -283,6 +290,7 @@ async function serve() {
     console.log(`Primos ${version} · ${home}`)
     const config = await configure()
     started = true
+    stage("database")
     const databasePort = await startDatabase(config, () => stopping)
     const env = {
       ...process.env, PRIMOS_HOME: home, PATH: programs + delimiter + process.env.PATH, CHECKPOINT_DISABLE: "1",
@@ -295,6 +303,7 @@ async function serve() {
     } as NodeJS.ProcessEnv
     if (!stopping) await prepareDatabase(config, databasePort, env)
     if (!stopping) await openWebPort(config)
+    stage("server")
     // Only the server knows whether it got the port: another program can take it after the check above.
     for (let tries = 0; !stopping; tries++) {
       env.API_PORT = String(config.apiPort)

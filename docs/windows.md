@@ -97,10 +97,19 @@ In the current copy, open **Gestão → Dados**, save a copy and download it. In
 
 On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gestão → Dados** on the server PC and chooses **Procurar atualizações**. Choose it again to look for a newer one. **Atualizar** downloads and prepares the version while Primos stays open, then closes Primos on every screen for a minute or two and opens it again. Nothing installs by itself, and nothing about the restaurant is sent.
 
+- If orders or charges are in progress when the download ends, Primos stays open and waits for somebody to tap **Instalar agora**. A copy, restore or rehearsal in progress ends first.
+- A dropped connection is retried, and a new try goes on from what had arrived, also after a restart. Only without the changed files, or when one is damaged, does Primos download the whole setup.
+
 - Only the files that changed are downloaded. The helper takes the others from the installed version and checks every file against the signed list. If that is not possible, Primos downloads the whole setup instead. This starts with the first update made by a version that includes it: the one installed before still downloads the whole setup.
-- A copy of the database is made with Primos stopped. If the new version does not answer, the previous version and that copy return by themselves, and Dados shows what happened. Running a setup file by hand has the same protection.
-- Updating needs room for two copies of the database plus 1 GB, checked before anything changes, and three times the download plus 2 GB before it starts.
-- If the PC loses power during an update, Primos settles it at the next start: it finishes the update if the new version answers, otherwise the previous version returns with its data. Dados shows which. The steps are kept in `Program Files\Primos\update-steps.txt` while an update runs. If the new version had been in use and then did not open, its database stays in the data folder as `pg17.….failed`. This protection starts with the first version that includes it.
+- A copy of the database is made with Primos stopped, compared with the original and written through to the disk. If the new version does not work, the previous version and that copy return by themselves, and Dados shows why and what to do. Running a setup file by hand has the same protection.
+- **The new version proves itself first.** It opens the database, checks that every change of it was made and reads the main tables. Until the installer lets it open, it takes no order and prints, charges and sends nothing, so going back loses and repeats nothing. The installer then waits for some seconds of normal answers.
+- A slow start is not a failure. Opening, copying and changing the database may take up to 35 minutes, and a server that does not answer gets 5. A start that fails is tried twice more, except when the database refuses a change.
+- A version that returned asks for confirmation before it is tried again on the same computer. One install runs at a time, from Gestão or by hand.
+- Updating needs room for two copies of the database plus 1 GB, checked while Primos is still open, and before the download three times its size, two copies of the database and 2 GB.
+- If the PC loses power during an update, Primos settles it at the next start: it finishes the update if the new version answers, otherwise the previous version returns with its data. Dados shows which. The steps are kept in `Program Files\Primos\update-steps.txt` while an update runs. This protection starts with the first version that includes it.
+- **Orders recorded after an update are never deleted.** If the new version had been in use and then did not open before the update ended, the previous one goes on with the same database when both can read it. Otherwise it returns to the copy, the newer database stays in the data folder as `pg17.….failed`, and Dados says that records may be there. Do not delete that folder. Support can open a copy of it with the PostgreSQL of the newer version, on another port, and read what is missing.
+- If neither version opens, nothing is deleted, the shortcut says so, and each start of Windows or of the service tries again.
+- For support: `update-result.json` beside the programs holds the last result, `update-attempt.json` in the data folder the last try, `start-stage.txt` how far the last start got, and `version-in-use.txt` the last version that took requests.
 - The previous version stays in `Program Files\Primos\versions`. Older ones are removed.
 - Kitchen screens and Totem reload after an update. Other screens offer **Atualizar tela**.
 - Only files signed with the owner's release key are installed. The `PrimosUpdater` service checks them again before installing.
@@ -113,7 +122,7 @@ On the installed Primos, a role with **Gerenciar dados e cópias** opens **Gest�
 
 For each version, raise `version` in `app/package.json` and its lock file, commit, run the full set (`npm test` in `app`) once on that commit, then push an annotated tag such as `v0.3.0`. Its message becomes the notes shown in Gestão. [The workflow](../.github/workflows/release.yml) builds, tests, signs and publishes. `npm run installer` also makes `Primos-Files-<version>.bin`, every file compressed on its own, and `.idx`, their list. Publish both with the setup: without them, installed copies download the whole setup.
 
-`tests/updates.ps1` rehearses good, damaged, tampered, broken and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints one command that runs this and `tests/installer.ps1`.
+`tests/updates.ps1` rehearses good, damaged, tampered, broken, simultaneous and interrupted updates on a `PrimosTeste` copy. After `npm run package`, `node tests/updates-prepare.ts` builds the test setups with a key of their own and prints one command that runs this and `tests/installer.ps1`.
 
 ## Data and backups
 

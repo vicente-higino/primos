@@ -19,7 +19,7 @@ const calm: HealthView = {
   devices: { list: [], revoked: [{ id: "x", name: "Antiga", at: "" }] },
   printing: { printers: [], agents: [], failed: 0, uncertain: 0, retry: 1, pending: 1 },
   data: { backups: { latest: null, latestTested: false, attempt: null, seconds: null, daily: true, dailyFailed: false, overdue: false, outside: null }, interruptedAt: null, disk: { free: 1, total: 1, low: false },
-    update: { supported: true, available: null, checkedAt: null, phase: "idle", problem: "" } },
+    update: { supported: true, available: null, checkedAt: null, phase: "idle", last: null } },
 }
 test("warnings name the section that fixes them and skip normal absences", () => {
   assert.deepEqual(healthWarnings(calm), [])
@@ -42,6 +42,12 @@ test("warnings name the section that fixes them and skip normal absences", () =>
   assert.deepEqual(pages({ data: { interruptedAt: null, disk: { free: 1, total: 9, low: true }, update: { ...update, available: "1.1.0" },
     backups: { ...backups, dailyFailed: true, overdue: true, outside: { sentAt: null, failed: false, late: true, failedAt: null, problem: null, testedAt: null } } } }),
   ["Dados: Falha na cópia diária", "Dados: Pouco espaço em disco", "Dados: Cópia externa atrasada", "Dados: Versão 1.1.0 disponível"])
+  const last = { from: "1.0.0", to: "1.1.0", at: "", outcome: "returned" as const, cause: "migration" as const, kept: false }
+  const told = (change: Partial<typeof update>) => healthWarnings({ ...calm, data: { ...calm.data!, update: { ...update, ...change } } }).map(w => [w.severity, w.text])
+  assert.deepEqual(told({ last }), [["error", "Atualização para 1.1.0 desfeita. A versão 1.0.0 voltou."]])
+  assert.deepEqual(told({ last: { ...last, outcome: "failed" as "returned", cause: "space" as "migration" } }), [["warning", "Não atualizou para 1.1.0"]])
+  assert.deepEqual(told({ last: { ...last, from: "0.9.0" } }), [], "another version was installed since")
+  assert.deepEqual(told({ phase: "waiting" }), [["warning", "Atualização pronta para instalar"]])
   assert.deepEqual(pages({ data: { interruptedAt: null, disk: "unavailable", backups: "unavailable", update } }), ["Dados: Não foi possível ler as cópias", "Dados: Não foi possível consultar o espaço em disco"])
 })
 

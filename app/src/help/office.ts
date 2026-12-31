@@ -398,6 +398,13 @@ export const officeGuides = [
     "Se aparecer Mercado Pago, confira a configuração local. Ela não confirma a conexão com o serviço.",
     "Volte ao diagnóstico e toque em **Atualizar** ou aguarde 15 segundos.",
   ] },
+  { id: "update", title: "Atualizar o Primos", at: ["manager/Dados"], any: ["data.manage"], words: "versão nova baixar instalar atualização falhou voltou anterior", steps: [
+    "No computador do servidor, abra **Gestão → Dados** e toque em **Procurar atualizações**.",
+    "Toque em **Atualizar**, leia o aviso e confirme em **Atualizar agora**. O Primos continua aberto enquanto baixa.",
+    "Se aparecer **Instalar agora**, espere os pedidos e as cobranças em andamento terminarem e toque nele.",
+    "Não desligue o computador. Todas as telas ficam sem conexão por um ou dois minutos e voltam sozinhas.",
+    "Em Dados, confira **Versão em uso**.",
+  ], wrong: "Se a versão nova não abrir, a anterior volta sozinha. Leia em Dados o motivo e o que fazer. Se faltar luz, ligue o computador e espere: o Primos termina ou desfaz a atualização." },
   { id: "today", title: "Acompanhar o dia", at: ["manager/Hoje"], words: "painel resumo atraso alerta", steps: [
     "Em **Operação agora**, veja a cozinha, os pedidos prontos que ainda esperam e os avisos.",
     "**Precisa de ajuda** marca a estação com mais atrasos. Toque nela para abrir a fila.",

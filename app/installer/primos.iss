@@ -23,6 +23,8 @@ MinVersion=10.0.17763
 Compression={#Pack}
 SolidCompression=yes
 CloseApplications=no
+; Two setups at once, or one opened by hand during an update from Gestão, would change the same files.
+SetupMutex={#Name}Setup,Global\{#Name}Setup
 OutputBaseFilename={#Name}-Setup-{#Version}
 UninstallDisplayName={#Name}
 WizardStyle=modern
@@ -58,7 +60,10 @@ Type: filesandordirs; Name: "{app}\versions"
 Type: files; Name: "{app}\Primos.url"
 Type: files; Name: "{app}\Primos.exe"
 Type: files; Name: "{app}\update-result.json"
+Type: files; Name: "{app}\update-result.json.new"
 Type: files; Name: "{app}\update-steps.txt"
+Type: files; Name: "{app}\update-progress.txt"
+Type: files; Name: "{app}\update.lock"
 Type: filesandordirs; Name: "{app}\update"
 Type: filesandordirs; Name: "{app}\before-update"
 
@@ -111,7 +116,7 @@ begin
   WizardForm.StatusLabel.Caption := 'Iniciando o Primos…';
   Failed := not Exec(ExpandConstant('{app}\versions\{#Version}\PrimosService.exe'), 'install {#Name}', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0);
   if Failed then
-    SuppressibleMsgBox('O Primos {#Version} não iniciou. Se havia uma versão anterior, ela voltou com os dados de antes.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('O Primos {#Version} não foi instalado. Se havia uma versão anterior, ela continua com os dados de antes. Falta de espaço no disco também causa isto.' + #13#10 + 'Veja ' + ExpandConstant('{commonappdata}\{#Name}\logs\primos.log'), mbError, MB_OK, IDOK);
 end;
 
 // Cancelled, or the files could not be copied: the installed version goes on.

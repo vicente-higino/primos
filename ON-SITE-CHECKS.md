@@ -83,9 +83,11 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 
 **Administrator, no restaurant data**
 
-- [ ] Rehearse on the development PC: `npm run package`, then `node tests/updates-prepare.ts` in `app`, and run the two commands it prints in an administrator window. Both results must end in `PASS`. This is the only check of real services, permissions, the firewall rule, an interrupted update with the real helper and, since 2026-12-30, the restart rule for a service that fails to start (`sc.exe failureflag`).
+- [ ] Rehearse on the development PC: `npm run package`, then `node tests/updates-prepare.ts` in `app`, and run the two commands it prints in an administrator window. Both results must end in `PASS`. This is the only check of real services, permissions, the firewall rule, an interrupted update with the real helper and, since 2026-12-30, the restart rule for a service that fails to start (`sc.exe failureflag`). Since 2026-12-31 it also covers turning that rule off while a version is tried, writing the whole drive through before the change, and two installs at once.
 - [ ] Cancel the setup in the middle of an update. The installed version must answer again by itself.
-- [ ] On a test PC, pull the power during **Atualizar**, then turn it on. Within a few minutes one version answers with the test data, and Dados says what happened.
+- [ ] On a test PC with fictional data, pull the power during **Atualizar** four times: at **Baixando**, at **Preparando os arquivos**, right after the screens lose the connection, and when the tray icon turns red again. After each one turn it on and wait. One version answers with the test data within a few minutes, nothing prints twice, and Dados says what happened.
+- [ ] On that PC, unplug the network for a minute at **Baixando** and plug it back. The download goes on. Unplugged for five minutes, Dados asks to check the internet, and a new try does not start from zero.
+- [ ] On that PC, update with an order in the kitchen. Primos waits at **Instalar agora** and stays open until it is tapped.
 - [ ] Update an installed copy from Gestão → Dados. It has not yet succeeded on the owner's PC.
 
 **Owner's credentials**

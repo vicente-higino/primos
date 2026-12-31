@@ -163,9 +163,10 @@ Node handles socket peer checks, TLS, static GET/HEAD outside `/api/` and shutdo
 | POST data/outside/send | Same access, loopback, no body | Sends the newest copy unless it is already there. 409 on failure |
 | POST data/outside/remove | Same access, loopback, no body | Stops sending. Files already sent stay |
 | GET data/backup/file | Same access, loopback, listed copy name | The copy file. Audited |
-| GET data/update | General screen, data.manage | Installed version, whether this screen can update, the newer version found, progress and the last result |
+| GET data/update | General screen, data.manage | Installed version, whether this screen can update, the newer version found and whether it already returned here, phase, step and progress, what is in progress while it waits, and the last result with its cause |
 | POST data/update/check | Same access, loopback, no body | Reads the signed release description from GitHub. Sends no restaurant data. 409 when offline or badly signed |
-| POST data/update | Same access, loopback. Body `{ version }`, the one just found | Starts the download and returns the view. The helper service then stops the server and installs. Audited |
+| POST data/update | Same access, loopback. Body `{ version, again? }`, the one just found. `again` confirms one that already returned | Starts the download and returns the view. The helper service then stops the server and installs. 409 while another update runs. Audited |
+| POST data/update/install | Same access, loopback. Body `{}` | Lets a finished download install although orders or charges are in progress. 409 when none waits. Audited |
 | GET data/restore | Same access, loopback, listed copy name | Orders and customers now and in the copy, and its active logins. 409 for a newer version or another kind of base |
 | POST data/restore | General screen, data.manage, trusted PC or managers' door. Body `{ name, singleServer? }`. Full restores of imports require `singleServer: true` | 409 without the required confirmation. Saves the current data, replaces it under the restore marker, migrates and restores local access settings. Other API requests get 503 meanwhile. Ends every session |
 | GET data/parts | Same access, loopback, listed copy name | For the menu, customers and delivery areas: counts now and in the copy, what importing would change, or why it cannot. Tried in a transaction that is taken back. 409 as for data/restore |

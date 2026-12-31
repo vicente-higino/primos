@@ -97,11 +97,11 @@ async function printing(now: number): Promise<HealthView["printing"]> {
 
 async function data(now: number, demo: boolean): Promise<HealthView["data"]> {
   // As seen from the server: whether this installation can update at all.
-  const { ready, available, checkedAt, phase, problem, last } = updateView(true)
+  const { ready, available, checkedAt, phase, last } = updateView(true)
+  const ended = last && { from: last.from, to: last.to, at: last.at, outcome: last.outcome, cause: last.cause, kept: last.kept }
   const disk = await statfs(dataDirectory).then(({ bavail, blocks, bsize }) =>
     ({ free: bavail * bsize, total: blocks * bsize, low: bavail * bsize < lowDisk }), () => "unavailable" as const)
-  return { backups: backupHealth(now, demo), interruptedAt: interruptedAt(now), disk, update: { supported: ready, available: available?.version ?? null, checkedAt, phase,
-    problem: phase === "idle" ? problem || (last?.from === version ? last.problem : "") : "" } }
+  return { backups: backupHealth(now, demo), interruptedAt: interruptedAt(now), disk, update: { supported: ready, available: available?.version ?? null, checkedAt, phase, last: ended } }
 }
 
 async function storeHealth(): Promise<HealthView["store"]> {

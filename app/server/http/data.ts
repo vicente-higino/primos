@@ -4,6 +4,7 @@ import { Readable } from "node:stream"
 import type { ReadableStream } from "node:stream/web"
 import { z } from "zod"
 import { exportNames, exportsList, outsidePassword, partNames, type BackupsView } from "../../src/backups.ts"
+import { activityText } from "../../src/updates.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
 import { backupPath, createBackup, importBackup, latestCurrent, listBackups } from "../backups.ts"
 import { db } from "../db.ts"
@@ -15,7 +16,7 @@ import { readSchedule, saveSchedule, scheduleInput } from "../backupSchedule.ts"
 import { rehearse, rehearsalStatus } from "../rehearsal.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
-import { checkUpdates, startUpdate, updateView } from "../updates.ts"
+import { checkUpdates, installNow, startUpdate, updateView } from "../updates.ts"
 import { InputError, operator, outside, parse, readBounded, readJson, trusted, type Api, type RequestContext } from "./context.ts"
 
 // Whole-database files hold customer data and password hashes. The LAN may use plain HTTP.
@@ -31,7 +32,7 @@ const exportInput = z.strictObject({ name: z.enum(exportNames), from: z.iso.date
   .refine(({ name, from, to }) => !exportsList[name].period || validPeriod(from, to, financialDate(Date.now())))
 const outsideInput = z.strictObject({ folder: z.string().trim().min(3).max(240),
   password: z.string().min(outsidePassword.min).max(outsidePassword.max).optional() })
-const updateInput = z.strictObject({ version: z.string().max(20) })
+const updateInput = z.strictObject({ version: z.string().max(20), again: z.boolean().optional() })
 const importInput = z.strictObject({ save: z.enum(["1"]).optional() })
 
 export function registerData(app: Api, demo: boolean, workers: Workers) {
@@ -56,9 +57,17 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   })
   app.post("/api/data/update", async c => {
     const by = localOperator(c)
-    const { version } = parse(updateInput, await readJson(c))
-    startUpdate(version)
-    await audit(by, "Atualização iniciada", version)
+    const { version, again } = parse(updateInput, await readJson(c))
+    await startUpdate(version, again)
+    await audit(by, "Atualização iniciada", version, again ? "De novo, depois de voltar" : "")
+    return c.json(updateView(true))
+  })
+  app.post("/api/data/update/install", async c => {
+    const by = localOperator(c)
+    parse(z.strictObject({}), await readJson(c))
+    const { activity } = updateView(true)
+    installNow()
+    await audit(by, "Instalação da atualização confirmada", "", activity ? activityText(activity) : "")
     return c.json(updateView(true))
   })
   app.post("/api/data/backup/schedule", async c => {

@@ -3,6 +3,7 @@ import { createApp, jsonHeaders } from "./http/app.ts"
 import { loopbackHosts } from "./http/context.ts"
 import { ensureMenu } from "./menu.ts"
 import { undoInterrupted } from "./restore.ts"
+import { untilOpened } from "./trial.ts"
 import { opened, closing } from "./lifetime.ts"
 import { httpTestNetwork } from "./httpTestNetwork.ts"
 import { closeStreams } from "./live.ts"
@@ -40,6 +41,8 @@ if (!state) throw new Error("Run npm run db:import or npm run db:demo before sta
 const demo = state.origin === "demo"
 await undoInterrupted()
 await ensureMenu()
+// Before anything that prints, sends, charges or takes an order.
+await untilOpened(host, port)
 
 const app = createApp({
   demo, tls: Boolean(tlsCertPath),

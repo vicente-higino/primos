@@ -411,6 +411,19 @@ class Opener : Form
         again.Visible = false;
     }
 
+    /// <summary>Gestão cannot tell this one: neither version opened.</summary>
+    static string Reason(string usual)
+    {
+        try
+        {
+            if (File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "update-result.json")).Contains("\"outcome\":\"closed\""))
+                return "A atualização não terminou. Os dados estão guardados neste computador. Reinicie o computador e, se repetir, chame o suporte.";
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return usual;
+    }
+
     void Ask(string message, string action)
     {
         waiting = false;
@@ -444,7 +457,7 @@ class Opener : Form
         if (seen.Busy) { Wait("Atualizando o Primos…"); return; }
         if (!seen.Installed) { Ask("O Primos não está instalado neste computador.", "Tentar de novo"); return; }
         if (stopped == 3) { StartService(); return; }
-        if (DateTime.UtcNow > limit) { Ask("O Primos não respondeu. Tente de novo ou reinicie o computador.", "Tentar de novo"); return; }
+        if (DateTime.UtcNow > limit) { Ask(Reason("O Primos não respondeu. Tente de novo ou reinicie o computador."), "Tentar de novo"); return; }
         text.Text = seen.Stopped ? "Iniciando o Primos…" : seen.Text == "Parando…" ? "O Primos está parando…" : "Iniciando o Primos…";
     }
 
@@ -467,7 +480,7 @@ class Opener : Form
                 BeginInvoke(new Action(() =>
                 {
                     starting = false;
-                    if (code != 0) Ask("O Windows não iniciou o Primos. Tente de novo ou reinicie o computador.", "Tentar de novo");
+                    if (code != 0) Ask(Reason("O Windows não iniciou o Primos. Tente de novo ou reinicie o computador."), "Tentar de novo");
                     else Check();
                 }));
             }

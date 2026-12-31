@@ -2,6 +2,7 @@
 // Windows Services over HTTP. Compiled together with installer/PrimosService.cs.
 // Usage: UpdateRecovery.exe install|recover <service name> <data folder>
 //        UpdateRecovery.exe assemble <download folder> <work folder>
+//        UpdateRecovery.exe hold <file>   (as an antivirus does, until its input ends)
 using System;
 using System.Net;
 
@@ -27,6 +28,11 @@ class UpdateRecovery : PrimosService.Machine
     public override void Start(string name) { Ask("start"); }
     public override void Stop(string name) { Ask("stop"); }
     public override void Shortcuts(string name) { }
+    public override void Restarts(string name, bool on) { Ask("restarts", on ? "yes" : "no"); }
+    /// <summary>The program folders here are links to one shared package.</summary>
+    /// <summary>How long a server may stay silent, or nothing for the real five minutes.</summary>
+    public override double Minutes(int usual) { string minutes = Ask("minutes"); return minutes == "" ? usual : double.Parse(minutes, System.Globalization.CultureInfo.InvariantCulture); }
+    public override void Settle(string folder) { }
     public override bool Stopped(string name) { return Ask("stopped") == "yes"; }
     public override void List(string name, string version) { Ask("list", version); }
 
@@ -36,12 +42,14 @@ class UpdateRecovery : PrimosService.Machine
         PrimosService.machine = new UpdateRecovery();
         try
         {
+            if (args[0] == "hold")
+                using (new System.IO.FileStream(args[1], System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None)) { Console.WriteLine("held"); Console.In.ReadToEnd(); return 0; }
             if (args[0] == "assemble") { Console.WriteLine(PrimosService.Assemble(args[1], args[2])); return 0; }
             if (args[0] == "install") { PrimosService.Install(args[1], args[2]); return 0; }
             using (var journal = PrimosService.Journal.Resume(PrimosService.Root))
             {
                 if (journal == null) return 3;
-                Console.WriteLine(PrimosService.Recover(args[1], args[2], journal));
+                Console.WriteLine(PrimosService.Recover(args[1], args[2], journal).Problem);
                 return 0;
             }
         }

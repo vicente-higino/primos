@@ -145,6 +145,26 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 8. **The same loss typed twice within three minutes, when the first got no answer,** counts once.
 9. **A courier's step that the server refuses with 403 or repeated errors** stays waiting on the phone, with no way to dismiss it.
 
+## Updates, reviewed again on 2026-12-31
+
+Not in a version yet. Simulated with the packaged programs and PostgreSQL, the installer's own code and a stand-in for Windows Services. The real services still need the administrator's rehearsal.
+
+| Severity | Problem | Fix |
+| --- | --- | --- |
+| High | A file that could not be deleted after a recovery undid a version that worked and left the service stopped | Tidying up can no longer fail an update |
+| High | If saving the data failed and its remains could not be deleted, the previous version was not started | It starts first |
+| High | The new version printed, sent and took orders before it was confirmed. Going back lost them and could print again | It waits for the installer, `server/trial.ts` |
+| High | A return cut off twice deleted the database it had meant to keep | The decision is written with the steps |
+| High | Windows could restart the failed version while its data was being replaced | The restart rule is off during the trial |
+| High | A power cut soon after copying could leave the saved database empty inside | Compared and written through to the disk |
+| Medium | One failed start, or five slow minutes changing a large database, undid the update | Tried again, and waits by stage |
+| Medium | A connection that dropped once cost the whole setup, from zero | Goes on from what arrived |
+| Medium | Primos closed before finding out that the disk was full | Looked at while open |
+| Medium | Two installs at once could stop each other | They take turns |
+| Medium | The installation began whenever the download ended, also in the rush | Waits for **Instalar agora** |
+| Medium | A failed download was forgotten on restart, and a power cut could lose the result | Both kept on disk |
+| Low | A request for recovery refused while Windows starts was not repeated; the download stayed on the disk | Repeated, and removed |
+
 ## Next
 
 1. S1 to S6 and P1 to P5 of the physical checks, before the first service.

@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Update reliability and automatic return
+
+2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados** shows the version in use, each stage with its share, and after a failure why, whether orders and payments are safe and what to do. The result survives restarts, and Diagnóstico repeats it. The [audit](docs/reliability-audit.md#updates-reviewed-again-on-2026-12-31) lists what was found.
+
+- A new version proves itself before it takes orders, prints or sends. Going back repeats and loses nothing.
+- Orders recorded after an update are kept, in place when the previous version can read them, otherwise in a database put aside.
+- Slow starts are waited for, one failed start is tried again, and tidying up never undoes an update.
+- Downloads go on from where they stopped. With orders or charges in progress the installation waits for **Instalar agora**.
+
+The waits, the number of tries, what counts as in progress and the texts are defaults of mine. The protections of the installer and the new version work from the first update to this version. Those of the download and the screens work from the one after it.
+
+All 42 suites selected by `npm test -- changed` passed. One desktop group retried because port 30313 was busy. Checked with fictional data, the packaged programs and a stand-in for Windows Services. The PrimosTeste setups compile. Not run: `updates.ps1` and `installer.ps1`, which need an administrator, and a real power cut. Next: [the administrator's rehearsal](ON-SITE-CHECKS.md#installation-and-recovery-milestones-14-30-54-55), before publishing this in a version.
+
 ## Printer reliability and monitoring
 
 2026-12-31, owner request. Unreleased, no migration. **Gestão → Impressoras** now offers **Consultar ESC/POS** for network printers with DLE EOT 4. It defaults off. Primos checks enabled sensors about every 30 seconds and before sending each slip. Low paper warns. No paper or no valid answer stops that attempt before any ticket bytes leave, allowing the existing retries and backup. A lost connection after sending starts still requires paper inspection.

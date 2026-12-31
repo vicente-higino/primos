@@ -9,6 +9,7 @@ import { Notice } from "./Shell"
 import { managementPanel, managementRow, summaryClass } from "./styles"
 import { terminalLabels } from "./terminals"
 import { Loading } from "./ui"
+import { explainUpdate, updateFailure } from "./updates"
 import { usePolling } from "./usePolling"
 import { useStations } from "./useStations"
 
@@ -81,8 +82,9 @@ function Printing({ printing, open }: { printing: NonNullable<HealthView["printi
 }
 
 function Stored({ data: { backups, disk, update }, version, open }: { data: NonNullable<HealthView["data"]>; version: string; open: () => void }) {
-  const updateState = update.phase === "downloading" ? "Baixando" : update.phase === "installing" ? "Instalando"
-    : update.problem ? "Falhou" : update.available ? update.available + " disponível"
+  const failure = updateFailure(update.last, version), ended = failure && explainUpdate(failure)
+  const updateState = update.phase === "downloading" ? "Baixando" : update.phase === "waiting" ? "Pronta para instalar" : update.phase === "installing" ? "Instalando"
+    : failure ? failure.outcome === "returned" ? "Voltou à anterior" : "Falhou" : update.available ? update.available + " disponível"
     : !update.supported ? "Só no Primos instalado" : update.checkedAt ? "Atualizado" : "Não verificado"
   return <Panel title="Dados e versão" action={<Button onClick={open}>Ver dados</Button>}>
     {backups === "unavailable" ? <Row title="Cópias" state="Indisponível" tone="text-danger" /> : <>
@@ -98,8 +100,8 @@ function Stored({ data: { backups, disk, update }, version, open }: { data: NonN
         state={!backups.outside ? "Não configurada" : backups.outside.failed ? "Falhou" : backups.outside.late ? "Atrasada" : backups.outside.sentAt ? "Em dia" : "Aguardando"}
         tone={!backups.outside ? "text-warning" : backups.outside.failed ? "text-danger" : backups.outside.late ? "text-warning" : backups.outside.sentAt ? "text-ok" : ""} />
     </>}
-    <Row title={"Versão " + version} detail={update.problem || (update.checkedAt && "Verificado em " + when(update.checkedAt))}
-      state={updateState} tone={update.problem ? "text-danger" : update.available ? "text-warning" : ""} />
+    <Row title={"Versão em uso " + version} detail={[ended && ended.why, update.last && "Última tentativa em " + when(update.last.at), update.checkedAt && "Verificado em " + when(update.checkedAt)].filter(Boolean).join(" · ")}
+      state={updateState} tone={failure ? "text-danger" : update.available ? "text-warning" : ""} />
     <Row title="Espaço livre no disco" detail={disk !== "unavailable" && "De " + gigabytes(disk.total)}
       state={disk === "unavailable" ? "Indisponível" : gigabytes(disk.free)} tone={disk === "unavailable" ? "text-warning" : disk.low ? "text-danger" : ""} />
   </Panel>

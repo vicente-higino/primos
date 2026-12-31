@@ -20,10 +20,10 @@ function Until($seconds, $test) { $end = (Get-Date).AddSeconds($seconds); while 
 function Publish($version) { Remove-Item "$www\*" -Force; Copy-Item "$Folder\$version\*" $www }
 function Api($path, $method = 'Get', $body = $null) { Invoke-RestMethod (Url $path) -Method $method -Headers $script:headers -Body $body -TimeoutSec 30 }
 function Last { $file = "$programs\update-result.json"; if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json } }
-function Begin($version) {
+function Begin($version, $again = $false) {
   $view = Api '/api/data/update/check' Post
   Check "offers $version" ($view.ready -and $view.available.version -eq $version)
-  $null = Api '/api/data/update' Post (@{ version = $version } | ConvertTo-Json)
+  $null = Api '/api/data/update' Post (@{ version = $version; again = $again } | ConvertTo-Json)
 }
 try {
   if ((Get-Service $name -ErrorAction SilentlyContinue) -or (Test-Path $programs) -or (Test-Path $data)) { throw "$name already exists on this PC" }
@@ -54,7 +54,7 @@ try {
   $setup = Get-Item "$www\*.exe"
   $stream = [IO.File]::OpenWrite($setup.FullName); $stream.Position = 1000000; $stream.WriteByte(1); $stream.WriteByte(2); $stream.Close()
   Begin '0.3.1'
-  Check 'refuses a damaged download' ((Until 120 { (Api '/api/data/update').phase -eq 'idle' }) -and (Api '/api/data/update').problem -and (Health).version -eq '0.3.0')
+  Check 'refuses a damaged download' ((Until 120 { (Api '/api/data/update').phase -eq 'idle' }) -and (Api '/api/data/update').last.cause -eq 'damaged' -and (Health).version -eq '0.3.0')
 
   # Shortcuts as versions up to 0.9.1 made them.
   $shortcuts = "$env:PUBLIC\Desktop\$name.lnk", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\$name.lnk"
@@ -67,7 +67,10 @@ try {
   Remove-Item "$www\*.exe"
   Begin '0.3.1'
   Check 'updates to 0.3.1 with only the changed files' (Until 240 { (Health).version -eq '0.3.1' })
-  Check 'reports success' ((Until 60 { (Last).to -eq '0.3.1' }) -and -not (Last).problem)
+  Check 'reports success' ((Until 60 { (Last).to -eq '0.3.1' }) -and -not (Last).problem -and (Last).outcome -eq 'updated')
+  # Turned off while a version is tried, so Windows cannot open it in the middle of a return.
+  function Restarts { @(sc.exe qfailure $name | Select-String 'RESTART').Count }
+  Check 'Windows restarts it after a failure again' ((Restarts) -eq 3)
   Check 'the update changes older shortcuts' ((Until 30 { (Target $shortcuts[1]) -eq "$programs\Primos.exe" }) -and (Target $shortcuts[0]) -eq "$programs\Primos.exe" -and (Test-Path "$programs\Primos.exe"))
   Check 'the session still works' ((Api '/api/data/update').version -eq '0.3.1')
   Check 'keeps the previous version for returning' (Test-Path "$programs\versions\0.3.0\PrimosService.exe")
@@ -89,20 +92,38 @@ try {
   Check 'a broken version is tried and reported' ((Until 400 { (Last).at -ne $at }) -and (Last).to -eq '0.3.2' -and (Last).problem)
   Note "     $((Last).problem)"
   # 0.3.1 refuses a base that 0.3.2 migrated, so answering proves the data came back too.
+  Check 'the result says that it returned and why' ((Last).outcome -eq 'returned' -and (Last).cause -eq 'start' -and -not (Last).kept)
+  Check 'Windows restarts the previous version after a failure' ((Restarts) -eq 3)
   Check 'returns to 0.3.1 with its data' ((Until 60 { (Health).version -eq '0.3.1' }) -and -not (Invoke-RestMethod (Url '/api/setup')).needed)
   Check 'the session still works after returning' ((Api '/api/data/update').version -eq '0.3.1')
   Check 'Windows lists 0.3.1' ((Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name-restaurante_is1").DisplayVersion -eq '0.3.1')
   Check 'no data copy is left beside the programs' (-not (Test-Path "$programs\before-update") -and -not (Test-Path "$programs\update"))
   Check 'can restart afterwards' ($(Restart-Service $name; Until 60 { (Health).version -eq '0.3.1' }))
 
+  # A version that returned is not installed again without a person saying so.
+  $null = Api '/api/data/update/check' 'Post'
+  $refused = try { $null = Api '/api/data/update' 'Post' '{"version":"0.3.2"}'; $false } catch { $true }
+  Check 'asks before trying it again' $refused
+
+  # Another program takes the update's turn, as a setup opened by hand would. The helper waits for it.
+  $at = (Last).at
+  $turn = [IO.File]::Open("$programs\update.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+  Begin '0.3.2' $true
+  Start-Sleep 20
+  Check 'waits for its turn with Primos open' ((Health).version -eq '0.3.1' -and (Last).at -eq $at)
+  $turn.Close()
+  Check 'and then goes on' ((Until 400 { (Last).at -ne $at }) -and (Last).outcome -eq 'returned')
+  $null = Until 60 { (Health).version -eq '0.3.1' }
+  $null = Until 60 { (Get-Service "${name}Updater").Status -eq 'Stopped' }
+
   # As a power cut in the middle: everything of this copy ends at once, then Windows starts the service again.
   $steps = "$programs\update-steps.txt"
   $at = (Last).at
-  Begin '0.3.2'
+  Begin '0.3.2' $true
   Check 'reaches the new version' (Until 300 { (Test-Path $steps) -and (Get-Content $steps -ErrorAction SilentlyContinue) -contains 'trying' })
   Get-Process | Where-Object { $_.Path -like "$programs\*" -or $_.Name -like "$name-Setup-*" } | Stop-Process -Force -ErrorAction SilentlyContinue
   if ((Get-Service $name).Status -eq 'Stopped') { Start-Service $name -ErrorAction SilentlyContinue }
-  Check 'an interrupted update is settled by itself' ((Until 400 { (Last).at -ne $at }) -and (Last).problem -match 'interrompida')
+  Check 'an interrupted update is settled by itself' ((Until 400 { (Last).at -ne $at }) -and (Last).problem -match 'interrompida' -and (Last).cause -eq 'interrupted')
   Note "     $((Last).problem)"
   Check 'the previous version answers with its data' ((Until 60 { (Health).version -eq '0.3.1' }) -and -not (Invoke-RestMethod (Url '/api/setup')).needed)
   Check 'nothing of the interrupted update is left' (-not (Test-Path $steps) -and -not (Test-Path "$programs\before-update"))
