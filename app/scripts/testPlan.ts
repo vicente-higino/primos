@@ -22,7 +22,7 @@ const measured: Record<string, number> = {
   "crm-performance": 58, "crm-intelligence-performance": 25, "crm-intelligence": 10, network: 54, "crm-access": 32, shift: 32, "financial-access": 29, "print-agent": 28, health: 23, "financial-performance": 21, "crm-loyalty": 21, "crm-people": 21,
   "store-email": 21, http: 21, "store-tunnel": 20, "manager-tunnel": 20, "crm-orders": 19, halves: 18, tunnel: 18, access: 17, approval: 17, "crm-review": 17, links: 17, "menu-sheet": 17, "financial-backup": 17,
   fixtures: 43, "script:crm-intelligence": 60, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
-  "whatsapp-reliability": 8, "whatsapp-inbox": 8, "whatsapp-live": 9, "whatsapp-texts": 6, "whatsapp-stock": 7, "whatsapp-answers": 8, "whatsapp-quality": 35, "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
+  "whatsapp-reliability": 8, "whatsapp-inbox": 8, "whatsapp-live": 9, "whatsapp-texts": 6, "whatsapp-stock": 7, "whatsapp-answers": 8, "whatsapp-quality": 35, "whatsapp-attendant": 40, "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
   "live:financeiro": 29, "live:health": 33, "live:ifood": 10, "live:interface": 8, "live:keyboard": 9, "live:loading": 7, "live:messaging": 36, "live:order-entry": 12, "live:payment-methods": 14,
   "live:printers": 13, "live:promotions": 13, "live:roles": 49, "live:settings": 15, "store:customer": 26, "store:sizes": 17, "store:email": 11, "store:staff": 9,
 }
@@ -65,7 +65,7 @@ export const subjects = {
   crm: "crm-intelligence script:crm-intelligence crm-access crm-loyalty crm-orders crm-people crm-review live:benefits live:crm-forms live:crm-sizes live:customers-crm live:promotions",
   finance: "production financial-access financial-backup financial-ledger financial-purchases manager profit profitability live:finance live:financeiro live:profitability",
   store: "store-cards store-charges store-copy whatsapp-payments store-email store-orders store-pix store-push store-security store-totem store-tunnel store:*",
-  messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-answers whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-texts whatsapp-tunnel",
+  messaging: "ai guide messaging notices relay live:messaging whatsapp-access whatsapp-answers whatsapp-attendant whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-texts whatsapp-tunnel",
   management: "fixtures live:data live:feature-search live:finance live:health live:interface live:loading live:settings live:stations script:dialogs",
   // Most screens of the staff's app once, without the longest suites.
   screens: "fixtures live:benefits live:combinations live:couriers live:customers-crm live:delivery-payments live:entregas live:feature-search live:finance live:forecast live:handoff live:history live:ifood live:interface live:keyboard live:loading live:packing live:password live:payment-methods live:promotions live:settings live:stations script:dialogs store:staff",
@@ -179,8 +179,9 @@ const shared: typeof areas = [
   { files: /^app\/(server\/printing\/|src\/(ThermalPrint\.tsx|printing\.ts)$)/, suites: need(["core"], "fixtures health packing paper-kitchen live:paper-kitchen pizza-drinks print-* receipts shift stations live:health live:history live:printers") },
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
   // Real customers. The simulation and the pilot do not use these, and orders are created by the shared code.
-  { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-(live-tools|menu)\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-answers whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-texts whatsapp-tunnel data crm-people health settings live:messaging live:settings live:loading") },
-  { files: /^app\/tests\/whatsapp-((baseline|learned)\.json|challenges\.ts|quality-tools\.ts)$/, suites: /^whatsapp-quality$/ },
+  { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-(live-tools|menu)\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-answers whatsapp-attendant whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-texts whatsapp-tunnel data crm-people health settings live:messaging live:settings live:loading") },
+  { files: /^app\/tests\/whatsapp-((baseline|learned)\.json|challenges\.ts)$/, suites: /^whatsapp-quality$/ },
+  { files: /^app\/tests\/whatsapp-(attendant(-cases|-holdout)?|notation|quality-tools)\.ts$/, suites: /^whatsapp-(attendant|quality)$/ },
   { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },
 ]

@@ -129,6 +129,8 @@ export function recipeAsk(text: string, items: MenuItem[]): { name: string; part
   if (!label) return null
   const parts = one ? [...one.groups.filter(g => counted(g) && g.defaultLabel && !/^sem /i.test(g.defaultLabel)).map(g => ((g.min ?? 1) > 1 ? g.min + "× " : "") + g.defaultLabel), ...one.removable] : [...new Set(flavour[0].parts.map(p => p.name))].filter(n => !/massa|embalagem|caixa/i.test(n))
   if (parts.length < 2) return null
+  // "Tem x-tudo?" is not about what goes in it.
+  if (!/\bo que\b|\bquais\b|\bingredientes?\b/.test(said) && !said.split(" ").some(w => parts.flatMap(wordsOf).includes(w) && !wordsOf(label).includes(w)) && !items.some(i => i.removable.some(n => said.includes(flat(n))))) return null
   const known = new Set([...wordsOf(label), wordsOf(label).join(""), ...items.flatMap(i => i.removable).flatMap(wordsOf), ...parts.flatMap(wordsOf), ...items.filter(i => i.groups.some(g => g.halves)).flatMap(i => wordsOf(i.name))])
   return said.split(" ").every(w => aroundRecipe.has(w) || known.has(w) || known.has(w.replace(/s$/, ""))) ? { name: label, parts } : null
 }
