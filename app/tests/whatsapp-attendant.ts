@@ -59,7 +59,7 @@ export type Judged = { id: string; group: string; result: Result
   /** An order made that is not the one wanted, or that nobody wanted. */ wrongOrder: string[]; missedHand: string[]; needlessHand: string[]; /** Wanted, and never made. */ stuck: boolean; other: string[] }
 
 /** `second`: what the reading of the whole conversation finds. "nada" is it failing, which leaves the server alone. */
-export async function play(w: Parameters<typeof converse>[0], [group, turns, ends = {}]: Written, id: string, menu: MenuItem[], how: Damage = "certo", second: "certo" | "nada" = "nada"): Promise<Judged> {
+export async function play(w: Parameters<typeof converse>[0], [group, turns, ends = {}]: Written, id: string, menu: MenuItem[], how: Damage = "certo", second: "certo" | "nada" = "nada", /** The real model, or what it answered then. */ real?: { ask?: (body: string) => Promise<Response>; was?: Result }): Promise<Judged> {
   const products = sellable(menu), plain = usual(menu), facts: Facts = { ...ends.given }, wants: string[] = []
   let now = ""
   for (const [, after, extra] of turns) { if (typeof after === "string") now = after; wants.push(now); Object.assign(facts, Object.fromEntries((["type", "pay", "change", "name"] as const).flatMap(k => extra?.[k] ? [[k, extra[k]]] : [])), extra?.address ? { address: { ...facts.address, ...extra.address } } : {}); if (extra?.made) now = "" }
@@ -98,7 +98,11 @@ export async function play(w: Parameters<typeof converse>[0], [group, turns, end
     if (later && (how || !asks(reply))) return
     return persona(reply, count, before)
   }
-  const result = await converse(w, talk, undefined, follow, answer, read)
+  // A replay gives each message the form the model gave to the same words. What it was never asked gets the simulated one.
+  const forms = new Map<string, Decision[]>()
+  for (const t of real?.was?.turns ?? []) if (t.form.length) forms.set(t.say, [...forms.get(t.say) ?? [], t.form.at(-1)!])
+  const again: typeof answer = (say, input) => { const all = forms.get(say); return (all && all.length > 1 ? all.shift() : all?.[0]) ?? answer(say, input) }
+  const result = await converse(w, talk, real?.ask, follow, real?.was ? again : answer, real ? second === "nada" ? [] : real.ask ?? real.was?.second ?? [] : read)
 
   const judged: Judged = { id, group, result, misread: [], extra: [], guessed: [], repeated: 0, questions: 0, local: 0, turns: 0, wrongOrder: [], missedHand: [], needlessHand: [], stuck: false, other: [] }
   const told: Facts = { ...ends.given }, bare = (reply: string) => reply.replace(/\]\([^)]*\)/g, "]").trim(), itemAsk = (t: Result["turns"][number]) => asks(t.reply) && ["check", "choice", "line", "target", "pair", "only", "sauces", "items"].includes(t.cart?.asked ?? "") && !/^(O que você vai querer|Oi)/.test(t.reply)

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
+import { callApart } from "../server/messaging/live/apart.ts"
+import { cost, worstCost } from "../server/messaging/live/model.ts"
 import { menuItems } from "../src/catalog.ts"
 import { audit, isolated } from "./operations.ts"
 import { damages, failed, play, tally, type Damage, type Judged, type Written } from "./whatsapp-attendant.ts"
@@ -14,6 +17,7 @@ import { talks as holdoutAgain } from "./whatsapp-attendant-holdout-2.ts"
 import { talks as holdoutThird } from "./whatsapp-attendant-holdout-3.ts"
 import { talks as holdoutFourth } from "./whatsapp-attendant-holdout-4.ts"
 import { talks as holdoutFifth } from "./whatsapp-attendant-holdout-5.ts"
+import type { Result } from "./whatsapp-quality-tools.ts"
 import { world } from "./whatsapp-live-tools.ts"
 
 /** Nobody changes what a frozen conversation expects. */
@@ -35,11 +39,36 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain, reserva3: holdoutThird, reserva4: holdoutFourth, reserva5: holdoutFifth }
   const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva,reserva2,reserva3,reserva4,reserva5").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
   assert.ok(hows.every(h => damages.includes(h)))
+  // The real model, for one set and only with the owner's approval. Every charge is written down before the next call, so a restart never spends more.
+  const key = process.env.WA_ATTENDANT_KEY, folder = process.env.WA_ATTENDANT_PAID, limit = Number(process.env.WA_ATTENDANT_LIMIT ?? 0), lines = (file: string) => folder && existsSync(folder + file) ? readFileSync(folder + file, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : []
+  assert.ok(!key || (folder && wanted.length === 1 && hows.length === 1 && hows[0] === "certo" && limit > 0))
+  const was = new Map((lines("paid.jsonl") as Result[]).map(r => [r.id, r]))
+  let spent = lines("spent.jsonl").reduce((sum, l) => sum + l.microUsd, 0), stop = ""
+  const count = (microUsd: number) => { spent += microUsd; appendFileSync(folder + "spent.jsonl", JSON.stringify({ microUsd }) + "\n") }
+  const ask = async (body: string) => {
+    const most = worstCost(body)
+    if (stop || spent + most > limit) { stop ||= "limite"; throw new Error(stop) }
+    count(most)
+    const answered = process.env.WA_ATTENDANT_DRY ? Response.json({ status: "completed", usage: { input_tokens: 10, output_tokens: 10 }, output: [] })
+      : await callApart()("https://api.openai.com/v1/responses", { method: "POST", redirect: "error", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
+    const said = await answered.clone().json().catch(() => null)
+    if (said?.usage) count(cost(said.usage.input_tokens, said.usage.output_tokens, said.usage.input_tokens_details) - most)
+    if (answered.status >= 400 && answered.status < 500 && ![408, 409, 429].includes(answered.status)) stop = "recusada " + answered.status
+    return answered
+  }
   const report: Record<string, ReturnType<typeof tally>> = {}, all: (Judged & { how: string })[] = []
   for (const name of wanted) for (const how of hows) {
-    const waiting = sets[name].map((talk, i) => ({ talk, id: name + "-" + (i + 1) })).filter(({ talk, id }) => !only || only.includes(id) || only.includes(talk[0])), done: Judged[] = []
+    const waiting = sets[name].map((talk, i) => ({ talk, id: name + "-" + (i + 1) })).filter(({ id }) => !folder || !!key !== was.has(id)).filter(({ talk, id }) => !only || only.includes(id) || only.includes(talk[0])), done: Judged[] = []
     if (!waiting.length) continue
-    await Promise.all(Array.from({ length: 8 }, async () => { for (let next = waiting.shift(); next; next = waiting.shift()) done.push(await play(w, next.talk, next.id, items, how, second)) }))
+    await Promise.all(Array.from({ length: key ? 5 : 8 }, async () => { for (let next = waiting.shift(); next; next = waiting.shift()) {
+      if (stop) break
+      const one = await play(w, next.talk, next.id, items, how, second, key ? { ask } : folder ? { was: was.get(next.id)! } : undefined)
+      if (stop) break
+      if (key) appendFileSync(folder + "paid.jsonl", JSON.stringify(one.result) + "\n")
+      done.push(one)
+    } }))
+    if (key) t.diagnostic(`gasto US$ ${(spent / 1e6).toFixed(4)} · ${done.length} conversas${stop ? " · parou: " + stop : ""}`)
+    if (!done.length) continue
     done.sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
     report[name + " · " + how] = tally(done)
     all.push(...done.map(j => ({ ...j, how })))
