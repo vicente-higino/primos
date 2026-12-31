@@ -427,7 +427,8 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
       if (cart.lines.some(l => l.productId === line.productId && l.quantity === line.quantity && keys(l) === keys(line)) && !asksFor(latest || text.slice(cart.before.length), product.name)) continue
     }
     // "Mais um igual a esse" is the one before it, with whatever they say now on top.
-    const twin = edit.op === "add" && adds.length === 1 && /\b(igual|iguais|mesm[oa]s?|dess[ea]s?)\b/.test(flat(text)) && !/\b(complet[oa]s?|normal|normais|com tudo)\b/.test(flat(text)) ? cart.lines.filter(l => l.productId === product.id).at(-1) : undefined
+    // "Igual, mas sem esse extra" does not name what stays out, and only the form says what it is.
+    const twin = edit.op === "add" && adds.length === 1 && !/\b(?:sem|menos|tira(?:ndo|r)?) (?:\w+ )?(?:ess[ea]s?|isso|extras?|adiciona(?:l|is)|acrescimos?)\b/.test(flat(text)) && /\b(igual|iguais|mesm[oa]s?|dess[ea]s?)\b/.test(flat(text)) && !/\b(complet[oa]s?|normal|normais|com tudo)\b/.test(flat(text)) ? cart.lines.filter(l => l.productId === product.id).at(-1) : undefined
     if (twin) line.changes = { ...Object.fromEntries(Object.entries(twin.changes).filter(([k]) => !(k.startsWith("#") && product.groups.some(g => g.options.some(o => "#" + o.id === k) && g.options.some(o => line.changes["#" + o.id])))).filter(([k]) => !/^[-+]/.test(k) || !wordsOf(text).some(w => like(w, wordsOf(k.slice(1))[0])))), ...line.changes }
     if (old && edit.op === "set") keepChanges(old, line, product, pointed)
     const apart = beside.said.filter(s => inRecipe(product, s) && (edit.op !== "add" || !spokeWhole || adds.length === 1 || spokeWhole[adds.indexOf(one)]?.includes(flat(s))))
@@ -660,6 +661,8 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     const line = next.lines.find(l => l.id === id)
     if (line && !(detail.kind === "ingredient" && line.changes["-" + detail.label]) && !checks.some(c => c.kind === detail.kind && "line" in c && c.line === id && "label" in c && "label" in detail && c.label === detail.label)) checks.push({ ...detail, id: randomUUID(), productId: line.productId, name: line.name, line: id })
   }
+  // "Incluir o cheddar?", of one of two alike, has no right answer without saying of which.
+  for (const c of checks) if ("line" in c) { const line = next.lines.find(l => l.id === c.line); if (line && next.lines.filter(l => l.productId === line.productId).length > 1) c.name = brief(line, products) }
   if (checks.length) {
     next.review = { version: menu.version, checks }
     next.asked = "check"

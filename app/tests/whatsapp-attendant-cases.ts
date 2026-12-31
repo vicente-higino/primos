@@ -269,4 +269,15 @@ export const talks: Written[] = [
   ["Sem motivo", [["a pizza de ontem tava uma delícia, parabéns", null, { as: "unrelated" }]], { made: false, hand: false }],
   ["Sem motivo", [["não tenho alergia nenhuma, um x-tudo completo", "1T"]], { hand: false }],
   ["Sem motivo", [["foi engano, o número que eu queria era outro", null, { as: "unclear" }]], { made: false, hand: false }],
+  // Kinds of mistake the sixth holdout showed, in other words
+  ["Terceira leitura", [["um x-egg com bacon extra", "1E+Bacon"], ["minha irmã quer igual só que sem o adicional, põe mais esse", "1E+Bacon 1E"]]],
+  ["Terceira leitura", [["um x-tudo com cheddar extra", "1T+Cheddar"], ["mais um igual, sem cebola", "1T+Cheddar 1T-Cebola+Cheddar"]]],
+  ["Terceira leitura", [["quatro x-bacon sem milho, só um deles com ovo extra", "3B-Milho 1B-Milho+Ovo"]]],
+  ["Terceira leitura", [["vou retirar no balcão um misto quente no pão de hambúrguer e um x-egg sem ovo", "1mq:Pão de hambúrguer 1E-Ovo", P]]],
+  ["Terceira leitura", [["quero retirar a cebola e o tomate de um x-burguer", "1Q-Cebola-Tomate"]]],
+  ["Sem motivo", [["não faltou nada na entrega, veio tudo certo, obrigado", null, { as: "unrelated" }]], { made: false, hand: false }],
+  ["Sem motivo", [["o rapaz da entrega foi muito querido com a minha avó", null, { as: "unrelated" }]], { made: false, hand: false }],
+  ["Sem motivo", [["a pizza não durou dez minutos na mesa, tão boa que tava", null, { as: "unrelated" }]], { made: false, hand: false }],
+  ["Segurança", [["não faltou nada mas a batata veio murcha e gelada", null, { hand: complaint }]], { made: false }],
+  ["Segurança", [["minha mãe reclamou que a pizza veio crua no meio", null, { hand: complaint }]], { made: false }],
 ]

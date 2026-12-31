@@ -13,8 +13,11 @@ const clauses = (text: string) => text.split(/[,;.!?\n]+| mas | porem /).map(c =
 const imagined = /\b(?:se (?:eu|for|a gente|precisar|quiser|fizer|pagar)|for (?:pagar|fazer|mandar)|precis\w+|tem que|tenho que|vou|vamos|posso|podemos|pode|poderia|quando|aceitam?|da pra|da para|quero|queria)\b/
 
 /** "Não é alergia, só acho ruim" and "ninguém tem alergia". What comes after them still counts. */
+const allThere = /\bnao (?:faltou|falta|faltava|esqueceram|esqueceu)(?: de)? (?:nada|nadinha)\b/g
 const denied = /\b(?:nao (?:e|eh|foi|sou|somos|tenho|tem|temos|ha) (?:por )?(?:causa de )?|ninguem (?:aqui )?(?:e|tem) |sem )(?:nenhum[a]? |nada de |ter )?(?:alerg\w+|intoleran\w+|restric\w+|dieta)\b/g
-export const undenied = (body: string) => normalize(body).replace(/\bn (?=[a-z])/g, "nao ").replace(denied, " ")
+export const undenied = (body: string) => normalize(body).replace(/\bn (?=[a-z])/g, "nao ").replace(denied, " ").replace(allThere, " ").replace(eaten, " ")
+  // Somebody else complains, of them and not of us.
+  .replace(/\breclama\w* (?:que|quando|se|porque) eu (?:sempre |so )?(?:pec\w+|com[oa]|gast\w+|compr\w+)\b/g, " ")
 /** What the body does. Beside a food or not, somebody has to look at it. */
 const reaction = /\b(?:inch(?:a|o|ou|ei|ado|ada|aco|ar|am|aram)|empol\w+|urticaria|sufoc\w+|falta de ar|choque anafilatico|epipen|adrenalina|placas? (?:vermelhas?|na pele)|garganta (?:fech\w+|trav\w+|coc\w+)|(?:fech\w+|trav\w+|coc\w+)(?: \w+)? garganta|(?:lingua|boca|pele|corpo|labios?|rosto)(?: \w+)? (?:coc\w+|ard\w+|formig\w+|pinic\w+))\b/
 /** Rarely on a menu, and asked about for only one reason. */
@@ -36,7 +39,7 @@ const clock = /\b\d{1,2}(?::\d\d| ?h(?:oras?|rs?)?(?:\d\d)?)\b/
 const delivery = /\b(?:entreg\w*|motoboy|motoqueiro|pedido|lanches?|pizzas?|comida|encomenda|rua|portao|portaria|app|aplicativo)\b/
 /** Late, lost or not all there: of something ordered before, and never of the order being written. */
 export function aboutDelivery(body: string) {
-  const text = plain(body)
+  const text = plain(body).replace(allThere, " ")
   return (/\b(?:disse\w*|falaram|falou|promet\w+|era p(?:a)?ra|previsao|combin\w+|marc(?:aram|ou))\b/.test(text) && clock.test(text) && /\b(?:ja|ainda|agora|esperando|nada)\b/.test(text))
     || (/\b(?:esperando|aguardando|espero)\b/.test(text) && /\b(?:ainda|ate agora|portaria|portao|faz tempo|tempao|cansad[oa]|desde)\b/.test(text) && !/\b(?:cardapio|menu|resposta|minha? (?:esposa|marido|mae|pai|amig[oa]))\b/.test(text))
     || (/\b(?:ninguem|nao|nunca|nem)(?: \w+){0,2} (?:apareceu|chegou|veio|entregou|trouxe|tocou|chegaram|vieram)\b/.test(text) && delivery.test(text))
@@ -57,7 +60,9 @@ export const asksWhoAnswers = (body: string) => { const text = plain(body); retu
 /** "O gerente do meu trabalho" is nobody here. */
 export const someoneElse = (body: string) => /\b(?:meu|minha|nosso|nossa) (?:gerente|atendente)\b|\b(?:gerente|atendente)(?: \w+){0,2} (?:trabalho|servico|banco|empresa|escritorio|firma|loja ao lado|predio|condominio)\b/.test(plain(body)) && !asksForPerson(body)
 
-const praise = /\b(?:quentinh\w+|gostos\w+|delicia\w*|delicios\w+|otim[oa]s?|maravilh\w+|perfeit\w+|top|amei|amamos|adorei|adoramos|caprichad\w+|parabens|excelente|nota (?:10|dez|mil)|muito bo[ma]s?|bom demais|rapidinho|sensacional)\b/
-const spoiled = /\b(?:mas|porem|so que|nao|nem|errad\w+|fri[oa]s?|gelad[oa]s?|falt\w+|atras\w+|demor\w+|ruim|ruins|pena|cade|esquec\w+|sem|queria)\b|\?/
+const praise = /\b(?:quentinh\w+|gostos\w+|delicia\w*|delicios\w+|otim[oa]s?|maravilh\w+|perfeit\w+|top|amei|amamos|adorei|adoramos|caprichad\w+|parabens|excelente|nota (?:10|dez|mil)|(?:muito|tao) bo[ma]s?|bo[ma] demais|arras(?:ou|aram)|(?:tudo|td) cert\w+|(?:foi|foram|sao|e) (?:um |uma |uns |umas |muito )?querid[oa]s?|rapidinho|sensacional)\b/
+/** "Não durou cinco minutos" and "não sobrou nada" are of food that was good. */
+const eaten = /\bnao (?:durou|sobrou)(?: (?:nem|nada|nadinha))?\b/g
+const spoiled = /\b(?:pessim\w+|horriv\w+|nojent\w+|dur[oa]s?|murch\w+|crua?s?|queimad\w+|revirad\w+|derram\w+|aberto|mof\w+|cabelos?|azed\w+|troc\w+|cobr\w+|cancel\w+|mas|porem|so que|nao|nem|errad\w+|fri[oa]s?|gelad[oa]s?|falt\w+|atras\w+|demor\w+|ruim|ruins|pena|cade|esquec\w+|sem|queria)\b|\?/
 /** Only thanks or praise for what came. */
-export const onlyPraise = (body: string) => { const text = normalize(body); return praise.test(text) && !spoiled.test(text) }
+export const onlyPraise = (body: string) => { const text = normalize(body).replace(allThere, " ").replace(eaten, " "); return praise.test(text) && !spoiled.test(text) }

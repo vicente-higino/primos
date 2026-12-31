@@ -342,11 +342,15 @@ export function plainlyOff(product: MenuItem, part: string): string[] {
 
 const takes = /^(sem|menos|tir\w*|retir\w*|remov\w*|exclu\w*|dispens\w*)$/, gives = /^(com|mais|so|tro(?:ca|car|que)|por|bota|coloca|poe|adicion\w*|acrescent\w*|deixa)$/
 /** What they want gone, in their words. "Não quero" counts, and "troca o refri por" does not. */
+/** "Pra retirar no balcão um misto" picks the order up. "Pra retirar o ovo" takes something off it. */
+const collects = (said: string[], i: number) => said[i] === "retirar" && (/^(?:ai|la|hoje|agora|daqui)$/.test(said[i + 1] ?? "") || /^(?:n[oa] (?:balcao|local|loja|restaurante|caixa)|em \d)/.test(said.slice(i + 1, i + 3).join(" "))
+  || (/^(?:pra|para|vou|vamos|quero|posso)$/.test(said[i - 1] ?? "") && (quantities.has(said[i + 1]) || /^\d{1,2}x?$/.test(said[i + 1] ?? "")) && dish.test(said[i + 2] ?? "")))
 export function takenOff(text: string): string[] {
   const said = wordsOf(text), gone: string[] = []
   let on = false
   said.forEach((w, i) => {
-    if (takes.test(w) || (/^(quero|precisa|precisava|vai)$/.test(w) && said[i - 1] === "nao")) on = true
+    if (collects(said, i)) on = false
+    else if (takes.test(w) || (/^(quero|precisa|precisava|vai)$/.test(w) && said[i - 1] === "nao")) on = true
     // "Não vai com tomate".
     else if (on && w === "com" && said[i - 1] === "vai" && said[i - 2] === "nao") return
     else if (on && w === "so" && takes.test(said[i - 1])) return
