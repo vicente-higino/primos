@@ -52,6 +52,8 @@ Defaults of mine: the words that call the team, allergies first, the types of mi
 
 The simulated model understands the intended order. With a perfect second reading, customers chose the right alternative nine times. Three errors involved an ambiguous extra and a scripted reply. One contactless question warranted a person. Raw files stay in ignored `app/data/wa-attendant/reserva5-c90473b{,-second}.json`. The three selected suites passed with known faults recorded, including 409 unit tests. No agent changes, provider calls or release. Next, address food safety transfers, the other misses and order errors before another independent sample.
 
+**The real model on the fifth holdout**, approved up to US$ 0.20 and spent US$ 0.0332: 2 wrong orders of 105 with both readings, 19 of 106 without the second, 45 of 50 handoffs made. The model read 84 of 94 first messages right, and the server's own reading spoiled or questioned 20 of those. When both readings of the model agree they were right in 820 of 823 orders of four samples. [Details](docs/whatsapp-production.md#the-real-model-on-the-fifth-holdout). Next, for the owner to decide: trust the two readings when they agree, and let the server's words only ask.
+
 Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry

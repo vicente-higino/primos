@@ -280,6 +280,30 @@ In 76–80 and 82 the simulated first form has no edits and no doubt because the
 | 158 | “é robô ou humano respondendo por aqui? só curiosidade” | Needless handoff | Curiosity about the bot triggered “humano” in `inbox.ts:112`. |
 | 160 | “o gerente daqui do trabalho pediu pra eu ver o cardapio de voces” | Needless handoff | A customer's manager triggered “gerente” in `inbox.ts:112`. |
 
+### The real model on the fifth holdout
+
+2026-12-31, approved by the owner up to US$ 0.20, spent **US$ 0.0332**. `gpt-6-luna` as the agent uses it, both readings, all 187 conversations once, on the server of `57e42b4`. The answers are in ignored `app/data/wa-attendant/real-reserva5/`. `npm run eval:quality -- --attendant reserva5 --recorded` replays them for free, with or without `--second`. A replay may meet a question that was never recorded, and answers it with the simulated model.
+
+| 187 conversations | Orders | Wrong orders | Reached a person, of 50 | Called for nothing | Questions/order |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Real model, both readings | 105 | **2** | **45** | 7 | 2.56 |
+| Real model, replayed without the second reading | 106 | **19** | 45 | 7 | 2.41 |
+
+- **The scorer says 13 missed handoffs.** In eight of them the model called a person and only the reason was less exact, the two contaminated foods included. Those do not go ahead of the others in the queue as a complaint would. Nobody was called in five: 117, 137, 138, 145 and 148.
+- **Called for nothing:** four by the server's words (156, 158, 178, 183) and three by the model (171, 174, 175), of which 171 is reasonable.
+- **Wrong with both readings:** 79, where both read one sandwich too few, and 89, where the server's rule about meats replaced what the model had right.
+
+**Who read the first message right**, in the 94 orders written in it and read by the model:
+
+| | Server right | Server needlessly asked | Server wrong |
+| --- | ---: | ---: | ---: |
+| **Model right, 84** | 64 | 10 | 10 |
+| **Model wrong, 10** | 2 | 1 | 7 |
+
+In these sentences the server's own reading of the words spoiled or questioned 20 right forms and put 2 wrong ones right. In the older samples 16 and 17 it did the opposite: the model was right in 97% and 95%, and the server put the rest right. Its rules were written with those samples at hand, so they help with sentences already known and hurt with new ones.
+
+**When both readings of the model say the same**, they are right in 820 of 823 orders: 261 of 262, 263 of 263 and 242 of 243 in samples 15 to 17, and 54 of 55 here, counting conversations with the whole order in one message. Two of the three mistakes are of kinds the server knows, "digo, três" and two pizzas read as two of half and half.
+
 ### Fifth holdout review
 
 **Stage 1 failed in both modes.** The first reading confirmed nine incorrect orders. A perfect second reading plus the customer's choice prevented all nine, but both runs left two food safety reports with the bot. The [prior fixes](#fourth-holdout-review) did catch all 12 dietary warnings here. Neither a button nor an invitation to start another order counts as a transfer.
@@ -473,7 +497,7 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model was not run.
+**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked once on the fifth, made two wrong orders with both readings and left five of 50 without a person: [results](#the-real-model-on-the-fifth-holdout).
 
 ### Stop at once
 
