@@ -28,7 +28,7 @@ import { payOptions, type Ahead, type PayOption } from "./payments.ts"
 import { sellable } from "./model.ts"
 import { pizzaOf, accounted, addedIn, meatsSaid, flavoursIn, namedOut, partsByName, takenPlainly, type Reading, alreadyWith, askedOnes, askedTimes, onlyChoice, byChoice, asksOption, choicesOff, counted, countedIn, stillThere, without, countMismatches, fixedIngredients, flat, like, wordsOf, type Detail, friesNamed, hasSauce, lacksCheese, leftOut, lineMismatches, sharedAmong, listed, mentioned, parts, plainlyOff, quantityReply, relishOff, removals, quantitySaid as countSaid, takenOff, takesOff, unitsOf, unknownOff, whichSauces } from "./listing.ts"
 import { namedIn, paidExtra, spoken } from "./prices.ts"
-import { brief } from "./second.ts"
+import { brief, literal, type Reading2 } from "./second.ts"
 import { courtesy } from "./speech.ts"
 import { reais, taps, words, type Choice } from "./words.ts"
 
@@ -70,6 +70,8 @@ export type LiveCart = {
   was?: LiveLine[]
   /** The whole conversation could not be read again before the summary, so whoever approves it is told. */
   alone?: true
+  /** The order as the model wrote it, and the items it goes with. Any other change of the items leaves it behind. */
+  form?: { items: Reading2["items"]; of: string }
   pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true }; seen?: string
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
@@ -316,6 +318,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   delete next.pick
   delete next.only
   delete next.sauces
+  delete next.form
   const later: Answer[] = [], leads: string[] = []
   const removed = new Set<string>()
   const which = (names: string[]): Answer => ({ body: words.which(names), asked: "choice", choices: taps.say(names) })
@@ -367,12 +370,16 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const asked_ = d.intent === "order" && !cart.before ? askedOnes(text) : [], missed = given_.some(e => e.op !== "add") || given_.filter(e => e.op === "add" && e.product !== null).length >= asked_.length ? [] : asked_.flatMap(phrase => { const found = namedIn(phrase, products).some(p => given_.some(e => e.product === products.indexOf(p) + 1)) ? null : onlyChoice(products, phrase); const kept = found && cart.lines.some(l => l.productId === found.product.id && l.changes[found.product.groups[0].label] === found.product.groups[0].options[found.option - 1].label) && !new RegExp("\\b(?:mais|outr[oa]s?) (?:e )?" + phrase).test(flat(text)); return found && !kept && !given_.some(e => e.product === products.indexOf(found.product) + 1) ? [{ ...found, phrase }] : [] })
   const given: Decision["edits"] = [...given_, ...missed.map(m => ({ op: "add" as const, line: null, product: products.indexOf(m.product) + 1, quantity: m.quantity, without: [], choices: [{ group: m.group, option: m.option, quantity: 1, half: "both" as const }], extras: [], note: null }))]
   for (const [i, e] of given.entries()) given[i] = toppedNotHalved(e, products, text)
+  // Kept as it came, for when the second reading says the same. A form in doubt says nothing on its own.
+  const wrote_ = d.edits.length && !d.doubt ? d.edits.map(e => toppedNotHalved(e, products, text)) : []
   toExisting(cart, given, products, text)
   splitUnits(cart, given, products, text)
   eachItsOwn(cart, given, products, text)
   const corrected = /\b(?:digo|quer dizer|ops|alias|corrigindo)\b/.test(flat(text)) && given.length === 2 && given.every(e => e.op === "add" && e.product === given[0].product) && JSON.stringify([given[0].without, given[0].extras]) === JSON.stringify([given[1].without, given[1].extras])
   // "Um x-burguer, digo, três" is three, and not four.
-  if (corrected) given.shift()
+  if (corrected) { given.shift(); wrote_.shift() }
+  const items = wrote_.length ? literal(cart.lines, wrote_, products) : null
+  if (items) next.form = { items, of: "" }
   const all = given.filter(e => e.op === "add"), extra = all.length > 2 && new Set(all.map(e => e.product)).size === 1 && !sharedAmong(text, all.length) && sharedAmong(text, all.length - 1) ? all.find(e => !e.without.length) ?? all[0] : undefined
   const edits = given.filter(e => {
     if (e === extra) return false

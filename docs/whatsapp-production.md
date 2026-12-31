@@ -304,6 +304,23 @@ In these sentences the server's own reading of the words spoiled or questioned 2
 
 **When both readings of the model say the same**, they are right in 820 of 823 orders: 261 of 262, 263 of 263 and 242 of 243 in samples 15 to 17, and 54 of 55 here, counting conversations with the whole order in one message. Two of the three mistakes are of kinds the server knows, "digo, três" and two pizzas read as two of half and half.
 
+#### What was changed because of it
+
+2026-12-31, owner request. No change in the model, its instructions or its limits.
+
+- **Two readings that agree decide the order** (`agreed` in `second.ts`). The draft keeps the order as the model wrote it. When the second reading says the same, that is the order, whatever the server made of the words. A doubt that only the server has is settled that way before anybody is asked, with the same call that the summary would make.
+- **Still asked:** how many of each item, when the server counted another number. What a recipe cannot go without, what ran out and what is missing. Any two readings that differ.
+- **A summary nobody could read twice waits for a person**, also with **Responde sozinho**: the call failed twice, the month's limit was reached or the reading made no sense. While OpenAI is down, every order with items read by it or by the server waits.
+
+| Real answers of the fifth holdout, replayed | Before | After |
+| --- | ---: | ---: |
+| Wrong orders, both readings | 2 of 105 | **1 of 105** |
+| Needless questions | 27 | **15** |
+| Questions/order | 2.56 | **2.37** |
+| Without the second reading: sent with nobody checking | 106 | **0**, but for two the customer had just picked from two whole orders |
+
+The one left is 79, where both readings counted one sandwich too few. The server did ask, and the script kept the smaller number. Samples 16 and 17 give the same orders as before, with fewer questions in 16. This is a replay of answers given to the version before it, so a second reading that now comes earlier gets the answer recorded for a later moment. **Only a new paid run on new conversations measures it.** The handoffs did not change.
+
 ### Fifth holdout review
 
 **Stage 1 failed in both modes.** The first reading confirmed nine incorrect orders. A perfect second reading plus the customer's choice prevented all nine, but both runs left two food safety reports with the bot. The [prior fixes](#fourth-holdout-review) did catch all 12 dietary warnings here. Neither a button nor an invitation to start another order counts as a transfer.
