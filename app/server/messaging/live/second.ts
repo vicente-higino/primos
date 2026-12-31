@@ -4,7 +4,7 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
-import { counted, flat, like, pizzaOf, wordsOf } from "./listing.ts"
+import { counted, flat, like, meatsSaid, pizzaOf, wordsOf } from "./listing.ts"
 import { cachedInput, promptMenu } from "./model.ts"
 import { spoken } from "./prices.ts"
 
@@ -94,7 +94,7 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
         const flat_ = (label: string) => wordsOf(label).filter(w => w.length > 2), spoke = (label: string) => flat_(label).every(w => words.some(s => like(s, w)))
         if (halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
       else if (counted(g)) {
-        const min = g.min ?? 1, sum = picks.reduce((n, c) => n + c.quantity, 0), share = item.quantity > 1 && min > 0 && sum === min * item.quantity ? item.quantity : 1
+        const min = g.min ?? 1, sum = picks.reduce((n, c) => n + c.quantity, 0), share = item.quantity > 1 && min > 0 && sum === min * item.quantity && !picks.some(c => meatsSaid(g, said) === c.quantity) ? item.quantity : 1
         for (const c of picks) changes["#" + c.o.id] = String(picks.length === 1 ? Math.max(min, c.quantity / share) : c.quantity)
       } else if ((g.max ?? 1) === 1) { if (picks[0]) changes[g.label] = picks[0].o.label; else if (!g.defaultLabel && (g.min ?? 1) > 0) return null }
       else for (const c of picks) changes["#" + c.o.id] = String(c.quantity)
@@ -106,7 +106,7 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
       const extra = called(p.extras, x.extra)
       if (!extra) return null
       // What comes in the recipe is no extra unless they asked for more of it.
-      if (extra.stockOut || (p.removable.some(n => wordsOf(n)[0] === wordsOf(extra.label)[0]) && !spoken(p.name, extra.label, said).more)) continue
+      if (extra.stockOut || (p.removable.some(n => wordsOf(n)[0] === wordsOf(extra.label)[0] && (flat(n) === flat(extra.label) || !flat(said).includes(flat(extra.label)))) && !spoken(p.name, extra.label, said).more)) continue
       changes["+" + extra.label] = usesHalves(p) ? x.half === "both" ? "inteira" : halfKeys[x.half === "first" ? 0 : 1] : "1"
     }
     theirs.push({ id: randomUUID(), productId: p.id, name: p.name, quantity: item.quantity, changes })
