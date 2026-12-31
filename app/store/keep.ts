@@ -30,6 +30,10 @@ export function startLinkedCart(lines: KeptLine[]) {
   if (!kept) write(local, "loja-carrinho", { ...emptyCart, lines })
   return (kept?.lines ?? lines).length
 }
+/** The return to the chat being sent, kept from before the first try, and whether it arrived. */
+export type Return = { key: string; body: string; sent: boolean }
+export const loadReturn = () => read<Return | null>(tab, "loja-volta", r => !!r && typeof r.key === "string", null)
+export const saveReturn = (value: Return) => write(tab, "loja-volta", value)
 const nobody: Person = { name: "", phone: "", place: null, remember: false }
 /** Kept while the tab is open, or on this device when the customer asks. */
 export const loadPerson = () => ({ ...nobody, ...read<Person>(tab, "loja-dados", () => true, read<Person>(local, "loja-dados", () => true, nobody)) })

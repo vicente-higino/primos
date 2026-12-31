@@ -4,7 +4,7 @@ import { api, ApiError, loadMenu, noteCampaign, preview, previewPictures, tally 
 import CartPage from "./Cart.tsx"
 import Home from "./Home.tsx"
 import { loadCart, loadLiked, loadTable, saveCart, saveLiked, tokenOf, type Cart, type KeptLine } from "./keep.ts"
-import { linked, nameOf } from "./linked.ts"
+import { ended, linked, nameOf } from "./linked.ts"
 import { Link, Loading } from "./parts.tsx"
 import { go, useScroll, useStep } from "./route.ts"
 import { defaultKind, money, shouldBeOpen, StoreContext, type Store } from "./store.ts"
@@ -50,7 +50,7 @@ export default function App() {
     document.addEventListener("visibilitychange", seen); addEventListener("online", seen)
     return () => { navigator.serviceWorker?.removeEventListener("message", noticed); clearInterval(timer); document.removeEventListener("visibilitychange", seen); removeEventListener("online", seen) }
   }, [reload])
-  useEffect(() => { if (!preview) saveCart(cart) }, [cart]); useEffect(() => { if (!preview) saveLiked(liked) }, [liked])
+  useEffect(() => { if (!preview && !ended()) saveCart(cart) }, [cart]); useEffect(() => { if (!preview) saveLiked(liked) }, [liked])
   // Another tab changed the cart: show the same one here, so neither overwrites the other.
   useEffect(() => { const other = (e: StorageEvent) => { if (e.key === nameOf("loja-carrinho")) setCart(loadCart()) }; addEventListener("storage", other); return () => removeEventListener("storage", other) }, [])
   const timer = useRef(0), say = useCallback((text: string, undo?: () => void) => { clearTimeout(timer.current); setToast({ text, undo }); timer.current = window.setTimeout(() => setToast(undefined), undo ? 8_000 : 3_500) }, [])

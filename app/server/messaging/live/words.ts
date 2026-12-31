@@ -164,6 +164,8 @@ export const words = {
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
   topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
+  storePaying: "Seu pedido na loja está esperando o pagamento. Termine por lá, na mesma página.",
+  received: "Recebemos seu pedido. Estamos aguardando a confirmação do restaurante.",
   /** `url` is private: see `WaOutbound.sealed`. */
   invite: (url: string) => `Monte seu pedido por aqui:\n${url}\n\nEste link é pessoal e funciona no primeiro navegador que abrir, por até 2 horas. Não encaminhe para outras pessoas.`,
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,

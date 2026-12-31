@@ -73,6 +73,8 @@ export type LiveCart = {
   /** The order as the model wrote it, and the items it goes with. Any other change of the items leaves it behind. */
   form?: { items: Reading2["items"]; of: string }
   pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true; /** Found by the server in the customer's words, for when nobody could read them again. */ own?: true }; seen?: string
+  /** Chosen in the store and sent back from there: what it was, for any later reading of the conversation, and when. Settled as a pair they picked. */
+  chosen?: { text: string; at: number }
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
 }

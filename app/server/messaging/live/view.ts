@@ -12,7 +12,8 @@ import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
 import { chatAlerts } from "./alerts.ts"
 import { drawerOpen, serviceHours } from "./agent.ts"
-import { cartOf, type LiveCart } from "./cart.ts"
+import { cartOf, type LiveCart, type LiveLine } from "./cart.ts"
+import { cartRevision } from "./storeSession.ts"
 import { brief } from "./second.ts"
 import { sellable } from "./model.ts"
 import { stockMenu } from "../../stock.ts"
@@ -51,6 +52,13 @@ export async function inbox(demo: boolean, { actor, assign, mayMatch, filter = "
   return { health: await health(demo), ...await (find ? searchChats(find, mayMatch, after) : chatPage(filter, actor, mayMatch, after)), counts: await chatCounts(actor), upNext: await upNext(actor, mayMatch), agents }
 }
 
+/** What came back from the store and nobody has used yet. It ends with an order, or with the day. */
+async function returnedOf(chatId: number, state: string, cart: LiveCart): Promise<ChatView["returned"]> {
+  if (state === "agent") return null
+  const session = await db.waStoreSession.findFirst({ where: { chatId, state: "returned", finishedAt: { gt: recent() } }, orderBy: { finishedAt: "desc" }, select: { returned: true, finishedAt: true } }), lines = session?.returned as unknown as LiveLine[] | undefined
+  if (!lines || cartRevision(lines) === cartRevision(cart.lines) || await db.order.count({ where: { OR: [{ waQuote: { chatId } }, { online: { storeSession: { chatId } } }], createdAt: { gt: session!.finishedAt! } } })) return null
+  return { at: session!.finishedAt!.toISOString(), lines, text: lines.map(l => lineText(l, l.notes)) }
+}
 const page = 60
 function draftOf(cart: LiveCart): OrderDraft {
   const { address, tender } = cart
@@ -90,7 +98,7 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
   const paying = await payingOf(id)
   return { ...summary, alerts: chat.mutedAt ? [] : await chatAlerts(id, summary.reason), draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
-    reading: await readingOf(cartOf({ cart })),
+    reading: await readingOf(cartOf({ cart })), returned: await returnedOf(id, summary.state, cartOf({ cart })),
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,

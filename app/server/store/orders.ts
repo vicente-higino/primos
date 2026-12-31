@@ -176,25 +176,40 @@ export async function checkCart(input: CheckInput, who: Visitor, now = Date.now(
 }
 
 const newCode = () => Array.from({ length: 5 }, () => codeLetters[randomInt(codeLetters.length)]).join("")
-const contentOf = ({ token: _t, again: _a, id: _i, link: _l, ...rest }: SubmitInput) => digest(JSON.stringify(rest))
+const contentOf = ({ token: _t, again: _a, id: _i, link: _l, ...rest }: SubmitInput, session = "") => digest(JSON.stringify(rest) + session)
 export const maximumPending = 60
 
+/** An order that started in a WhatsApp chat: what takes and checks it, all inside the same transaction. See `whatsapp.ts`. */
+export type Linked = {
+  session: string
+  /** Takes the locks of WhatsApp, which always come before the store's. */
+  open: (tx: Tx) => Promise<{
+    /** Why it cannot be sent, asked only after a repeat was recognized. The phone of the chat and the notes that stayed there. */
+    ready: (lines: SubmitInput["lines"]) => Promise<{ phone: string; lines: SubmitInput["lines"] }>
+    /** Something a person has to read before the kitchen gets it. */
+    issue: (input: SubmitInput) => string | null
+    close: (id: string) => Promise<void>
+  }>
+}
 export type Submitted = { state: OnlineOrder["state"]; code: string; repeated: boolean }
 /**
  * Saves what the customer sent. Answers the same for the same id and secret, however many times it arrives. Nothing here
  * is an order yet: numbers, tickets and stock belong to acceptance.
  */
-export async function submit(input: SubmitInput, who: Visitor, now = Date.now()): Promise<Submitted> {
-  const tokenHash = digest(input.token), content = contentOf(input)
+export async function submit(sent: SubmitInput, who: Visitor, now = Date.now(), from?: Linked): Promise<Submitted> {
+  const tokenHash = digest(sent.token), content = contentOf(sent, from?.session)
   await readyLoad()
   return turn(() => db.$transaction(async tx => {
+    // Before the store's own lock, as everywhere a chat takes part. Ordinary orders never need a chat.
+    const chat = await from?.open(tx)
     // Submissions take turns here, so the last place in a window or under a limit goes to one of them.
     await lockStore(tx)
-    const saved = await tx.onlineOrder.findUnique({ where: { id: input.id } })
+    const saved = await tx.onlineOrder.findUnique({ where: { id: sent.id } })
     if (saved) {
       check(saved.tokenHash === tokenHash && saved.digest === content, "Este pedido já foi usado. Comece um novo.", "used")
       return { state: saved.state, code: saved.code, repeated: true }
     }
+    const input = chat ? { ...sent, ...await chat.ready(sent.lines) } : sent
     check(await tx.onlineOrder.count({ where: { totem: false, OR: [{ state: "submitted" }, { state: "paying", payBy: { gt: new Date(now) } }] } }) < maximumPending, "Muitos pedidos esperando resposta. Tente em alguns minutos.", "busy")
     const work = await evaluateCart(tx, input, who, now), { check: result, config } = work, { kind } = input
     if (result.problems.length) throw new StoreError(result.problems[0].text, "changed")
@@ -223,10 +238,11 @@ export async function submit(input: SubmitInput, who: Visitor, now = Date.now())
     const code = newCode(), link = input.link && await tx.storeLink.count({ where: { code: input.link, archivedAt: null } }) ? input.link : ""
     // Through the provider, the restaurant hears of it only when it is paid.
     const payBy = method?.first && result.totalCents > 0 ? new Date(now + config[method.card ? "card" : "pix"].minutes * minute) : null
-    const made = await tx.onlineOrder.create({ data: { ...(payBy ? { state: "paying" as const, payBy } : {}), id: input.id, tokenHash, digest: content, code, orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
+    const made = await tx.onlineOrder.create({ data: { ...(payBy ? { state: "paying" as const, payBy } : {}), id: input.id, tokenHash, digest: content, code, ...(chat ? { startedInWhatsApp: true, issue: chat.issue(input) } : {}), orderType: kindType[kind], details: details as unknown as Prisma.InputJsonValue, totalCents: result.totalCents,
       menuVersion: result.menuVersion, storeVersion: result.storeVersion, areaVersion: work.plan.version, slot: slot === null ? null : new Date(slot), promisedAt: new Date(slot ?? now + (prep + travel) * minute), deadline: payBy ?? answerBy(config, slot, prep + travel, now),
       accountId: who.accountId, visitId: kind === "table" ? input.visit : null, link, createdAt: new Date(now), events: { create: { action: "Enviado", actor: customerActor } } } })
     if (payBy) await openCharge(tx, { ...made, payBy }, !!method?.card, now)
+    await chat?.close(made.id)
     return { state: made.state, code, repeated: false }
   }, { timeout: 20_000, maxWait: 15_000 }))
 }
@@ -326,8 +342,9 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
 export const explained = (error: unknown) => error instanceof StoreError || error instanceof MenuInvalid || error instanceof CrmError || error instanceof PaymentError || error instanceof DeliveryError
 /** The automatic rule, one for ordinary orders and another for those started in a WhatsApp chat. A request it cannot accept waits for a person, with the reason. */
 export async function acceptAutomatically(id: string, now = Date.now()) {
-  const here = await db.onlineOrder.findUnique({ where: { id }, select: { totem: true, whatsapp: true, startedInWhatsApp: true } })
-  if (!here) return false
+  const here = await db.onlineOrder.findUnique({ where: { id }, select: { totem: true, whatsapp: true, startedInWhatsApp: true, issue: true } })
+  // What the customer wrote about their health waits for a person, as it would in the chat.
+  if (!here || (here.startedInWhatsApp && here.issue)) return false
   if (here.totem) return acceptPaid(id, now, here.whatsapp ? chatAgent : totem)
   const state = await readState(), rules = (await publishedConfig(state))?.config.acceptance
   if (!rules?.[here.startedInWhatsApp ? "fromWhatsApp" : "automatic"] || (state.manualUntil && +state.manualUntil > now)) return false

@@ -2,7 +2,7 @@ import { ordersChanged } from "../../live.ts"
 import { settingValues } from "../../settings.ts"
 import { readState } from "../../store/state.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
-import { turn, waitingChats, type Deps } from "./agent.ts"
+import { goOn, turn, waitingChats, type Deps } from "./agent.ts"
 import { callApart } from "./apart.ts"
 import { keepDays, readConfig } from "./config.ts"
 import { keepWebhook } from "./connect.ts"
@@ -62,6 +62,7 @@ export function startWhatsapp() {
   }
   const active = new Set<number>()
   loop(1_000, () => answer(deps, undefined, active))
+  loop(1_000, () => goOn(deps))
   loop(1_000, () => sendDue(deps))
   loop(3_000, () => tellOrders(deps))
   loop(1_500, () => tellPayments(deps))

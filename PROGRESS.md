@@ -12,7 +12,9 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 - **Step 3, private link:** **Montar pedido** answers with a link for one browser (`server/store/whatsapp.ts`, `store/linked.ts`). The page claims it by POST, so previews use nothing up. The outbox keeps the secret encrypted (migration `202612310030_whatsapp_sealed_link`, one column), and no screen, copy or log shows it. A forwarded link opened first by somebody else is theirs: accepted by the owner. Scanners that run the page's script would also use it up.
 
-**Next:** step 4, the cart in the store.
+- **Steps 4 to 6, cart and both endings:** the linked store keeps its own cart, asks nothing of a signed-in account and never sees the phone or the notes of the chat. **Continuar no WhatsApp** gives the items back and the agent asks the next question, or shows the summary, without a message of the customer and without any model (`returnItems`, `goOn`). Items changed on both sides are shown for the customer to choose. **Finalizar aqui** is an ordinary order of the store with the chat's phone (`submitInvite`). Whichever ending comes first is the only one. Owner decisions of 2026-12-31: buttons after a return do not wait for the question about AI, only **Finalizar aqui** while the chat is closed, and neither ending overrides a person who has the chat.
+
+**Next:** step 7, the notices of these orders in WhatsApp.
 
 ## History of online payments
 

@@ -91,7 +91,9 @@ export type SubmitInput = CheckInput & {
 
 /** An order that started in a WhatsApp chat, for the only browser that may see it. `noted`: the chat has a note about the item, which stays there. */
 export type LinkedLine = CartLine & { name: string; cents: number; noted?: true }
-export type LinkedView = { id: string; until: string; lines: LinkedLine[] }
+export type LinkedView = { id: string; until: string; lines: LinkedLine[]; /** Orders are not taken in the chat now, and when they are again, if known. Null while they are. */ closed: string | null }
+/** `conflict`: the items changed in the chat too, and only the customer says which are right. */
+export type Returned = { state: "returned" } | { state: "conflict"; revision: string; chat: string[]; store: string[] }
 export type Step = "sent" | "confirmed" | "paid" | "scheduled" | "preparing" | "ready" | "dispatched" | "done"
 export type Track = {
   /** Made at the restaurant's Totem: its code is the order's number, and the counter answers for it. */ totem?: true

@@ -72,6 +72,9 @@ Two separate surfaces. [Security notes](../../../docs/storefront-security.md).
 | start | `{}` | Sets the browser's cookie, HTTP-only and for this path. The agent's own number, for the way back |
 | claim | `{ token }`, from after "#" in the link | The invitation, for the first browser, and again for it: id, end and items. Never a name, phone, address, payment, note or message |
 | open | `{}` | The same, after a reload |
+| check | A cart for delivery or pickup, without rewards or cashback | As `check` of the store, never with the benefits of an account signed in there |
+| return | `{ id, key, lines, keep? }`. `key` is the same at every try | `returned`, or `conflict` with both carts when the chat changed too. The agent goes on by itself. Makes no order |
+| orders | As `orders` of the store plus `session`, and `anyway` to keep these items over newer ones of the chat. A phone or an origin is a 400 | The order's tracking. 409 when a person has the chat, a message waits for its answer, or the order was already made on the other side |
 
 **Staff** ([store.ts](store.ts)), on the usual listeners.
 

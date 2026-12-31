@@ -70,6 +70,8 @@ export type Reading = {
   /** The conversation could not be read a second time, so nobody checked the summary. */ alone: boolean
 }
 export type ChatView = ChatRow & {
+  /** Chosen by the customer in the store while a person had the chat. The draft stays as it was until somebody uses them. */
+  returned: { at: string; lines: OrderLine[]; text: string[] } | null
   alerts: ChatAlert[]; reading: Reading
   draft: OrderDraft; methods: OrderMethod[]
   /** Until when free text may be sent, or null when it may not. */

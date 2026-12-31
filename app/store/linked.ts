@@ -12,13 +12,13 @@ const secret = !embedded && location.pathname === "/montar" ? /^#([\w-]{43})$/.e
 if (secret) history.replaceState(history.state, "", "/montar")
 
 export const linked = !embedded && (location.pathname === "/montar" || !!saved())
-let id = secret ? "" : saved(), view: LinkedView | undefined, number: string | null = null
+let over = false, id = secret ? "" : saved(), view: LinkedView | undefined, number: string | null = null
 export const linkedSecret = () => secret
 export const linkedNumber = () => number
 export const setLinkedNumber = (value: string | null) => { number = value }
 export const linkedView = () => view
 /** Name of something this tab keeps. */
-export const nameOf = (key: string) => linked ? mark + "/" + id + "/" + key : key
+export const nameOf = (key: string) => linked && !over ? mark + "/" + id + "/" + key : key
 
 const sweep = (storage: Storage, keep: string) => { for (const key of Object.keys(storage)) if (key.startsWith(mark + "/") && !key.startsWith(keep)) storage.removeItem(key) }
 /** The invitation is this browser's. What an earlier one left behind goes away. */
@@ -26,8 +26,11 @@ export function enter(next: LinkedView) {
   id = next.id; view = next
   try { sessionStorage.setItem(mark, id); sweep(sessionStorage, mark + "/" + id + "/"); sweep(localStorage, mark + "/" + id + "/") } catch { /* It lasts while the page is open. */ }
 }
-/** Back to the ordinary store in this tab, with nothing of this order left. */
-export function leave(path = "/") {
+/** The order was sent: nothing of it stays here, and what is kept from now on is the ordinary store's. */
+export function end() {
+  over = true
   try { sessionStorage.removeItem(mark); sweep(sessionStorage, "\0"); sweep(localStorage, "\0") } catch { /* Nothing was kept. */ }
-  location.replace(path)
 }
+export const ended = () => over
+/** Back to the ordinary store in this tab. */
+export function leave(path = "/") { end(); location.replace(path) }

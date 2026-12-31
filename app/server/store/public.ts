@@ -28,7 +28,7 @@ import { askCode, removeEmail, confirmCode } from "./emailCodes.ts"
 import { follow } from "./follow.ts"
 import { imageFile, picturesOf } from "./images.ts"
 import { allow, visitorOf } from "./limits.ts"
-import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Visitor } from "./orders.ts"
+import { acceptAutomatically, areaAt, cancelByCustomer, checkCart, stranger, submit, type Submitted, type Visitor } from "./orders.ts"
 import { cameBack, noticed, pixSoon, pixStep, tryAgain } from "./charges.ts"
 import { forgetPush, keepPush } from "./notices.ts"
 import { pushKeys } from "./push.ts"
@@ -36,7 +36,7 @@ import { count, rate } from "./reports.ts"
 import { googleMapOn, googleMapPage, googleMapScript } from "./map.ts"
 import { liveConfig, StoreError } from "./state.ts"
 import { browserSecret } from "../messaging/live/storeSession.ts"
-import { agentNumber, claimInvite, openInvite } from "./whatsapp.ts"
+import { agentNumber, checkInvite, claimInvite, openInvite, returnItems, submitInvite } from "./whatsapp.ts"
 import { callStaff, enterTable, visitState } from "./tables.ts"
 import { saidPaid } from "./pix.ts"
 import { byToken, pastOrder, pastOrders, project } from "./track.ts"
@@ -58,6 +58,11 @@ const cart = { kind: z.enum(orderKinds), lines: z.array(line).max(60), codes: z.
 const place = z.strictObject({ street: text(120), number: text(12), district: text(80), city: text(80), complement: text(60), cep: z.union([z.literal(""), z.string().regex(cepPattern)]), reference: text(80), instructions: text(80), point: point.nullable() })
 const checkInput = z.strictObject(cart)
 const submitInput = z.strictObject({ ...cart, lines: cart.lines.min(1), id: z.uuid(), token: secret, name: text(60), phone: text(24), place: place.nullable(), notes: text(140), tenderedCents: cents.nullable(), expectedCents: cents, menuVersion: key, link: z.string().max(16), again: z.boolean().optional() })
+// Nothing here says whose phone it is or where the order came from: the server knows, and refuses to be told.
+const linkedKind = z.enum(["delivery", "pickup"])
+const linkedCheck = z.strictObject({ kind: linkedKind, lines: cart.lines, codes: cart.codes, point: cart.point, method: cart.method, prepay: cart.prepay, slot: cart.slot })
+const linkedSubmit = z.strictObject({ ...linkedCheck.shape, lines: cart.lines.min(1), session: z.uuid(), id: z.uuid(), token: secret, name: text(60), place: place.nullable(), notes: text(140), tenderedCents: cents.nullable(), expectedCents: cents, menuVersion: key, again: z.boolean().optional(), anyway: z.boolean().optional() })
+const linkedReturn = z.strictObject({ id: z.uuid(), key: z.uuid(), lines: cart.lines.min(1), keep: z.strictObject({ choice: z.enum(["store", "chat"]), revision: z.string().regex(/^[\da-f]{64}$/) }).optional() })
 const stars = z.int().min(1).max(5), rating = z.strictObject({ overall: stars, food: stars.nullable(), delivery: stars.nullable(), packaging: stars.nullable(), service: stars.nullable(), comment: long(500) })
 const browserPush = z.strictObject({ endpoint: z.url().max(1_000), p256dh: z.string().regex(/^[\w-]{87}$/), auth: z.string().regex(/^[\w-]{22}$/) })
 const street = z.discriminatedUnion("action", [
@@ -174,6 +179,25 @@ export function createStore() {
     return c.json(await claimInvite(token, browser))
   })
   app.post(linkedPath + "/open", async c => { limited(c, "linked", 30); await read(c, z.strictObject({})); return c.json(await openInvite(browserOf(c))) })
+  app.post(linkedPath + "/check", async c => {
+    limited(c, "check", 90)
+    const input = await read(c, linkedCheck)
+    if (input.codes.length) limited(c, "coupon", 20)
+    return c.json(await checkInvite(browserOf(c), { ...input, rewards: [], cashback: 0 }))
+  })
+  app.post(linkedPath + "/return", async c => {
+    limited(c, "linked", 30)
+    const result = await returnItems(browserOf(c), await read(c, linkedReturn))
+    if (result.state === "returned") ordersChanged()
+    return c.json(result)
+  })
+  app.post(linkedPath + "/orders", async c => {
+    limited(c, "submit", 20)
+    const input = await read(c, linkedSubmit, "Confira os dados do pedido.")
+    if (input.codes.length) limited(c, "coupon", 20)
+    await mayOrder(c, input.token)
+    return answered(c, input, await submitInvite(browserOf(c), input))
+  })
 
   app.post("/api/store/check", async c => {
     limited(c, "check", 90)
@@ -191,9 +215,15 @@ export function createStore() {
     limited(c, "submit", 20)
     const input = await read(c, submitInput, "Confira os dados do pedido.")
     if (input.codes.length) limited(c, "coupon", 20)
-    // New orders from one place: eight at once, then one every two minutes. Tables answer for themselves with the PIN.
-    if (input.kind !== "table" && !await byToken(input.token) && !allow(visitorOf(c.env.incoming, c.env.site), "orders", .5, Date.now(), 8)) throw new StoreError("Muitos pedidos deste endereço. Aguarde alguns minutos ou ligue para o restaurante.", "many")
-    const sent = await submit(input, await visitor(c))
+    // Tables answer for themselves with the PIN.
+    if (input.kind !== "table") await mayOrder(c, input.token)
+    return answered(c, input, await submit(input, await visitor(c)))
+  })
+  /** New orders from one place: eight at once, then one every two minutes. */
+  async function mayOrder(c: C, token: string) {
+    if (!await byToken(token) && !allow(visitorOf(c.env.incoming, c.env.site), "orders", .5, Date.now(), 8)) throw new StoreError("Muitos pedidos deste endereço. Aguarde alguns minutos ou ligue para o restaurante.", "many")
+  }
+  async function answered(c: C, input: { id: string; token: string }, sent: Submitted) {
     // The card page is made now, so that one tap leads to it. If it takes long, the order's page waits for it.
     if (sent.state === "paying") await Promise.race([pixStep().catch(() => false), new Promise(done => setTimeout(done, 12_000).unref())])
     else if (!sent.repeated) {
@@ -203,7 +233,7 @@ export function createStore() {
     }
     const row = await byToken(input.token)
     return c.json(await project(row!), sent.repeated ? 200 : 201)
-  })
+  }
   const mine = async (c: C) => {
     const row = await byToken(parse(secret, c.req.header("x-order-token")))
     if (!row) throw new StoreError("Pedido não encontrado.", "unknown")
