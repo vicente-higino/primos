@@ -64,6 +64,14 @@ export function change(cart: { lines: LiveLine[]; last?: string[] }, items: Menu
   text = text.replace(/\b(uma?) (com|sem) ([\p{L} ]+?),? e (?:[oa] )?(outr[oa]) (sem|com)[.! ]*$/iu, (whole, one, how, what, other, then) => how.toLowerCase() === then.toLowerCase() ? whole : `${one} ${how} ${what} e o ${other} ${then} ${what}`)
     // "A de atum troca por mussarela".
     .replace(/^(?:e )?([oa] (?:de )?[\p{L} -]+?) (?:troca|muda|vira) (?:por|pra|para) (?=\p{L})/iu, "troca $1 por ").replace(/^troca ([oa]) de /i, "troca $1 ").replace(/^(troca (?:[oa] )?)metade (?:de |do |da )?/i, "$1")
+  // "Só um com ovo, o outro normal", of two that have it.
+  const oneOnly = /^so (?:um|uma) (com|sem) ([a-z ]+?),? (?:e )?(?:[oa] )?outr[oa] (?:normal|complet[oa])[.! ]*$/.exec(normalize(text)), pairOf = cart.lines.filter(l => l.quantity === 2)
+  if (oneOnly && pairOf.length === 1 && cart.lines.length === 1) {
+    const [line] = pairOf, keys = Object.keys(line.changes).filter(k => /^[-+]/.test(k))
+    if (keys.length !== 1 || keys[0][0] !== (oneOnly[1] === "com" ? "+" : "-") || flat(keys[0].slice(1)) !== flat(oneOnly[2])) return null
+    const plain = { ...line, id: randomUUID(), quantity: 1, changes: Object.fromEntries(Object.entries(line.changes).filter(([k]) => k !== keys[0])) }
+    return { lines: [{ ...line, quantity: 1 }, plain], last: [plain.id], loose: false }
+  }
   if (/^e (?:um|uma) (?:sem|com)\b/.test(normalize(text)) && cart.lines.some(l => l.quantity > 1)) return null
   text = text.replace(/^esqueci de (?:falar|avisar|dizer)[,: ]+(?=sem )/i, "")
   // "Tira um de cada".

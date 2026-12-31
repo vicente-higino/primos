@@ -181,7 +181,8 @@ export function onlyChoice(items: MenuItem[], phrase: string): { product: MenuIt
   if (!left.some(w => w.length > 2)) return null
   const found = items.flatMap(product => product.groups.length !== 1 || product.groups[0].halves || (product.groups[0].max ?? 1) > 1 || product.groups[0].defaultLabel ? [] : product.groups[0].options.flatMap((o, i) => {
     const own = wordsOf(o.label), names = wordsOf(product.name)
-    return !o.stockOut && left.every(w => own.some(n => n === w || (w.length > 3 && like(w, n))) || names.some(n => like(w, n))) && left.some(w => w.length > 2 && own.includes(w)) ? [{ product, group: 1, option: i + 1, quantity: count || 1 }] : []
+    // "Suco de laranja" is no Fanta. "Suco del valle" has the whole name.
+    return !o.stockOut && (!/\bsucos?\b/.test(flat(phrase)) || own.every(n => left.includes(n))) && left.every(w => own.some(n => n === w || (w.length > 3 && like(w, n))) || names.some(n => like(w, n))) && left.some(w => w.length > 2 && own.includes(w)) ? [{ product, group: 1, option: i + 1, quantity: count || 1 }] : []
   }))
   // "Uma pepsi lata" is not the bottle.
   const kind = found.filter(f => wordsOf(f.product.name).some(w => w.length > 3 && wordsOf(phrase).some(s => like(s, w))))
@@ -457,7 +458,7 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
       if (count && expected && said[i - 1] === "mais" && /^(sem|com|complet[oa]s?|normal|normais)$/.test(said[i + 1] ?? "") && product.removable.length) { expected += count; continue }
       // "Um x-tudo pra mim sem pimentão, um pra ela sem ervilha".
       if (count && expected && product.removable.length && /^(?:pra|para|pro) (?:\w+ ){1,3}?(?:sem|com|complet[oa]|normal)\b/.test(said.slice(i + 1, i + 6).join(" "))) { expected += count; continue }
-      if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
+      if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e" && !(said[i - 1] === "mais" && dish.test(said[i + 1] ?? ""))) continue
       let joined = ""
       // "Uma pizza média de calabresa e uma média de atum".
       const wanted = product.groups.some(g => g.halves) && !/^pizzas?$/.test(said[i + 1] ?? "") ? name.replace(/^pizza/, "") : name

@@ -376,6 +376,8 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   }
   const paying = await payingOf(chat.id)
   if (paying) return whilePaying(paying, claimed)
+  // Before consent the same words refuse it, above.
+  if (/\bnao quero (?:falar|conversar|ser atendid[oa]|papo) (?:com|por|pel[oa]) (?:um |uma |o |a )?(?:robo|maquina|bot|ia)\b/.test(normalize(text))) return { do: "hand", reason: reasons.human, body: words.handoff }
   const file = messages.find(m => m.kind === "other")
   if (file) return { do: "hand", reason: reasons.file, body: words.file }
   const pin = messages.findLast(m => m.kind === "location")
@@ -655,7 +657,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   if (cart.lines.length && !cart.before && asksChange(text) && (await shelf.ways(cart.type)).some(m => m.category === "cash")) return go(cart, undefined, words.bringsChange)
   // "Quanto ficou?", of what is already in the order.
-  if (cart.lines.length && !cart.before && /^(e |entao |ai )*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando|ta|esta)( o)?( (tudo|total|ao todo|o pedido|pedido|meu pedido|no total|junto|ate agora|ate aqui|por enquanto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart, undefined, cart.type && cart.method ? undefined : await soFar(cart, shelf))
+  if (cart.lines.length && !cart.before && /^((e|entao|ai|ta|ok|blz|beleza)[ ,]+)*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando|ta|esta)( o)?( (tudo|total|ao todo|o pedido|pedido|meu pedido|no total|junto|ate agora|ate aqui|por enquanto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart, undefined, cart.type && cart.method ? undefined : await soFar(cart, shelf))
   const more = cart.lines.length && !cart.before ? addonAsk(text, cart.lines, listed) : null
   if (more) return after(words.addonPrice(more.product, more.addon, more.cents), await go(cart))
   const recipe = !pin && !cart.before ? recipeAsk(text, listed) : null

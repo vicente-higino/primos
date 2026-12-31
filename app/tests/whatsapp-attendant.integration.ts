@@ -24,7 +24,7 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   w.state.store = "https://loja.exemplo.invalid"
   await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
   const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain }
-  const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
+  const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva,reserva2").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
   assert.ok(hows.every(h => damages.includes(h)))
   const report: Record<string, ReturnType<typeof tally>> = {}, all: (Judged & { how: string })[] = []
   for (const name of wanted) for (const how of hows) {
@@ -42,6 +42,6 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   if (!process.env.WA_ATTENDANT_QUIET) for (const j of wrong) t.diagnostic(`${j.id} ${j.how === "certo" ? "" : "(" + j.how + ") "}${failed(j).join(" · ")}\n` + j.result.turns.map(x => `   > ${x.say}${x.calls ? " (modelo)" : ""}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 240)}`).join("\n"))
   if (process.env.WA_ATTENDANT_MEASURE) return
   // One question more than needed, each about something the customer can see is right. Anything worse fails, and so does a new one.
-  const asksMore = ["dev-108", "reserva-1", "reserva-2", "reserva-114"]
+  const asksMore = ["dev-108", "reserva-1", "reserva-2", "reserva-114", "reserva2-26"]
   assert.deepEqual(wrong.filter(j => j.extra.length < failed(j).length || !asksMore.includes(j.id)).map(j => j.id + " " + j.how), [])
 })
