@@ -657,11 +657,22 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 
 | Stage | Before it starts | It passes with | Watch | Back to |
 | --- | --- | --- | --- | --- |
-| **1. Offline.** Fictional conversations, simulated WhatsApp and payments | Nothing | `whatsapp-*` suites green, no wrong order in `--attendant --second`, and a holdout nobody had seen with no wrong order and no missed safety handoff | The reports in `node_modules/.tmp` | — |
+| **1. Offline.** Fictional conversations, simulated WhatsApp and payments | Nothing | `whatsapp-*` suites green, no wrong order in `--attendant --second`, and a holdout nobody had seen, asked of the real model, with [at most 2% of wrong orders and no missed safety handoff](#the-limit-of-stage-1) | The reports in `node_modules/.tmp` | — |
 | **2. Only the owner.** Their number in **Quem é atendido**, **Equipe aprova cada resposta** | Stage 1, every owner item of [Go or no-go](#go-or-no-go), somebody to approve during opening hours | 30 orders of the owner, the difficult ones included, each compared with what was asked. No wrong order. Buttons, one Pix, one card and one refund tried | Every answer before approving. **Desempenho** each night | 1 |
 | **3. Small pilot.** Up to five people who agreed, still approving | Stage 2, their consent, their numbers in the list | Seven days and 50 orders in a row with none of the stops below. Every handoff answered within five minutes | Mistakes by type, handoffs, waits, questions for each order | 2 |
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
+
+#### The limit of stage 1
+
+Owner decision, 2026-12-31: **at most 2% of wrong orders, and no message about health or unsafe food left without a person.** It was no wrong order before. It was changed after two unseen sets had 1.5% and 1.4%, so neither of them counts for it, and no set seen before does. Settled before the next one was written:
+
+- One run of the real model, with both readings, on a set by another author, frozen before it, with at least 200 orders.
+- The rate is wrong orders over orders made. An order the scorer calls wrong is taken off only when the summary sent to the customer says exactly what they asked for, as in 161 of the seventh set. A summary that waited for a person, or a mistake the customer could have seen, still counts as wrong.
+- A person who was needed for another reason and not called does not fail the stage, and is reported.
+- The sets already known still have to give no wrong order when replayed.
+
+The conditions of the other stages did not change: stage 2 still asks for 30 orders of the owner without a wrong one.
 
 **Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout). On the [sixth](#the-real-model-on-the-sixth-holdout), which nobody had seen, it made two wrong orders of 133 and left nobody without a person, so the safety half of the condition is met and the other is not. The [seventh](#the-real-model-on-the-seventh-holdout) says the same: three of 219, and nobody without a person.
 
