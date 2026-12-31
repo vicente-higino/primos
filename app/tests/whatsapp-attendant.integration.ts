@@ -45,9 +45,6 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   if (!process.env.WA_ATTENDANT_QUIET) for (const j of wrong) t.diagnostic(`${j.id} ${j.how === "certo" ? "" : "(" + j.how + ") "}${failed(j).join(" · ")}\n` + j.result.turns.map(x => `   > ${x.say}${x.calls ? " (modelo)" : ""}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 240)}`).join("\n"))
   if (process.env.WA_ATTENDANT_MEASURE) return
   // One question more than needed, each about something the customer can see is right. Anything worse fails, and so does a new one.
-  const asksMore = ["dev-108", "reserva-1", "reserva-2", "reserva-114", "reserva2-26"]
-  // What the third holdout showed on 2026-12-31 and nobody fixed yet. These are faults of the agent, not accepted answers: take each out when it is fixed.
-  const open = ["reserva3-11", "reserva3-13", "reserva3-18", "reserva3-21", "reserva3-32", "reserva3-42", "reserva3-44", "reserva3-52", "reserva3-66", "reserva3-71", "reserva3-73", "reserva3-75", "reserva3-77"]
-  if (open.some(id => wrong.some(j => j.id === id))) t.diagnostic("still open: " + open.filter(id => wrong.some(j => j.id === id)).join(" "))
-  assert.deepEqual(wrong.filter(j => !open.includes(j.id)).filter(j => j.extra.length < failed(j).length || !asksMore.includes(j.id)).map(j => j.id + " " + j.how), [])
+  const asksMore = ["dev-108", "reserva-1", "reserva-114", "reserva2-26"]
+  assert.deepEqual(wrong.filter(j => j.extra.length < failed(j).length || !asksMore.includes(j.id)).map(j => j.id + " " + j.how), [])
 })

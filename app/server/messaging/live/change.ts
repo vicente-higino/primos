@@ -3,7 +3,7 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { normalize } from "../../../src/search.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
-import { choicesOff, flat, like, plainlyOff, relishOff, wordsOf } from "./listing.ts"
+import { choicesOff, flat, like, plainlyOff, relishOff, takesBack, wordsOf } from "./listing.ts"
 import { ordinal, spelled } from "./speech.ts"
 
 /** Which items a correction may be about, when the words do not tell. `lines` is what each answer means. */
@@ -72,6 +72,10 @@ export function change(cart: { lines: LiveLine[]; last?: string[] }, items: Menu
     const plain = { ...line, id: randomUUID(), quantity: 1, changes: Object.fromEntries(Object.entries(line.changes).filter(([k]) => k !== keys[0])) }
     return { lines: [{ ...line, quantity: 1 }, plain], last: [plain.id], loose: false }
   }
+  // "É sem ervilha, não é sem milho" takes nothing of the second off.
+  if (takesBack(text)) return null
+  // "Um de cada sem cebola" is one of each item, and the longer rules share them out.
+  if (/\b(?:um|uma|1) de cada\b.*\b(?:sem|com)\b/.test(normalize(text))) return null
   if (/^e (?:um|uma) (?:sem|com)\b/.test(normalize(text)) && cart.lines.some(l => l.quantity > 1)) return null
   text = text.replace(/^esqueci de (?:falar|avisar|dizer)[,: ]+(?=sem )/i, "")
   // "Tira um de cada".

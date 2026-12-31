@@ -132,7 +132,7 @@ const recent_ = (heard: string, text: string) => heard.replace(text, "").slice(-
 const each = (product: MenuItem, label: string, quantity: number, text: string) => quantity > 1 && product.removable.some(n => wordsOf(n)[0] === wordsOf(label)[0]) && /\b(dobr\w+|duas vezes)\b/.test(flat(text)) ? 1 : quantity > 1 && !spoken(product.name, label, text).count && !/\b(dobr\w+|dupl[oa]|duas vezes)\b/.test(flat(text)) ? 1 : quantity
 
 /** The words of the message that nothing on the menu, no courtesy and no rule answers for. What the form made of one of them is asked about, never dropped. */
-const unread = (product: MenuItem, products: MenuItem[], own: string) => { const known = [...product.removable, ...product.extras.map(e => e.label), ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), ...products.flatMap(p => [p.name, p.category])].flatMap(wordsOf); return wordsOf(own).filter((w, i, all) => w.length > 3 && !courtesy.has(w) && /^(com|mais|e|coloca|bota|poe|adiciona|sem|tira)$/.test(all[i - 1] ?? "") && !known.some(k => like(w, k)) && !/^(tudo|nada|extra|adicional|molhos?|vinagrete|quero|manda|complet[oa]|normal|outr[oa]s?|retir\w*|entreg\w*)$/.test(w)) }
+const unread = (product: MenuItem, products: MenuItem[], own: string) => { const known = [...product.removable, ...product.extras.map(e => e.label), ...product.groups.flatMap(g => [g.label, ...g.options.map(o => o.label)]), ...products.flatMap(p => [p.name, p.category])].flatMap(wordsOf); return wordsOf(own).filter((w, i, all) => w.length > 2 && !courtesy.has(w) && !/^(um|uma|uns|dois|duas|tres|por|sem|com|cada|dos|das|nos|nas|mais|ele|ela|meu|minha)$/.test(w) && /^(com|mais|e|coloca|bota|poe|adiciona|sem|tira)$/.test(all[i - 1] ?? "") && !known.some(k => like(w, k)) && !/^(tudo|nada|extra|adicional|molhos?|vinagrete|quero|manda|complet[oa]|normal|outr[oa]s?|retir\w*|entreg\w*)$/.test(w)) }
 
 /** Said of an add-on that ran out. One the recipe has is told in the summary, as any ingredient left out. */
 const ranOut = (product: MenuItem, extras: MenuItem["extras"]) => extras.filter(e => !product.removable.some(n => flat(n) === flat(e.label))).map(e => words.addonOut(e.label, product.name, product.extras.filter(x => !x.stockOut).map(x => x.label)))
@@ -310,7 +310,7 @@ export function tenderOf(text: string): number | "exact" | null {
  * applied or nothing: an answer means the cart stays as it was, apart from what does not depend on the question.
  */
 export function applyDecision(cart: LiveCart, d: Decision, written_: string, { products, menu }: Sale, methods: Pick<PayOption, "id" | "name" | "category" | "ahead">[], /** What the customer wrote a moment ago, already read. */ recent = ""): { cart: LiveCart; answer?: Answer; /** To be told with the next question. */ lead?: string } {
-  const next: LiveCart = { ...cart, lines: [...cart.lines] }, beside = asides(plainEdge(written_)), text = beside.text
+  const next: LiveCart = { ...cart, lines: [...cart.lines] }, pointed = unpointed(cart, written_), beside = asides(plainEdge(unsaidAgain(pointed))), text = beside.text
   d = { ...d, edits: d.edits.flatMap(e => oneOfEach(e, products, text)) }
   delete next.asked
   delete next.pick
@@ -384,7 +384,7 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   })
   const adds = edits.filter(e => e.op === "add" && e.product !== null), spoke = ofThePair(shareTail(sentBack(aligned(parts(text, adds.length) ?? partsByName(text, adds.map(e => products[e.product! - 1])), adds, products), adds, products), adds, products, text), adds, products, text), spokeWhole = beside.said.length ? parts(written_, adds.length) : null, heard = recent + "\n" + text
   // "Faz um desse", of the picanha they have just asked the price of: the form says which, and so did they.
-  if (adds.length === 1 && spoke && /\bd?ess[ea]s?\b/.test(flat(text)) && !cart.lines.some(l => l.productId === products[adds[0].product! - 1]?.id)) for (const c of adds[0].choices) {
+  if (adds.length === 1 && spoke && (/\bd?ess[ea]s?\b/.test(flat(text)) || onlyCounts(text)) && !cart.lines.some(l => l.productId === products[adds[0].product! - 1]?.id)) for (const c of adds[0].choices) {
     const group = products[adds[0].product! - 1]?.groups[c.group - 1], option = group?.options[c.option - 1]
     if (group && option && counted(group) && option.label !== group.defaultLabel && asksOption(group, recent).includes(option) && !asksOption(group, text).length) spoke[0] += " de " + flat(option.label).split(" ").at(-1)
   }
@@ -421,13 +421,13 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     }
     // "Mais um igual a esse" is the one before it, with whatever they say now on top.
     const twin = edit.op === "add" && adds.length === 1 && /\b(igual|iguais|mesm[oa]s?|dess[ea]s?)\b/.test(flat(text)) && !/\b(complet[oa]s?|normal|normais|com tudo)\b/.test(flat(text)) ? cart.lines.filter(l => l.productId === product.id).at(-1) : undefined
-    if (twin) line.changes = { ...Object.fromEntries(Object.entries(twin.changes).filter(([k]) => !/^[-+]/.test(k) || !wordsOf(text).some(w => like(w, wordsOf(k.slice(1))[0])))), ...line.changes }
-    if (old && edit.op === "set") keepChanges(old, line, product, text)
+    if (twin) line.changes = { ...Object.fromEntries(Object.entries(twin.changes).filter(([k]) => !(k.startsWith("#") && product.groups.some(g => g.options.some(o => "#" + o.id === k) && g.options.some(o => line.changes["#" + o.id])))).filter(([k]) => !/^[-+]/.test(k) || !wordsOf(text).some(w => like(w, wordsOf(k.slice(1))[0])))), ...line.changes }
+    if (old && edit.op === "set") keepChanges(old, line, product, pointed)
     const apart = beside.said.filter(s => inRecipe(product, s) && (edit.op !== "add" || !spokeWhole || adds.length === 1 || spokeWhole[adds.indexOf(one)]?.includes(flat(s))))
     if (apart.length) line.notes = [line.notes, ...apart].filter(Boolean).join(", ").slice(0, 100)
     const read = edit.op === "add" && spoke ? listed(product, spoke[adds.indexOf(one)]) : null
     // "Dois sem maionese e um com maionese": the last words tell it from the others, and are no list.
-    const list = read && !read.sure && adds.length > 1 && plainlyOff(product, text).some(n => wordsOf(own).some(w => like(w, wordsOf(n)[0])) && !plainlyOff(product, own).includes(n)) ? null : read
+    const list = read && !read.sure && adds.length > 1 && product.removable.some(n => takenOff(text).some(w => like(w, wordsOf(n)[0])) && wordsOf(own).some(w => like(w, wordsOf(n)[0])) && !plainlyOff(product, own).includes(n)) ? null : read
     // "Chata com milho, tira por favor": what the form takes off is no list of what goes in.
     const against = !!list && edit.without.some(n => list.keep.includes(n) && !product.extras.some(e => e.label === n))
     if (against) { /* Taken off, or asked about, above. */ } else if (list?.sure) {
@@ -836,7 +836,7 @@ function notFound(said: string, items: MenuItem[], products: MenuItem[]): Answer
 
 /** Whether the words of an item name the product of the form. When they name another, that one, or the ones they may mean. */
 function instead(edit: Decision["edits"][number], own: string, products: MenuItem[], cart: LiveCart, text: string, recent: string): Decision["edits"][number] | string[] | null {
-  const said = wordsOf(own).filter(w => w.length > 3 || /^\d+$/.test(w)), telling = said.filter(w => w.length > 3), given = products[edit.product! - 1]
+  const off = takenOff(own), said = wordsOf(own).filter(w => (w.length > 3 || /^\d+$/.test(w)) && !off.includes(w)), telling = said.filter(w => w.length > 3), given = products[edit.product! - 1]
   if (!given || !telling.length || cart.before || namedIn(own, products).includes(given) || wordsOf(given.name).some(w => w.length === 3 && wordsOf(own).some(s => like(s, w)))) return null
   // "Põe bacon nele", of the X-egg they have just asked about, is no X-bacon.
   if (namedIn(text, products).includes(given) || (namedIn(recent, products).includes(given) && [...given.removable, ...given.extras.map(e => e.label)].some(n => telling.some(w => like(w, wordsOf(n)[0]))))) return null
@@ -874,9 +874,24 @@ function shareTail(spoke: string[] | null, adds: Decision["edits"], products: Me
   const food = /^(.+?) (?:n?[oa]s )?(?:lanches|sanduiches|hamburgueres) ((?:sem|com) .+)$/.exec(flat(text))
   // "Um dos lanches" is only one of them.
   if (food && !/\b(d[oa]s|deles|um|uma|dois|duas|tres|\d+)$/.test(food[1]) && adds.filter(e => products[e.product! - 1]?.removable.length).length > 0) return spoke.map((s, i) => products[adds[i].product! - 1]?.removable.length ? (s.includes(food[2]) ? s : s + " " + food[2]) : s.replace(food[2], "").trim())
-  const found = /^(.+?) (?:(?:(?<!\bx )tudo|todos|todas|tds|ambos|ambas)|[oa]s (dois|duas|tres|quatro|2|3|4))(?: (?:eles|elas|lanches))? ((?:sem|com|de) .+)$/.exec(flat(text)), counts: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 }
+  const found = /^(.+?) (?:(?:(?<!\bx )tudo|(?:em |n[oa]s )?(?:todos|todas|tds|ambos|ambas))|n?[oa]s (dois|duas|tres|quatro|2|3|4))(?: (?:eles|elas|lanches))? ((?:sem|com|de|tira|tirar|retira|coloca|bota|poe|adiciona) .+)$/.exec(flat(text)), counts: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 }
   if (!found || (found[2] && ((counts[found[2]] ?? Number(found[2])) !== adds.length || adds.at(-1)!.quantity === adds.length))) return spoke
-  return spoke.map(s => s.includes(found[3]) ? s : s + " " + found[3])
+  // "Todos sem pimentão e dois deles também sem tomate": only the first part is about all of them.
+  const every = found[3].replace(/ e?(?: |\b)(?:so )?(?:um|uma|dois|duas|tres|quatro|cinco|seis|\d+)(?: d?el[ea]s)?(?: tambem)? (?:sem|com) .*$/, "").trim(), means = every.replace(/^(?:tira|tirar|retira) (?:[oa]s? )?/, "sem ").replace(/^(?:coloca|bota|poe|adiciona) (?:[oa]s? )?/, "com ")
+  return spoke.map(s => s.includes(every) ? s.replace(every, means) : s + " " + means)
+}
+/** "Quero três", after the price of one thing: nothing but how many. */
+const onlyCounts = (text: string) => { const said = wordsOf(text); return said.some(w => /^(um|uma|dois|duas|tres|quatro|cinco|seis|\d{1,2})$/.test(w)) && said.every(w => /^(um|uma|dois|duas|tres|quatro|cinco|seis|\d{1,2}|me|ve|faz|vou)$/.test(w) || courtesy.has(w)) }
+const stops = "(?:e|com|sem|vai|vem|fica|pode|tira\\w*|retira\\w*|poe|bota|coloca|quero|faz|manda|mas)"
+/** "O que não tem cheddar vai sem ovo": the first words only say which item, and the form has it. Only with something ordered to point at. */
+const unpointed = (cart: LiveCart, text: string) => cart.lines.length < 2 ? text
+  : text.replace(new RegExp(`(?<![\\p{L}])((?:n|d)?[oa]) que (?:n[aã]o )?(?:tem|leva|vem com|vai com|(?:est[aá]|t[aá]|[eé]) (?:com|sem)) (?:(?!${stops}(?![\\p{L}]))[\\p{L}]+ ){1,3}(?=${stops}(?![\\p{L}]))`, "giu"), "$1 ")
+/** "Sem cebola em vez de sem tomate" and "falei sem tomate, não sem cebola": what the last words name is not left out. "Não, sem cebola" is. */
+function unsaidAgain(text: string) {
+  const what = `(?:(?!${stops}(?![\\p{L}]))[\\p{L}]+(?: +|(?=[^\\p{L}]|$)))+`
+  const said = text.replace(new RegExp(`(?<![\\p{L}])(?:em vez de|ao inv[eé]s de|no lugar de) (?:ser |vir |ir )?(?:sem|tirar) ${what}`, "giu"), "")
+  const denied = new RegExp(`(?<![\\p{L}])(?:e )?n[aã]o (?:era |[eé] |foi )?sem ${what}`, "giu")
+  return said.replace(denied, (whole, at: number) => /(?<![\p{L}])sem(?![\p{L}])/iu.test(said.replace(denied, "")) && at > 0 ? "" : whole)
 }
 
 /**
