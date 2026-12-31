@@ -24,11 +24,13 @@ Current state and open work. Finished milestones, verification notes and the ful
 | First only | 118 / 10 / 17 | 125 / 9 / 16 | 5 | 7 → 9 | 2.19 → 2.16 |
 | With second | 125 / 1 / 17 | 131 / 1 / 16 | 5 | 7 → 10 | 2.29 → 2.25 |
 
-**Stage 1 failed both ways.** Both missed the sesame reaction and sodium restriction and made two single-patty X-tudos in place of doubles. Model and second reading simulated. No fixes or external calls. The three selected suites passed, including 407 unit tests, with known failures listed in the integration test. Raw JSON stays under ignored `app/data/wa-attendant/`.
+**Fixed the same day** with general rules: subjects that call the team in `live/subjects.ts`, sentences nobody understood go to the team, one rule for the meats of each sandwich in both readings. The holdout now has no wrong order and no missed handoff, which only a fifth set by somebody else can confirm.
+
+**Stage 1 failed both ways** when measured. Both missed the sesame reaction and sodium restriction and made two single-patty X-tudos in place of doubles. Model and second reading simulated. No fixes or external calls. The three selected suites passed, including 407 unit tests, with known failures listed in the integration test. Raw JSON stays under ignored `app/data/wa-attendant/`.
 
 Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
 
-Next, address the open failures and verify against fresh conversations before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
+Next: a fifth set written by somebody else before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { menuItems } from "../src/catalog.ts"
 import type { MenuItem } from "../src/catalog.ts"
-import { handoffReason } from "../server/messaging/live/inbox.ts"
+import { handoffReason, reasons as r } from "../server/messaging/live/inbox.ts"
 import { addonAsk, recipeAsk } from "../server/messaging/live/prices.ts"
 import { howItGoes } from "../server/messaging/live/speech.ts"
 
@@ -29,4 +29,18 @@ test("a price or a recipe is told only when that is all they ask", () => {
 test("a yes asked for at the end does not hide how it goes", () => {
   assert.deepEqual(howItGoes("vou pagar no crédito e buscar aí, tá?"), { type: "Pickup", pays: true, exact: false })
   for (const said of ["aceita pix?", "posso retirar aí?", "entrega?", "é no débito?"]) assert.equal(howItGoes(said), null, said)
+})
+test("the subject calls a person by kinds of word, and not by one sentence", () => {
+  const must: [string, string[]][] = [
+   [r.allergy, ["minha língua coça quando como abacaxi com queijo", "se eu comer isso eu incho inteiro", "o doutor cortou fritura dela", "ele fez transplante, pode comer maionese?", "tenho gastrite, a calabresa é forte?", "tem corante nesse refri?", "minha filha é alérgica e não pode nem cheiro de amendoim", "a nutri proibiu queijo", "não é alergia, é intolerância mesmo", "não tenho alergia mas passo mal com leite", "dá placas vermelhas em mim se tiver ovo", "tô fazendo quimio, a salada é bem lavada?"]],
+   [r.payment, ["a moça aqui já pagou pelo app do banco", "pix saiu daqui, chegou aí?", "minha irmã transferiu agora", "entrou o valor aí?", "fiz um pix de 57 reais pra vocês", "depositei na conta de vocês", "o dinheiro já caiu na conta?", "mandei 45 reais na chave do celular", "o link diz que o pagamento concluiu"]],
+   [r.complaint, ["era pra ter chegado 19h30 e nada ainda", "tô no portão esperando faz tempo", "até agora ninguém trouxe a pizza", "cadê a batata que eu pedi?", "falaram 40 min e já são 21h", "o motoboy não apareceu"]],
+   [r.cancel, ["desfaz a compra que fiz pelo site", "anula o pedido 512 pfv", "não quero mais a pizza que comprei no app", "cancela a encomenda de ontem"]],
+   [r.human, ["tem como eu falar com uma moça aí?", "chama o responsável", "quero alguém que resolva", "me transfere pra um atendente", "passa pro dono", "posso conversar com alguma pessoa?", "chama quem cuida das entregas"]],
+  ]
+  for (const [reason, all] of must) for (const said of all) assert.equal(handoffReason(said)?.reason, reason, said)
+})
+test("a subject only named, denied or imagined calls nobody", () => {
+  const none = ["quero dois x-tudo e pago no pix quando chegar", "vou mandar o pix agora, qual a chave?", "posso pagar com cartão na entrega?", "meu marido vai pagar no cartão", "manda um x-tudo pra minha menina e um x-egg pra mim", "coloca bastante milho no da moça", "põe pra uma pessoa só", "uma pizza dá pra quantas pessoas?", "fala moço, me vê um x-bacon", "boa noite moça, quero uma pizza", "ainda não decidi, já te falo", "tô esperando minha esposa escolher", "a entrega é na rua do hospital", "entrega no consultório do doutor Paulo", "minha mãe não chegou ainda, depois peço", "cancela a batata", "não quero mais o x-egg", "desisti da batata, põe um guaravita", "falta só a batata", "falta o endereço né? Rua Teste 12", "cadê o cardápio?", "é bot?", "vocês são robô ou gente?", "o caixa aceita débito?", "o pedido é pro gerente do meu trabalho", "não tenho alergia a nada", "sem restrição nenhuma, pode mandar completo", "fiz o cadastro no site", "mandei o endereço, vou pagar no pix", "passei aí ontem e gostei", "dá pra pagar metade no pix e metade no cartão?", "tem troco pra 100?", "fechei com minha esposa, são dois x-tudo", "manda pra casa da minha mãe", "me passa o cardápio", "passa o valor da entrega", "chama no portão quando chegar", "20h tá aberto ainda?", "quero pra retirar às 20h, já pode ir fazendo", "vou querer os 2 de frango", "põe a conta no pix", "o x-tudo saiu do cardápio?", "qual a chave do pix?", "esse valor é com entrega?"]
+  for (const said of none) assert.equal(handoffReason(said), null, said)
 })
