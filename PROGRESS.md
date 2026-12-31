@@ -15,13 +15,13 @@ Current state and open work. Finished milestones, verification notes and the ful
 - **Desempenho:** waits, questions, repeated questions, unconfirmed summaries, mistakes by type, and how each figure is counted. **Apontar erro do atendente** in a conversation.
 - **Tests:** 407 new conversations on the restaurant's menu, two sets frozen before they were run. [Results and limits](docs/whatsapp-production.md#the-attendants-conversations-on-the-restaurants-menu).
 
-**Third holdout, same day:** 169 conversations frozen before they were run, two of them repeated from the first set. No missed handoff in 31. Of 131 orders, 5 wrong without the second reading and none with it, plus one counted for an answer of the script. The 13 conversations with something wrong are listed as open in `whatsapp-attendant.integration.ts`. Nothing was fixed after it.
+**Third holdout, same day:** 169 conversations frozen before they were run, two of them repeated from the first set. No missed handoff in 31. Of 131 orders, 5 wrong without the second reading and none with it, plus one counted for an answer of the script. The 13 conversations with something wrong were fixed afterwards, with 26 variations of them added to the development set. The recorded real answers gave the same results as before.
 
 **Not met:** no wrong order on conversations nobody had seen when the second reading fails. The real model was not asked.
 
 Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
 
-Next: fix the 13 open conversations, a fourth set of new ones, a paid run on this version (about US$ 0.10, needs the owner's yes), and only then stage 2 with the owner's number.
+Next: a fourth set of new conversations, a paid run on this version (about US$ 0.10, needs the owner's yes), and only then stage 2 with the owner's number.
 
 ## Faster order entry
 
