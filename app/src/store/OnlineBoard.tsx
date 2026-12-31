@@ -4,7 +4,7 @@ import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { addressText } from "../addresses"
 import { phoneText } from "./phone"
-import { DataTable, Dialog, Line, Loaded, Panel, Submit } from "../financial/parts"
+import { DataTable, Dialog, Line, Loaded, Submit } from "../financial/parts"
 import { useLive } from "../live"
 import { serviceDate } from "../orderQueue"
 import type { Access } from "../permissions"
@@ -13,10 +13,11 @@ import { card, rowActions } from "../styles"
 import { money } from "../ticketLabels"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup, PageHeading } from "../ui"
 import { useReport } from "../useReport"
-import type { OnlineInbox, OnlineRow, PixReturn } from "./admin"
+import type { OnlineInbox, OnlineRow } from "./admin"
 import { kindLabels, rejections, type Rejection } from "./config"
 import { whenText } from "./hours"
 import { left } from "./OnlineAlert"
+import Returns from "./Returns"
 import StoreStatus from "./StoreStatus"
 import { TableBoard } from "./Tables"
 import { useStoreCall } from "./useStoreCall"
@@ -63,18 +64,6 @@ function ClarifyForm({ row, close, call }: { row: OnlineRow; close: () => void; 
   return <Dialog title={"Falar com " + (row.details.name || row.code)} busy={call.busy} close={close}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); void call.send("issue", { id: row.id, issue }, close) }}>
     {row.details.phone && <p><a className="inline-flex min-h-12 items-center text-[1.3rem] font-semibold" href={"tel:" + row.details.phone}>{phoneText(row.details.phone)}</a></p>}<Field label="O que confirmar" value={issue} input={{ maxLength: 200 }} onChange={e => setIssue(e.target.value)} />
     <Submit error={call.error} busy={call.busy} disabled={call.blocked} back={close}>{issue.trim() ? "Marcar no pedido" : "Retirar aviso"}</Submit></form></Dialog>
-}
-
-/** Pix that arrived and pays for nothing, and refunds that did not go through. Nothing goes back without this decision. */
-function Returns({ rows, call, refresh }: { rows: PixReturn[]; call: ReturnType<typeof useStoreCall>; refresh: () => void }) {
-  const [asking, setAsking] = useState<{ row: PixReturn; send: boolean }>(), row = asking?.row, close = () => { setAsking(undefined); refresh() }
-  return <Panel title="Pagamentos para devolver">{rows.map(r => <section key={r.kind + r.id} aria-label={"Pagamento do pedido " + r.number} className="grid gap-2 border-0 border-t border-solid border-rule py-3">
-    <div className="flex flex-wrap items-baseline justify-between gap-3"><b>{r.number} · {r.customer}</b><strong className="text-[1.15rem]">{reais(r.cents)}</strong></div>
-    <p>{r.reason} · {at(r.at)}</p>{r.reference && <p className="text-muted [overflow-wrap:anywhere]">Operação {r.reference}</p>}
-    <div className="flex flex-wrap items-center gap-3">{r.send && <Button variant="contained" color="primary" disabled={call.blocked} onClick={() => setAsking({ row: r, send: true })}>Devolver {reais(r.cents)}</Button>}<Button className="ml-auto" disabled={call.blocked} onClick={() => setAsking({ row: r, send: false })}>Já resolvi fora do Primos</Button></div></section>)}
-    {asking && row && <Dialog title={asking.send ? "Devolver este pagamento?" : "Marcar como resolvido?"} busy={call.busy} close={close}><div className="grid gap-4"><Line label="Pedido" value={row.number + " · " + row.customer} /><Line label="Valor" value={reais(row.cents)} />
-      <p>{asking.send ? "O Mercado Pago devolve o valor para a conta ou o cartão de quem pagou." : "Nenhum valor será enviado pelo Primos."}</p>{call.error && <p role="alert" className="text-danger">{call.error}</p>}
-      <div className={rowActions}><Button disabled={call.busy} onClick={close}>Voltar</Button><Button variant="contained" color="primary" disabled={call.blocked} onClick={() => void call.send("pix-return", { kind: row.kind, id: row.id, send: asking.send }, close)}>{asking.send ? "Devolver " + reais(row.cents) : "Marcar como resolvido"}</Button></div></div></Dialog>}</Panel>
 }
 
 const filters = { waiting: "Esperam resposta", attention: "Precisam de atenção", scheduled: "Agendados", accepted: "Aceitos", ended: "Recusados e vencidos" } as const

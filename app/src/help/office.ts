@@ -111,6 +111,13 @@ export const officeGuides = [
     "Se aparecer **Recebimento**, escolha **Já recebi** ou **Receber depois**.",
     "Toque em **Registrar**.",
   ], wrong: "Vendas não entram aqui: elas vêm sozinhas do Caixa." },
+  { id: "online-payments", title: "Consultar os pagamentos online", at: ["manager/Pagamentos online"], words: "mercado pago pix cartão histórico loja totem whatsapp devolvido contestação reembolso conferir", steps: [
+    "Abra **Gestão → Pagamentos online** e escolha o período.",
+    "Toque na situação, ou busque pelo pedido, cliente ou número do Mercado Pago. Origem e forma ficam em **Filtros**.",
+    "Toque no pagamento para ver as devoluções e o histórico.",
+    "Toque em **Conferir no Mercado Pago** para comparar com a situação de lá.",
+    "Se aparecer **Pagamentos para devolver**, leia o motivo e resolva cada um.",
+  ], wrong: "Conferir não muda nada nem devolve dinheiro. Uma devolução feita direto no Mercado Pago aparece como diferença." },
   { id: "deposits", title: "Conferir o depósito da maquininha", at: ["finance/deposits", "manager/Repasses"], words: "repasse cartão operadora conciliar taxa", steps: [
     "Abra o extrato do banco e veja quanto a operadora depositou.",
     "Em **Repasses**, marque os recebimentos daquele depósito.",

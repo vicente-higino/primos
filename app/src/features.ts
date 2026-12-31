@@ -44,6 +44,7 @@ const viewWords: Partial<Record<View, string>> = {
 const pageWords: Record<ManagementPage, string> = {
   Hoje: "resumo do dia painel", Vendas: "relatório faturamento produtos mais vendidos pico horário", Turnos: "caixa fechamento histórico sangria", Tempos: "atraso prazo preparo demora",
   "Loja online": "site delivery", "Formas de pagamento": "pix cartão crédito débito dinheiro vale taxa maquininha conta cortesia", Repasses: "cartão depósito operadora conciliar",
+  "Pagamentos online": "mercado pago pix cartão histórico loja totem whatsapp devolução reembolso contestação cobrança",
   Fiado: "dívida conta cliente limite", Equipe: "funcionário usuário senha login conta pin", Funções: "permissão cargo acesso", Dispositivos: "aprovar telefone fora remoto tela tablet celular computador revogar kds totem terminal",
   Registro: "auditoria histórico alterações", Estações: "cozinha forno chapa kds", Impressoras: "imprimir via cupom térmica usb",
   Integrações: "remoto fora casa chave api google mapa cloudflare domínio rede https e-mail resend whatsapp atendente virtual robô ia openai endereço internet", Dados: "backup cópia restaurar importar exportar planilha", Diagnóstico: "saúde do sistema servidor banco de dados falha conexão disco atualização versão erro aviso problema",

@@ -16,7 +16,7 @@ import { setProvider } from "./ahead.ts"
 import { acceptAutomatically, toRestaurant, withoutProvider } from "./orders.ts"
 import { publicOrigin } from "./origin.ts"
 import { returnPix } from "./pix.ts"
-import { check, complete, record, type By, type Tx } from "./state.ts"
+import { check, complete, record, StoreError, type By, type Tx } from "./state.ts"
 
 /*
  * Pix and cards through a payment provider, paid while ordering (owner decisions, 2026-12-24). The request reaches staff
@@ -278,6 +278,19 @@ export async function hurry(onlineId: string, now = Date.now()) {
 
 /** Whether money for this order would go back through the provider. */
 export const paidOnline = async (orderId: string) => await db.payment.count({ where: { orderId, reversedAt: null, charge: { isNot: null } } }) > 0
+export const wasDisputed = (problem: string | null) => problem === late.disputed
+/** Being sent for too long. Someone should look. */
+export const unansweredRefund = (r: { state: string; attempts: number; createdAt: Date }, now: number) => r.state === "pending" && (r.attempts >= stuck || +r.createdAt < now - 10 * minute)
+/** What the provider says about a charge now, only to be shown. Null when it knows no such charge. */
+export async function lookUp(id: string): Promise<Charge | null> {
+  const link = await connection(), row = await db.pixCharge.findUniqueOrThrow({ where: { id }, select: { externalId: true } })
+  check(link, "Salve o access token em Integrações → Mercado Pago para conferir.")
+  try { return await link.provider.find(id, row.externalId ?? undefined) } catch (error) {
+    if (error instanceof ProviderDeclined) return null
+    console.error("Online payment check:", error instanceof Error ? error.message : "")
+    throw new StoreError("O Mercado Pago não respondeu. Confira a internet e tente de novo.")
+  }
+}
 const sendable = (problem: string | null) => problem === late.extra || problem === late.restored
 /** What someone who may refund still has to look at. */
 export async function pixReturns(now = Date.now()): Promise<PixReturn[]> {

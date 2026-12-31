@@ -106,6 +106,7 @@ These rules are the same for the Pix and for cards:
 - **Refused by the restaurant, not answered in time, or canceled by the customer before the answer: the whole amount goes back by itself.** Nobody approves it again, so whoever has **Recusar pedidos online** can cause it. Mercado Pago may keep its fee.
 - After acceptance, canceling or refunding needs someone with **Registrar reembolsos**, as with any order, and the money goes back through Mercado Pago.
 - **Pedidos online → Pagamentos para devolver** shows what needs a person: an order paid twice, a refund Mercado Pago refused, a dispute, or money from before a restored copy. Someone with **Registrar reembolsos** taps **Devolver**, or **Já resolvi fora do Primos**, which only closes the notice. The Mercado Pago account needs enough balance.
+- **Gestão → Pagamentos online** has the [history of every payment](payments.md#history-of-online-payments), paid or not.
 - Restoring a copy never brings the token to another computer, and never sends a refund by itself.
 
 Only for the Pix: if Mercado Pago refuses or does not answer within about a minute, the order goes on as in [Pix agora](#pix-agora). The restaurant accepts, the customer pays to its own key and the Caixa confirms. Only one of the two codes is ever shown.

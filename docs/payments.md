@@ -117,6 +117,15 @@ Staff without **Operar todos os caixas** never receive the expected cash or cash
 
 With Mercado Pago switched on, the customer pays while ordering and accepting the order records the payment. That payment has no shift and no operator: it is in the sales, method, fee and Repasses reports, never in a drawer or a shift statement. In reports by shift it is **Pago pela internet, sem turno**. To keep its fee and account apart from the Pix at the counter, create a method such as "Pix online" with its own fee and account, and choose it in **Pix agora → Registrar no Caixa como**.
 
+### History of online payments
+
+**Gestão → Pagamentos online** lists every Pix and card charged through Mercado Pago by the store, the Totem and WhatsApp, paid or not. It opens with **Gerenciar formas de pagamento** or the permission for Repasses. Charges on card machines are not there.
+
+- The day is when it was paid or, while unpaid, when the charge was made, in São Paulo time. The totals follow the period, search, origin and method, not the situation chosen. **Devolvido** is what went back of the payments shown, whenever it went back.
+- A payment shows its Mercado Pago numbers, refunds with who approved them, other attempts and the history of the request. The fee is the one registered in Primos, not what Mercado Pago charged.
+- **Conferir no Mercado Pago** asks for the situation now and shows what differs, such as a refund made on their own site. It changes nothing in Primos and sends no money.
+- **Pagamentos para devolver** is the same list as in Pedidos online, for whoever has **Registrar reembolsos**.
+
 ## Discounts and cashback
 
 Promotions, rewards and cashback lower the order's total before payment. They are never a payment method, so they reach neither the drawer nor a provider, and card fees are charged on what is really paid. An order that comes to zero still needs a receipt of R$ 0,00. A price for one method is refused in another. See [promotions](promotions.md).
