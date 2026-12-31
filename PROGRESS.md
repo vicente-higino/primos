@@ -3,6 +3,24 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp: attendant accuracy, supervision and stages of the rollout
+
+2026-12-31, owner request. Unreleased. Migration `202612310010_whatsapp_correction_kind` only adds a column. WhatsApp stays off, and nothing was sent, paid or connected.
+
+- **Orders:** the server no longer drops a removal written after "retirada, pix", an add-on in a word it does not know, or what is asked of "os dois" and "os lanches". When the form and the words share removals out in another way, the customer says which is right.
+- **Safety:** many more ways of telling what somebody cannot eat, that they paid or that the order is late call the team.
+- **Questions:** prices, recipes, the total so far and the time are answered in the middle of an order, without the model. A change shows the order before the same question comes again.
+- **Second reading:** tried once more when it fails, and whoever approves is told when it failed twice.
+- **Approving:** an answer older than the customer's last message is refused. Beside the draft: what changed, what is missing, what is in doubt. Allergies come first in the queue.
+- **Desempenho:** waits, questions, repeated questions, unconfirmed summaries, mistakes by type, and how each figure is counted. **Apontar erro do atendente** in a conversation.
+- **Tests:** 407 new conversations on the restaurant's menu, two sets frozen before they were run. [Results and limits](docs/whatsapp-production.md#the-attendants-conversations-on-the-restaurants-menu).
+
+**Not met:** no wrong order and no missed handoff on conversations nobody had seen. The last holdout had 1 wrong order of 79 without the second reading, none with it, and 4 missed handoffs. All were fixed afterwards and not measured on new ones. The real model was not asked.
+
+Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
+
+Next: a third set of new conversations, a paid run on this version (about US$ 0.10, needs the owner's yes), and only then stage 2 with the owner's number.
+
 ## Update reliability and automatic return
 
 2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados** shows the version in use, each stage with its share, and after a failure why, whether orders and payments are safe and what to do. The result survives restarts, and Diagnóstico repeats it. The [audit](docs/reliability-audit.md#updates-reviewed-again-on-2026-12-31) lists what was found.

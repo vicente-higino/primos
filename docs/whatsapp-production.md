@@ -155,6 +155,30 @@ The main rerun reused 1,671 model responses matched by request body within each 
 
 The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To check just these cases offline against the older test menu, run `npm run eval:quality -- Saudação Desconto "Pizzas separadas"` from `app` with the local test database available. This uses stand-ins for model responses. The paired results above use the holdout menu and real or recorded answers.
 
+### The attendant's conversations on the restaurant's menu
+
+`npm run eval:quality -- --attendant`, from `app`, runs 407 fictional conversations written on 2026-12-31 on the menu of `src/catalog.ts`, in under a minute each set, and contacts nobody. Each says beforehand the whole order after every message, what may be asked and what only a person may answer. `dev`, `reserva` and `reserva2` choose a set, `--second` adds the reading of the whole conversation, and `--damaged` makes the simulated model lose something. The `whatsapp-attendant` suite runs the three sets and fails on a wrong order, a missed handoff or a new unnecessary question.
+
+**What it measures.** The words the server reads by itself are real. Whatever goes to the model gets a form made from the expected order, so this says nothing about how the real model reads. The customer confirms any summary, right or wrong, so a mistake becomes an order instead of being caught by whoever reads it. Without `--second` it also measures the server with the second reading failing.
+
+| First sight, simulated model that understands everything | Before | After |
+| --- | --- | --- |
+| Development, 191: clean / wrong orders / missed handoffs | 158 / 5 / 8 | 190 / 0 / 0 |
+| **First holdout, 115** | 95 / 3 / 8 | **101 / 3 / 2** |
+| **Second holdout, 101** | 83 / 2 / 7 | **92 / 1 / 4** |
+| Second holdout with the second reading | 84 / 0 / 7 | 92 / 0 / 4 |
+
+- The two holdout rows are the independent results. The first one was run once, and its failures were fixed only after the second was written and frozen. One of its three wrong orders was a fault of the scoring: another reading marked as right was counted as an order nobody wanted.
+- The failures of both were fixed afterwards. They now pass with four questions more than needed, which proves only that those same conversations work. **A new claim of accuracy needs new conversations.** Never edit the two holdout files: the suite checks their digests.
+- All were written by whoever wrote the fixes, so they may miss what real customers write.
+- Recorded answers of the real model: samples 16 and 17 and the 500 of the stress test give the same orders as before, with 9 fewer first readings in 1,200 conversations. No paid run was made for this change.
+
+To measure the real model on it, samples 16 and 17 have to be asked again, since the recording holds the answers to the old conversations. From `app`, with `WA_HOLDOUT_SET=17`, `WA_QUALITY_KEY` and `WA_HOLDOUT_LIMIT=200000` on a copy of `data/wa-holdout-17` without `paid.jsonl`: `node --test tests/whatsapp-holdout.ts`. About US$ 0.10 for 600 conversations, by the cost of the last run, and it stops at US$ 0.20. **Only with the owner's approval.**
+
+### Prices, recipes and time in the middle of an order
+
+Read without the model, and the order goes on after them: what an add-on or one more meat costs (`addonAsk`), what comes in a product or a flavour (`recipeAsk`), how much the items already add up to and how long it takes. When a change comes before the open question is answered, the order is shown before the question is asked again.
+
 ## The list of conversations
 
 `live/list.ts` says once what each word means, for the filters, their counts and the alert of the other screens.
@@ -167,11 +191,13 @@ The 24 cases live in `routingChallenges` in `tests/whatsapp-challenges.ts`. To c
 | **Envios para conferir** | With a send of the last 24 hours that failed or has no confirmation, also to a contact never answered |
 | **Todas** | Every one with a message, and the contacts never answered |
 
-- **Order:** the first, third and fourth start with the longest wait. The others start with the customer's latest message. Pages of 50 start where the one before ended, so messages that arrive meanwhile neither hide nor repeat a conversation. Whoever writes goes back to the first page.
+- **Order:** the first, third and fourth start with allergies nobody has answered, and then with the longest wait. The others start with the customer's latest message. Pages of 50 start where the one before ended, so messages that arrive meanwhile neither hide nor repeat a conversation. Whoever writes goes back to the first page.
 - **Alert:** counts conversations in the same way, except that customers waiting ring only for 24 hours after their last message. After that WhatsApp takes no answer from Primos. They stay in the list until somebody takes them. A chat answered on the phone has nobody in Primos, so what its customer writes next is in the list and rings nowhere.
 - **Waiting time:** `WaChat.waitingSince` is when a person became necessary, also for an answer to approve. More messages, taking the chat and giving it back keep it. An answer of the team, an approval, the phone or giving the chat to the agent ends it. A message that arrived late counts from when it was written. A customer who writes back to whoever took the chat starts a new wait, unless it is only a goodbye (`isThanks`). **Não precisa responder** ends it without an answer.
 - **Reasons and warnings:** `state` and `assignee` say who has the chat, and `reason` why a person was needed. Taking a chat, passing it on or giving it back to the queue keeps the reason, and a lesser one never replaces an allergy, a complaint or a payment (`weight` in `live/inbox.ts`). `live/alerts.ts` finds what the customer wrote about those (`seriousReasons`), by the same fixed words that call the team and never by the model, and quotes it in the chat, the order editor and the final review. A warning ends with an order of the chat, when the agent starts a new conversation by itself, or after 24 hours. Giving the chat back to the agent ends all but an allergy.
 - **Changing an answer before approving:** **Mudar resposta** sends the text of whoever approves, with the same buttons. `mayRewrite` in `live/inbox.ts` leaves out order summaries, the question and the notice about AI, and buttons that point at something told in the text. The server refuses a price that was not in the answer. An order that follows does not count as made without the team.
+- **Older than the last message:** an answer waiting for approval cannot be approved once the customer wrote after it (`unreadSince` in `live/inbox.ts`). The screen says so, and the agent either replaces it or finds nothing to add.
+- **What to compare:** beside the draft, **Mudou** is what the last message changed, **Falta** what is still to be asked, **Em dúvida** what the agent is asking about, **Duas leituras** both orders when the readings differ, and **Confira** a summary that could be read only once (`readingOf` in `live/view.ts`).
 - **Who has the chat:** `whoHas` in `src/whatsapp/who.ts` gives the icon, the fill and the words of the list and the open chat. Blue with a robot is the agent, and only while it is on. The agent's messages are blue too, and the team's green.
 - **Next conversation:** once the open chat has nothing for the team, **Próxima conversa** opens who waits longest (`upNext` in `live/list.ts`), whatever filter or search is on. Chats a colleague has are left out. Opening takes nothing.
 - **Ready answers while replying:** **Respostas prontas** puts one of the team's answers in the field, after what was typed, and sends nothing. Those that match the customer's last message (`readyAsk`) come first.
@@ -185,10 +211,25 @@ Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 cu
 
 **WhatsApp → Desempenho**, for whoever has **Controlar o atendente virtual** (owner request, 2026-12-29): orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the cost of OpenAI, for 7, 30 or 90 days.
 
+- **How each figure is counted** is on the screen too, under **Como cada número é contado**:
+
+| Figure | Counted as |
+| --- | --- |
+| Conversas | Contacts who wrote, once a day |
+| Resumos sem confirmação | Conversations with a summary and, in three hours, no order and nobody of the team. Why is unknown, so it is never called a lost sale |
+| Tempo de resposta | From the customer's last message to the answer leaving, the average and the group where the middle one falls. Without answers that waited for approval |
+| Espera pela equipe | From the handoff to the first thing the team did, also on the phone. Those nobody took up are apart |
+| Perguntas por pedido | The agent's questions before each order, without the summary |
+| Perguntas repetidas | The same question twice in a row within 30 minutes |
+| Envios sem confirmação | Sendings that failed or had no answer |
+| Consultas à OpenAI | Calls divided by conversations. The cost is the metered use at the prices in `live/model.ts` |
+
+  Those added on 2026-12-31 start on that day, and earlier days show none. There is no accuracy figure: nobody knows which orders were right without somebody checking them.
 - Each day is counted once, when it ends, into `WaDay`. It stays when the conversations are erased, and holds only counts.
 - "Feitos sem a equipe" leaves out an order when somebody took over, wrote or corrected in the three hours before it. Approving a reply does not count as help.
 - When the team changes what the agent took down and sends or registers it, `WaCorrection` keeps both versions: items, delivery or pickup, and the payment method. Of the name, address and notes it only says that they changed. It is kept for a year.
-- Primos cannot know whose mistake it was, so a manager says it: **Erro do atendente**, **Cliente mudou** or **Outro motivo**. Only the first counts as a mistake.
+- Primos cannot know whose mistake it was, so a manager says it: **Erro do atendente**, **Cliente mudou** or **Outro motivo**. Only the first counts as a mistake, and it has a type (`mistakeKinds`). Primos suggests one from what changed.
+- **Mais opções → Apontar erro do atendente**, in a conversation, records a mistake that left no correction, such as a question or a handoff for nothing.
 - For a mistake, the manager can write the request again without anybody's data. The server refuses a phone, an e-mail, a street other than Rua Teste, and the customer's name or street. **No filter is perfect: read each example before it goes to Git.**
 
 **Baixar exemplos** gives `whatsapp-learned.json`. Read it, put it in `app/tests/` and run `npm run eval:quality`: the server has to reach the order the team left. The ones only the model can read are listed apart, and count only in a paid run.
@@ -205,10 +246,66 @@ Each step needs the owner's explicit approval.
 2. **Connect.** In **Gestão → Integrações → Atendente do WhatsApp**, paste a full key of the Action Connect account (`ak_live_`) and tap **Conectar** (owner request, 2026-12-27). Primos finds the number and its profile, registers the webhook with a secret it makes up and the events it reads, and creates a key limited to that profile. The pasted key is saved encrypted on this computer and used only for the webhook (owner decision, 2026-12-27). Messages go with the limited key. It asks only what it cannot tell: which number, when the account has several, and the address, when the Cloudflare account has several domains and Primos uses none or more than one. The domain is read from Cloudflare, and a saved address outside it is replaced. A key already limited to the one profile also works, if Action Connect lets it register webhooks.
 3. **Settings.** Fill in the OpenAI key and only the owner's number in **Quem é atendido**, with **Desligado**. Save and tap **Conferir conta**. No message is sent.
 4. **Turn on.** Choose **Equipe aprova cada resposta** and save. In about a minute Primos opens the tunnel, checks the webhook and asks the provider for a test event. The page then shows **Avisos chegando**. If the test does not arrive in a minute, it says so: look for an Access application or a bot challenge on that name.
-5. **Canary.** The owner's number alone. Then a week with up to five people who agreed, still approving. Then **Responde sozinho** for the same people.
-6. **Everyone.** Turn it off, write **todos** in **Quem é atendido**, and turn it on. This is a separate approval.
+5. **Follow the stages below**, one at a time.
 
-Watch each day of the canary: orders against what was asked, conversations handed over and why, uncertain sends, spending. Go back a step on any wrong item, price or address, any message sent twice, or any order nobody asked for.
+## Stages of the rollout
+
+Nothing in Primos moves from one stage to the next by itself. **The owner approves each one**, after reading the results of the one before. The numbers are proposals for the owner to confirm.
+
+| Stage | Before it starts | It passes with | Watch | Back to |
+| --- | --- | --- | --- | --- |
+| **1. Offline.** Fictional conversations, simulated WhatsApp and payments | Nothing | `whatsapp-*` suites green, no wrong order in `--attendant --second`, and a holdout nobody had seen with no wrong order and no missed safety handoff | The reports in `node_modules/.tmp` | — |
+| **2. Only the owner.** Their number in **Quem é atendido**, **Equipe aprova cada resposta** | Stage 1, every owner item of [Go or no-go](#go-or-no-go), somebody to approve during opening hours | 30 orders of the owner, the difficult ones included, each compared with what was asked. No wrong order. Buttons, one Pix, one card and one refund tried | Every answer before approving. **Desempenho** each night | 1 |
+| **3. Small pilot.** Up to five people who agreed, still approving | Stage 2, their consent, their numbers in the list | Seven days and 50 orders in a row with none of the stops below. Every handoff answered within five minutes | Mistakes by type, handoffs, waits, questions for each order | 2 |
+| **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
+| **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
+
+**Today:** stage 1 is not passed. The last holdout had one wrong order without the second reading and none with it, and four missed handoffs. Those were fixed, and new conversations have to show it. `--pay` was not run on this version.
+
+### Stop at once
+
+Tap **Parar atendente** and call the owner when any of these happens, whatever the stage:
+
+- a wrong order reached the kitchen;
+- a wrong price or charge, or a wrong address;
+- an order or a message twice;
+- somebody outside the list was answered;
+- an allergy or another safety warning got an ordinary answer;
+- an order without the customer's confirmation, or before its payment.
+
+### When something goes wrong
+
+1. **WhatsApp → Parar atendente → Parar agora.** Orders already made stay.
+2. Kitchen: hold the order. Call the customer, put it right, and give the money back in Pedidos if they paid.
+3. Take the conversation, and use **Apontar erro do atendente**. Write down the hour and the number of the order.
+4. Allergy: speak to the customer before anything leaves the kitchen.
+5. Going back a stage: change **Quem é atendido** or the mode in Gestão → Integrações, and only then **Retomar atendente**. Give back to the agent only the chats that may go on.
+6. Before going on, the cause is known, a conversation like it is in the tests and passes, and the owner agrees. The days of the stage start again.
+
+### Each day, for whoever supervises
+
+**On opening**
+
+- [ ] Atendente ligado, in the mode of this stage, and no warning at the top
+- [ ] A drawer open and the hours right
+- [ ] The restaurant's phone near and connected
+- [ ] What ran out marked in Estoque
+
+**During the day**
+
+- [ ] **Precisam da equipe** first. Allergies come at the top: answer them yourself
+- [ ] Before approving a summary: read the customer's last messages, then **Mudou**, items, quantity, what is taken off, address, payment and change
+- [ ] **Confira** or **Duas leituras**: read the whole conversation
+- [ ] In doubt, **Descartar e assumir**. An extra question is better than a wrong order
+- [ ] "Já paguei" and receipts prove nothing: check Mercado Pago or the Caixa
+- [ ] **Envios para conferir**: look at the phone before sending again
+
+**On closing**
+
+- [ ] Nobody left in **Precisam da equipe**
+- [ ] Each order of the agent compared with its conversation (stages 2 to 4)
+- [ ] **Desempenho:** corrections reviewed, mistakes pointed at
+- [ ] Any of the stops above? Tell the owner today
 
 ## Rollback
 
@@ -264,6 +361,9 @@ The same warnings appear on every general screen and in **Gestão → Diagnósti
 
 - The restaurant's computer must be on. There is no queue elsewhere.
 - When OpenAI fails for a moment, the customer is asked once to send the message again, and the draft stays. A second failure in a row calls the team. Without credit, budget or a valid key it goes to the team at once.
+- A dietary restriction is found by fixed words. They are many, and somebody may still say it in another way: the last holdout showed two. Whoever supervises reads for it.
+- When both readings of an order err in the same way, only the customer or whoever approves the summary can notice.
+- "Um x-egg de cada jeito", borders and other things the restaurant does not sell are asked about or go to the team.
 - "Tá errado" or "faltou" about an order still being put together is a correction. About a meal ("veio", "chegou", "frio") or after an order in the last 24 hours it is a complaint, and goes to the team.
 - After an order, prices, hours, payment methods and the address are still answered. Asking for anything else goes to the team.
 - One number for each restaurant. Templates are not built, so an order made more than 24 hours after the customer's last message gets no notice. Cancellations and failed deliveries are left to the team.
