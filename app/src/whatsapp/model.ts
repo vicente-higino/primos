@@ -78,6 +78,8 @@ export type ChatView = ChatRow & {
   openUntil: string | null
   cart: string[]
   quote: { text: string; expiresAt: string; totalCents: number } | null
+  /** Sent in the store from this chat, and not an order yet. */
+  online: { code: string; paying: boolean; cents: number } | null
   /** Waiting for a Pix or a card before the order exists. */
   paying: { cents: number; until: string } | null
   order: { id: string; number: string } | null

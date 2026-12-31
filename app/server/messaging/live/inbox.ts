@@ -10,8 +10,9 @@ import { renewal, risk, takeover } from "../ai/recovery.ts"
 import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
 import { cancelPaying, endPaying, payingOf } from "./payments.ts"
+import { noticeOf, stillTrue } from "./orderNotices.ts"
 import { isThanks } from "./speech.ts"
-import { hideLinks, inviteId, invitesOpen, revokeSessions } from "./storeSession.ts"
+import { hideLinks, inviteId, invitesOpen, ordersOf, revokeSessions } from "./storeSession.ts"
 import { aboutCancel, aboutDelivery, aboutHealth, aboutPaid, asksForPerson, asksWhoAnswers, receiptOnlyAsked, someoneElse, undenied } from "./subjects.ts"
 import { marks, words, type Choice } from "./words.ts"
 
@@ -69,7 +70,7 @@ export async function say(tx: Tx, config: Pick<LiveConfig, "mode">, chat: Pick<W
 }
 
 /** Buttons that mean the same whatever is written above them. The others point at a summary, a reading or a place told in the text. */
-const plainTap = /^(human$|(menu|type|change|pay|say):)/
+const plainTap = /^(human$|(menu|build|type|change|pay|say):)/
 /** Whether whoever approves an answer may write it another way. What the customer agrees to, and who they are talking to, stay as the server wrote them. */
 export const mayRewrite = ({ kind, key, body, choices }: { kind: string; key: string; body: string; choices: Prisma.JsonValue }) => kind === "agent" && !key.startsWith("primos:quote:") && !key.startsWith("primos:" + marks.invite) && !key.startsWith("primos:" + marks.consent)
   && !body.includes(words.notice) && ((choices ?? []) as Choice[]).every(c => plainTap.test(c.id))
@@ -185,7 +186,7 @@ async function received(tx: Tx, config: LiveConfig, message: LiveMessage, at: Da
     if (found?.reason === reasons.payment && (message.choice || await tx.waQuote.count({ where: { chatId: chat.id, state: "paying" } }))) found = null
     // "Tá errado, eu queria dois" of an order still being put together is a correction, and not a complaint about a meal.
     if (found?.reason === reasons.complaint && !hadMeal.test(normalize(body)) && !aboutDelivery(body) && (chat.cart as { lines?: unknown[] } | null)?.lines?.length
-      && !await tx.order.count({ where: { waQuote: { chatId: chat.id }, canceledAt: null, createdAt: { gt: new Date(now - 24 * 60 * minute) } } })) found = null
+      && !await tx.order.count({ where: { ...ordersOf(chat.id), canceledAt: null, createdAt: { gt: new Date(now - 24 * 60 * minute) } } })) found = null
     if (found?.reason === reasons.withdrawn) return withdraw(tx, config, chat, now)
     if (chat.withdrawnAt) {
       if (/^autorizo o uso de ia[.!]?$/.test(normalize(body))) {
@@ -379,9 +380,12 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
         if (now > +(chat.inboundAt ?? 0) + windowMs) conflict("Passaram 24 horas da última mensagem do cliente. O WhatsApp não aceita esta resposta.")
         const invite = inviteId(row.key)
         if (invite && !await invitesOpen(tx, invite, now)) conflict("Este link não vale mais. O cliente pode pedir outro na conversa.")
+        // It says how the order is. Sent again it still does, or it does not go.
+        const notice = noticeOf(row.key)
+        if (notice && !await stillTrue(tx, row.key)) conflict("O pedido mudou, e este aviso não vale mais.")
         // Someone looked at the phone and it is not there. Only then does it get a new key.
         await tx.waOutbound.update({ where: { id: row.id }, data: { state: "canceled", problem: "Enviada de novo" } })
-        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : "staff", body: row.body, choices: (row.choices as Choice[] | null) ?? undefined, key: "again:" + row.id + (invite ? ":" + marks.invite + invite : ""), sealed: row.sealed ?? undefined, actor }, now)
+        await say(tx, { mode: "on" }, chat, { kind: row.kind === "order" ? "order" : notice ? "notice" : "staff", body: row.body, choices: (row.choices as Choice[] | null) ?? undefined, key: "again:" + row.id + (invite ? ":" + marks.invite + invite : notice ? ":" + notice : ""), sealed: row.sealed ?? undefined, actor }, now)
         return note(tx, chat.id, actor, "Enviou de novo uma mensagem que não chegou")
       }
       case "erase":

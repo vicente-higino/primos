@@ -59,6 +59,10 @@ Someone can still use up the codes of an address, or with many connections those
 
 A restored copy has no codes. It never brings back an address removed or changed here since: each account keeps the address it had just before the restore.
 
+## Links from WhatsApp
+
+A link of **Montar pedido** has a random secret after "#", which browsers do not send. The page takes it out of the address at once, gets a cookie of its own (HTTP-only, SameSite Strict, only for `/api/store/whatsapp`) and claims the link by POST. The database keeps only hashes of both. The message waiting to be sent has a mark in place of the secret, which is encrypted beside it with this computer's key. Every refusal is the same sentence. Nothing of the ordinary store in that browser is read or changed: cart, details, table, account and other orders.
+
 ## Notices to the browser
 
 The page gives the address this computer sends to, so only the push services of the browsers are accepted, by exact host and HTTPS, and redirects are not followed. Turning notices on needs the secret of the order. The signing key comes from `settings.key` and is stored nowhere else. A restored copy has no notices.

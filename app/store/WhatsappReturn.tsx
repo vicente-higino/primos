@@ -36,9 +36,9 @@ export function useReturn(lines: KeptLine[]) {
 }
 
 /** The items are in the conversation. It opens by itself, and by the button when the browser does not let it. */
-export function Sent() {
+export function Sent({ again }: { /** The page was only reloaded. */ again?: boolean }) {
   const number = linkedNumber(), link = number && whatsLink(number)
-  useEffect(() => { if (link) location.assign(link) }, [link])
+  useEffect(() => { if (link && !again) location.assign(link) }, [link, again])
   return <><Top title="Itens enviados" /><main className="center" role="status"><h2>Seus itens foram enviados para a conversa.</h2>
     {link && <a className="button primary" href={link}>Voltar ao WhatsApp</a>}<button type="button" className="plain" onClick={() => leave()}>Ver o cardápio</button></main></>
 }

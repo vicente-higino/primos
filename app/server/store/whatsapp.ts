@@ -17,7 +17,8 @@ import { settingValues } from "../settings.ts"
 import { unavailableIngredients, type Tx } from "../stock.ts"
 import { turn } from "./limits.ts"
 import { checkCart, shortages, stranger, submit } from "./orders.ts"
-import { check, StoreError } from "./state.ts"
+import { check, readState, StoreError } from "./state.ts"
+import { storeTunnelStatus } from "./tunnel.ts"
 
 /*
  * The store for a customer who came from a WhatsApp chat (owner request, 2026-12-31). The first browser that claims the
@@ -26,9 +27,21 @@ import { check, StoreError } from "./state.ts"
  */
 const refused = () => new StoreError("Este link não está disponível neste navegador. Peça um novo link pelo WhatsApp.", "link")
 
-/** Nothing here answers while the agent is off or stopped. */
+/** The owner's switch, off by default. */
+const allowed = async () => (await settingValues()).WA_LIVE_STORE === "on"
+/**
+ * Where an order may be put together, or null. What can be told from here: the switch, a published store that takes orders,
+ * its address and the number to go back to. The tunnel being ready does not prove that customers reach it.
+ */
+export async function buildLink() {
+  const values = await settingValues()
+  if (values.WA_LIVE_STORE !== "on" || !connectedNumber(values.WA_LIVE_NUMBER)) return null
+  const { origin } = storeTunnelStatus(), state = await readState()
+  return origin && state.published !== null && state.accepting ? origin : null
+}
+/** Nothing here answers while it is off, or while the agent is off or stopped. */
 async function working() {
-  return !!await readConfig() && !(await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped
+  return await allowed() && !!await readConfig() && !(await db.waState.findUniqueOrThrow({ where: { id: 1 } })).stopped
 }
 /** The number the agent answers, as WhatsApp's links want it. Never the one typed in Loja online, which may be another. */
 export const connectedNumber = (saved: string | undefined) => { const digits = (saved ?? "").split(" · ")[0].replace(/\D/g, ""); return /^\d{10,13}$/.test(digits) ? digits.length <= 11 ? "55" + digits : digits : null }
@@ -116,7 +129,7 @@ export type ReturnInput = { id: string; key: string; lines: CartLine[]; /** Whic
  */
 export async function returnItems(browser: string | undefined, input: ReturnInput, now = Date.now()): Promise<Returned> {
   // Read before the transaction, which never waits for another connection.
-  const config = await readConfig()
+  const config = await allowed() ? await readConfig() : null
   return turn(() => db.$transaction(async (tx): Promise<Returned> => {
     const held = await hold(tx, input.id, browser, config), { chat, session } = held, content = JSON.stringify([input.lines, input.keep])
     if (session.state === "returned" && await returnSession(tx, session, { key: input.key, content, lines: [] }, now) === "repeated") return { state: "returned" }
@@ -154,7 +167,7 @@ export async function returnItems(browser: string | undefined, input: ReturnInpu
 export type LinkedSubmit = Omit<SubmitInput, "phone" | "link" | "rewards" | "cashback" | "visit"> & { session: string; /** Send these items though the chat has others now. */ anyway?: boolean }
 /** "Finalizar aqui": an ordinary order of the store, with the phone of the chat. The page never gets it, and cannot choose another. */
 export async function submitInvite(browser: string | undefined, { session: id, anyway, ...input }: LinkedSubmit, now = Date.now()) {
-  const config = await readConfig()
+  const config = await allowed() ? await readConfig() : null
   return submit({ ...input, phone: "", link: "", rewards: [], cashback: 0 }, stranger, now, { session: id, open: async tx => {
     const held = await hold(tx, id, browser, config), { chat, session } = held
     return {

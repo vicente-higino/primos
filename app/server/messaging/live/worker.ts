@@ -1,6 +1,7 @@
 import { ordersChanged } from "../../live.ts"
 import { settingValues } from "../../settings.ts"
 import { readState } from "../../store/state.ts"
+import { buildLink } from "../../store/whatsapp.ts"
 import { storeTunnelStatus } from "../../store/tunnel.ts"
 import { goOn, turn, waitingChats, type Deps } from "./agent.ts"
 import { callApart } from "./apart.ts"
@@ -47,7 +48,7 @@ export function startWhatsapp() {
   const begun = beginRun()
   if (!begun) return
   const signal: AbortSignal = begun
-  const deps: Deps = { read: readConfig, fetch, ask: callApart(), signal, now: Date.now, menuLink, second: true, noLookup: true }
+  const deps: Deps = { read: readConfig, fetch, ask: callApart(), signal, now: Date.now, menuLink, buildLink, second: true, noLookup: true }
   function loop(every: number, work: () => Promise<unknown>) {
     let failures = 0
     const step = async () => {

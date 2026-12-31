@@ -123,6 +123,8 @@ export async function returnedChats(account: string, now: number) {
 }
 /** Nothing is left to go on from. Call with the chat locked. */
 export const wentOn = (tx: Tx, chatId: number) => tx.waStoreSession.updateMany({ where: { chatId, continueAt: { not: null } }, data: { continueAt: null } })
+/** Orders of a chat, wherever the customer finished them. */
+export const ordersOf = (chatId: number) => ({ OR: [{ waQuote: { chatId } }, { online: { storeSession: { chatId } } }] }) satisfies Prisma.OrderWhereInput
 /** The request sent in the store from this chat and still without an answer. */
 export const pendingOnline = (chatId: number, tx: Tx | typeof db = db) =>
   tx.onlineOrder.findFirst({ where: { storeSession: { chatId }, state: { in: ["paying", "submitted"] } }, orderBy: { createdAt: "desc" }, select: { id: true, state: true } })

@@ -40,7 +40,7 @@ import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
 import { settingValues } from "../../settings.ts"
-import { inviteUrl, openSession, pendingOnline, returnedChats, revokeSessions, sealLink, wentOn } from "./storeSession.ts"
+import { inviteUrl, openSession, ordersOf, pendingOnline, returnedChats, revokeSessions, sealLink, wentOn } from "./storeSession.ts"
 import { askModel, cost, formOnly, ModelError, requestBody, withOptions, worstCost, type Decision } from "./model.ts"
 import { beforeSummary, marks, missingName, taps, vague, words, type Choice } from "./words.ts"
 
@@ -171,7 +171,7 @@ const isNevermind = (text: string) => /^((nao|ah|ok|entao)[ ,]+)?(deixa( pra la|
 const onlyAsked = (text: string) => /^((nao|ah|ok|nada|obrigad[oa])[ ,]+)*((eu|era|foi) )?(so|somente|apenas) (((eu )?(estava|tava|to|estou|queria|quis|fui)) )?(perguntando|perguntar|saber|olhando|olhar|vendo|ver|consultando|consultar|(pra|para|por) (saber|perguntar|ver|curiosidade)|curiosidade|uma (duvida|pergunta)|informacao)( mesmo)?( (o|os|do|dos|de|a|as) (precos?|valor(es)?|cardapio))?([ ,]+((muito )?obrigad[oa]|valeu|vlw|por enquanto))*$/.test(simple(text))
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
-  return tx.order.findFirst({ where: { OR: [{ waQuote: { chatId } }, { online: { storeSession: { chatId } } }], canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, promisedAt: true, delivery: { select: { arrival: true, state: true } } } })
+  return tx.order.findFirst({ where: { ...ordersOf(chatId), canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, promisedAt: true, delivery: { select: { arrival: true, state: true } } } })
 }
 
 type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>>; shelf: Shelf }
@@ -356,6 +356,24 @@ const after = (note: string | null, next: Outcome): Outcome => !note ? next : ne
 /** The question about AI, by its key: the names in it may have changed since. The text finds one that was sent again. */
 const asksAi = () => ({ OR: [{ key: { startsWith: "primos:" + marks.consent } }, { body: { in: [words.consent, words.consentAgain] } }] }) satisfies Prisma.WaOutboundWhereInput
 
+/** Whether an order may be put together in the store now. While the chat is closed, only for another time, and only there. */
+async function building(deps: Deps, open: boolean) {
+  if (!await deps.buildLink?.()) return false
+  return open || !!(await publishedConfig(await readState()))?.config.schedule.on
+}
+/**
+ * "Montar pedido", under an answer that did not understand the order and under the question of what to change. Beside the
+ * buttons it already has, never in the place of one: three are as many as WhatsApp shows without a list to open.
+ */
+async function offering(deps: Deps, { open, order }: Claim, outcome: Outcome): Promise<Outcome> {
+  const answer = outcome.do === "answer" ? outcome : outcome.do === "order" ? outcome.answer : undefined
+  if (!answer || order || !open.open || ("hand" in answer && answer.hand)) return outcome
+  const misread = vague(answer.body) && (outcome.do !== "answer" || !!outcome.miss), own = answer.choices ?? []
+  if ((!misread && answer.body !== words.edit) || own.length > 2 || own.some(c => c.id === taps.build.id) || !await building(deps, true)) return outcome
+  const choices = [...own.filter(c => c.id !== taps.human.id), taps.build, ...(own.length < 2 || own.some(c => c.id === taps.human.id) ? [taps.human] : [])]
+  return outcome.do === "order" ? { ...outcome, answer: { ...answer as Answer, choices } } : { ...outcome, choices } as Outcome
+}
+
 /** What to do with everything the customer wrote since the last answer. Nothing is written here. */
 async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<Outcome> {
   const { chat, messages, order, open } = claimed, last = messages.at(-1)!, now = deps.now()
@@ -372,7 +390,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const link = await deps.menuLink(), menuTap = (m: WaMessage) => !!m.choice?.startsWith("menu:")
   // Nothing here needs the model, so it does not wait for the question about AI either.
   if (link && messages.every(m => m.kind === "text" && (menuTap(m) || (!m.choice && (isMenuAsk(m.body) || isGreeting(m.body))))) && messages.some(m => menuTap(m) || isMenuAsk(m.body)) && !await payingOf(chat.id))
-    return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), keepQuote: true }
+    return { do: "answer", body: open.open ? words.store(link) : words.closed(open.when) + "\n\n" + words.storeClosed(link), ...(!order && await building(deps, open.open) ? { choices: [taps.build, taps.human] } : {}), keepQuote: true }
   // Asked with the button. The items go with it, and nothing here needs the model either.
   if (messages.every(m => m.choice === taps.build.id)) {
     const origin = await deps.buildLink?.(), paying = await payingOf(chat.id)
@@ -519,7 +537,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
   const wantsEdit = /^(espera|pera|pera ai|calma|(?:espera[ ,]+)?(?:quero |preciso |vou )?(?:mudar|alterar|corrigir|trocar)(?: (?:o |meu |uma )?(?:pedido|coisa|algo))?)$/.test(simple(text))
   if (!pin && (wantsEdit || (!said.length && /^(edit|stop):/.test(other.at(-1)?.choice ?? ""))) && cartOf(chat).lines.length) return { do: "answer", body: words.edit, cart: { ...cartOf(chat), asked: "line" } }
   const look = other.at(-1)?.choice
-  if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), keepQuote: true }
+  if (!pin && !said.length && look?.startsWith("menu:")) return { do: "answer", ...await menuText(link, look.slice(5)), ...(link && await building(deps, true) ? { choices: [taps.build, taps.human] } : {}), keepQuote: true }
   // Who answers is told plainly, whatever is in the order.
   if (!pin && asksWhoAnswers(text) && !cartOf(chat).lines.length) return { do: "answer", body: words.notice, choices: [taps.menu, taps.human], keepQuote: true }
   // Praise for what came asks for nothing.
@@ -836,7 +854,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
     // "Dá pra trocar a maionese por catupiry?" is about their order, and the menu does not answer it.
     if (d.intent === "menu" && cart.lines.length && !cart.before && /\b(?:da pra|da para|tem como|pode|posso|consegue|conseguem) (?:me )?(?:troc|tir|coloc|bot|mud|por\b|vir sem|vir com)/.test(simple(text))) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" } }
-    if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
+    if (d.intent === "menu") { const url = await deps.menuLink(); return { do: "answer", ...await menuText(url, d.category), ...(url && await building(deps, true) ? { choices: [taps.build, taps.human] } : {}), keepQuote: true } }
     if (d.intent === "unrelated" && !cart.lines.length) return lost(words.onlyOrders, [taps.menu, taps.human])
     // Nothing of a whole sentence was understood, with nothing being put together.
     if (["order", "unclear"].includes(d.intent) && !cart.lines.length && !cart.asked && !cart.before && !cart.type && !cart.method && !pin && beyond(text, listed)) return { do: "hand", reason: notUnderstood, body: words.lost }
@@ -1144,7 +1162,7 @@ export async function turn(chatId: number, deps: Deps, settle?: number) {
   await readyLoad()
   const claimed = await claim(chatId, config, deps.now(), settle)
   if (!claimed) return "none"
-  return conclude(deps, claimed, async () => readTwice(deps, config, claimed, await decide(deps, config, claimed)))
+  return conclude(deps, claimed, async () => offering(deps, claimed, await readTwice(deps, config, claimed, await decide(deps, config, claimed))))
 }
 /** Works the answer out and writes it, or leaves the chat for the team. */
 async function conclude(deps: Deps, claimed: Claim, work: () => Promise<Outcome>) {

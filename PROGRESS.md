@@ -5,16 +5,19 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## Montar pedido pelo WhatsApp
 
-2026-12-31, owner request. Unreleased and unreachable: nothing offers it to customers yet, and the agent answers as before. A customer will leave a WhatsApp chat for the online store, choose there, and finish in either place.
+2026-12-31, owner request. Unreleased and off. A customer leaves a WhatsApp chat for the online store, choose there, and finish in either place.
 
 - **Step 1, sessions:** migration `202612310020_whatsapp_store_session` only adds `WaStoreSession` and `OnlineOrder.startedInWhatsApp`. One open invitation in each chat, owned by the first browser that claims it, for two hours at most. A new one ends the one before. Items that come back or an order that is sent end it once, and repeats are recognized. Secrets are kept only as hashes. Restoring a copy or erasing a conversation leaves none that works, and orders stay.
-- **Step 2, acceptance:** **Gestão → Loja online → Venda** has a second choice, for orders started in WhatsApp and finished in the store, off by default. It follows the order's own mark at submission, after an advance payment and after a restart. **Aceitar à mão por 1 hora** suspends both. No order carries that mark yet, so the choice has nothing to act on.
+- **Step 2, acceptance:** **Gestão → Loja online → Venda** has a second choice, for orders started in WhatsApp and finished in the store, off by default. It follows the order's own mark at submission, after an advance payment and after a restart. **Aceitar à mão por 1 hora** suspends both.
 
 - **Step 3, private link:** **Montar pedido** answers with a link for one browser (`server/store/whatsapp.ts`, `store/linked.ts`). The page claims it by POST, so previews use nothing up. The outbox keeps the secret encrypted (migration `202612310030_whatsapp_sealed_link`, one column), and no screen, copy or log shows it. A forwarded link opened first by somebody else is theirs: accepted by the owner. Scanners that run the page's script would also use it up.
 
 - **Steps 4 to 6, cart and both endings:** the linked store keeps its own cart, asks nothing of a signed-in account and never sees the phone or the notes of the chat. **Continuar no WhatsApp** gives the items back and the agent asks the next question, or shows the summary, without a message of the customer and without any model (`returnItems`, `goOn`). Items changed on both sides are shown for the customer to choose. **Finalizar aqui** is an ordinary order of the store with the chat's phone (`submitInvite`). Whichever ending comes first is the only one. Owner decisions of 2026-12-31: buttons after a return do not wait for the question about AI, only **Finalizar aqui** while the chat is closed, and neither ending overrides a person who has the chat.
 
-**Next:** step 7, the notices of these orders in WhatsApp.
+- **Step 7, notices:** the chat tells that the order arrived, was accepted, refused or expired, and is ready or on its way. Each once, checked again when it leaves, and also while a person has the chat. No refunds.
+- **Step 8, entry points:** **Permitir montar pedido na loja online**, off. Turned on, **Montar pedido** appears with the menu, when an order was not understood and after **Mudar pedido**. [How it works and its limits](docs/whatsapp-production.md#putting-an-order-together-in-the-store).
+
+**Not checked:** a real phone changing between the browser and WhatsApp, the real provider and real payments. **Next, with the owner's yes:** a test with the owner's own number before any customer.
 
 ## History of online payments
 

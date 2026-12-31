@@ -13,7 +13,7 @@ import { localMonth } from "../ai/provider.ts"
 import { chatAlerts } from "./alerts.ts"
 import { drawerOpen, serviceHours } from "./agent.ts"
 import { cartOf, type LiveCart, type LiveLine } from "./cart.ts"
-import { cartRevision } from "./storeSession.ts"
+import { cartRevision, ordersOf } from "./storeSession.ts"
 import { brief } from "./second.ts"
 import { sellable } from "./model.ts"
 import { stockMenu } from "../../stock.ts"
@@ -56,7 +56,7 @@ export async function inbox(demo: boolean, { actor, assign, mayMatch, filter = "
 async function returnedOf(chatId: number, state: string, cart: LiveCart): Promise<ChatView["returned"]> {
   if (state === "agent") return null
   const session = await db.waStoreSession.findFirst({ where: { chatId, state: "returned", finishedAt: { gt: recent() } }, orderBy: { finishedAt: "desc" }, select: { returned: true, finishedAt: true } }), lines = session?.returned as unknown as LiveLine[] | undefined
-  if (!lines || cartRevision(lines) === cartRevision(cart.lines) || await db.order.count({ where: { OR: [{ waQuote: { chatId } }, { online: { storeSession: { chatId } } }], createdAt: { gt: session!.finishedAt! } } })) return null
+  if (!lines || cartRevision(lines) === cartRevision(cart.lines) || await db.order.count({ where: { ...ordersOf(chatId), createdAt: { gt: session!.finishedAt! } } })) return null
   return { at: session!.finishedAt!.toISOString(), lines, text: lines.map(l => lineText(l, l.notes)) }
 }
 const page = 60
@@ -95,11 +95,12 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
     ...sent.map(m => ({ id: "s" + m.id, at: m.createdAt.toISOString(), body: m.body, from: m.kind === "staff" ? "staff" as const : "agent" as const, outboundId: m.id, state: outboundOf(m.state), problem: m.problem, actor: m.actor, canResolve: attention.includes(m.state) && m.due === null, ...(m.state === "approval" && mayRewrite(m) ? { mayEdit: true } : {}), ...(m.state === "approval" && late ? { late: true } : {}), ...(m.choices ? { buttons: (m.choices as Choice[]).map(c => c.title) } : {}) })),
   ].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   const quote = await db.waQuote.findFirst({ where: { chatId: id, state: "open", expiresAt: { gt: new Date() } } })
-  const order = await db.order.findFirst({ where: { waQuote: { chatId: id } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
-  const paying = await payingOf(id)
+  const order = await db.order.findFirst({ where: ordersOf(id), orderBy: { createdAt: "desc" }, select: { id: true, number: true } })
+  const paying = await payingOf(id), online = await db.onlineOrder.findFirst({ where: { storeSession: { chatId: id }, state: { in: ["paying", "submitted"] } }, orderBy: { createdAt: "desc" }, select: { code: true, state: true, totalCents: true } })
   return { ...summary, alerts: chat.mutedAt ? [] : await chatAlerts(id, summary.reason), draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     reading: await readingOf(cartOf({ cart })), returned: await returnedOf(id, summary.state, cartOf({ cart })),
     cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
+    online: online && { code: online.code, paying: online.state === "paying", cents: online.totalCents },
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,
     audit: (await db.waAudit.findMany({ where: { chatId: id }, orderBy: { id: "desc" }, take: 30 })).map(a => ({ id: a.id, actor: a.actor, action: a.action, at: a.createdAt.toISOString() })) }
@@ -117,7 +118,7 @@ export async function chatProfile(id: number, offset: number, mayMatch: boolean,
   const shared = matches.length > 1 || !!matches[0]?.shared
   const profile = shared ? undefined : matches[0]
   const where: Prisma.OrderWhereInput = { OR: [
-    { waQuote: { chatId: id } },
+    ...ordersOf(id).OR,
     ...(profile ? [{ profile: { OR: [{ id: profile.id }, { mergedIntoId: profile.id }] } }] : []),
   ] }
   const completed: Prisma.OrderWhereInput = { ...where, status: "completed", canceledAt: null }

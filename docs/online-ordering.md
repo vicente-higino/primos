@@ -39,7 +39,7 @@ An accepted order keeps the price the customer saw, even if the menu changed mea
 
 **Mesmo telefone de…** only says the number matches a profile. It does not prove who is ordering, and the order is not tied to that profile.
 
-Automatic acceptance is off. **Gestão → Loja online → Venda** has one choice for ordinary orders and another for those started in WhatsApp and finished in the store (owner request, 2026-12-31). Neither changes the other. Turned on, it accepts what has no problem and leaves the rest for a person. **Aceitar à mão por 1 hora** suspends both. Nothing sends customers from WhatsApp to the store's cart yet, so the second has no orders to act on.
+Automatic acceptance is off. **Gestão → Loja online → Venda** has one choice for ordinary orders and another for those started in WhatsApp and finished in the store (owner request, 2026-12-31). Neither changes the other. Turned on, it accepts what has no problem and leaves the rest for a person. **Aceitar à mão por 1 hora** suspends both. The second only matters while [**Montar pedido**](whatsapp-production.md#putting-an-order-together-in-the-store) is on.
 
 After acceptance everything is as with any order: Cozinha, Entregas, Caixa, corrections and refunds. If a customer asks to cancel, a notice appears; cancel it in Pedidos.
 

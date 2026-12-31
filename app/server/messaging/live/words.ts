@@ -205,6 +205,11 @@ export const words = {
   payNone: "Não encontrei um pagamento aberto por aqui. Se você já pagou, a equipe confere para você.",
   returned: "O pagamento chegou depois que o pedido já tinha sido encerrado. Devolvi o valor inteiro pelo Mercado Pago, e ele volta para a sua conta ou o seu cartão.",
   unmade: (why: string, back: boolean) => `Não consegui fazer o pedido${why ? ": " + why.replace(/[.\s]+$/, "") : ""}.` + (back ? " O valor inteiro está sendo devolvido pelo Mercado Pago." : ""),
+  /** Of an order finished in the store. The first of these two only when nobody answers it at once. */
+  accepted: (number: string, total: number, when: string, delivery: boolean, pay: string) => `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${when}\n${pay}\n\n${said("orderedEnd")}`,
+  acceptedPix: (number: string) => `Pedido *#${number}* confirmado. Falta o pagamento do Pix para começar o preparo. O código está na página do pedido, na loja.`,
+  refusedStore: (why: string) => "Não conseguimos aceitar seu pedido." + (why ? " " + why : ""),
+  expiredStore: "O prazo terminou e seu pedido não foi confirmado.",
   ready: (number: string) => said("ready", { numero: number }),
   departed: (number: string) => said("departed", { numero: number }),
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>

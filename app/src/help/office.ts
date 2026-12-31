@@ -486,6 +486,12 @@ export const officeGuides = [
     "Use só dados fictícios. O texto vai para a OpenAI. Confira o resumo e responda com o código de confirmação dele. O pedido fica só na demonstração.",
     "Envie PARAR para encerrar. Cada teste dura até 15 minutos, com no máximo seis respostas e um pedido.",
   ] },
+  { id: "whatsapp-live-store", title: "Deixar o cliente do WhatsApp montar o pedido na loja", at: ["manager/Integrações"], any: ["settings.manage"], words: "montar pedido link loja online permitir desligar", steps: [
+    "Publique a loja, abra para pedidos e confira o endereço dela em **Integrações**.",
+    "Em **Atendente do WhatsApp**, escolha **Sim** em **Permitir montar pedido na loja online** e salve.",
+    "Em **Loja online**, abra **Venda** e diga se os pedidos iniciados no WhatsApp são aceitos por alguém ou sozinhos.",
+    "Faça um teste com o seu celular: peça o cardápio e toque em **Montar pedido**.",
+  ], wrong: "Quem abre o link primeiro fica com ele. Se o cliente encaminhar para outra pessoa, ela pode pedir com o número dele. Para desligar, escolha **Não**: os links abertos param na hora." },
   { id: "whatsapp-live-setup", title: "Ligar o atendente do WhatsApp", at: ["manager/Integrações"], any: ["settings.manage"], words: "robô ia openai action connect cloudflare túnel webhook clientes", steps: [
     "Com o token da **Cloudflare** salvo, abra **Atendente do WhatsApp** em **Integrações**. Cole a **Chave da Action Connect** e toque em **Conectar**. O número e o webhook são preenchidos sozinhos.",
     "Informe a **Chave da OpenAI**. Em **Quem é atendido**, escreva só o seu número e toque em **Salvar**.",

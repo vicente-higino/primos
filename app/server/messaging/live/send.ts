@@ -4,7 +4,7 @@ import type { Deps } from "./agent.ts"
 import type { LiveConfig } from "./config.ts"
 import { expireApprovals, readStopped, settle, undelivered } from "./inbox.ts"
 import { checkAccount, lookupMessage, sendMessage } from "./provider.ts"
-import { stillTrue } from "./orderNotices.ts"
+import { noticeOf, stillTrue } from "./orderNotices.ts"
 import { stillPayable } from "./payments.ts"
 import { inviteId, invitesOpen, withLink } from "./storeSession.ts"
 import type { Choice } from "./words.ts"
@@ -40,9 +40,9 @@ function claim(config: LiveConfig, now: number) {
     }
     const tried = row.attempts > 0
     // The customer asked for silence, or somebody of the team is talking. A second try is still a message.
-    const quiet = chat.withdrawnAt && row.kind !== "staff" ? "O cliente pediu para parar" : (row.kind === "agent" && chat.state !== "agent") || (row.kind === "handoff" && chat.state === "human") ? "Atendimento passou para a equipe" : ""
+    const quiet = chat.mutedAt && row.kind !== "staff" ? "O atendente nunca responde este contato" : chat.withdrawnAt && row.kind !== "staff" ? "O cliente pediu para parar" : (row.kind === "agent" && chat.state !== "agent") || (row.kind === "handoff" && chat.state === "human") ? "Atendimento passou para a equipe" : ""
     if (quiet) return end(tried ? "uncertain" : "canceled", tried ? quiet + ". Confira no celular se chegou." : quiet)
-    if (!tried && row.kind === "notice" && !await stillTrue(tx, row.key)) return end("canceled", "O pedido mudou antes do aviso")
+    if (!tried && noticeOf(row.key) && !await stillTrue(tx, row.key)) return end("canceled", "O pedido mudou antes do aviso")
     if (!tried && row.key.startsWith("primos:pay:") && !await stillPayable(tx, row.key, now)) return end("canceled", "O pagamento não está mais aberto")
     const invite = inviteId(row.key)
     if (!tried && invite && !await invitesOpen(tx, invite, now)) return end("canceled", "O link não vale mais")

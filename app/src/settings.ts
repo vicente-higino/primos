@@ -77,6 +77,7 @@ export const settingFields = {
   WA_LIVE_CONSENT: { label: "Antes de usar a OpenAI", pattern: /^(ask|notice)$/, invalid: "Escolha uma opção.", initial: "ask", choices: [["ask", "Pedir autorização"], ["notice", "Só avisar"]] },
   WA_LIVE_BUDGET_USD: { label: "Limite da OpenAI por mês (US$)", pattern: /^(?!0+([.,]0+)?$)\d{1,3}([.,]\d{1,2})?$/, invalid: "Use um valor de 0,01 a 999,99.", initial: "10", inputMode: "decimal" },
   WA_LIVE_DAILY_SENDS: { label: "Limite de envios em 24 horas", pattern: /^[1-9]\d{0,4}$/, invalid: "Use um número de 1 a 99999.", initial: "500", inputMode: "numeric" },
+  WA_LIVE_STORE: { label: "Permitir montar pedido na loja online", pattern: /^(on|off)$/, invalid: "Escolha uma opção.", initial: "off", choices: [["off", "Não"], ["on", "Sim"]] },
   WA_LIVE_KEEP_DAYS: { label: "Guardar conversas por (dias)", pattern: /^([1-9]|[1-8]\d|90)$/, invalid: "Use um número de 1 a 90.", initial: "30", inputMode: "numeric" },
 } as const satisfies Record<string, Field>
 
@@ -120,7 +121,7 @@ export const settingAreas = [
     { id: "store-map", title: "Mapa da loja (Google)", fields: ["STORE_MAPS_KEY", "STORE_MAPS_DAILY_LIMIT"], needs: ["STORE_MAPS_KEY"] },
   ] },
   { name: "WhatsApp", services: [
-    { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_OPENAI_KEY", "WA_LIVE_PHONES", "WA_LIVE_MODE", "WA_LIVE_CONSENT", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
+    { id: "whatsapp-live", title: "Atendente do WhatsApp", installed: true, fields: ["WA_LIVE_OPENAI_KEY", "WA_LIVE_PHONES", "WA_LIVE_MODE", "WA_LIVE_CONSENT", "WA_LIVE_STORE", "WA_LIVE_BUDGET_USD", "WA_LIVE_DAILY_SENDS", "WA_LIVE_KEEP_DAYS",
       "WA_LIVE_DOMAIN", "WA_LIVE_ACCOUNT_KEY", "WA_LIVE_NUMBER", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_WEBHOOK"],
       needs: ["WA_LIVE_PHONES", "WA_LIVE_DOMAIN", "WA_LIVE_PROFILE", "WA_LIVE_ACCOUNT", "WA_LIVE_SEND_KEY", "WA_LIVE_WEBHOOK_SECRET", "WA_LIVE_OPENAI_KEY"] },
   ] },

@@ -2,12 +2,22 @@
 import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import test from "node:test"
+import { fakeMercadoPago, fakeSettings } from "./fake-mercado-pago.ts"
 import { audit, isolated } from "./operations.ts"
 import { near, place, store } from "./store-tools.ts"
 import { ana, button, item, rui, world } from "./whatsapp-live-tools.ts"
 import { db } from "../server/db.ts"
 import { saveSettings } from "../server/settings.ts"
+import { dispatch } from "../server/delivery.ts"
 import { currentMenu } from "../server/menu.ts"
+import { graceMs, tellOrders } from "../server/messaging/live/orderNotices.ts"
+import { sendDue } from "../server/messaging/live/send.ts"
+import { searchChats } from "../server/messaging/live/list.ts"
+import { performance } from "../server/messaging/live/performance.ts"
+import { pixStep } from "../server/store/charges.ts"
+import { expireDue } from "../server/store/orders.ts"
+import { buildLink } from "../server/store/whatsapp.ts"
+import { sumFigures } from "../src/whatsapp/model.ts"
 import { goOn } from "../server/messaging/live/agent.ts"
 import { command, setStopped } from "../server/messaging/live/inbox.ts"
 import { expireSessions } from "../server/messaging/live/storeSession.ts"
@@ -19,8 +29,8 @@ import type { Check, Details, LinkedView, Returned, Track } from "../src/store/m
 import { acceptInterrupted } from "../server/store/worker.ts"
 import { correct } from "../server/messaging/live/correct.ts"
 
-test("an order started in WhatsApp", { skip: !isolated, timeout: 110_000 }, async t => {
-  const s = await store(), w = await world({ WA_LIVE_NUMBER: "+55 11 90000-0100 · Primos Teste" }, undefined, s.secret)
+test("an order started in WhatsApp", { skip: !isolated, timeout: 170_000 }, async t => {
+  const s = await store(), w = await world({ WA_LIVE_STORE: "on", WA_LIVE_NUMBER: "+55 11 90000-0100 · Primos Teste" }, undefined, s.secret)
   t.after(s.close)
   await saveSettings(w.values, audit)
   w.state.build = s.origin
@@ -342,5 +352,91 @@ test("an order started in WhatsApp", { skip: !isolated, timeout: 110_000 }, asyn
       const { state, onlineId } = await session(); assert.ok(state === "claimed" || state === "returned" || (state === "submitted" && onlineId === work.id)); assert.equal(await db.waMessage.count({ where: { body: "oi, sou eu" } }), i + 1)
     }
     await manual(); await settled()
+  })
+
+  /** What reaches the phone about orders, some seconds later. */
+  const told = async (after = 7_000) => { w.state.clock = after; const before = w.state.phone.length; try { await tellOrders(w.deps); await sendDue(w.deps) } finally { w.state.clock = 0 } return w.state.phone.slice(before).map(p => p.body.split("\n[")[0]) }
+  const placed = async (more: Record<string, unknown> = {}, quantity = 1) => { const { who, view } = await linked(), body = await ready(who, view.id, [line(burger.id, quantity)], more), reply = await order(who, body); assert.equal(reply.status, 201, reply.data.error); return { body, who, track: reply.data } }
+
+  await t.test("the customer hears that it arrived, was accepted and is ready or on its way, once each", async () => {
+    await manual()
+    for (const kind of ["pickup", "delivery"]) {
+      await settled(); const { body } = await placed({ kind }); assert.deepEqual(await told(1_000), [], "a moment for the automatic rule")
+      assert.deepEqual(await told(), ["Recebemos seu pedido. Estamos aguardando a confirmação do restaurante."]); assert.deepEqual(await told(), [])
+      await s.accept(body.id); const { order: made } = await online(body.id), [yes, ...none] = await told(); assert.equal(none.length, 0); assert.ok(yes.startsWith(`Pedido confirmado! O número é *#${made!.number}*.`)); assert.match(yes, /Total: R\$/); assert.match(yes, kind === "delivery" ? /Previsão de entrega: às .*\nPagamento na entrega: / : /Previsão para retirar: às .*\nPagamento na retirada: /)
+      await Promise.all([tellOrders(w.deps), tellOrders(w.deps)]); assert.deepEqual(await told(), [])
+      if (kind === "pickup") { await s.cook(made!.id); assert.deepEqual(await told(graceMs + 1_000), [`Seu pedido #${made!.number} está pronto para retirar!`]) }
+      else { await s.cook(made!.id); assert.deepEqual(await told(graceMs + 1_000), []); const courier = await db.courier.create({ data: { name: "Entregador fictício" } }); for (const more of [{ action: "assign", courierId: courier.id }, { action: "depart" }]) await dispatch({ orderId: made!.id, version: (await db.delivery.findUniqueOrThrow({ where: { orderId: made!.id } })).version, ...more }, audit); assert.deepEqual(await told(graceMs + 1_000), [`Seu pedido #${made!.number} saiu para entrega!`]) }
+      assert.deepEqual(await told(graceMs + 1_000), [])
+    }
+  })
+
+  await t.test("accepted at once, only that is told; refused and late are told as they are", async () => {
+    await settled(); await manual(true); const quick = await placed(); assert.equal(quick.track.state, "accepted"); const said = await told(); assert.equal(said.length, 1); assert.match(said[0], /^Pedido confirmado!/); await manual()
+    await settled(); const no = await placed(); await s.ok("POST", "online/reject", { id: no.body.id, reason: "unavailable", message: "Um dos produtos acabou.", note: "segredo" }); assert.deepEqual(await told(), ["Não conseguimos aceitar seu pedido. Um dos produtos acabou."])
+    await settled(); const late = await placed(); await expireDue(new Date(Date.now() + 3_600_000)); await db.onlineOrder.update({ where: { id: late.body.id }, data: { decidedAt: new Date() } }); assert.deepEqual(await told(), ["O prazo terminou e seu pedido não foi confirmado."])
+    await settled(); const gone = await placed(); await gone.who.send("POST", "track/cancel", {}, { "x-order-token": gone.body.token }); assert.deepEqual(await told(), [], "given up by the customer")
+    // An ordinary order of the store with the same phone is not of this chat.
+    await settled(); await s.sent({ phone: ana.slice(3) }); assert.deepEqual(await told(), [])
+  })
+
+  await t.test("with a person in the chat only these go on, and never against a refusal", async () => {
+    await settled(); await placed(); const c = await chat(); await command({ action: "take", chatId: c.id, version: c.version }, staff, w.config); assert.equal((await told()).length, 1); assert.equal((await chat()).state, "human")
+    for (const block of [() => db.waChat.updateMany({ data: { withdrawnAt: new Date() } }), () => db.waChat.updateMany({ data: { mutedAt: new Date() } }), () => setStopped(true, audit), () => db.waChat.updateMany({ data: { inboundAt: new Date(Date.now() - 24 * 3_600_000) } }), () => db.waChat.updateMany({ data: { phone: "+5511900000777" }, where: { phone: ana } })]) {
+      await settled(); await placed(); await block(); assert.deepEqual(await told(), [])
+      await db.waChat.updateMany({ data: { phone: ana }, where: { phone: "+5511900000777" } }); await db.waState.update({ where: { id: 1 }, data: { stopped: false } }); await db.waChat.updateMany({ data: { withdrawnAt: null, mutedAt: null, state: "agent", inboundAt: new Date() } })
+    }
+    // The number of the order was changed by the team: the chat belongs to somebody else now.
+    await settled(); const { body } = await placed(); await s.accept(body.id); await db.order.updateMany({ where: { online: { id: body.id } }, data: { contactPhone: "21977770000" } }); assert.deepEqual(await told(), [])
+  })
+
+  await t.test("what is no longer true is not told, not even by hand", async () => {
+    await settled(); const { body } = await placed(); w.state.clock = 7_000; await tellOrders(w.deps); w.state.clock = 0; await s.accept(body.id); const said = await told(); assert.equal(said.length, 1); assert.match(said[0], /^Pedido confirmado!/)
+    const old = await db.waOutbound.findFirstOrThrow({ where: { key: "primos:notice:received:" + body.id } }); assert.equal(old.state, "canceled")
+    const again = async (id: number) => { await db.waOutbound.update({ where: { id }, data: { state: "failed", due: null } }); const c = await chat(); await command({ action: "resend", chatId: c.id, outboundId: id, version: c.version } as never, staff, w.config) }
+    await assert.rejects(again(old.id), /não vale mais/)
+    const yes = await db.waOutbound.findFirstOrThrow({ where: { key: "primos:notice:accepted:" + body.id } }); await again(yes.id); const next_ = await db.waOutbound.findFirstOrThrow({ orderBy: { id: "desc" } }); assert.equal(next_.key, `primos:again:${yes.id}:notice:accepted:${body.id}`)
+    await db.order.updateMany({ where: { online: { id: body.id } }, data: { canceledAt: new Date() } }); await sendDue(w.deps); assert.equal((await db.waOutbound.findUniqueOrThrow({ where: { id: next_.id } })).state, "canceled")
+  })
+
+  await t.test("staff find the chat by the order, and it is not one the agent made", async () => {
+    await settled(); const { body } = await placed(), c = await chat(); assert.deepEqual((await conversation(c.id, true))!.online, { code: (await online(body.id)).code, paying: false, cents: body.expectedCents })
+    await s.accept(body.id); const { order: made } = await online(body.id), view = (await conversation(c.id, true))!; assert.equal(view.online, null); assert.equal(view.order!.number, made!.number); assert.deepEqual((await searchChats("#" + made!.number, true)).chats.map(x => x.id), [c.id])
+    const figures = sumFigures((await performance(1)).days); assert.equal(figures.orders, await db.waQuote.count({ where: { state: "used" } }))
+  })
+
+  await t.test("offered with the menu, when an order is not understood and when changing one, only while it can work", async () => {
+    await settled(); w.state.store = s.origin; assert.match(await w.say("cardápio"), /\[Montar pedido\]\(build:\) \[Falar com atendente\]/)
+    w.state.script = () => ({ intent: "order", doubt: { about: "missing", text: "lasanha verde", products: [] } }) as never; assert.match(await w.say("quero lasanha verde"), /\[Montar pedido\]/)
+    await holds({ lines: [live(burger.id)], type: "Pickup", method: "pix", name: "Ana" }); const summary = await w.say("[Pix](pay:pix)"); assert.match(summary, /Confirmar pedido/); assert.doesNotMatch(summary, /Montar pedido/); assert.match(await w.say(button(summary, "Mudar pedido")), /O que você quer mudar.*\n\[Montar pedido\]\(build:\) \[Falar com atendente\]/)
+    // Never in the place of a person.
+    assert.doesNotMatch(await w.say("tenho alergia a leite"), /Montar pedido/); await fresh(); w.state.build = null; assert.doesNotMatch(await w.say("cardápio"), /Montar pedido/); w.state.build = s.origin
+    // The switch, off, ends what is open.
+    await fresh(); const { who, view } = await linked(); await saveSettings({ WA_LIVE_STORE: "off" }, audit); assert.equal((await who.send("POST", "whatsapp/open", {})).status, 409); assert.equal((await back(who, view.id, [line(burger.id)])).status, 409); assert.equal(await buildLink(), null); await saveSettings({ WA_LIVE_STORE: "on" }, audit)
+    w.state.store = null
+  })
+
+  await t.test("paid ahead by Pix or card, it is told only when the money is confirmed", async () => {
+    const bank = await fakeMercadoPago(), before = process.env.PRIMOS_MERCADO_PAGO_URL; process.env.PRIMOS_MERCADO_PAGO_URL = bank.url
+    try {
+      const section = async (name: string, values: object) => { const { draftVersion } = await s.ok<{ draftVersion: number }>("POST", "online/store/draft", { section: name, values, draftVersion: (await s.admin()).draftVersion }); await s.ok("POST", "online/store/publish", { draftVersion, note: "" }) }
+      const pix = { on: true, key: "529.982.247-25", name: "Primos Teste", city: "Nova Iguaçu", method: "pix", minutes: 15 }
+      // The restaurant's own Pix: accepted, and the kitchen still waits.
+      await section("pix", { pix }); await settled(); const own = await placed({ prepay: true }); await s.accept(own.body.id); const { order: waiting } = await online(own.body.id); assert.equal(waiting!.awaitingPix, true)
+      assert.deepEqual((await told()).map(x => x.split(". O código")[0]), [`Pedido *#${waiting!.number}* confirmado. Falta o pagamento do Pix para começar o preparo`])
+      await saveSettings(fakeSettings, audit); await pixStep(); await section("card", { card: { on: true, method: "credit", installments: 1, minutes: 30 } })
+      for (const [method, said] of [["pix", "Pago com Pix"], ["credit", "Pago com cartão"]]) {
+        await settled(); const { body, track } = await placed({ method, prepay: true }); assert.equal(track.state, "paying"); const [charge] = await db.pixCharge.findMany({ where: { onlineId: body.id } })
+        assert.deepEqual(await told(), [], "nothing while it is being paid"); assert.match(await w.say("oi, cadê?"), /esperando o pagamento/); assert.equal((await s.inbox()).rows.some(r => r.id === body.id), false)
+        // Taking the chat does not end what is being paid in the store.
+        const c = await chat(); await command({ action: "take", chatId: c.id, version: c.version }, staff, w.config); assert.equal((await online(body.id)).state, "paying")
+        bank.pay(charge.id); await pixStep(Date.now() + 120_000); assert.equal((await online(body.id)).state, "submitted"); assert.deepEqual(await told(130_000), ["Recebemos seu pedido. Estamos aguardando a confirmação do restaurante."])
+        await s.accept(body.id); const [yes] = await told(130_000); assert.ok(yes.includes(said), yes); assert.equal(await db.payment.count({ where: { order: { online: { id: body.id } } } }), 1)
+      }
+      // Refused, the money goes back by itself, and the chat hears only of the order.
+      await settled(); const no = await placed({ prepay: true }), [paid] = await db.pixCharge.findMany({ where: { onlineId: no.body.id } }); bank.pay(paid.id); await pixStep(Date.now() + 120_000)
+      await s.ok("POST", "online/reject", { id: no.body.id, reason: "capacity", message: "A cozinha não consegue atender mais pedidos neste momento.", note: "" }); await pixStep(Date.now() + 240_000); assert.equal(bank.of(paid.id).refunds.length, 1)
+      const all = [...await told(), ...await told(60_000)]; assert.deepEqual(all, ["Não conseguimos aceitar seu pedido. A cozinha não consegue atender mais pedidos neste momento."]); assert.doesNotMatch(all.join(), /devol|estorn/i)
+    } finally { bank.close(); if (before === undefined) delete process.env.PRIMOS_MERCADO_PAGO_URL; else process.env.PRIMOS_MERCADO_PAGO_URL = before }
   })
 })
