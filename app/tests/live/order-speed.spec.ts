@@ -230,6 +230,7 @@ test("what common orders cost", async ({ page, hasTouch }, info) => {
   }, [["X-tudo", 1, { "-Cebola": "remove" }], ["X-bacon", 1, { "-Cebola": undefined }], ["Batata média 210g", 1]])
 })
 
+// After the orders above, so the menu opens on Mais pedidos with every product below.
 test("answers quickly with a large menu and a long order", async ({ page }, info) => {
   test.setTimeout(120_000)
   await signIn(page)

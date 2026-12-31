@@ -319,9 +319,9 @@ const CartLine = memo(function CartLine({ line, menuItems, open, flag, halved, w
     {warning && <p className="mb-1 rounded-md bg-[#fff0e8] px-2 py-1.5 font-semibold text-danger">Confira · {warning}</p>}
     {!open && <LineSummary line={line} parts={parts} />}
     {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
-    {open && <Options expanded flag={flag} halved={halved} menuItems={menuItems} line={line} update={replace} tools={optional && <div className="flex shrink-0 gap-1">
+    {open && <Options expanded flag={flag} halved={halved} menuItems={menuItems} line={line} update={replace} tools={(optional || item.groups.length > 0) && <div className="flex shrink-0 gap-1">
       <Button type="button" variant="text" className={`${tool} ${line.quantity > 1 ? "" : "invisible"}`} disabled={full} aria-label={"Separar 1 " + line.name} onClick={() => split(line)}>Separar 1</Button>
-      <Button type="button" variant="text" className={`${tool} max-w-[84px] ${changed ? "" : "invisible"}`} onClick={() => reset(line)}>Voltar ao padrão</Button>
+      {optional && <Button type="button" variant="text" className={`${tool} max-w-[84px] ${changed ? "" : "invisible"}`} onClick={() => reset(line)}>Voltar ao padrão</Button>}
     </div>} />}
   </section>
 })
@@ -392,7 +392,9 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     turn(next)
   }
   /** The last item removed, or the last one put back to standard with what it had before. */
-  const [undo, setUndo] = useState<{ removed: RemovedLine } | { before: Draft; after: Draft }>()
+  const [last, setUndo] = useState<{ removed: RemovedLine } | { before: Draft; after: Draft }>()
+  // Changed since, in any way, an item no longer goes back to what it was before.
+  const undo = last && ("removed" in last || lines.includes(last.after)) ? last : undefined
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
   const missingLine = lines.find(line => linePreview(line, menuItems).missing.length)
   const categories = useMemo(() => [...new Set(menuItems.map(item => item.category))], [menuItems])
@@ -406,8 +408,8 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   const [editing, setEditing] = useState("")
   // Set by "Completar item": open editors outline each required choice still missing.
   const [flag, setFlag] = useState(false)
-  // The pizza added by Meio a meio, which opens on the two halves.
-  const [halved, setHalved] = useState("")
+  // The pizzas added by Meio a meio, which open on the two halves.
+  const [halved, setHalved] = useState<readonly string[]>([])
   const query = search.trim()
   // On a slow tablet the letters appear at once and the products right after.
   const shown = useDeferredValue(query)
@@ -497,15 +499,14 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   function replace(line: Draft) {
     const result = replaceLine(lines, line)
     if (result.removed) setUndo({ removed: result.removed })
-    // Changed again by hand, it no longer goes back to what it was before.
-    else if (undo && "after" in undo && undo.after.id === line.id) setUndo(undefined)
     update(result.lines)
   }
   /** The choices a product is added with, and the untouched line it would join. */
-  function addition({ item, choice }: Found, label?: string) {
+  function addition({ item, choice }: Found, label?: string, split = false) {
     const quick = label && facts.get(item.id)!.quick
     const changes = { ...facts.get(item.id)!.initial, ...(quick ? { [quick.label]: label } : choice?.set ? { [choice.group]: choice.label } : {}) }
-    const line = plainLine(lines, item.id, changes)
+    // An untouched whole pizza and one of two flavours wait for different choices.
+    const line = plainLine(lines.filter(line => halved.includes(line.id) === split), item.id, changes)
     return { changes, same: line && line.quantity < 1000 ? line : undefined }
   }
   /** Units of the untouched line each tap on a card would join. */
@@ -516,14 +517,12 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   }
   // Tapping a product again adds one more to its untouched line, even before required choices; customised lines stay separate versions.
   const press = useStable((found: Found, { label, halved: split = false }: Way, units: number) => {
-    const { item } = found, { changes, same: line } = addition(found, label)
-    // An untouched whole pizza and one of two flavours wait for different choices.
-    const same = line && usesHalves(item) && split !== (line.id === halved) ? undefined : line
+    const { item } = found, { changes, same } = addition(found, label, split)
     if (same) return replace({ ...same, quantity: Math.min(1000, same.quantity + units) })
     if (lines.length >= lineLimit) return
     const id = newId()
     setFlag(false)
-    if (split) setHalved(id)
+    if (split) setHalved([...halved, id])
     update([...lines, { id, productId: item.id, name: item.name, quantity: units, changes }])
     edit(id, keyboard && prepare(item, changes, true, menuItems).missing.length > 0)
   })
@@ -544,7 +543,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     const id = newId()
     setFlag(false)
     update(duplicateLine(lines, line.id, id))
-    if (line.id === halved) setHalved(id)
+    if (halved.includes(line.id)) setHalved([...halved, id])
     edit(id)
   }
   const actions: CartActions = {
@@ -553,6 +552,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     split: useStable((line: Draft) => {
       const id = newId()
       setFlag(false)
+      if (halved.includes(line.id)) setHalved([...halved, id])
       update(splitLine(lines, line.id, id))
       edit(id)
     }),
@@ -576,10 +576,12 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   }
 
   // On a phone the order takes the place of the menu, so the second half of a double tap would change the new item.
-  const tapped = useRef({ at: 0, x: 0, y: 0 })
+  const tapped = useRef({ at: -Infinity, x: 0, y: 0 })
   const remember = (event: MouseEvent) => { if (event.detail) tapped.current = { at: event.timeStamp, x: event.clientX, y: event.clientY } }
   const guard = (event: MouseEvent) => {
     const { at, x, y } = tapped.current
+    // Only the first tap after the menu can be one.
+    tapped.current = { at: -Infinity, x, y }
     if (!event.detail || event.timeStamp - at > 300 || Math.hypot(event.clientX - x, event.clientY - y) > 20) return
     event.preventDefault()
     event.stopPropagation()
@@ -650,7 +652,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         {cartNotice}
         {!lines.length && suggestion}
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
-        {lines.map(line => <CartLine key={line.id} line={line} menuItems={menuItems} open={editing === line.id} flag={flag} halved={halved === line.id} full={lines.length >= lineLimit}
+        {lines.map(line => <CartLine key={line.id} line={line} menuItems={menuItems} open={editing === line.id} flag={flag} halved={halved.includes(line.id)} full={lines.length >= lineLimit}
           warning={flags.find(flag => flag.id === line.id && flag.changes === line.changes)?.text} {...actions} />)}
         {!!together?.length && !missingLine && <div role="group" aria-label="Combina com este pedido" className="border-0 border-t-2 border-solid border-ok py-3">
           <span className="font-semibold">Combina com este pedido</span>

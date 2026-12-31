@@ -353,6 +353,45 @@ test("One unit is taken out of three, changed and put back to standard", async (
     [1, { "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1" }, "Bem passado"]])
 })
 
+test("Desfazer never brings back a unit that was already taken apart, and pizzas of two flavours stay on their own", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), phone = info.project.name === "phone"
+  const dialog = page.getByRole("dialog"), more = async () => { if (phone) await tap(button(dialog, "Cardápio")) }
+  await tap(button(page, "Novo pedido"))
+  await tap(button(dialog, "Sanduíches"))
+  await tap(button(dialog, "Adicionar X-duplo"))
+  for (const name of ["Aumentar X-duplo", "Aumentar X-duplo", "Cebola", "Voltar ao padrão"]) await tap(button(dialog, name))
+  await expect(button(dialog, "Desfazer")).toBeVisible()
+  await tap(button(dialog, "Separar 1 X-duplo"))
+  await expect(button(dialog, "Desfazer"), "the item is not what it was").toHaveCount(0)
+  await more()
+  // Two cans, one of them of another flavour.
+  await tap(button(dialog, "Bebidas"))
+  await tap(button(dialog, "Adicionar Lata · Coca"))
+  await tap(button(dialog, "Aumentar Lata"))
+  await tap(button(dialog, "Separar 1 Lata"))
+  await tap(dialog.getByRole("group", { name: "Sabor" }).getByRole("button", { name: "Sprite" }))
+  await more()
+  await tap(button(dialog, "Pizzas"))
+  const flavour = (group: string, name: RegExp) => dialog.getByRole("group", { name: group, exact: true }).getByRole("button", { name })
+  await tap(button(dialog, "Adicionar Pizza Gigante 45cm · Meio a meio"))
+  await more()
+  await tap(button(dialog, "Adicionar Pizza Média 30cm · Meio a meio"))
+  await more()
+  // A whole one is another item, though the first still waits for its flavours.
+  await tap(button(dialog, "Adicionar Pizza Gigante 45cm"))
+  await tap(flavour("Sabor", /^Portuguesa/))
+  for (const name of [/^Pizza Gigante 45cm\s*A partir/, /^Pizza Média 30cm\s*A partir/]) {
+    await tap(dialog.getByRole("button", { name }).first())
+    await tap(flavour("1ª metade", /^Calabresa(?! com)/))
+    await tap(flavour("2ª metade", /^Atum/))
+  }
+  const { lines } = await saved(page, () => tap(button(dialog, "Adicionar à fila")))
+  const halves = { "1ª metade": "Calabresa", "2ª metade": "Atum" }
+  expect(lines.map(l => [l.name, l.quantity])).toEqual([["X-duplo", 2], ["X-duplo", 1], ["Lata", 1], ["Lata", 1], ["Pizza Gigante 45cm", 1], ["Pizza Média 30cm", 1], ["Pizza Gigante 45cm", 1]])
+  expect(lines.slice(2).map(l => l.changes)).toMatchObject([{ Sabor: "Coca" }, { Sabor: "Sprite" }, halves, halves, { "1ª metade": "Portuguesa", "2ª metade": "Portuguesa" }])
+})
+
 test("Hurried taps change nothing by accident and send one order", async ({ page, hasTouch }) => {
   await signIn(page)
   const dialog = page.getByRole("dialog"), tap = (target: Locator) => hasTouch ? target.tap() : target.click()

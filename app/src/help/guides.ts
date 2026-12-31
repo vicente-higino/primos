@@ -36,7 +36,7 @@ const list = [
     "Se um de vários é diferente, abra o item, toque em **Separar 1** e mude só esse.",
     "Errou nas opções? **Voltar ao padrão** deixa o item como no cardápio e mantém o sabor escolhido.",
     "**Desfazer** traz de volta o último item removido ou o que estava antes do padrão.",
-    "No computador, digite o começo do nome e Enter. Com **2x** antes, como 2x coca, entram dois.",
+    "No computador, digite o começo do nome e Enter. Com 2x antes, como 2x coca, entram dois.",
   ], wrong: "Se a busca corrigir uma palavra e sobrar mais de um produto, Enter não adiciona: toque no certo." },
   { id: "new-delivery", title: "Fazer um pedido de entrega", at: ["orders", "delivery"], any: ["orders.create"], words: "telefone endereço taxa", steps: [
     "Em Entregas, toque em **Nova entrega**. Em Pedidos, use **Novo pedido** e, em **Dados**, o tipo **Entrega**.",
