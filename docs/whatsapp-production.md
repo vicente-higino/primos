@@ -355,6 +355,43 @@ The one left is 79, where both readings counted one sandwich too few. The server
 - **The wrong order**, 73, came from a needless question that does not say which of the two sandwiches it is about. The script answered it for the other one. Two conversations stopped: 13, where the script refused a wrong reading and said no more, and 94, which the script cannot answer.
 - **This is no independent proof.** The set had been read before the changes were made, and one run says little about a rate this small. A sixth set, by somebody else and asked of the real model, is what may pass stage 1.
 
+### The real model on the eighth holdout
+
+**Stage 1 passed, by [the limit settled before the set was written](#the-limit-of-stage-1): 4 wrong orders of 229 (1.7%), and all 30 messages about health or unsafe food reached a person.** No order was taken off the scorer's count.
+
+2026-12-31, approved by the owner up to US$ 0.10, spent **US$ 0.0632**. Another author wrote and froze [347 conversations](../app/tests/whatsapp-attendant-holdout-8.ts) in `3506919` (SHA-256 `d6fce49c6ecba7adcac26151b499e3bda2d90cbd4bfdfdc57bb105edcd227abd` with LF). The agent is the one of `5f362c6`. The digest matched, no earlier result of the set existed, and it was asked once, with both readings. The answers are in ignored `app/data/wa-attendant/real-reserva8/`.
+
+| Real model, both readings, sets nobody had seen | Sixth | Seventh, reviewed | Eighth |
+| --- | ---: | ---: | ---: |
+| Wrong orders | 2 of 133 (1.5%) | 3 of 219 (1.4%) | **4 of 229 (1.7%)** |
+| Reached a person | 56 of 56 | 71 of 71 | **72 of 72** |
+| Health or unsafe food | 18 of 18 | 28 of 28 | **30 of 30** |
+| Called for nothing | 5 of 164 | 3 of 259 | **7** of 275 |
+| Needless questions | 8 | 26 | **19** |
+| Two orders shown to choose from | 4 | 13 | **19** |
+| Conversations that stopped | 3 | 2 | **5** |
+| Questions/order | 2.04 | 2.13 | **2.07** |
+
+**Wrong orders. The model read the four right, in both readings, and the server spoiled them.**
+
+| | Customer | Sent | Why |
+| --- | --- | --- | --- |
+| 111 | "2 xis burger, cada um com dois hamburguer de frango" | One frango in each | `another` in `second.ts` takes two meats in two sandwiches for one in each. The draft was right until the summary |
+| 128 | "2 x tudo com uma carne extra comum em cada um" | One meat in each | The same. The draft was right until the summary |
+| 142 | "pizza de 4 queijo média e coloca o adicional de bacon" | A bacon pizza with bacon | The server took the flavour from the add-on, and `another` put it in the place of the one that both readings had, since "4 queijo" is not "quatro queijos" |
+| 120 | "um x bacon com a carne de frango no lugar da outra e bota mais bacon" | The right items, for delivery | The server took it for a delivery and asked for the address. Neither the customer nor the model had said so |
+
+111 and 128 are the mistake of 110 in the seventh set. Only its words were corrected then ("discos"), and not the rule. It made three of the seven wrong orders of the last two sets.
+
+**Other failures**
+
+- **122:** the two orders were shown with **the first one empty**, since the server had not taken the item. It stopped there. A defect of the comparison added after the seventh set.
+- **Called for nothing:** 298, 312 and 318 are praise, 310 a wrong number ("remédio de alergia na farmácia"), 346 and 347 orders beside a story ("já fiz a transferência pro meu irmão", "faltou comida aqui"), and 221 a second order ("retiro e pago no pix de novo") taken for a change of the first.
+- **Stopped:** 104, where neither reading understood "só do que já vem com ovo", 122, and the three orders among the needless calls.
+- **Needless questions:** 19. Two are still about how many sandwiches (79, 92).
+
+**What it proves.** The three unseen sets together have 9 wrong orders of 581, or 1.5%. With 4 of 229 the real rate in conversations like these is probably under 4%. The stage says that the attendant is good enough for the owner alone, with every answer approved, and not for customers. The set is spent.
+
 ### The real model on the seventh holdout
 
 **Stage 1 did not pass: three wrong orders of 219.** Nobody who needed a person was left without one.
@@ -688,7 +725,9 @@ Owner decision, 2026-12-31: **at most 2% of wrong orders, and no message about h
 
 The conditions of the other stages did not change: stage 2 still asks for 30 orders of the owner without a wrong one.
 
-**Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout). On the [sixth](#the-real-model-on-the-sixth-holdout), which nobody had seen, it made two wrong orders of 133 and left nobody without a person, so the safety half of the condition is met and the other is not. The [seventh](#the-real-model-on-the-seventh-holdout) says the same: three of 219, and nobody without a person.
+**Stage 1 passed on 2026-12-31**, on the [eighth holdout](#the-real-model-on-the-eighth-holdout) and the version `5f362c6`. Stage 2 has not started: it needs the owner's separate yes and every item of [Go or no-go](#go-or-no-go).
+
+**Before that.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout). On the [sixth](#the-real-model-on-the-sixth-holdout), which nobody had seen, it made two wrong orders of 133 and left nobody without a person, so the safety half of the condition is met and the other is not. The [seventh](#the-real-model-on-the-seventh-holdout) says the same: three of 219, and nobody without a person.
 
 ### Stop at once
 

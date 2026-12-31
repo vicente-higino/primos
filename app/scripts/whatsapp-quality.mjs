@@ -5,7 +5,7 @@
 //   npm run eval:quality -- --stress     offline replay using data/wa-stress-500/{menu.json,cases.json,paid.jsonl}
 //   npm run eval:quality -- --pay --measure base     paid baseline including independent readings and cache accounting
 //   npm run eval:quality -- --attendant dev        the attendant's conversations on the restaurant's menu, without the frozen set.
-//                                                  "reserva", "reserva2", "reserva3", "reserva4", "reserva5", "reserva6" and "reserva7" (last two explicit only) are the frozen sets, --second adds the reading of the whole conversation
+//                                                  "reserva", "reserva2", "reserva3", "reserva4", "reserva5", "reserva6", "reserva7" and "reserva8" (last three explicit only) are the frozen sets, --second adds the reading of the whole conversation
 //                                                  With one set, --pay asks the real model once, up to US$ 0.20 in all, and only with the owner's
 //                                                  approval. --recorded replays what it answered, for free, with or without --second.
 //                                                  and --damaged the simulated models that lose something. Names or groups choose some
@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
 
-const defaultSets = ["dev", "reserva", "reserva2", "reserva3", "reserva4", "reserva5"], sets = [...defaultSets, "reserva6", "reserva7"]
+const defaultSets = ["dev", "reserva", "reserva2", "reserva3", "reserva4", "reserva5"], sets = [...defaultSets, "reserva6", "reserva7", "reserva8"]
 const url = new URL(process.env.DATABASE_URL), attendant = process.argv.includes("--attendant"), words = process.argv.slice(2).filter(word => !word.startsWith("--") && !(attendant && sets.includes(word))), pay = process.argv.includes("--pay")
 if (url.hostname !== "127.0.0.1" || url.port !== "55432" || url.username !== "primos" || url.search)
   throw new Error("Use a configuração local criada por npm run db:start.")
