@@ -78,6 +78,12 @@ As cópias neste computador continuam. **Gestão → Dados → Proteção dos da
 
 Enquanto ela não voltar, a quebra do computador perde tudo desde o último envio.
 
+## Programar as cópias
+
+Em **Gestão → Dados → Cópias a cada hora**, o padrão **24 horas** cobre o dia inteiro. Para limitar as cópias extras ao turno, toque em **Escolher horário**, indique o início e o fim no horário de São Paulo e toque em **Salvar horário**. Se abrir às 18h30 e fechar à 1h15, haverá uma cópia às 18h30, outra a cada hora e uma última à 1h15. A cópia diária continua mesmo se escolher **Só a diária**. O servidor precisa estar ligado.
+
+Em **Cópia fora deste computador**, configure uma pasta em outro disco ou sincronizada e guarde o caminho em local seguro. Ao alterar a configuração, digite o caminho de novo. Confira o último envio em **Proteção dos dados**. Se usar uma pasta sincronizada, confira também se o arquivo chegou à nuvem.
+
 ## Ensaio, com tudo funcionando
 
 O Primos testa uma cópia por semana sozinho. Uma vez por mês, faça os dois primeiros no servidor. Eles não param o caixa.
@@ -101,7 +107,7 @@ Só siga se o servidor não tem conserto a tempo ou o disco se perdeu.
 5. Em **Gestão → Dados → Importar cópia**, escolha o arquivo e digite a senha.
    - **Senha incorreta ou arquivo danificado**: confira maiúsculas e tente a cópia anterior. Arquivos antigos usam a senha da época.
    - **Esta cópia é de uma versão mais nova**: instale uma versão mais nova do Primos.
-6. Confira a data, o número de pedidos e as contas. Toque em **Substituir os dados** e espere. Se a energia cair no meio, abra o Primos de novo: ele volta ao que estava antes, e você repete este passo.
+6. Confira a data, o número de pedidos e as contas. Marque **Confirmei que só um servidor vai receber pedidos** e toque em **Substituir os dados**. O Primos não detecta se o outro computador está ligado. Se a energia cair no meio, abra o Primos de novo e confira se voltou aos dados anteriores antes de repetir.
 7. Entre com o gerente do restaurante, não com o provisório.
 
 ### Conferir o que voltou
@@ -126,7 +132,7 @@ Só siga se o servidor não tem conserto a tempo ou o disco se perdeu.
 3. **Telas da cozinha.** Em cada uma, entre como gerente e escolha as estações de novo. Toque no botão de som.
 4. **Impressoras.** Refaça o destino das que estão no servidor. Em cada outro computador com impressora, baixe e execute o instalador do agente em **Gestão → Impressoras**.
 5. **Teste** um pedido do caixa à cozinha e ao papel. Cancele-o depois.
-6. **Cópia externa.** Escolha a pasta e a senha e toque em **Salvar e testar cópia**.
+6. **Cópias.** Confira o horário neste computador. Escolha a pasta externa e a senha, toque em **Salvar e testar cópia** e depois em **Testar cópia externa**.
 7. **Atenda.** Só depois volte com a internet, uma coisa por vez. A loja volta fechada e o WhatsApp volta parado, de propósito. A chave do Mercado Pago volta com a cópia: confira as devoluções pendentes antes de abrir a loja.
 8. Peça a um técnico para apagar o servidor antigo ou guardá-lo desligado. Nunca o ligue na rede com o Primos.
 

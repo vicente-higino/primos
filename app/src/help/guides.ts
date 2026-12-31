@@ -459,11 +459,23 @@ const list = [
     "Em Cópia fora deste computador, toque em **Testar cópia externa** e digite a senha que está guardada.",
     "Uma vez por ano, faça também o teste em outro computador, sem ligar à rede do restaurante.",
   ], wrong: "Nunca toque em **Restaurar** no servidor para fazer um teste." },
+  { id: "backup-hours", title: "Programar cópias durante o atendimento", at: ["manager/Dados"], any: ["data.manage"], words: "backup hora frequência horário madrugada automática turno", steps: [
+    "Abra Gestão → Dados no computador do servidor. Em Cópias de segurança, procure **Cópias a cada hora**.",
+    "Para cobrir o dia inteiro, toque em **24 horas**. Para cobrir um turno, toque em **Escolher horário** e preencha Início e Fim no horário de São Paulo. O fim pode ser no dia seguinte.",
+    "Se mudou a programação, toque em **Salvar horário**. A cópia diária continua em qualquer opção.",
+    "Configure **Cópia fora deste computador** e confira o envio em Proteção dos dados.",
+  ], wrong: "Na demonstração, o Primos salva o horário, mas só faz cópias manuais." },
+  { id: "restore-file", title: "Recuperar o restaurante em outro computador", at: ["manager/Dados"], any: ["data.manage"], words: "backup desastre servidor substituir restaurar", steps: [
+    "Mantenha o servidor antigo desligado. Deixe o novo sem rede e sem impressoras. Abra Gestão → Dados.",
+    "Toque em **Importar cópia**, escolha o arquivo .primos mais recente e digite a senha guardada.",
+    "Confira a data, os pedidos e as contas. Confirme que só um servidor vai receber pedidos e toque em **Substituir os dados**.",
+    "Entre com uma conta da cópia. Confira o último pedido e o caixa antes de reconectar as telas. Programe de novo as cópias externas.",
+  ], wrong: "Para testar uma cópia sem trocar os dados do restaurante, use **Testar cópia externa**." },
   { id: "backup", title: "Salvar uma cópia dos dados", at: ["manager/Dados"], words: "backup segurança restaurar pendrive", steps: [
     "No computador do servidor, abra **Gestão → Dados**.",
     "Toque em **Salvar cópia agora**.",
     "Toque em **Baixar** para guardar a cópia em outro lugar.",
-    "Para enviar cópias a um pendrive ou pasta de rede, configure **Cópia fora deste computador**.",
+    "Para enviar cópias a um pendrive ou pasta de rede, configure **Cópia fora deste computador**. Anote o destino em lugar seguro. Para alterá-lo, digite o caminho completo de novo.",
   ], wrong: "**Restaurar** troca os dados atuais pelos da cópia. Só use se tiver certeza. Se a cópia externa falhar, Proteção dos dados diz o motivo e o que fazer." },
 
   // Conta

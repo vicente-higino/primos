@@ -46,6 +46,9 @@ test("every problem with the copies says what to do, and an unknown one never lo
   const base = { latest: ago(0), latestTested: true, attempt: { at: ago(0), problem: null }, seconds: 20, daily: true, dailyFailed: false, overdue: false, outside: null, rehearsal: { at: ago(1), lastSuccess: ago(1), result: "passed" as const } }
   const outside = { sentAt: ago(2), failed: true, late: true, failedAt: ago(0), problem: "missing" as const, testedAt: null }
   assert.deepEqual(backupWarnings(base, now), [])
+  assert.match(backupWarnings({ ...base, hourlyFailed: true }, now)[0].text, /Falha na cópia por hora/)
+  assert.match(backupWarnings({ ...base, hourlyOverdue: true }, now)[0].text, /por hora atrasada/)
+  assert.match(backupWarnings({ ...base, scheduleDamaged: true }, now)[0].next!, /Salve o horário/)
   assert.deepEqual(backupWarnings({ ...base, outside }, now).map(w => [w.severity, w.text, w.next]),
     [["error", "Falha na cópia externa · Desatualizada há 2 dias", "Conecte a unidade ou confira a rede. As cópias locais continuam funcionando."]])
   assert.match(backupWarnings({ ...base, attempt: { at: ago(0), problem: "space" } }, now)[0].next!, /Libere espaço/)

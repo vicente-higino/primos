@@ -5,8 +5,8 @@ import { isAbsolute, join, resolve } from "node:path"
 import { Writable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { z } from "zod"
-import { encryptedMark, type OutsideHealth, type OutsideProblem, type OutsideView, type Rehearsal } from "../src/backups.ts"
-import { BackupError, backupFolder, backupPath, listBackups } from "./backups.ts"
+import { encryptedMark, hourlyKept, type OutsideHealth, type OutsideProblem, type OutsideView, type Rehearsal } from "../src/backups.ts"
+import { BackupError, backupFolder, backupPath, labels, latestCurrent } from "./backups.ts"
 import { dataDirectory } from "./paths.ts"
 import { rehearse } from "./rehearsal.ts"
 import { readSettingsKey } from "./settings.ts"
@@ -108,8 +108,8 @@ async function sameDisk(folder: string) {
 
 export async function outsideView(): Promise<OutsideView | null> {
   const current = config()
-  if (damaged()) return { folder: "", sentAt: null, failed: true, sameDisk: false }
-  return current && { folder: current.folder, sentAt: current.sent?.at ?? null, failed: !!current.failure, sameDisk: await sameDisk(current.folder) }
+  if (damaged()) return { sentAt: null, failed: true, sameDisk: false }
+  return current && { sentAt: current.sent?.at ?? null, failed: !!current.failure, sameDisk: await sameDisk(current.folder) }
 }
 
 /** For the health screen: no folder name, and no disk access that a disconnected drive could hold up. */
@@ -117,7 +117,7 @@ export function outsideStatus(now: number): OutsideHealth | null {
   const current = config()
   if (damaged()) return { sentAt: null, failed: true, late: false, failedAt: null, problem: "damaged", testedAt: null }
   if (!current) return null
-  const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
+  const newest = latestCurrent()
   const waiting = !!newest && !sending && current.sent?.name !== newest.name
   return { sentAt: current.sent?.at ?? null, failed: !!current.failure, late: waiting && now - Date.parse(newest.createdAt) > 3600_000,
     failedAt: current.failure?.at ?? null, problem: current.failure?.problem ?? null, testedAt: current.tested ?? null }
@@ -151,7 +151,9 @@ export function removeOutside() {
 async function prune(folder: string, prefix: string) {
   const own = (await readdir(folder)).filter(name => name.startsWith(prefix))
   const stamp = (name: string) => /\d{8}-\d{6}/.exec(name.slice(prefix.length))?.[0] ?? ""
-  const old = own.filter(name => name.endsWith(".primos")).sort((a, b) => stamp(b).localeCompare(stamp(a))).slice(kept)
+  const files = own.filter(name => name.endsWith(".primos")).sort((a, b) => stamp(b).localeCompare(stamp(a)))
+  const hourly = (name: string) => name.endsWith(`-${labels.hourly}.primos`)
+  const old = [...files.filter(hourly).slice(hourlyKept), ...files.filter(name => !hourly(name)).slice(kept)]
   const results = await Promise.allSettled([...old, ...own.filter(name => name.endsWith(".primos.part"))].map(name => rm(join(folder, name))))
   const stuck = results.find(result => result.status === "rejected")
   if (stuck) throw stuck.reason
@@ -178,7 +180,7 @@ async function whyFailed(error: unknown, folder: string): Promise<OutsideProblem
 /** Sends the newest copy of this database unless it is already there. The file is read back before it counts as sent. */
 export async function sendOutside({ free = freeOutside, written }: { free?: (folder: string) => Promise<number>; /** For tests: after writing and before reading back. */ written?: (part: string) => void } = {}) {
   const current = config()
-  const newest = listBackups().find(copy => copy.kind !== "imported" && copy.kind !== "safety")
+  const newest = latestCurrent()
   if (!current || !newest || sending || current.sent?.name === newest.name) return
   sending = true
   const prefix = `primos-${current.id}-`
@@ -197,7 +199,7 @@ export async function sendOutside({ free = freeOutside, written }: { free?: (fol
     if (latest?.folder === current.folder && latest.key === current.key)
       saveConfig({ ...latest, failure: undefined, sent: { name: newest.name, at: new Date().toISOString() } })
     // The copy arrived. An old one held open, as by the program that syncs the folder, waits for the next time.
-    await prune(current.folder, prefix).catch(error => console.error("Outside copies not pruned:", error instanceof Error ? error.message : error))
+    await prune(current.folder, prefix).catch(error => console.error("Outside copies not pruned:", (error as NodeJS.ErrnoException).code ?? ""))
   } catch (error) {
     const problem = await whyFailed(error, current.folder), latest = config()
     // The message of the system names the folder, so only its code is written.

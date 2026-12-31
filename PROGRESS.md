@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Hourly backups and recovery on another computer
+
+2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados → Cópias a cada hora** offers all day, one daily window including overnight shifts, or daily only. Defaults chosen here are all day on non-demo installations, a check every minute, an extra copy at closing and 24 hourly copies kept separately from the existing history. The daily copy and weekly rehearsal continue. A damaged schedule raises a warning and keeps daily backups.
+
+Hourly copies use the configured encrypted destination and read-back check. The path stays on the server and must be re-entered when editing. A full restore from an imported file requires the operator to confirm a single server. Primos cannot detect a second PC coming online. The first backup after replacement protects the recovered database before sending anything else.
+
+Checked with fictional data. The 28 suites selected by `npm test -- changed` passed, including retries after updating the help expectations, copying the local map bundle into the worktree and a collision on test port 30313. After the additional protection against sending pre-restore data and a layout adjustment, `data`, `recovery`, `crash`, `health`, `live:data` and `live:health` passed. The phone health test needed another port on retry. The replacement was a second server process and database. Chromium used a mouse and emulated touch.
+
+Next on site: verify the external folder and free space, run through closing, then [recover on an isolated second PC](docs/recuperacao.md#recuperação-em-outro-computador). No restaurant data or settings changed.
+
 ## Release 0.9.41
 
 Prepared on 2026-12-30 (owner request) with the drawings of combos below. No migration, and nothing turns itself on.

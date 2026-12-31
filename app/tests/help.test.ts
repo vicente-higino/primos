@@ -63,7 +63,7 @@ test("offers only what the person can do and open", () => {
 test("puts the guides of the place first", () => {
   const list = openGuides(everywhere, all, true), at = (place: string) => guidesAt(list, place).map(g => g.id)
   assert.equal(at("stock/Contagem")[0], "stock-count")
-  assert.deepEqual(at("manager/Dados"), ["rehearsal", "backup"])
+  assert.deepEqual(at("manager/Dados"), ["rehearsal", "backup-hours", "restore-file", "backup"])
   assert.deepEqual(at("manager/Tempos"), ["times"])
   assert.ok(at("manager").includes("add-staff") && at("manager").includes("backup"))
   assert.equal(at("stock/Compras")[0], "stock-receive")
@@ -86,6 +86,8 @@ test("finds by title, other names and steps, ignoring accents", () => {
   assert.equal(first("sangria"), "cash-movement")
   assert.equal(first("inventario"), "stock-count")
   assert.equal(first("pendrive"), "backup")
+  assert.equal(first("cópias a cada hora"), "backup-hours")
+  assert.equal(first("recuperar o restaurante"), "restore-file")
   assert.equal(first("prévia do preço"), "change-price")
   assert.deepEqual(findGuides(list, "xyzxyz"), [])
 })

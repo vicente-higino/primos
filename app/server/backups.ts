@@ -5,7 +5,7 @@ import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { statfs } from "node:fs/promises"
-import type { BackupCopy, BackupDetails, BackupKind, CopyProblem } from "../src/backups.ts"
+import { hourlyKept, type BackupCopy, type BackupDetails, type BackupKind, type CopyProblem } from "../src/backups.ts"
 import { attemptNow, readRecord, record } from "./backupRecord.ts"
 import { dataDirectory } from "./paths.ts"
 
@@ -19,7 +19,7 @@ export class BackupError extends Error {}
 export const backupFolder = join(dataDirectory, "backups")
 const kept = 30
 const uploadLimit = 2_000_000_000
-export const labels = { auto: "auto", imported: "importada", safety: "antes-de-restaurar" } as const
+export const labels = { auto: "auto", hourly: "hora", imported: "importada", safety: "antes-de-restaurar" } as const
 
 export function databaseName() {
   return decodeURIComponent(new URL(process.env.DATABASE_URL ?? "").pathname.slice(1))
@@ -62,6 +62,7 @@ function own(name: string) {
 
 function kindOf(label: string): BackupKind {
   if (label === labels.auto) return "automatic"
+  if (label === labels.hourly) return "hourly"
   if (label === labels.imported) return "imported"
   if (label === labels.safety) return "safety"
   return label.startsWith("before-") ? "update" : "manual"
@@ -75,16 +76,24 @@ export function listBackups(): BackupCopy[] {
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
+/** A safety copy marks a replacement. Nothing from before it represents the current restaurant. */
+export function latestCurrent(copies = listBackups()) {
+  const newest = copies.find(copy => copy.kind !== "imported")
+  return newest?.kind === "safety" ? undefined : newest
+}
+
 export function backupPath(name: string) {
   if (!listBackups().some(copy => copy.name === name)) throw new BackupError("Cópia não encontrada.")
   return join(backupFolder, name)
 }
 
-/** Daily copies and the others are counted apart, so neither pushes the other out. Imported files stay. */
-function prune(automatic: boolean) {
-  const group = listBackups().filter(copy => copy.kind !== "imported" && (copy.kind === "automatic") === automatic)
-  for (const old of group.slice(kept)) rmSync(join(backupFolder, old.name))
-  return Math.min(group.length, kept)
+/** More frequent copies must never shorten the daily or pre-restore history. */
+function prune(label: string) {
+  const pool = (kind: BackupKind) => kind === "hourly" || kind === "automatic" ? kind : "other"
+  const selected = pool(kindOf(label)), limit = selected === "hourly" ? hourlyKept : kept
+  const group = listBackups().filter(copy => copy.kind !== "imported" && pool(copy.kind) === selected)
+  for (const old of group.slice(limit)) rmSync(join(backupFolder, old.name))
+  return Math.min(group.length, limit)
 }
 
 /** Unfinished work of a server that was cut off. Some of it is plain customer data, and nothing would use or remove it later. */
@@ -131,7 +140,7 @@ export async function createBackup(label = "", free = freeSpace) {
     throw new BackupError(problems[problem], { cause: error })
   } finally {
     const attempt = attemptNow(problem)
-    saveCopyRecord({ last: attempt, ...(label === labels.auto ? { daily: attempt } : {}) })
+    saveCopyRecord({ last: attempt, ...(label === labels.auto ? { daily: attempt } : label === labels.hourly ? { hourly: attempt } : {}) })
   }
 }
 
@@ -145,7 +154,7 @@ async function writeBackup(label: string) {
     await verifyArchive(part)
     renameSync(part, file)
   } finally { rmSync(part, { force: true }) }
-  return { name, file, size: statSync(file).size, kept: prune(label === labels.auto) }
+  return { name, file, size: statSync(file).size, kept: prune(label) }
 }
 
 // What Primos migrations create. Anything else, such as a function, did not come from a Primos copy.
