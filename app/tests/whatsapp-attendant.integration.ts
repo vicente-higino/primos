@@ -1,0 +1,44 @@
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import test from "node:test"
+import { publishAreas } from "../server/areas.ts"
+import { db } from "../server/db.ts"
+import { currentMenu, resolveIngredients } from "../server/menu.ts"
+import { menuItems } from "../src/catalog.ts"
+import { audit, isolated } from "./operations.ts"
+import { damages, failed, play, tally, type Damage, type Judged, type Written } from "./whatsapp-attendant.ts"
+import { talks as development } from "./whatsapp-attendant-cases.ts"
+import { talks as holdout } from "./whatsapp-attendant-holdout.ts"
+import { world } from "./whatsapp-live-tools.ts"
+
+/** Nobody changes what a frozen conversation expects. */
+const frozen = "f5fbbc2c61936df8de3e7e62873882dfbe554c1c54df8f85c920936b7af33538"
+
+test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 60_000 }, async t => {
+  t.after(() => db.$disconnect())
+  assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozen, "the holdout changed")
+  const w = await world({ WA_LIVE_PHONES: "todos" })
+  w.state.store = "https://loja.exemplo.invalid"
+  await db.$transaction(async tx => { await tx.menuRevision.create({ data: { version: (await currentMenu(tx)).version + 1, items: await resolveIngredients(tx, menuItems) } }) })
+  await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
+  const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout }
+  const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
+  assert.ok(hows.every(h => damages.includes(h)))
+  const report: Record<string, ReturnType<typeof tally>> = {}, all: (Judged & { how: string })[] = []
+  for (const name of wanted) for (const how of hows) {
+    const waiting = sets[name].map((talk, i) => ({ talk, id: name + "-" + (i + 1) })).filter(({ talk, id }) => !only || only.includes(id) || only.includes(talk[0])), done: Judged[] = []
+    if (!waiting.length) continue
+    await Promise.all(Array.from({ length: 8 }, async () => { for (let next = waiting.shift(); next; next = waiting.shift()) done.push(await play(w, next.talk, next.id, items, how, second)) }))
+    done.sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))
+    report[name + " · " + how] = tally(done)
+    all.push(...done.map(j => ({ ...j, how })))
+    t.diagnostic(name + " · " + how + " " + JSON.stringify(report[name + " · " + how]))
+  }
+  await mkdir("node_modules/.tmp", { recursive: true })
+  await writeFile(process.env.WA_QUALITY_OUT ?? "node_modules/.tmp/whatsapp-attendant.json", JSON.stringify({ report, all }, null, 1))
+  const wrong = all.filter(j => failed(j).length)
+  if (!process.env.WA_ATTENDANT_QUIET) for (const j of wrong) t.diagnostic(`${j.id} ${j.how === "certo" ? "" : "(" + j.how + ") "}${failed(j).join(" · ")}\n` + j.result.turns.map(x => `   > ${x.say}${x.calls ? " (modelo)" : ""}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 240)}`).join("\n"))
+  if (process.env.WA_ATTENDANT_MEASURE) return
+  assert.deepEqual(wrong.map(j => j.id + " " + j.how), [])
+})

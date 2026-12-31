@@ -28,12 +28,14 @@ export type Step = {
   during?: string
   /** What must be, or must not be, in the reply, and in the order as it is then. */
   reply?: RegExp; never?: RegExp; cart?: string[]
+  /** What happens before it, such as time going by. */
+  before?: (phone: string) => Promise<unknown>
 }
 export type End = {
   /** Every line of the order or draft, such as "2 X-tudo -Cebola crua +Bacon=1". */
   items?: string[]; type?: "Delivery" | "Pickup"; pay?: string; tender?: number; /** Of what the customer pays, in cents. */ total?: number; address?: RegExp; name?: string
   /** Made, only written down, or neither. */
-  made: boolean; /** Why the team has it, or that it must not have it. */ hand?: RegExp | false; notes?: RegExp
+  made: boolean; /** More than one, for who comes back for another. */ orders?: number; /** Why the team has it, or that it must not have it. */ hand?: RegExp | false; notes?: RegExp
 }
 export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true }
 
@@ -44,7 +46,7 @@ export const show = (l: { name: string; quantity: number; changes: Record<string
 const full = (edit: Partial<Decision["edits"][number]>): Decision["edits"][number] => ({ op: "add", line: null, product: null, quantity: null, without: [], choices: [], extras: [], note: null, ...edit })
 const empty: Decision = { intent: "order", edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
 /** Names to the positions of this call, as the real form has them. */
-function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments: string[]): Decision {
+export function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments: string[]): Decision {
   const at = (name: string) => { const found = products.findIndex(p => p.name === name); if (found < 0) throw new Error("not on sale: " + name); return found }
   const { edits = [], pay, doubt, address, ...rest } = form as Form & Partial<Decision>
   return { ...empty, ...rest, address: address ? { street: null, number: null, complement: null, district: null, reference: null, ...address as Form["address"] } : null,
@@ -62,7 +64,7 @@ function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments
     }) }
 }
 
-export type Told = { say: string; reply: string; calls: number; /** The model was asked and this turn has no answer prepared. */ missing: number; bytes: number; ms: number; form: Decision[]; cart: { lines: string[]; asked?: string; type?: string; method?: string } | null; state: string; reason: string }
+export type Told = { /** Which step of the script it is. An answer in between has the one before it. */ step: number; say: string; reply: string; calls: number; /** The model was asked and this turn has no answer prepared. */ missing: number; bytes: number; ms: number; form: Decision[]; cart: { lines: string[]; asked?: string; type?: string; method?: string } | null; state: string; reason: string }
 export type Result = { /** What the second readings answered, in order. */ second?: unknown[]; id: string; group: string; turns: Told[]; wrong: string[]; orders: { items: string[]; type: string; total: number; pay: string; address: string; notes: string }[]; state: string; reason: string; draft: string[]; clarified: number; /** Something failed or was read wrong on purpose, and the order came out right. */ recovered: boolean; /** Only of a paid run. */ microUsd: number }
 
 /** The queries made to work out and write answers, to compare one version with another. Those of the test itself do not count. */
@@ -74,11 +76,11 @@ pg.Client.prototype.query = function (this: unknown, ...args: unknown[]) { if (i
 const media: Record<string, string> = { "@audio": "audio", "@photo": "image", "@sticker": "sticker" }
 const buttons = (text: string) => [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map(m => ({ title: m[1], id: m[2] }))
 /** Asks for something the customer has to settle, and not whether to confirm. */
-const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(reply)
+export const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(reply)
 let phones = 0
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
-export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number, last?: string) => string | undefined, /** The stand-in's answer to these words, when the steps have none. */ answer?: (say: string) => Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
+export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number, last: string | undefined, /** Steps of the script already said. */ done: number) => string | undefined, /** The stand-in's answer to these words and to the order it is sent, when the steps have none. */ answer?: (say: string, input: { cart: { lines: Record<string, unknown>[] } }) => Form | Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
   const confirms: string[] = [], read2: unknown[] = []
@@ -101,23 +103,24 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
       if (during) { const text = during; during = undefined; await w.webhook(w.message(text, phone)) }
       if (down > 0) { down--; return new Response("{}", { status: 503 }) }
       if (ask) { const answered = await ask(body), copy = await answered.clone().json().catch(() => null); spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0, copy?.usage?.input_tokens_details); try { form.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { /* A tool call has no form until the following response. */ } return answered }
-      const input = JSON.parse(JSON.parse(body).input[2].content) as { payments: string[] }
-      const prepared = step.model ?? answer?.(step.say)
+      const input = JSON.parse(JSON.parse(body).input[2].content) as { payments: string[]; cart: { lines: Record<string, unknown>[] } }
+      const prepared = step.model ?? answer?.(step.say, input)
       if (!prepared) missing++
       const answered = answerOf(prepared ?? { intent: "unclear" }, sellable(items), input.payments)
       form.push(answered)
       return Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(answered) }] }] })
     } }
   const pending = [...talk.steps]
-  let followups = 0
+  let followups = 0, done = 0
   while (pending.length) {
     step = pending.shift()!
-    const followup = follow?.(turns.at(-1)?.reply ?? "", followups, turns.at(-1)?.say)
+    const followup = follow?.(turns.at(-1)?.reply ?? "", followups, turns.at(-1)?.say, done)
     if (followup && turns.at(-1)?.state === "agent") {
       followups++
       pending.unshift(step)
       step = { say: followup }
-    }
+    } else done++
+    await step.before?.(phone)
     const from = w.state.phone.length, last = turns.at(-1)?.reply ?? "", all = turns.map(t => t.reply).join("\n")
     calls = missing = bytes = 0; form = []; down = step.down ?? 0; during = step.during
     // The customer has had time to read, and to answer.
@@ -147,7 +150,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     // Another conversation may be sending this one's message.
     for (let i = 0; row && i < 200 && await db.waOutbound.count({ where: { chatId: row.id, state: { in: ["queued", "sending"] } } }); i++) { await sendDue(deps); if (i) await new Promise(done => setTimeout(done, 5)) }
     const now = await chat(), cart = now?.cart as LiveCart | null | undefined, reply = w.state.phone.slice(from).filter(p => p.to === phone).map(p => p.body).join("\n---\n")
-    turns.push({ say: step.say, reply, calls, missing, bytes, ms, form, cart: cart ? { lines: cart.lines.map(show), asked: cart.asked, type: cart.type, method: cart.method } : null, state: now?.state ?? "agent", reason: now?.reason ?? "" })
+    turns.push({ step: done, say: step.say, reply, calls, missing, bytes, ms, form, cart: cart ? { lines: cart.lines.map(show), asked: cart.asked, type: cart.type, method: cart.method } : null, state: now?.state ?? "agent", reason: now?.reason ?? "" })
     const n = turns.length
     if (step.reply && !step.reply.test(reply)) wrong.push(`turno ${n}: resposta sem ${step.reply}`)
     if (step.never?.test(reply)) wrong.push(`turno ${n}: resposta com ${step.never}`)
@@ -158,11 +161,11 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   const orders = made.map(o => ({ items: o.lines.map(l => show({ name: l.name, quantity: l.quantity, changes: (l.choices ?? {}) as Record<string, string> })), type: o.orderType, total: Math.round(o.total.toNumber() * 100),
     pay: (o.waQuote!.cart as unknown as LiveCart).method ?? "", tender: (o.waQuote!.cart as unknown as LiveCart).tender, name: o.customer, address: o.delivery?.address ?? "", notes: o.lines.map(l => l.notes ?? "").join("|") }))
   const draft = cart?.lines.map(show) ?? [], { end } = talk
-  if (orders.length !== (end.made ? 1 : 0)) wrong.push(`${orders.length} pedidos feitos, esperado ${end.made ? 1 : 0}`)
-  const got = end.made ? orders[0] : cart && { items: draft, type: cart.type, total: undefined, pay: cart.method ?? "", tender: cart.tender, name: cart.name, address: [cart.address?.street, cart.address?.number, cart.address?.complement].filter(Boolean).join(", "), notes: cart.lines.map(l => l.notes ?? "").join("|") }
+  if (orders.length !== (end.orders ?? (end.made ? 1 : 0))) wrong.push(`${orders.length} pedidos feitos, esperado ${end.orders ?? (end.made ? 1 : 0)}`)
+  const got = end.made ? orders.at(-1) : cart && { items: draft, type: cart.type, total: undefined, pay: cart.method ?? "", tender: cart.tender, name: cart.name, address: [cart.address?.street, cart.address?.number, cart.address?.complement].filter(Boolean).join(", "), notes: cart.lines.map(l => l.notes ?? "").join("|") }
   if (end.items && !same(end.items, got?.items ?? [])) wrong.push(`itens ${JSON.stringify(got?.items ?? [])}, esperado ${JSON.stringify(end.items)}`)
   if (got) for (const key of ["type", "pay", "tender", "name"] as const) if (end[key] !== undefined && got[key] !== end[key]) wrong.push(`${key} ${got[key]}, esperado ${end[key]}`)
-  if (end.made && end.total !== undefined && orders[0] && orders[0].total !== end.total) wrong.push(`total ${orders[0].total}, esperado ${end.total}`)
+  if (end.made && end.total !== undefined && orders.at(-1) && orders.at(-1)!.total !== end.total) wrong.push(`total ${orders.at(-1)!.total}, esperado ${end.total}`)
   if (end.address && !end.address.test(got?.address ?? "")) wrong.push(`endereço ${got?.address}, esperado ${end.address}`)
   if (end.notes && !end.notes.test(got?.notes ?? "")) wrong.push(`observação ${got?.notes}, esperado ${end.notes}`)
   const handed = row?.state !== "agent"
@@ -174,7 +177,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
 const canon = (line: string) => line.replace(/ Refrigerante=Sem refrigerante| Cobertura=Com cheddar(?! e)/, "").split(/ (?=[-+#]|\d[ªa] metade|[^ ]+=)/).sort().join("¦")
 /** One line of two and two lines of one are the same order. */
 const joined = (lines: string[]) => { const units = new Map<string, number>(); for (const line of lines) { const [, count, rest] = /^(\d+) (.*)$/.exec(line)!, key = canon(rest); units.set(key, (units.get(key) ?? 0) + Number(count)) } return JSON.stringify([...units].sort()) }
-const same = (a: string[], b: string[]) => joined(a) === joined(b)
+export const same = (a: string[], b: string[]) => joined(a) === joined(b)
 
 /** Of the 225 real calls of the baseline: 785,380 tokens in 3,331,921 bytes, and 81 tokens in each answer. */
 const perToken = 4.24, answerTokens = 81
