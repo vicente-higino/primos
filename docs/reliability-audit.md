@@ -138,8 +138,8 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 1. **A network printer cannot say that it is out of paper.** The slip shows **Enviado**. It needs a status query for each model, to be tried on the real one.
 2. **The print agent starts only when someone signs in to Windows on that computer.** After a power cut without a sign-in, that printer stays off, and Diagnóstico says so.
 3. **Print agents have no version.** One installed before 0.9.37 may report a paused printer as printed. Run its installer again.
-4. **Without an outside copy, the loss of the computer loses everything.** Dados now warns, but only the owner can choose the folder. It sends once a day: up to a day of orders can be lost.
-5. **A second server cannot be detected.** Turning the old one on after a recovery splits the orders. The guide says so.
+4. **Without an outside copy, the loss of the computer loses everything.** The owner must choose the folder. Hourly copies now go there by default when configured. Check the newest file and, for a synced folder, its remote copy.
+5. **A second server cannot be detected automatically.** Full recovery from an imported file now requires the operator to confirm that only one server will take orders. Keep the old one off.
 6. **A slip in doubt depends on somebody looking.** Whoever follows orders sees it in Pedidos, and a slip that failed too, also with kitchen screens (owner decision, 2026-12-30).
 7. **PostgreSQL's weekly log files** may grow on a computer that is always off at midnight.
 8. **The same loss typed twice within three minutes, when the first got no answer,** counts once.

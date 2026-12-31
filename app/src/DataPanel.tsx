@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react"
 import Button from "@mui/material/Button"
 import Typography from "@mui/material/Typography"
 import { download, request, signInAfterRestore } from "./api"
-import { rehearsalLabels, encryptedMark, exportNames, exportsList, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type OutsideTest, type PartsPreview, type RestorePreview } from "./backups"
+import { rehearsalLabels, encryptedMark, exportNames, exportsList, hourlyKept, importParts, outsidePassword, partNames, type BackupCopy, type BackupKind, type BackupSchedule, type BackupsView, type CustomerImport, type ExportName, type ImportPart, type OutsideTest, type PartsPreview, type RestorePreview } from "./backups"
 import { financialDate, validPeriod } from "./finance"
 import FileButton from "./FileButton"
 import { backupWarnings } from "./health"
@@ -13,7 +13,7 @@ import { ChoiceGroup, Field, FilterButton, FilterGroup, Modal, Loading } from ".
 import UpdatePanel from "./UpdatePanel"
 
 const endpoint = "/api/data"
-const kinds: Record<BackupKind, string> = { automatic: "Automática", manual: "Manual", update: "Antes de atualizar", safety: "Antes de restaurar", imported: "Importada" }
+const kinds: Record<BackupKind, string> = { automatic: "Diária", hourly: "Por hora", manual: "Manual", update: "Antes de atualizar", safety: "Antes de restaurar", imported: "Importada" }
 const periods = [["today", "Hoje"], ["month", "Este mês"], ["year", "12 meses"], ["custom", "Escolher datas"]] as const
 type Period = typeof periods[number][0]
 const when = (date: string) => new Date(date).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -36,7 +36,7 @@ function useAction() {
     } catch (error) { setResult({ ok: false, text: reason(error) }) }
     finally { setBusy(false) }
   }
-  return { busy, run, notice: result && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice> }
+  return { busy, run, failed: result?.ok === false, notice: result && <Notice severity={result.ok ? "success" : "error"}>{result.text}</Notice> }
 }
 
 /** Chooses parts of the copy to import. Each choice shows what it would change here. */
@@ -64,18 +64,20 @@ const scopes = [["all", "Tudo"], ["parts", "Escolher partes"]] as const
 function RestoreDialog({ copy, preview, remote, close, imported }: { remote: boolean; copy: BackupCopy; preview: RestorePreview; close: () => void; imported: (view: BackupsView, parts: ImportPart[]) => void }) {
   const { busy, run, notice } = useAction()
   const [scope, setScope] = useState<typeof scopes[number][0]>("all")
+  const [singleServer, setSingleServer] = useState(false)
+  const fromFile = copy.kind === "imported"
   const [parts, setParts] = useState<PartsPreview>()
   const [chosen, setChosen] = useState<ImportPart[]>([])
   const read = () => run(async () => setParts(await request<PartsPreview>(endpoint + "/parts?" + new URLSearchParams({ name: copy.name }))))
   const restore = () => run(async () => {
-    await request(endpoint + "/restore", { method: "POST", body: JSON.stringify({ name: copy.name }) })
+    await request(endpoint + "/restore", { method: "POST", body: JSON.stringify({ name: copy.name, singleServer }) })
     signInAfterRestore()
   })
   const bring = () => run(async () =>
     imported(await request<BackupsView>(endpoint + "/parts", { method: "POST", body: JSON.stringify({ name: copy.name, parts: chosen }) }), chosen))
   const figures = [["Pedidos", "orders"], ["Clientes", "customers"]] as const
   return <Modal aria-labelledby="restore-data" onCancel={event => { if (busy) event.preventDefault(); else close() }}>
-    <div className={reviewContent}>
+    <div className={`${reviewContent} gap-3!`}>
       <Typography variant="h2" id="restore-data">Restaurar cópia de {when(copy.createdAt)}?</Typography>
       <ChoiceGroup label="Trazer da cópia" options={scopes} value={scope} disabled={busy}
         change={value => { setScope(value); if (value === "parts" && !parts) void read() }} />
@@ -89,6 +91,15 @@ function RestoreDialog({ copy, preview, remote, close, imported }: { remote: boo
         <div><b>Contas na cópia</b><div>{preview.copy.logins.join(", ") || "Nenhuma"}</div></div>
         <div><b>Mantidos deste computador</b><div>Telas registradas, endereços na rede e token da Cloudflare</div></div>
         <Notice severity="warning">Todos os dados atuais serão substituídos. Contas e senhas voltam às da cópia e todos precisam entrar de novo.</Notice>
+        {fromFile && <div>
+          <b>Evite dividir os pedidos entre dois servidores</b>
+          <div className="my-1">Mantenha o servidor antigo desligado. Para um ensaio, deixe este computador fora da rede do restaurante e sem internet.</div>
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 py-2">
+            <input type="checkbox" className="size-6 shrink-0" checked={singleServer} disabled={busy}
+              onChange={event => setSingleServer(event.target.checked)} />
+            Confirmei que só um servidor vai receber pedidos
+          </label>
+        </div>}
         {remote && <Notice severity="warning">Você está fora do restaurante. Confira se a sua conta está na cópia: sem ela, só o computador do servidor abre o Primos de novo.</Notice>}
       </>}
       {scope === "parts" && parts && <PartsChoice preview={parts} chosen={chosen} disabled={busy}
@@ -98,7 +109,7 @@ function RestoreDialog({ copy, preview, remote, close, imported }: { remote: boo
       {busy && <Loading row>{scope === "all" ? "Restaurando. Não feche o Primos." : parts ? "Importando. Não feche o Primos." : "Lendo a cópia…"}</Loading>}
       <div className="flex flex-wrap justify-end gap-3 max-[760px]:[&_button]:flex-1">
         <Button type="button" disabled={busy} onClick={close}>Cancelar</Button>
-        {scope === "all" ? <Button type="button" variant="contained" color="error" disabled={busy} onClick={() => void restore()}>Substituir os dados</Button>
+        {scope === "all" ? <Button type="button" variant="contained" color="error" disabled={busy || (fromFile && !singleServer)} onClick={() => void restore()}>Substituir os dados</Button>
           : parts || busy ? <Button type="button" variant="contained" color="primary" disabled={busy || !chosen.length} onClick={() => void bring()}>Importar</Button>
           : <Button type="button" onClick={() => void read()}>Tentar de novo</Button>}
       </div>
@@ -203,7 +214,6 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
       <Typography variant="h2">Cópia fora deste computador</Typography>
             {outside?.sameDisk && <Notice severity="warning">Esta pasta fica no disco deste computador. Ela só protege os dados se for sincronizada com a nuvem.</Notice>}
       {outside && <div>
-        <div className={managementRow}><span>Pasta</span><b>{outside.folder}</b></div>
         <div className={managementRow}><span>Última cópia enviada</span><b>{outside.sentAt ? when(outside.sentAt) : "Nenhuma"}</b></div>
       </div>}
       {outside && !editing && <>
@@ -212,13 +222,13 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
         <div className={rowActions}>
           <Button type="button" disabled={off} onClick={() => void run(async () => { await post("/send"); return "Cópia enviada e conferida." })}>{busy ? "Aguarde…" : "Enviar agora"}</Button>
           {outside.sentAt && <Button type="button" disabled={off} onClick={() => setTesting(true)}>Testar cópia externa</Button>}
-          <Button type="button" disabled={off} onClick={() => { setFolder(outside.folder); setEditing(true) }}>Alterar</Button>
+          <Button type="button" disabled={off} onClick={() => { setFolder(""); setEditing(true) }}>Alterar</Button>
           <Button type="button" color="error" className="min-[761px]:ml-auto" disabled={off} onClick={() => setRemoving(true)}>Desligar</Button>
         </div>
       </>}
       {(!outside || editing) && <form className={stack} onSubmit={submit} noValidate>
         <Field label="Pasta" value={folder} disabled={off} placeholder="E:\Primos" error={checked && !folder.trim()}
-          hint="Pendrive, pasta de rede ou pasta sincronizada com a nuvem" input={{ maxLength: 240, autoCapitalize: "none", spellCheck: false }}
+          hint={outside ? "Digite o caminho completo. O destino salvo fica oculto." : "Pendrive, pasta de rede ou pasta sincronizada com a nuvem"} input={{ maxLength: 240, autoCapitalize: "none", spellCheck: false }}
           onChange={event => setFolder(event.target.value)} />
         <Field label={outside ? "Nova senha" : "Senha"} type="password" autoComplete="new-password" value={password} disabled={off} error={checked && short}
           hint={checked && short ? `Use pelo menos ${outsidePassword.min} caracteres.` : outside ? "Em branco mantém a atual" : "Sem ela a cópia não abre. Guarde fora deste computador."}
@@ -247,6 +257,47 @@ function Outside({ view, locked, update }: { view: BackupsView; locked: boolean;
       </div>
     </Modal>}
   </section>
+}
+
+const frequencies = [["hourly", "24 horas"], ["window", "Escolher horário"], ["daily", "Só a diária"]] as const
+function Schedule({ view, locked, update }: { view: BackupsView; locked: boolean; update: (view: BackupsView) => void }) {
+  const { schedule } = view
+  const { busy, run, notice, failed } = useAction()
+  const [mode, setMode] = useState(schedule.mode)
+  const [start, setStart] = useState(schedule.mode === "window" ? schedule.start : "18:00")
+  const [end, setEnd] = useState(schedule.mode === "window" ? schedule.end : "23:00")
+  const off = locked || busy
+  const invalid = mode === "window" && (!start || !end || start === end)
+  const changed = mode !== schedule.mode || (schedule.mode === "window" && (start !== schedule.start || end !== schedule.end))
+  const damaged = view.health !== "unavailable" && view.health.scheduleDamaged
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (off || invalid || (!changed && !damaged)) return
+    const body: BackupSchedule = mode === "window" ? { mode, start, end } : { mode }
+    void run(async () => {
+      const next = await request<BackupsView>(endpoint + "/backup/schedule", { method: "POST", body: JSON.stringify(body) })
+      update(next)
+      return "Horário salvo."
+    })
+  }
+  return <form className={stack} onSubmit={submit}>
+    <ChoiceGroup label="Cópias a cada hora" options={frequencies} value={mode} change={setMode} disabled={off} />
+    {mode === "window" && <>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Início" type="time" required value={start} disabled={off} onChange={event => setStart(event.target.value)} />
+        <Field label="Fim" type="time" required value={end} disabled={off} onChange={event => setEnd(event.target.value)} />
+      </div>
+      {invalid ? <Notice severity="error">Informe horários diferentes para início e fim.</Notice>
+        : <small>Horário de São Paulo. A última cópia sai às {end}{end < start ? " do dia seguinte" : ""}.</small>}
+    </>}
+    <small>A cópia diária continua. O Primos guarda as 30 diárias e as {hourlyKept} por hora mais recentes neste computador.
+      {mode !== "daily" && (view.outside ? " As novas cópias também vão para a pasta externa." : " Configure uma pasta externa para proteger os dados se este computador quebrar.")}</small>
+    {!view.daily && <small>Na demonstração, o horário fica salvo, mas as cópias automáticas ficam desligadas.</small>}
+    {(!changed || failed) && notice}
+    {(changed || damaged || busy) && <div className={rowActions}>
+      <Button type="submit" variant="contained" disabled={off || invalid}>{busy ? "Salvando…" : "Salvar horário"}</Button>
+    </div>}
+  </form>
 }
 
 function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; update: (view: BackupsView) => void }) {
@@ -304,8 +355,9 @@ function Copies({ view, locked, update }: { view: BackupsView; locked: boolean; 
         </div>
         <small>Não testa a senha nem o arquivo da cópia externa. Para isso, use Testar cópia externa.</small>
       </div>
+      <Schedule view={view} locked={off} update={update} />
       <div>
-        <div className={managementRow}><span>Cópia automática</span><b>{view.daily ? "Todos os dias" : "Desligada na demonstração"}</b></div>
+        <b>Cópias salvas</b>
         {!view.copies.length && <div className={managementRow} role="status">Nenhuma cópia salva.</div>}
         {view.copies.slice(0, all ? undefined : shown).map(copy => <div key={copy.name} className={managementRow}>
           <div><b>{when(copy.createdAt)}</b><small>{kinds[copy.kind]} · {size(copy.size)}</small></div>

@@ -17,6 +17,7 @@ One table for each kind of equipment, for the checks that the [reliability audit
 | S5 | Copy | Any time | **Gestão → Dados → Salvar e testar cópia** | **Concluído com sucesso**. Note the seconds shown | Follow the text in Proteção dos dados | | |
 | S6 | Copy outside | The real drive or folder and its password | Choose the folder and password. Then **Testar cópia externa**, typing the password from paper | Sent, then opened and equal | Follow the text. Windows' account `NT SERVICE\Primos` needs write access | | |
 | S7 | Drive away | S6 done | Unplug the drive, **Salvar cópia agora**, plug it back, **Enviar agora** | A failure that asks to connect the drive, then it is gone. No new folder appears on another disk | Turn the outside copy off and choose the folder again | | |
+| S8 | Automatic copies | S6 done, free space for 24 extra files on both disks | In Dados, choose the shift in **Cópias a cada hora**. Check again after closing | The hourly files and the closing copy are on both disks. Test the last one with **Testar cópia externa** | Check Proteção dos dados, the schedule and the server clock | | |
 
 ### Second computer
 

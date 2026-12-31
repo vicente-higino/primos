@@ -5,12 +5,13 @@ import type { ReadableStream } from "node:stream/web"
 import { z } from "zod"
 import { exportNames, exportsList, outsidePassword, partNames, type BackupsView } from "../../src/backups.ts"
 import { financialDate, validPeriod } from "../../src/finance.ts"
-import { backupPath, createBackup, importBackup, listBackups } from "../backups.ts"
+import { backupPath, createBackup, importBackup, latestCurrent, listBackups } from "../backups.ts"
 import { db } from "../db.ts"
 import { exportCsv, importCustomers } from "../exports.ts"
 import { refuseWhileCounting } from "../cash.ts"
 import { isEncrypted, outsideView, removeOutside, sendOutside, setOutside, testOutside, unlockUpload } from "../outside.ts"
 import { backupHealth } from "../backupHealth.ts"
+import { readSchedule, saveSchedule, scheduleInput } from "../backupSchedule.ts"
 import { rehearse, rehearsalStatus } from "../rehearsal.ts"
 import { dailyFailed, exclusive, previewRestore, restoreBackup, type Workers } from "../restore.ts"
 import { importFrom, previewParts } from "../partial.ts"
@@ -24,6 +25,7 @@ function localOperator(c: RequestContext) {
   return { actor, deviceId }
 }
 const copyName = z.strictObject({ name: z.string().min(1).max(200) })
+const restoreInput = copyName.extend({ singleServer: z.boolean().optional() })
 const partsInput = z.strictObject({ name: copyName.shape.name, parts: z.array(z.enum(partNames)).min(1).max(partNames.length) })
 const exportInput = z.strictObject({ name: z.enum(exportNames), from: z.iso.date(), to: z.iso.date() })
   .refine(({ name, from, to }) => !exportsList[name].period || validPeriod(from, to, financialDate(Date.now())))
@@ -36,7 +38,8 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   const audit = (by: { actor: string; deviceId: string }, action: string, target: string, detail = "") =>
     db.managementEvent.create({ data: { ...by, action, target, detail } })
   const view = async (c: RequestContext): Promise<BackupsView> =>
-    ({ health: backupHealth(Date.now(), demo), local: trusted(c), remote: !!outside(c), copies: listBackups(), rehearsal: rehearsalStatus(), daily: !demo, dailyFailed: dailyFailed(), outside: await outsideView() })
+    ({ health: backupHealth(Date.now(), demo), local: trusted(c), remote: !!outside(c), copies: listBackups(), rehearsal: rehearsalStatus(), daily: !demo,
+      schedule: readSchedule().schedule, dailyFailed: dailyFailed(), outside: await outsideView() })
 
   app.get("/api/data", async c => {
     operator(c, "data.manage", true)
@@ -57,6 +60,16 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
     startUpdate(version)
     await audit(by, "Atualização iniciada", version)
     return c.json(updateView(true))
+  })
+  app.post("/api/data/backup/schedule", async c => {
+    const by = localOperator(c)
+    const schedule = parse(scheduleInput, await readJson(c), "Escolha a frequência e informe horários diferentes para início e fim.")
+    await exclusive(async () => {
+      saveSchedule(schedule)
+      await audit(by, "Horário das cópias alterado", schedule.mode === "window" ? `Das ${schedule.start} às ${schedule.end}`
+        : schedule.mode === "hourly" ? "A cada hora" : "Só diária")
+    })
+    return c.json(await view(c))
   })
   app.post("/api/data/backup", async c => {
     const by = localOperator(c)
@@ -82,13 +95,14 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
     const by = localOperator(c)
     const { folder, password } = parse(outsideInput, await readJson(c), `Use uma senha de ${outsidePassword.min} a ${outsidePassword.max} caracteres.`)
     await setOutside(folder, password)
-    await audit(by, "Cópia externa configurada", folder, password ? "Senha nova" : "")
-    if (!listBackups().some(copy => copy.kind !== "imported" && copy.kind !== "safety")) await exclusive(() => createBackup())
+    await audit(by, "Cópia externa configurada", "", password ? "Senha nova" : "")
+    if (!latestCurrent()) await exclusive(() => createBackup())
     await sendOutside().catch(() => {})
     return c.json(await view(c))
   })
   app.post("/api/data/outside/send", async c => {
     localOperator(c)
+    if (!latestCurrent()) await exclusive(() => createBackup())
     await sendOutside()
     return c.json(await view(c))
   })
@@ -136,8 +150,8 @@ export function registerData(app: Api, demo: boolean, workers: Workers) {
   })
   app.post("/api/data/restore", async c => {
     const by = localOperator(c)
-    const { name } = parse(copyName, await readJson(c))
-    await exclusive(() => restoreBackup(name, by, demo, workers))
+    const { name, singleServer } = parse(restoreInput, await readJson(c))
+    await exclusive(() => restoreBackup(name, by, demo, workers, singleServer))
     return c.json({ ok: true })
   })
   app.get("/api/data/parts", async c => {

@@ -68,8 +68,11 @@ export function backupWarnings(backups: BackupHealth | "unavailable", now: numbe
   // Weekly, with some days for a computer that was off.
   else if (backups.daily && test?.lastSuccess && days(test.lastSuccess, now) > 10) list.push({ severity: "warning", text: `Recuperação sem teste há ${days(test.lastSuccess, now)} dias`, next: "Toque em Salvar e testar cópia." })
   const save = attempt?.problem === "space" ? "Libere espaço no disco e toque em Salvar cópia agora." : "Toque em Salvar cópia agora."
+  if (backups.scheduleDamaged) list.push({ severity: "error", text: "Horário das cópias ilegível", next: "Só a cópia diária foi mantida. Salve o horário de novo em Dados." })
   if (backups.dailyFailed) list.push({ severity: "error", text: "Falha na cópia diária", next: save })
   else if (backups.overdue) list.push({ severity: "error", text: "Cópia diária atrasada", next: save })
+  else if (backups.hourlyFailed) list.push({ severity: "error", text: "Falha na cópia por hora", next: save })
+  else if (backups.hourlyOverdue) list.push({ severity: "error", text: "Cópia por hora atrasada", next: save })
   else if (attempt?.problem) list.push({ severity: "error", text: "A última cópia local falhou", next: save })
   const age = outside?.sentAt ? days(outside.sentAt, now) : 0
   if (outside?.failed) list.push({ severity: "error", text: "Falha na cópia externa" + (age > 0 ? ` · Desatualizada há ${age} ${age === 1 ? "dia" : "dias"}` : ""), next: outsideSteps[outside.problem ?? "failed"] })

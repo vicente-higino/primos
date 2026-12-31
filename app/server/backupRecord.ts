@@ -9,8 +9,9 @@ import type { CopyProblem } from "../src/backups.ts"
  */
 const attempt = z.object({ at: z.iso.datetime(), problem: z.enum(["space", "tools", "failed"]).nullable() })
 const shape = z.object({
-  /** Any local copy, and the daily one. */
+  /** Any local copy, and the two automatic schedules. */
   last: attempt.optional().catch(undefined), daily: attempt.optional().catch(undefined),
+  hourly: attempt.optional().catch(undefined),
   /** The copy of the last rehearsal that passed, and how long it took. */
   tested: z.object({ name: z.string(), seconds: z.number() }).optional().catch(undefined),
 })

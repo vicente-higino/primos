@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import { existsSync, mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { MiddlewareHandler } from "hono"
-import { financialDate } from "../src/finance.ts"
+import { dueBackup, readSchedule } from "./backupSchedule.ts"
 import type { RestorePreview } from "../src/backups.ts"
 import { connectionSettings } from "../src/settings.ts"
 import { BackupError, backupFolder, backupPath, clearInterrupted, copyRecord, createBackup, inspectBackup, keyBeside, labels, listBackups, tool, type Inspection } from "./backups.ts"
@@ -198,8 +198,10 @@ export type Workers = { start: () => void; stop: () => void }
  * only in the copy do not come back. This computer's address and integration keys stay too. Every employee signs
  * in again, with the accounts of the copy.
  */
-export async function restoreBackup(name: string, by: { actor: string; deviceId: string }, demo: boolean, workers: Workers) {
+export async function restoreBackup(name: string, by: { actor: string; deviceId: string }, demo: boolean, workers: Workers, singleServer = false) {
   const file = backupPath(name)
+  const imported = name.endsWith(`-${labels.imported}.dump`)
+  if (imported && !singleServer) throw new BackupError("Confirme que nenhum outro servidor vai receber pedidos deste restaurante.")
   const copy = await inspectBackup(file)
   checkCompatible(copy, demo)
   restoring = true
@@ -228,7 +230,8 @@ export async function restoreBackup(name: string, by: { actor: string; deviceId:
         await keepWithdrawals(tx, refusals, by)
         await keepClosed(tx, closed)
         await keepRefusals(tx, silent)
-        await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name, detail: "Cópia anterior: " + safety.name } })
+        await tx.managementEvent.create({ data: { ...by, action: "Dados restaurados", target: name,
+          detail: "Cópia anterior: " + safety.name + (imported ? ". Servidor único confirmado pela equipe." : "") } })
         await tx.$executeRawUnsafe(comment(usual))
       })
       await ensureMenu()
@@ -257,19 +260,30 @@ let timer: NodeJS.Timeout | undefined
 /** Kept on disk: a restart does not make a failed copy good. */
 export const dailyFailed = () => !!copyRecord().daily?.problem
 
-/** One copy per São Paulo day, taken the first time the server is seen running that day. */
+/** The first copy of each São Paulo day takes precedence, including at midnight during service. */
 export async function dailyBackup(now = Date.now()) {
-  if (working) return
-  const latest = listBackups().find(copy => copy.kind === "automatic")
-  if (latest && financialDate(Date.parse(latest.createdAt)) === financialDate(now)) return
+  if (working || restoring) return
+  const label = dueBackup(listBackups(), readSchedule().schedule, now)
+  if (!label) return
   try {
     await exclusive(async () => {
-      const copy = await createBackup(labels.auto)
-      if (rehearsalDue(now)) await rehearse(copy.file)
+      const copy = await createBackup(label)
+      if (label === labels.auto && rehearsalDue(now)) await rehearse(copy.file)
     })
+    return true
   } catch (error) {
-    console.error("Daily backup failed:", error instanceof Error ? error.message : error)
+    console.error("Automatic backup failed:", error instanceof Error ? error.message : error)
   }
+}
+
+/** Check local slots every minute, but don't probe a disconnected drive every minute. */
+let retryAt = 0
+export async function checkBackups() {
+  if (working || restoring) return
+  const saved = await dailyBackup()
+  if (!saved && Date.now() < retryAt) return
+  retryAt = Date.now() + 30 * 60_000
+  await sendOutside()
 }
 
 export function startBackups() {
@@ -277,8 +291,5 @@ export function startBackups() {
   if (timer || process.env.PRIMOS_TEST === "1") return
   clearInterrupted()
   void exclusive(clearRehearsals).catch(() => console.error("Rehearsal cleanup failed."))
-  // A disconnected drive gets the newest copy at the first check after it returns.
-  const check = () => void dailyBackup().then(() => sendOutside()).catch(() => {})
-  setTimeout(check, 60_000).unref()
-  timer = setInterval(check, 30 * 60_000).unref()
+  timer = setInterval(() => void checkBackups().catch(() => {}), 60_000).unref()
 }

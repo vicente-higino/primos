@@ -89,6 +89,8 @@ test("another computer takes over from the encrypted copy alone, with every orde
       assert.equal((await computer.call("POST", "setup", {}, { login: "novo", secret: "senha provisória" })).status, 201)
       const entered = (await computer.call<{ token: string; deviceToken: string }>("POST", "session", {}, { login: "novo", secret: "senha provisória" })).data
       const headers = { authorization: "Bearer " + entered.deviceToken, "x-staff-session": entered.token }
+      // A previous backup on this PC has only the temporary manager. It must never be sent as the recovered restaurant.
+      assert.equal((await computer.call("POST", "data/backup", headers, {})).status, 200)
       const send = (secret?: string) => computer.call<{ name: string }>("POST", "data/backup/import", { ...headers, ...(secret ? { "x-copy-password": encodeURIComponent(secret) } : {}) }, bytes)
       assert.match((await send()).error!, /senha/)
       assert.match((await send("outra senha qualquer")).error!, /Senha incorreta ou arquivo danificado/)
@@ -96,7 +98,10 @@ test("another computer takes over from the encrypted copy alone, with every orde
       assert.equal(imported.status, 200, imported.error)
       const preview = await computer.call<{ copy: { orders: number; logins: string[] }; current: { orders: number } }>("GET", "data/restore?" + new URLSearchParams({ name: imported.data.name }), headers)
       assert.deepEqual([preview.data.copy.orders, preview.data.current.orders], [await db.order.count(), 0])
-      const restored = await computer.call("POST", "data/restore", headers, { name: imported.data.name })
+      const refused = await computer.call("POST", "data/restore", headers, { name: imported.data.name })
+      assert.equal(refused.status, 409)
+      assert.match(refused.error!, /outro servidor/)
+      const restored = await computer.call("POST", "data/restore", headers, { name: imported.data.name, singleServer: true })
       assert.equal(restored.status, 200, restored.error)
       t.diagnostic(`From an empty Primos to the restored data: ${((performance.now() - began) / 1000).toFixed(1)} s`)
       // The temporary account is gone with the empty database, and the screen stays registered.
@@ -113,6 +118,17 @@ test("another computer takes over from the encrypted copy alone, with every orde
 
     const back = (await computer.call<{ token: string; deviceToken: string }>("POST", "session", {}, { login: "gerente", secret: c.secret })).data
     const staff = { authorization: "Bearer " + back.deviceToken, "x-staff-session": back.token }
+    await t.test("setting up external copies again protects the recovered data", async () => {
+      const destination = join(other, "nova-pasta")
+      const saved = await computer.call<{ outside: { sentAt: string }; copies: { name: string; kind: string }[] }>("POST", "data/outside", staff, { folder: destination, password })
+      assert.equal(saved.status, 200, saved.error)
+      assert.ok(saved.data.outside.sentAt)
+      const [sent] = readdirSync(destination)
+      const name = saved.data.copies.find(copy => sent.endsWith(copy.name.replace(".dump", ".primos")))!.name
+      const preview = await computer.call<{ copy: { orders: number; logins: string[] } }>("GET", "data/restore?" + new URLSearchParams({ name }), staff)
+      assert.equal(preview.data.copy.orders, await db.order.count())
+      assert.ok(preview.data.copy.logins.includes("gerente") && !preview.data.copy.logins.includes("novo"))
+    })
     await t.test("reports, prices and balances say the same as on the lost computer", async () => {
       assert.deepEqual(await reports(path => computer.call("GET", path, staff)), before)
       const totals = await ask(`SELECT id, total::text FROM "Order" WHERE id IN ('${old.id}', '${sold.id}') ORDER BY id`)

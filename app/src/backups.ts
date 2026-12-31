@@ -1,4 +1,6 @@
-export type BackupKind = "automatic" | "manual" | "update" | "safety" | "imported"
+export type BackupKind = "automatic" | "hourly" | "manual" | "update" | "safety" | "imported"
+export type BackupSchedule = { mode: "daily" } | { mode: "hourly" } | { mode: "window"; start: string; end: string }
+export const hourlyKept = 24
 export type BackupCopy = { name: string; kind: BackupKind; createdAt: string; size: number }
 export type Rehearsal = { at: string | null; lastSuccess: string | null; result: "running" | "passed" | "failed" | "space" | "cleanup" }
 export const rehearsalLabels = {
@@ -18,13 +20,14 @@ export type BackupsView = {
   copies: BackupCopy[]
   /** Demo databases have no daily copy. */
   daily: boolean
+  schedule: BackupSchedule
   dailyFailed: boolean
   /** Opened through the managers' address. */
   remote: boolean
   outside: OutsideView | null
 }
 /** Encrypted copies in a folder outside this computer. */
-export type OutsideView = { folder: string; sentAt: string | null; failed: boolean; sameDisk: boolean }
+export type OutsideView = { sentAt: string | null; failed: boolean; sameDisk: boolean }
 /** What the owner has to know about the copies. No file names, folders or customer data. */
 export type BackupHealth = {
   rehearsal?: Rehearsal
@@ -33,6 +36,9 @@ export type BackupHealth = {
   /** Last try of any local copy. Null: none since this was first recorded. */
   attempt: { at: string; problem: CopyProblem | null } | null
   daily: boolean; dailyFailed: boolean; overdue: boolean
+  hourlyFailed?: boolean
+  hourlyOverdue?: boolean
+  scheduleDamaged?: boolean
   /** Duration of the last rehearsal that passed. */
   seconds: number | null
   outside: OutsideHealth | null

@@ -88,6 +88,8 @@ function Stored({ data: { backups, disk, update }, version, open }: { data: NonN
       <Row title="Cópia diária" detail={backups.latest ? "Última cópia local em " + when(backups.latest) : "Nenhuma cópia local"}
         state={!backups.daily ? "Desligada na demonstração" : backups.dailyFailed ? "Falhou" : backups.overdue ? "Atrasada" : "Em dia"}
         tone={!backups.daily ? "text-muted" : backups.dailyFailed || backups.overdue ? "text-danger" : "text-ok"} />
+      {(backups.hourlyFailed || backups.hourlyOverdue || backups.scheduleDamaged) &&
+        <Row title="Cópia por hora" state={backups.scheduleDamaged ? "Horário ilegível" : backups.hourlyFailed ? "Falhou" : "Atrasada"} tone="text-danger" />}
       <Row title="Ensaio de restauração" state={backups.rehearsal ? rehearsalLabels[backups.rehearsal.result] : "Ainda não realizado"}
         detail={backups.rehearsal?.lastSuccess && "Último sucesso em " + when(backups.rehearsal.lastSuccess) + (backups.latestTested ? " · Cópia mais recente" : "")}
         tone={!backups.rehearsal || backups.rehearsal.result === "running" ? "text-muted" : backups.rehearsal.result === "passed" ? "text-ok" : "text-danger"} />
