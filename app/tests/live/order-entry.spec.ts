@@ -90,11 +90,10 @@ test("Common orders take few taps", async ({ page, hasTouch }, info) => {
   })
 
   await test.step("a half-and-half pizza", async () => {
-    const { lines } = await order(8, async ({ tap }) => {
-      const pizza = button(dialog, "Adicionar Pizza Gigante 45cm")
+    const { lines } = await order(7, async ({ tap }) => {
+      const pizza = button(dialog, "Adicionar Pizza Gigante 45cm · Meio a meio")
       if (!await pizza.isVisible()) await tap(button(dialog, "Pizzas"))
       await tap(pizza)
-      await tap(button(dialog, "Meio a meio"))
       await tap(dialog.getByRole("group", { name: "1ª metade" }).getByRole("button", { name: /^Calabresa(?! com)/ }))
       await page.screenshot({ path: info.outputPath("flavours.png") })
       await tap(dialog.getByRole("group", { name: "2ª metade" }).getByRole("button", { name: /^Portuguesa/ }))
@@ -275,6 +274,163 @@ test("A linked customer's order can be repeated from Histórico with today's pro
   await tap(button(dialog, "Dados"))
   await expect(button(dialog, "Trocar cliente")).toBeVisible()
   await expect(dialog.getByLabel("Nome ou identificação")).toHaveValue(before.customer)
+})
+
+test("A can is added with its flavour in one tap, each flavour on its own line", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page), phone = info.project.name === "phone", can = await product(page, headers, "Lata")
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  // One flavour ran out on this screen.
+  await page.route("**/api/menu", async route => {
+    if (route.request().method() !== "GET") return route.continue()
+    const menu = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...menu, items: menu.items.map((item: MenuItem) => item.name !== "Lata" ? item
+      : { ...item, groups: item.groups.map(g => ({ ...g, options: g.options.map(o => o.label === "Pepsi" ? { ...o, stockOut: true } : o) })) }) } })
+  })
+  await page.reload()
+  const dialog = page.getByRole("dialog")
+  await tap(button(page, "Novo pedido"))
+  await tap(button(dialog, "Bebidas"))
+  await expect(button(dialog, "Adicionar Lata · Pepsi")).toBeDisabled()
+  for (const size of [{ width: 740, height: 360 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 320, height: 568 }, { width: 375, height: 720 }]) {
+    await page.setViewportSize(size)
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    expect(await dialog.getByRole("button").evaluateAll(all => all.map(b => ({ name: b.getAttribute("aria-label") ?? b.textContent, box: b.getBoundingClientRect() }))
+      .filter(({ box }) => box.width && (box.width < 48 || box.height < 48)).map(({ name }) => name))).toEqual([])
+    await page.screenshot({ path: info.outputPath(`drinks-${size.width}x${size.height}.png`), animations: "disabled" })
+  }
+  if (!phone) await page.setViewportSize({ width: 1280, height: 800 })
+  const more = async () => { if (phone) await tap(button(dialog, "Cardápio")) }
+  await tap(button(dialog, "Adicionar Lata · Coca"))
+  await more()
+  // Products keep their places while the order grows.
+  const place = await button(dialog, "Adicionar Lata · Sprite").boundingBox()
+  await tap(button(dialog, "Adicionar mais um Lata · Coca"))
+  await more()
+  expect(await button(dialog, "Adicionar Lata · Sprite").boundingBox()).toEqual(place)
+  await tap(button(dialog, "Adicionar Lata · Sprite"))
+  // The channel's own price, on the card and in the order.
+  await tap(button(dialog, "Dados"))
+  await tap(button(dialog, "iFood"))
+  await tap(button(dialog, "Pedido (3)"))
+  const order = await saved(page, () => tap(button(dialog, "Adicionar à fila")))
+  expect(order.lines.map(({ name, quantity, changes }) => [name, quantity, changes])).toEqual([["Lata", 2, { Sabor: "Coca" }], ["Lata", 1, { Sabor: "Sprite" }]])
+  expect(order.total).toBe(3 * (can.prices.iFood ?? can.base))
+})
+
+test("One unit is taken out of three, changed and put back to standard", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const dialog = page.getByRole("dialog"), line = (nth: number) => dialog.getByRole("button", { name: /^X-duplo\s*R\$/ }).nth(nth)
+  await tap(button(page, "Novo pedido"))
+  await tap(button(dialog, "Adicionar X-duplo"))
+  await expect(button(dialog, "Separar 1 X-duplo"), "nothing to take apart").toHaveCount(0)
+  await expect(button(dialog, "Voltar ao padrão"), "nothing changed").toHaveCount(0)
+  const onion = button(dialog, "Cebola"), below = async () => (await onion.boundingBox())!.y - (await button(dialog, "Aumentar X-duplo").boundingBox())!.y, before = await below()
+  await tap(button(dialog, "Aumentar X-duplo"))
+  await tap(button(dialog, "Aumentar X-duplo"))
+  expect(await below(), "the shortcuts appear without moving the options").toBe(before)
+  await tap(button(dialog, "Separar 1 X-duplo"))
+  await expect(line(0)).toHaveAttribute("aria-expanded", "false")
+  await tap(onion)
+  await tap(button(dialog, "Mais 1 · Bacon"))
+  await dialog.getByLabel("Observação · X-duplo").fill("Bem passado")
+  await page.screenshot({ path: info.outputPath("split.png"), animations: "disabled" })
+  await tap(button(dialog, "Voltar ao padrão"))
+  await expect(onion).toHaveAttribute("aria-pressed", "false")
+  await expect(dialog.getByLabel("Observação · X-duplo")).toHaveValue("")
+  await expect(dialog.getByText("X-duplo voltou ao padrão")).toBeVisible()
+  // A slip of the finger costs one tap.
+  await tap(button(dialog, "Desfazer"))
+  await expect(onion).toHaveAttribute("aria-pressed", "true")
+  await expect(dialog.getByLabel("Observação · X-duplo")).toHaveValue("Bem passado")
+  await expect(dialog.getByText("X-duplo voltou ao padrão")).toHaveCount(0)
+  // The same for an item removed whole.
+  await tap(button(dialog, "Remover X-duplo").nth(1))
+  await expect(dialog.getByText("X-duplo removido")).toBeVisible()
+  await tap(button(dialog, "Desfazer"))
+  const { lines } = await saved(page, () => tap(button(dialog, "Adicionar à fila")))
+  expect(lines.map(({ quantity, changes, notes }) => [quantity, changes, notes])).toEqual([[2, { "#carne-hamburguer": "2" }, undefined],
+    [1, { "#carne-hamburguer": "2", "-Cebola": "remove", "+Bacon": "1" }, "Bem passado"]])
+})
+
+test("Hurried taps change nothing by accident and send one order", async ({ page, hasTouch }) => {
+  await signIn(page)
+  const dialog = page.getByRole("dialog"), tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  await tap(button(page, "Novo pedido"))
+  await button(dialog, "Adicionar X-tudo").scrollIntoViewIfNeeded()
+  const box = (await button(dialog, "Adicionar X-tudo").boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2
+  if (hasTouch) { await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y) } else await page.mouse.dblclick(x, y)
+  const posts: string[] = []
+  page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/api/orders")) posts.push(request.url()) })
+  // Behind a phone's menu is the order: the second tap must not reach what appeared there. Beside it, it is one more.
+  const order = await saved(page, () => button(dialog, "Adicionar à fila").evaluate((element: HTMLElement) => { element.click(); element.click(); element.click() }))
+  expect(order.lines.map(({ name, quantity, changes }) => [name, quantity, changes])).toEqual([["X-tudo", hasTouch ? 1 : 2, { "#carne-hamburguer": "1" }]])
+  await expect(dialog).toHaveCount(0)
+  expect(posts).toHaveLength(1)
+})
+
+test("People who share a phone say who they are before any order is offered, and the usual one is there", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page), number = info.project.name === "phone" ? "21977773002" : "21977773001"
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const first = await returning(page, headers, number, "Eva Fictícia " + info.project.name)
+  const other = await page.request.post("/api/customers", { headers, data: { action: "save", profile: { shared: true, name: "Davi Fictício " + info.project.name, phone: number, addresses: [] } } })
+  expect(other.ok(), await other.text()).toBe(true)
+  // The burger again, then two other orders on top of it.
+  const again = async (changes: Record<string, string>) => {
+    const burger = await product(page, headers, "X-duplo"), extra = burger.extras.find(e => "+" + e.label in changes)
+    const { customer } = await (await page.request.post("/api/customers", { headers, data: { action: "phone", phone: number } })).json()
+    const answer = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: await menuVersion(page, headers), customer: customer.name, customerId: customer.id, customerVersion: customer.version,
+      source: "Phone", orderType: "Delivery", delivery: { phone: number, address: "Rua Fictícia, 10", reference: "Portão azul", fee: "0.00", minutes: 30, collection: "pix", tendered: "" }, total: burger.base + (extra?.price ?? 0),
+      lines: [{ id: randomUUID(), productId: burger.id, name: burger.name, quantity: 1, stations: ["Grill"], changes: { "#carne-hamburguer": "2", ...changes }, ...("+Bacon" in changes ? { notes: "Bem passado" } : {}) }] } })
+    expect(answer.status(), await answer.text()).toBe(201)
+    return answer.json() as Promise<RestaurantOrder>
+  }
+  expect(first.customerId).toBeDefined()
+  const usual = await again({ "-Cebola": "remove", "+Bacon": "1" })
+  await again({ "-Tomate": "remove" })
+  await again({ "-Milho": "remove" })
+  await button(page, "Entregas").click()
+  await tap(button(page, "Nova entrega"))
+  const dialog = page.getByRole("dialog"), phoneField = dialog.getByLabel(/^Telefone/)
+  if (!hasTouch) await expect(phoneField, "a delivery begins with the phone").toBeFocused()
+  await phoneField.fill(number)
+  const who = dialog.getByRole("group", { name: "Quem está pedindo?" })
+  await expect(who.getByRole("button")).toHaveCount(2)
+  await page.waitForTimeout(500)
+  await expect(dialog.getByRole("button", { name: /^Repetir pedido/ })).toHaveCount(0)
+  await tap(who.getByRole("button", { name: /^Eva/ }))
+  await expect(dialog.getByRole("button", { name: /^Repetir pedido/ })).toHaveCount(3)
+  const card = button(dialog, "Repetir pedido #" + usual.number)
+  await expect(card).toContainText("pedido 2 vezes")
+  await expect(card).toContainText("Sem cebola")
+  await page.screenshot({ path: info.outputPath("usual.png"), animations: "disabled" })
+  await tap(card)
+  // The profile had already filled its first address: it stays, and the difference is said aloud.
+  await expect(dialog.getByText("Endereço diferente do pedido anterior: Rua Fictícia, 99")).toBeVisible()
+})
+
+test("A search forgives plurals and misspelling, and 2x adds two", async ({ page, hasTouch }, info) => {
+  await signIn(page)
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
+  const dialog = page.getByRole("dialog"), search = dialog.getByLabel("Buscar produto"), phone = info.project.name === "phone"
+  await tap(button(page, "Novo pedido"))
+  await search.fill("chedar")
+  await expect(button(dialog, "Adicionar Duplo cheddar")).toBeVisible()
+  await search.fill("2x coca")
+  await expect(dialog.getByText("+ Adicionar 2")).toHaveCount(2)
+  if (phone) await tap(button(dialog, "Adicionar Lata · Coca"))
+  else {
+    await search.press("Enter")
+    await expect(search).toHaveValue("")
+    // Two products are as close to this: Enter waits for somebody to look.
+    await search.fill("batatta")
+    await expect(dialog.getByRole("button", { name: /^Adicionar .*Batata/i }).first()).toBeVisible()
+    await search.press("Enter")
+    await expect(search).toHaveValue("batatta")
+    await search.press("Escape")
+  }
+  const { lines } = await saved(page, () => tap(button(dialog, "Adicionar à fila")))
+  expect(lines.map(({ name, quantity, changes }) => [name, quantity, changes])).toEqual([["Lata", 2, { Sabor: "Coca" }]])
 })
 
 /** Dedicates a new browser to the Caixa or Delivery and signs the manager in there. */

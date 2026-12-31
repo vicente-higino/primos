@@ -73,9 +73,10 @@ test("the same items are one combination in any order", () => {
 test("only what takes more than one tap by hand is worth a shortcut", () => {
   const line = (productId: string, changes = {}, quantity = 1) => ({ productId, name: "", quantity, changes })
   assert.equal(tapsSaved([line("burger")], full.items), 0)
-  assert.equal(tapsSaved([line("can", { Sabor: "Coca" })], full.items), 1)
-  assert.equal(tapsSaved(shortcut.lines, full.items), 6)
+  assert.equal(tapsSaved([line("can", { Sabor: "Coca" })], full.items), 0, "the menu adds a can with its flavour")
+  assert.equal(tapsSaved([line("can", { Sabor: "Coca" }, 2)], full.items), 1)
+  assert.equal(tapsSaved(shortcut.lines, full.items), 5)
   const halves = { "1ª metade": "Calabresa", "2ª metade": "Calabresa" }
   assert.equal(tapsSaved([line("burger", halves)], full.items), 1)
-  assert.equal(tapsSaved([line("burger", { ...halves, "2ª metade": "Bacon" })], full.items), 3)
+  assert.equal(tapsSaved([line("burger", { ...halves, "2ª metade": "Bacon" })], full.items), 2)
 })

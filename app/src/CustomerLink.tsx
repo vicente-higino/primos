@@ -2,6 +2,7 @@ import Button from "@mui/material/Button"
 import Checkbox from "@mui/material/Checkbox"
 import { type Address, type Customer, type RememberMode } from "./customers"
 import type { RestaurantOrder } from "./domain"
+import { changeBlocks } from "./shortcuts"
 import type { Repeated } from "./sale"
 import { menuLabel, money } from "./ticketLabels"
 import { Field } from "./ui"
@@ -27,18 +28,28 @@ export function PhoneMatch({ customer, others = [], use, disabled }: { customer:
   </div>
 }
 
-/** The customer's last orders, one tap each to bring back at today's prices. */
+/** What one line of an earlier order had of its own: "Sem cebola, + 1× Bacon". */
+function lineChanges(line: RestaurantOrder["lines"][number]) {
+  return [...changeBlocks({ ...line, productId: line.productId ?? "", changes: line.changes ?? {} }, line.parts ?? []).map(({ name, changes }) => (name ? name + ": " : "") + changes.join(", ")),
+    line.notes?.trim() && "Obs.: " + line.notes.trim()].filter(Boolean).join(" · ")
+}
+
+/** The customer's last orders and the most repeated one, one tap each to bring back at today's prices. */
 export function RepeatOrders({ orders, repeat, disabled, offer }: {
-  orders: RestaurantOrder[]; repeat: (order: RestaurantOrder) => void; disabled?: boolean
+  /** today: the items at current prices, and what can no longer be made as it was. */
+  orders: { order: RestaurantOrder; times: number; today?: { subtotal: number; before: number; problems: string[] } }[]; repeat: (order: RestaurantOrder) => void; disabled?: boolean
   /** Appears while the operator types the phone, so it scrolls into view. */
   offer?: boolean
 }) {
   if (!orders.length) return null
   return <div ref={offer ? reveal : undefined} role="group" aria-label="Repetir pedido" className="grid gap-2">
-    {orders.map(order => <Button type="button" key={order.id} disabled={disabled} aria-label={"Repetir pedido #" + order.number}
+    {orders.map(({ order, times, today }) => <Button type="button" key={order.id} disabled={disabled} aria-label={"Repetir pedido #" + order.number}
       className="flex min-h-14 items-center justify-between gap-3 border-ok text-left [overflow-wrap:anywhere]" onClick={() => repeat(order)}>
-      <span className="min-w-0">{order.lines.map(line => line.quantity + "× " + menuLabel(line.name)).join(", ")}
-        <small className="block font-normal text-muted">#{order.number} · {new Date(order.createdAt).toLocaleDateString("pt-BR")} · {money(order.total)}</small></span>
+      <span className="grid min-w-0 gap-0.5">{order.lines.map((line, index) => { const changes = lineChanges(line); return <span key={index}>{line.quantity}× {menuLabel(line.name)}
+        {changes && <small className="block font-normal text-muted">{changes}</small>}</span> })}
+        <small className="block font-normal text-muted">#{order.number} · {new Date(order.createdAt).toLocaleDateString("pt-BR")} · {money(order.total)}{times > 1 && " · pedido " + times + " vezes"}</small>
+        {today && today.subtotal !== today.before && !today.problems.length && <small className="font-semibold">Itens hoje · {money(today.before)} → {money(today.subtotal)}</small>}
+        {today?.problems.map(text => <small key={text} className="font-semibold text-danger">{text}</small>)}</span>
       <strong className="shrink-0 text-ok">Repetir</strong>
     </Button>)}
   </div>

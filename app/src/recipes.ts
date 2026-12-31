@@ -142,6 +142,37 @@ export function initialChoices(item: MenuItem, items: MenuItem[]): Choices {
   return changes
 }
 
+/** The one choice left to make on a new line, when a single tap settles it: the flavour of a can, the filling of a hot dog. */
+export function quickGroup(item: Product): Group | undefined {
+  if (item.components?.length) return
+  const open = item.groups.filter(g => (g.min ?? 1) > 0 && !g.defaultLabel && !((g.max ?? 1) === 1 && g.options.length === 1))
+  return open.length === 1 && !open[0].halves && (open[0].max ?? 1) === 1 && open[0].options.length <= 12 ? open[0] : undefined
+}
+
+/** The same item as the menu makes it. What the customer had to choose, such as a flavour, stays chosen. */
+export function standardChoices(item: MenuItem, changes: Choices, items: MenuItem[]): Choices {
+  const next = initialChoices(item, items)
+  const keep = (product: MenuItem, prefix: string) => {
+    for (const group of product.groups) {
+      if ((group.min ?? 1) === 0 || group.defaultLabel) continue
+      for (const name of group.halves ? halfKeys : (group.max ?? 1) > 1 ? group.options.map(o => "#" + o.id) : [group.label])
+        if (changes[prefix + name]) next[prefix + name] = changes[prefix + name]
+    }
+  }
+  keep(item, "")
+  for (const component of item.components ?? []) {
+    const child = items.find(i => i.id === component.productId)
+    if (child) keep(child, "@" + child.id + ":")
+  }
+  return next
+}
+
+/** Whether two sets of choices are the same, whatever their order. */
+export function sameChoices(a: Choices, b: Choices) {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
+}
+
 /**
  * Tapping an option of a group sold by quantity. It takes every unit of the group; once it holds them all, it adds one
  * more. `units` are the new quantities by option, null when the group is full. `prefix` is the combo's part.
@@ -316,8 +347,18 @@ export function previewLine(line: Draft, items: MenuItem[]) {
   return prepare(item, withRemovals(line.changes, item.missing), true, items)
 }
 
+const previews = new WeakMap<Draft, { items: MenuItem[]; preview: ReturnType<typeof previewLine> }>()
+/** previewLine for a screen, which asks for the same line many times. Lines there are replaced, never changed in place. */
+export function linePreview(line: Draft, items: MenuItem[]) {
+  const known = previews.get(line)
+  if (known?.items === items) return known.preview
+  const preview = previewLine(line, items)
+  previews.set(line, { items, preview })
+  return preview
+}
+
 export function draftTotal(lines: Draft[], items: MenuItem[]) {
-  return lines.reduce((sum, line) => sum + previewLine(line, items).price * line.quantity, 0)
+  return lines.reduce((sum, line) => sum + linePreview(line, items).price * line.quantity, 0)
 }
 
 // Historical pre-snapshot estimates. These names are never available for sale.

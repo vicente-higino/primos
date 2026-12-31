@@ -1,7 +1,7 @@
 import type { Menu, MenuItem } from "./catalog.ts"
 import type { OrderSource } from "./domain.ts"
 import { itemBlocks } from "./kitchen.ts"
-import { available, initialChoices, previewLine, type Choices, type Draft, type Part } from "./recipes.ts"
+import { available, initialChoices, previewLine, quickGroup, type Choices, type Draft, type Part } from "./recipes.ts"
 import { repeatOrder, type RepeatFlag } from "./review.ts"
 
 /** One item of a combination. Prices are never kept: they come from today's menu every time. */
@@ -30,8 +30,8 @@ function choiceTaps(changes: Choices, initial: Choices) {
   for (const [key, value] of Object.entries(changes)) {
     if (initial[key] === value) continue
     const [, prefix, name] = /^(@[^:]+:)?(.*)$/s.exec(key)!
-    // A whole pizza is one tap; two flavours are Meio a meio and one per half.
-    if (name === "1ª metade") taps += value === changes[(prefix ?? "") + "2ª metade"] ? 1 : 3
+    // One flavour is one tap and two are one per half. Outside a combo the product itself offers Meio a meio.
+    if (name === "1ª metade") taps += value === changes[(prefix ?? "") + "2ª metade"] ? 1 : prefix ? 3 : 2
     else if (name === "2ª metade") continue
     else taps += name.startsWith("+") && Number(value) > 1 ? Number(value) : 1
   }
@@ -42,7 +42,10 @@ function choiceTaps(changes: Choices, initial: Choices) {
 export function tapsSaved(lines: ShortcutLine[], items: MenuItem[]) {
   return lines.reduce((sum, line) => {
     const item = items.find(i => i.id === line.productId)
-    return sum + line.quantity + (item ? choiceTaps(line.changes, initialChoices(item, items)) : 0)
+    if (!item) return sum + line.quantity
+    // The menu adds a can with its flavour in one tap.
+    const quick = quickGroup(item)
+    return sum + line.quantity + choiceTaps(line.changes, initialChoices(item, items)) - (quick && line.changes[quick.label] ? 1 : 0)
   }, -1)
 }
 

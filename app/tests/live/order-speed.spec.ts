@@ -160,8 +160,10 @@ test("what common orders cost", async ({ page, hasTouch }, info) => {
     await h.tap(half("Sabor").getByRole("button", { name: /^Calabresa(?! com)/ }))
   }, [["Pizza Gigante 45cm", 1, { "1ª metade": "Calabresa", "2ª metade": "Calabresa" }]])
   await order("8 half and half with extras", async h => {
-    await add(h, "Pizza Gigante 45cm", "Pizzas")
-    await h.tap(button(dialog, "Meio a meio"))
+    await more(h)
+    const direct = button(dialog, "Adicionar Pizza Gigante 45cm · Meio a meio")
+    if (await direct.isVisible()) await h.tap(direct)
+    else { await add(h, "Pizza Gigante 45cm", "Pizzas"); await h.tap(button(dialog, "Meio a meio")) }
     await h.tap(half("1ª metade").getByRole("button", { name: /^Calabresa(?! com)/ }))
     await h.tap(half("2ª metade").getByRole("button", { name: /^Portuguesa/ }))
     const bacon = half("Bacon").getByRole("button", { name: /^inteira/ })

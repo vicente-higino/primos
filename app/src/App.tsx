@@ -10,7 +10,7 @@ import { phoneKey, nextLabel, rememberMode, sameAddress, savedAddress, type Cust
 import { PhoneMatch, RememberCustomer, RepeatNotice, RepeatOrders, SavedAddresses } from "./CustomerLink"
 import usePhoneMatch from "./usePhoneMatch"
 import useCustomerOrders from "./useCustomerOrders"
-import { recentOrders, repeatOrder } from "./review"
+import { repeatOrder, usualOrders } from "./review"
 import ScreenGuard from "./ScreenGuard"
 import FullscreenButton from "./FullscreenButton"
 import Kiosk from "./Kiosk"
@@ -50,8 +50,8 @@ import { ApiError, request, frequentProducts, suggestionRules, logout, advanceOr
 import { MenuPicker } from "./MenuPicker"
 import { ManageShortcuts, PinShortcut } from "./ShortcutCards"
 import { addShortcut, readyShortcut, readyShortcuts, type MenuShortcuts, type ReadyShortcut } from "./shortcuts"
-import { channelItems } from "./channelPrices"
-import { available, draftTotal, prepMinutes, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
+import { saleItems } from "./channelPrices"
+import { available, draftTotal, linePreview, prepMinutes, previewLine, takesPackaging, withoutPackaging, type Draft } from "./recipes"
 import { kitchenDelay } from "./times"
 import { ticketStations } from "./kitchen"
 import { awaitsCounterHandoff } from "./orderQueue"
@@ -239,7 +239,9 @@ function Workspace() {
   useEffect(() => confirmed(), [orders])
   const { match: phoneMatch, others: household } = usePhoneMatch(delivery.phone, showNewOrder && orderType === "Delivery" && !profile && online)
 
-  const lastOrders = recentOrders(useCustomerOrders((profile ?? phoneMatch)?.id, showNewOrder && online && !sale.chat), 2)
+  // Several people share this number: nobody's orders are offered until somebody says who is asking.
+  const customerNow = profile ?? (household.length ? undefined : phoneMatch)
+  const lastOrders = usualOrders(useCustomerOrders(customerNow?.id, showNewOrder && online && !sale.chat), 2)
   // Read ahead of time, so Novo pedido opens with its products already in place, and never while it is open.
   useEffect(() => {
     if (!takesOrders || !online || showNewOrder) return
@@ -266,7 +268,7 @@ function Workspace() {
   // The server prices the order only while something could change it: an offer in force, or a program for a known customer.
   const asksPrice = showNewOrder && takesOrders && !unconfirmed && draft.length > 0 && !!menu && (!!programs?.offers || (!!programs?.loyalty && !!profile))
   const pricedItems = (cartMenu ?? menu)?.items ?? []
-  const missingChoice = draft.some(line => { try { return previewLine(line, pricedItems).missing.length > 0 } catch { return true } })
+  const missingChoice = asksPrice && draft.some(line => { try { return previewLine(line, pricedItems).missing.length > 0 } catch { return true } })
   const door = orderType === "Delivery"
   const quoteBody: QuoteBody | null = asksPrice && !missingChoice ? { source, orderType, method: (door ? delivery.paid ?? (delivery.collection === "prepaid" ? null : delivery.collection) : payMethod) || null,
     areaId: door ? delivery.areaId ?? null : null, feeCents: door ? cents(delivery.fee) ?? 0 : 0, customerId: profile?.id ?? null, newCustomer: door && !profile && remember.on && phoneMatch === null && !!customer.trim(), lines: quoteLines(draft), asked: benefits } : null
@@ -432,6 +434,10 @@ function Workspace() {
   function repeatChannel(previous: RestaurantOrder, type: RestaurantOrder["orderType"]) {
     return inDelivery ? source : counter ? "Counter" : previous.source === "Online" ? type === "Delivery" ? "Phone" : "Counter" : previous.source
   }
+  /** What the items of an earlier order cost then, without its fee and before its discounts. */
+  function itemsBefore({ total, delivery, benefits }: RestaurantOrder) {
+    return Math.round((total - (delivery?.fee ?? 0) + (benefits?.discount ?? 0) + (benefits?.cashback ?? 0)) * 100) / 100
+  }
   /** Repeats at once; only an unfinished order that would be replaced needs a confirmation. */
   function startRepeat(next: NonNullable<typeof proposal>) {
     if (draft.length || sale.chat) setProposal(next)
@@ -456,7 +462,7 @@ function Workspace() {
       chat: undefined, source: channel, orderType: type, notes: draft.length || sale.chat ? "" : notes,
       draft: again.lines, cartMenu: again.lines.length ? menu : null,
       repeated: { id: createLocalId(), number: previous.number, now: again.subtotal,
-        before: Math.round((previous.total - (job?.fee ?? 0) + (previous.benefits?.discount ?? 0) + (previous.benefits?.cashback ?? 0)) * 100) / 100, unavailable: again.unavailable, flags: again.flags,
+        before: itemsBefore(previous), unavailable: again.unavailable, flags: again.flags,
         address: type === "Delivery" ? info.address : undefined, otherAddress: type === "Delivery" && !!job && !!info.address && !sameAddress(job.address, info.address) },
     })
     setProposal(undefined)
@@ -486,7 +492,7 @@ function Workspace() {
     (cartMenu.stockVersion !== menu.stockVersion && draft.some(line =>
       !menu.items.some(item => item.id === line.productId && available(item, menu.items)))))
   const catalog = (stale && cartMenu ? cartMenu : menu).items
-  const items = channelItems(catalog.filter(item => available(item, catalog)), source)
+  const items = saleItems(catalog, source)
   const subtotal = draftTotal(draft, items)
   // Against the menu the open order uses, so a card and the order never disagree on a price.
   const offered = showNewOrder ? readyShortcuts(combinations.shortcuts, source, { ...menu, items: catalog }) : []
@@ -525,9 +531,9 @@ function Workspace() {
   const paymentIssue = shipping ? unpaidChoice || collectionIssue(delivery, total - (cents(delivery.fee) ?? 0) / 100) : ""
   // The type can change after the items are in, so the order itself is checked too.
   const unpacked = takesPackaging(orderType) ? withoutPackaging(draft, items) : []
-  const incomplete = draft.some(line => previewLine(line, items).missing.length > 0)
+  const incomplete = draft.some(line => linePreview(line, items).missing.length > 0)
   // Preview of the server's rule: Preparo plus the open work at the busiest station on the order's route, capped.
-  const busy = kitchenDelay(load, ticketStations(draft.flatMap(line => { try { return [previewLine(line, items)] } catch { return [] } })))
+  const busy = kitchenDelay(load, ticketStations(draft.flatMap(line => { try { return [linePreview(line, items)] } catch { return [] } })))
   const prep = prepMinutes(draft, items) + busy
   const arrival = Math.round((arrivalTime(clock + prep * 60000, delivery.minutes, clock).getTime() - clock) / 60000)
   const area = plan.areas.find(a => a.id === delivery.areaId)?.name ?? "Padrão da loja"
@@ -625,8 +631,10 @@ function Workspace() {
   }
 
 
-  const customerNow = profile ?? phoneMatch
-  const repeatRows = customerNow && <RepeatOrders orders={lastOrders} offer={!profile} disabled={savingOrder} repeat={order => repeatFor(customerNow, order)} />
+  const repeatRows = customerNow && <RepeatOrders orders={lastOrders.map(({ order, times }) => {
+    const { subtotal, unavailable, flags } = repeatOrder(order, repeatChannel(order, inDelivery ? "Delivery" : order.orderType), menu, () => "")
+    return { order, times, today: { subtotal, before: itemsBefore(order), problems: [...unavailable.map(name => "Indisponível: " + name), ...flags.map(flag => flag.text)] } }
+  })} offer={!profile} disabled={savingOrder} repeat={order => repeatFor(customerNow, order)} />
 
   const stockAlert = !terminal && lowStock > 0 && activeView !== "stock" && <Notice severity="warning"
     action={access["stock.manage"] && <Button onClick={() => setActiveView("stock")}>Ver estoque</Button>}>

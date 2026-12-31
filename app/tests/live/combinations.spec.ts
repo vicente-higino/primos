@@ -29,7 +29,7 @@ async function comboFor(page: Page, headers: Headers) {
   expect(response.ok(), await response.text()).toBe(true)
 }
 /** One order of each product, so they lead Mais pedidos and every manual step starts on the first page. */
-async function makeFrequent(page: Page, headers: Headers, names: string[]) {
+async function makeFrequent(page: Page, headers: Headers, names: string[], extra: Record<string, string> = {}) {
   const { version, items } = await menu(page, headers)
   for (const name of names) {
     const item = items.find(item => item.name === name)!
@@ -37,6 +37,7 @@ async function makeFrequent(page: Page, headers: Headers, names: string[]) {
     const child = items.find(item => item.name === "Lata")!
     const flavour = { [(name === "Combo fictício" ? "@" + child.id + ":" : "") + child.groups[0].label]: child.groups[0].options.at(-1)!.label }
     if (name === "Lata" || name === "Combo fictício") Object.assign(changes, flavour)
+    Object.assign(changes, extra)
     const { price, stations } = prepare(item, changes, false, items)
     const response = await page.request.post("/api/orders", { headers, data: { ...session.draft, id: randomUUID(), menuVersion: version, total: price,
       lines: [{ id: randomUUID(), productId: item.id, name, quantity: 1, stations, changes }] } })
@@ -84,7 +85,6 @@ test("a pinned combination takes fewer taps and sends the same order", async ({ 
     } },
     { name: "Combo sem cebola", choose: async tap => {
       await tap(button(dialog, "Adicionar Combo fictício"))
-      await tap(dialog.getByRole("group", { name: "1× X-duplo" }).getByText("Retirar ingredientes"))
       await tap(button(dialog, "Cebola"))
       await tap(dialog.getByRole("button", { name: /^Coca/ }).first())
     } },
@@ -174,6 +174,8 @@ test("missing items, sold-out choices and new prices show before and after addin
   await expect(dialog.getByText("Indisponível, ficou de fora: Batata pequena 145g")).toBeVisible()
   await expect(dialog.getByText("Confira · Esgotado: Coca")).toBeVisible()
   await page.screenshot({ path: info.outputPath("warned.png") })
+  // On a phone, a tap in the same place right after the order opens counts as a double tap on the card.
+  await page.waitForTimeout(350)
   await tap(dialog.getByRole("button", { name: /^Lata/ }))
   await expect(dialog.getByRole("group", { name: "Sabor" }).getByRole("button"), "eight flavours, no list").toHaveCount(8)
   await page.screenshot({ path: info.outputPath("flavours.png") })
@@ -217,16 +219,22 @@ test("pins are organised with touch and hide while searching", async ({ page, ha
 test("a combination found in five orders is suggested without a pin", async ({ page, hasTouch }, info) => {
   const headers = await signIn(page)
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
-  for (let i = 0; i < 5; i++) await makeFrequent(page, headers, ["Lata"])
+  for (let i = 0; i < 5; i++) {
+    await makeFrequent(page, headers, ["X-duplo"], { "-Tomate": "remove" })
+    // The menu already adds a can with its flavour in one tap, so it takes no card.
+    await makeFrequent(page, headers, ["Lata"])
+  }
   await reload(page)
   const dialog = page.getByRole("dialog", { name: "Novo pedido" })
   await tap(button(page, "Novo pedido"))
   // Other scenarios share this database and can earn a suggestion of their own.
-  const card = dialog.getByRole("button", { name: /Lata Sabor: Del Valle .*pedidos em 30 dias/ })
+  const card = dialog.getByRole("button", { name: /X-duplo .*Sem tomate.*pedidos em 30 dias/ })
   await expect(card).toHaveCount(1)
+  await expect(dialog.getByRole("button", { name: /Lata Sabor: .*pedidos em 30 dias/ })).toHaveCount(0)
+  await expect(button(dialog, /^Adicionar Lata · Del Valle$/)).toBeVisible()
   await page.screenshot({ path: info.outputPath("suggested.png") })
   await tap(card)
   const { lines } = await send(page, () => tap(button(dialog, "Adicionar à fila")))
   expect(lines).toHaveLength(1)
-  expect(lines[0].name).toBe("Lata")
+  expect(lines[0]).toMatchObject({ name: "X-duplo", changes: { "-Tomate": "remove" } })
 })
