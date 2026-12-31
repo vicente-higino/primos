@@ -30,7 +30,7 @@ import { clock } from "../../crm/common.ts"
 import { announced } from "../../store/catalog.ts"
 import { flat, onlyTakesOff, pizzaOf, plainlyOff, quantitySaid, saucesOf, smallest } from "./listing.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
-import { namedIn, priceOf, quoted } from "./prices.ts"
+import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { another, brief, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
@@ -117,7 +117,7 @@ const asksOffers = (text: string) => /^(?:(?:oi+|ola|bom dia|boa tarde|boa noite
 /** Only the menu, whatever the courtesy around it. Anything about a product goes on to be read. */
 const isMenuAsk = (text: string) => { const said = simple(text).split(/[^\p{L}]+/u).filter(Boolean); return (said.includes("link") && said.every(w => menuWords.has(w) || ["pra", "para", "pedir", "fazer", "pedido"].includes(w))) || (said.some(w => /^(cardapios?|menu)$/.test(w)) && said.every(w => menuWords.has(w))) }
 const menuWords = new Set("oi ola opa bom boa dia tarde noite tudo bem me nos manda mande mandar envia envie enviar passa passar mostra mostrar ver veja pode poderia consegue quero queria gostaria tem teria de do da dos o a um uma seu voces vcs ai aqui por favor pf pfv pfvr qual e cardapio cardapios menu completo online link hoje".split(" "))
-const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais)$/.test(simple(text))
+const isDiscard = (text: string) => /^(cancela(r)?( (o |meu )?pedido| tudo)?|desisto|desisti|deixa( pra la)?|esquece|nao quero mais)([ ,.]+(nao quero mais( nada)?|(pode |quero )?cancela(r)?( tudo)?|desisti|deixa( pra la)?|esquece|obrigad[oa]|valeu|por favor))*$/.test(simple(text))
 /** "Me avisa quando sair", with nothing else to do about it. */
 const asksNotice = (text: string) => { const said = normalize(text); return /\bavis(a|ar|e|em|o)\b|\b(inform|cham)(a|ar|e)\b/.test(said) && /\b(quando|assim que|qnd|qdo)\b.{0,30}\b(sair|saindo|sai|saiu|estiver|tiver|ficar|pront[oa]|chegar|vindo|entregador)\b/.test(said) && !/\b(nao|sem|troc\w*|mais um\w*|adicion\w*|acrescent\w*|coloca|tira|cancel\w*|x|cachorro|pizza|coca)\b/.test(said) }
 /** "Tá funcionando?", "vocês estão abertos?", "tão entregando ainda?", with no more than a greeting around. */
@@ -136,6 +136,8 @@ const states = { new: "foi recebido", preparing: "está em preparo", ready: "est
 /** Whether a question alone is answered here from what Primos knows. The team's own answers never take its place. */
 export const answersItself = (text: string) => isMenuAsk(text) || asksOpen(text) || asksDelivery(text) || !!feeAsk(text) || infoAsk(text)?.rest === ""
 const isNevermind = (text: string) => /^((nao|ah|ok|entao)[ ,]+)?(deixa( pra la| quieto)?|esquece|nao quero mais( nada)?|nao quero nada)([ ,]+(obrigad[oa]|valeu|vlw))?$/.test(simple(text))
+/** "Só estava perguntando o preço": they want nothing, and there is nothing to give up. */
+const onlyAsked = (text: string) => /^((nao|ah|ok|nada|obrigad[oa])[ ,]+)*((eu|era|foi) )?(so|somente|apenas) (((eu )?(estava|tava|to|estou|queria|quis|fui)) )?(perguntando|perguntar|saber|olhando|olhar|vendo|ver|consultando|consultar|(pra|para|por) (saber|perguntar|ver|curiosidade)|curiosidade|uma (duvida|pergunta)|informacao)( mesmo)?( (o|os|do|dos|de|a|as) (precos?|valor(es)?|cardapio))?([ ,]+((muito )?obrigad[oa]|valeu|vlw|por enquanto))*$/.test(simple(text))
 /** The last order this chat made that is still under way. */
 export function activeOrder(tx: Tx | typeof db, chatId: number) {
   return tx.order.findFirst({ where: { waQuote: { chatId }, canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, promisedAt: true, delivery: { select: { arrival: true, state: true } } } })
@@ -234,7 +236,8 @@ async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }:
  * different ones are shown, and the customer says which. Without an answer of the model it goes on too: the summary is
  * still theirs to confirm.
  */
-async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim, outcome: Outcome): Promise<Outcome> {
+async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome: Outcome, again = true): Promise<Outcome> {
+  const { chat, shelf } = claimed, began = Date.now()
   if (!deps.second) return outcome
   // "Não entendi" is never the last word on it: the whole conversation may still tell, and then they only have to agree.
   const lost = (outcome.do === "order" && !!outcome.answer && !outcome.answer.hand && vague(outcome.answer.body)) || (outcome.do === "answer" && (outcome.reread || (!!outcome.miss && vague(outcome.body))))
@@ -252,11 +255,15 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   const conversation = (await recentTurns(chat, null, deps.now(), 60, 180)).map(t => ({ ...t, text: hidden(t.text) })), body = secondBody(products, conversation)
   if (!conversation.some(t => t.from === "customer") || Buffer.byteLength(body) > 400_000) return outcome
   const room = await reserveCall(chat.id, body, config.budgetMicroUsd, deps.now())
-  if ("full" in room) return outcome
+  // It goes on, since the summary is still theirs to confirm. Whoever supervises is told that nobody read it twice.
+  const unchecked: Outcome = !lost && outcome.do === "order" ? { ...outcome, cart: { ...outcome.cart, alone: true } } : outcome
+  if ("full" in room) return unchecked
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const other = choice && another(cart.lines, choice, products, conversation)
+    // A form that cannot be used says nothing about the order.
+    if (!other && !lost) return again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : unchecked
     // A reading that cannot be used, or that left out the same product of the menu as the form did, answers no question.
     const doubted = lost && outcome.do === "order" ? namedIn(missingName(outcome.answer!.body), products) : [], open = lost && (!other || (doubted.length > 0 && !doubted.some(p => cart.lines.some(l => l.productId === p.id))))
     // The same order twice. A doubt about nothing they can name goes away with it.
@@ -271,7 +278,9 @@ async function readTwice(deps: Deps, config: LiveConfig, { chat, shelf }: Claim,
   } catch (error) {
     if (!(error instanceof ModelError)) throw error
     if (error.blocking) await db.waUsage.delete({ where: { id: room.id } })
-    return outcome
+    // Asked again once. A summary nobody read twice is the one that can be wrong without a question.
+    if (error.retry && again && !deps.signal.aborted && Date.now() - began < 5_000) return readTwice(deps, config, claimed, outcome, false)
+    return unchecked
   }
 }
 
@@ -440,7 +449,7 @@ async function decide(deps: Deps, config: LiveConfig, claimed: Claim): Promise<O
     const step = await db.$transaction(tx => nextStep(tx, chat, structuredClone(cartOf(chat)), now))
     if (!("body" in step)) return { do: "answer", body: words.estimate(step.when, !!step.order.delivery), choices: taps.confirm(quote.id, aheadOf(quote)), keepQuote: true }
   }
-  if (isNevermind(text) && !cartOf(chat).lines.length) return { do: "answer", body: words.nothingNoted, choices: [taps.menu, taps.human], cart: null }
+  if ((isNevermind(text) || onlyAsked(text)) && !cartOf(chat).lines.length) return { do: "answer", body: words.nothingNoted, choices: [taps.menu, taps.human], cart: null }
   // "Não quero mais nada" after choosing ends the choosing, and gives nothing up.
   if (isDiscard(text) || (isNevermind(text) && !/\bnada\b/.test(simple(text)))) return cartOf(chat).lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (!open.open) return after(besides, await whileClosed(deps, config, claimed, other.length && !said.length ? "" : text, link, pin, true, said.length ? undefined : other.at(-1)?.choice ?? undefined))
@@ -641,7 +650,13 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   if (cart.lines.length && !cart.before && asksChange(text) && (await shelf.ways(cart.type)).some(m => m.category === "cash")) return go(cart, undefined, words.bringsChange)
   // "Quanto ficou?", of what is already in the order.
-  if (cart.lines.length && !cart.before && /^(e |entao |ai )*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando)( o)?( (tudo|total|ao todo|o pedido|pedido|no total|junto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart)
+  if (cart.lines.length && !cart.before && /^(e |entao |ai )*(quanto|qnto|qto|qual) (que )?(e |foi )?(fic(?:a|ou)|deu|da|vai dar|o total|o valor|ta dando|ta|esta)( o)?( (tudo|total|ao todo|o pedido|pedido|meu pedido|no total|junto|ate agora|ate aqui|por enquanto))*$/.test(simple(text).replace(/[?!. ]+$/, ""))) return go(cart, undefined, cart.type && cart.method ? undefined : await soFar(cart, shelf))
+  const more = cart.lines.length && !cart.before ? addonAsk(text, cart.lines, listed) : null
+  if (more) return after(words.addonPrice(more.product, more.addon, more.cents), await go(cart))
+  const recipe = !pin && !cart.before ? recipeAsk(text, listed) : null
+  if (recipe) return await goOn(words.recipe(recipe.name, recipe.parts)) ?? { do: "answer", body: words.recipe(recipe.name, recipe.parts) + " " + words.items, choices: [taps.menu], keepQuote: true }
+  // Without a summary yet, there is no time to tell.
+  if (cart.lines.length && !cart.before && aboutOrder(text) && /\b(tempo|demora\w*)\b/.test(simple(text))) return after(words.timeLater, await go(cart))
   // "Duas latas", with one in the order: the two in all, or two more.
   const again = cart.lines.length && !cart.before && !cart.asked && !deps.askAlways ? /^(\d{1,2}|dois|duas|tres|quatro|cinco|seis) (.+)$/.exec(flat(text)) : null
   if (again) {
@@ -716,6 +731,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
   if (d.intent === "discard" && cart.lines.length && d.edits.length && deps.second) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" }, miss: true, reread: true }
+  // Nothing was ordered, and nothing in the words speaks of an order made elsewhere.
+  if (d.intent === "discard" && !cart.lines.length && !/\b(cancel\w*|desist\w*|pedido|pedi)\b/.test(simple(text))) return { do: "answer", body: words.nothingNoted, choices: [taps.menu, taps.human], cart: null }
   if (d.intent === "discard") return cart.lines.length ? { do: "answer", body: words.discarded, cart: null } : { do: "hand", reason: reasons.cancel, body: words.handoff }
   if (fee && nothing) return (await tellFee(cart, ""))!
   // "Quanto custa a pizza?" may come back with a doubt about the size, but nobody ordered anything yet.
@@ -739,6 +756,7 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   if (nothing) {
     const until = claimed.open.open ? claimed.open.until : null
     if (d.intent === "hours") return cart.lines.length && !cart.before ? beside(words.openUntil(until)) : { do: "answer", body: words.open(until), keepQuote: true }
+    if (d.intent === "status" && cart.lines.length && !cart.before) return beside(words.timeLater)
     if (d.intent === "status") return { do: "answer", body: words.noOrder, choices: [taps.menu, taps.human], miss: true }
     if (d.intent === "menu") return { do: "answer", ...await menuText(await deps.menuLink(), d.category), keepQuote: true }
     if (d.intent === "unrelated" && !cart.lines.length) return lost(words.onlyOrders, [taps.menu, taps.human])
@@ -760,6 +778,11 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   return go(next, answer, lead)
 }
 
+/** What the items cost now, before offers and delivery. */
+async function soFar(cart: LiveCart, shelf: Shelf) {
+  const { products, menu } = await shelf.sale()
+  try { return words.soFar(cart.lines.reduce((sum, l) => { const p = products.find(x => x.id === l.productId), price = p && priceOf(p, menu.items, l.changes); if (!price || price.from) throw new Error("open"); return sum + price.cents * l.quantity }, 0)) } catch { return undefined }
+}
 /** The fee of the address in the cart, once there is one. */
 async function feeHere(cart: LiveCart) {
   if (cart.type !== "Delivery" || !(cart.address || cart.pin) || cart.asked === "where") return null
@@ -1006,7 +1029,9 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         await set({ cart: json(cart), misses })
         if (step.hand || misses >= patience) { await pauseChat(tx, config, chat, step.hand ?? "O atendente não entendeu o cliente", step.hand ? step.body : words.lost, now); await leaveOpen(tx, chat.id, cart, messages); return "handed" }
         const key = cart.review ? "check:" + cart.review.checks[0].id + ":" + randomUUID() : cart.before && answer && (answer.asked === "choice" || answer.body === words.quantity) ? "doubt:" + randomUUID() : undefined
-        await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : "") + step.body, choices: step.choices }, now)
+        // The same question again, after a change: what is in the order now is shown first, so nobody wonders whether it was read.
+        const { products } = await sale(tx), old = cartOf(chat), noted = !answer && !lead && !!step.asked && step.asked === asked && old.lines.length > 0 && cart.lines.length > 0 && cart.lines.length <= 6 && signature(cart.lines, products) !== signature(old.lines, products)
+        await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : noted ? words.noted(cart.lines.map(l => brief(l, products))) + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }
     }

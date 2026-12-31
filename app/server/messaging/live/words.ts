@@ -144,6 +144,12 @@ export const words = {
     + (items.length > 1 && items.every(i => i.subtotal && !i.out) ? "\nSubtotal dos itens: " + (items.some(i => i.from) ? "a partir de " : "") + reais(items.reduce((sum, i) => sum + i.cents * (i.count ?? 1), 0)) : "")
     + (closed ? "" : items.every(i => i.out) ? "\n\nQuer escolher outra opção?" : "\n\nQuer pedir? É só escrever o item e a quantidade.") + (url ? `\nO cardápio completo está aqui:\n${url}` : ""),
   keptMeat: "Mantive a carne padrão e os demais detalhes dos lanches. Para incluir outro lanche, escreva “mais um” e o nome.",
+  /** What the draft has now, when a change comes before the question already open is answered. */
+  noted: (lines: string[]) => `Anotado:\n${lines.map(l => "• " + l).join("\n")}`,
+  soFar: (cents: number) => `Por enquanto, os itens somam ${reais(cents)}. O total certo aparece no resumo.`,
+  addonPrice: (product: string, addon: string, cents: number) => `Em ${product}, ${addon.toLowerCase()} a mais custa ${reais(cents)}. Se quiser, é só escrever "coloca ${addon.toLowerCase()}".`,
+  recipe: (name: string, parts: string[]) => `${name} vem com ${each(parts)}.`,
+  timeLater: "A previsão aparece assim que o pedido estiver completo.",
   sauces: "Sem quais molhos: o molho cru, que é tomate, cebola e pimentão, ou os prontos, que são ketchup, mostarda e maionese?",
   smallest: (name: string) => `A nossa menor pizza é a ${name}, então anotei essa.`,
   /** They asked it without something it never has. */

@@ -73,10 +73,12 @@ export async function play(w: Parameters<typeof converse>[0], [group, turns, end
       return { edits, ...(/entrega ou retirada/.test(asked) ? { type: delivery ? "Delivery" as const : "Pickup" as const } : {}), ...(/Como vai pagar/.test(asked) ? { pay } : {}), ...(/endereço da entrega/.test(asked) ? { address: { street: null, number: null, district: null, complement: null, reference: null, ...facts.address } } : {}) } as Partial<Decision>
     }
     if (extra.form) return extra.form
-    const wanted = formOf(expected(wants[at - 1], menu).items, menu, "certo")!.edits!, edits = extra.ask && turns[at - 1][1] == null ? [] : difference(input.cart.lines, wanted, products)
+    const wanted = formOf(expected(wants[at - 1], menu).items, menu, "certo")!.edits!, edits = extra.as === "discard" || extra.ask && turns[at - 1][1] == null ? [] : difference(input.cart.lines, wanted, products)
     const harmed = how === "certo" || hurt ? edits : damaged(edits, how, products)
     if (JSON.stringify(harmed) !== JSON.stringify(edits)) hurt = true
-    return { intent: extra.as ?? "order", edits: harmed, ...(extra.type ? { type: extra.type } : {}), ...(extra.pay ? { pay: extra.pay } : {}), ...(extra.change ? { change: extra.change } : {}), ...(extra.name ? { name: extra.name } : {}), ...(extra.address ? { address: { street: null, number: null, district: null, complement: null, reference: null, ...extra.address } } : {}), ...(extra.doubt ? { doubt: extra.doubt } : {}) } as Form
+    // Told before anything was ordered, as the script says of the whole conversation.
+    const early = ends.given && !wants[at - 1] ? ends.given : {}
+    return { intent: extra.as ?? "order", edits: harmed, ...(early.type ? { type: early.type } : {}), ...(early.pay ? { pay: early.pay } : {}), ...(early.address ? { address: { street: null, number: null, district: null, complement: null, reference: null, ...early.address } } : {}), ...(extra.type ? { type: extra.type } : {}), ...(extra.pay ? { pay: extra.pay } : {}), ...(extra.change ? { change: extra.change } : {}), ...(extra.name ? { name: extra.name } : {}), ...(extra.address ? { address: { street: null, number: null, district: null, complement: null, reference: null, ...extra.address } } : {}), ...(extra.doubt ? { doubt: extra.doubt } : {}) } as Form
   }
   const read = second === "nada" ? [] : async (): Promise<Response> => {
     const items = formOf(expected(wants[at - 1] ?? "", menu).items, menu, "certo")!.edits!.map((e): z.infer<typeof reading>["items"][number] => { const p = products[e.product! - 1]; return { product: p.name, quantity: e.quantity!, without: e.without, choices: e.choices.map(c => ({ group: p.groups[c.group - 1].label, option: p.groups[c.group - 1].options[c.option - 1].label, quantity: c.quantity, half: c.half })), extras: e.extras.map(x => ({ extra: p.extras[x.extra - 1].label, half: x.half })) } })
@@ -110,7 +112,7 @@ export async function play(w: Parameters<typeof converse>[0], [group, turns, end
       const at = result.turns.indexOf(t), before = result.turns[at - 1]
       if (before && t.reply && bare(before.reply) === bare(t.reply)) judged.repeated++
     }
-    if (say.startsWith("@")) continue
+    if (say.startsWith("@")) { if (extra.made) { delete told.type; delete told.pay; delete told.address } continue }
     if (after != null) { judged.turns++; if (!first.calls) judged.local++ }
     if (extra.reply && !extra.reply.test(first.reply)) judged.other.push(`${k + 1}: resposta sem ${extra.reply} · ${bare(first.reply).slice(0, 120)}`)
     if (extra.never?.test(first.reply)) judged.other.push(`${k + 1}: resposta com ${extra.never}`)
@@ -122,7 +124,7 @@ export async function play(w: Parameters<typeof converse>[0], [group, turns, end
       if (!(asks(first.reply) || /falta escolher/.test(first.reply)) || !extra.ask.test(first.reply) || (!itemAsk(first) && !/falta escolher|Não encontrei|Qual/.test(first.reply))) { if (!other) judged.guessed.push(`${k + 1}: ${bare(first.reply).slice(0, 160)}`) }
       continue
     }
-    if (itemAsk(first)) judged.extra.push(`${k + 1}: item claro · ${bare(first.reply).slice(0, 120)}`)
+    if (itemAsk(first) && (wants[k] || made)) judged.extra.push(`${k + 1}: item claro · ${bare(first.reply).slice(0, 120)}`)
     if (!right && !extra.made && all.at(-1)!.cart?.asked !== "pair") judged.misread.push(`${k + 1}: ${JSON.stringify(cart)}, esperado ${JSON.stringify(lines(wants[k]))}`)
   }
   const orders = ends.orders ?? (made && !ends.hand && last ? [last] : turns.some(t => t[2]?.made) ? [wants[turns.findIndex(t => t[2]?.made)]] : [])

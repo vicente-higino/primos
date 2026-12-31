@@ -60,7 +60,14 @@ export function parts(text: string, count: number): string[] | null {
   if (count > 1 && cut.length === count + 1 && !quantities.has(cut[0][0]) && !/^\d/.test(cut[0][0])) cut.splice(0, 2, [...cut[0].filter(w => !/^retir/.test(w)), ...cut[1]])
   return shared(own, count) ?? (cut.length === count ? cut.map(c => c.join(" ")) : null)
 }
-const goods = (text: string) => { const said = wordsOf(text), end = said.findIndex((w, i) => i > 0 && elsewhere.test(w)); return end < 0 ? said : said.slice(0, end) }
+const goods = (text: string) => {
+  const all = wordsOf(text), first = all.findIndex(w => dish.test(w) || /^(medias?|familias?|gigantes?)$/.test(w))
+  // "Retirada, pix, um x-burguer sem milho": how it goes came first, and the items are what follows it.
+  let start = first > 0 && all.slice(0, first).some(w => elsewhere.test(w)) ? first : 0
+  if (start && (quantities.has(all[start - 1]) || /^\d{1,2}x?$/.test(all[start - 1]))) start--
+  const said = all.slice(start), end = said.findIndex((w, i) => i > 0 && elsewhere.test(w))
+  return end < 0 ? said : said.slice(0, end)
+}
 const opening = new Set("pessoal desce separa prepara solta bota traz arruma arranja chefe fala salve alo ei eai gente moco moca certo blz beleza comer oi oii ola opa bom boa dia tarde noite tudo bem quero queria querer gostaria gostaria vou eu me ve ver manda mandar mande pode poderia fazer faz pedir pedido um favor por pf pfv hoje entao e ok sim de pra mim mais so amigo amiga prima primo anota ai seria serao sao vai ser".split(" ").filter(w => w !== "um"))
 /** What "mais um" is followed by when it is one more item, and not more of something in the one before. */
 const dish = /^(x|x[a-z]+|xis|pizzas?|big|duplo|hamburguer(es)?|cachorros?|batatas?|guarav\w+|guarana|cocas?|pepsis?|sprites?|fantas?|aguas?|latas?|ice|refri\w*)$/
@@ -336,7 +343,10 @@ export function takenOff(text: string): string[] {
     else if (gives.test(w) || elsewhere.test(w)) on = false
     else if (on) gone.push(w)
   })
-  return /\btro(ca|car|que|caria)\b/.test(flat(text)) ? [] : gone
+  if (!/\btro(ca|car|que|caria)\b/.test(flat(text))) return gone
+  // "Troca o x-egg por um x-bacon sem milho": only what is said of what comes in its place.
+  const into = /\btro(?:ca|car|que|caria)\b.*?\b(?:por|pelo|pela|pra|para)\b (.*\b(?:sem|tira|menos)\b.*)$/.exec(flat(text))
+  return into ? takenOff(into[1]) : []
 }
 const filler = new Set("nada fatia fatias nele nela neles nelas aquele aquela aqueles aquelas dele dela pouco o a os as um uma de da do das dos e por favor pf pfv pode ser mais nao quero tudo pizza lanche pedido tambem so isso esse essa ai entao".split(" "))
 type Group = MenuItem["groups"][number]
@@ -443,17 +453,21 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
       const count = numbers[word] ?? (/^outr[oa]$/.test(word) ? 1 : /^\d{1,2}x?$/.test(word) ? parseInt(word, 10) : 0)
       const from = /^pizzas?$/.test(said[i + 1] ?? "") ? i + 2 : i + 1
       if (count && expected && said[from] === "de" && product.groups.some(g => g.options.some(o => (" " + said.slice(from + 1).join(" ") + " ").startsWith(" " + flat(o.label) + " ")))) { pieces.push(count); continue }
+      // "Dois normais e mais um sem batata palha" are three.
+      if (count && expected && said[i - 1] === "mais" && /^(sem|com|complet[oa]s?|normal|normais)$/.test(said[i + 1] ?? "") && product.removable.length) { expected += count; continue }
       if (!count || beside.has(said[i - 1]) && said[i - 1] !== "e") continue
       let joined = ""
-      for (let j = i + 1; j < said.length && joined.length < name.length; j++) joined += said[j].length > 3 ? said[j].replace(/s$/, "") : said[j]
-      if (joined === name) expected += count
+      // "Uma pizza média de calabresa e uma média de atum".
+      const wanted = product.groups.some(g => g.halves) && !/^pizzas?$/.test(said[i + 1] ?? "") ? name.replace(/^pizza/, "") : name
+      for (let j = i + 1; j < said.length && joined.length < wanted.length; j++) joined += said[j].length > 3 ? said[j].replace(/s$/, "") : said[j]
+      if (joined === wanted) expected += count
     }
     // "Duas pizzas, uma de presunto e outra de bacon" are two. "Uma pizza de presunto e uma de bacon" are two as well.
     const sum = pieces.reduce((n, c) => n + c, 0)
     if (pieces.length < 2 || sum !== expected) expected += sum
     // "Um X-tudo ... aliás faz dois" replaces the earlier count in this same turn.
     if (expected && named.length === 1) {
-      const correction = /\b(?:alias|na verdade|corrigindo) (?:faz |quero |manda )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
+      const correction = /\b(?:alias|na verdade|corrigindo|opa|ops|digo|quer dizer|melhor|nao|calma) (?:faz |quero |manda |sao |so )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
       if (correction) expected = numbers[correction] ?? (/^\d{1,2}$/.test(correction) ? Number(correction) : expected)
     }
     const actual = lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0)
@@ -523,7 +537,8 @@ export function lineMismatches(product: MenuItem, line: LiveLine, own: string): 
     const chosen = group.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])
     for (const part of chosen.flatMap(o => o.parts)) if (part.removable && wordsOf(part.name).every(w => gone.includes(w))) omitted.add(part.name)
     if (!group.halves || !halfKeys.every(key => changes[key])) continue
-    const phrase = " " + text.split(/\b(?:sem|menos|tira|extra|adicional)\b/)[0].trim() + " "
+    // Of "troca o bacon por portuguesa", only what comes in.
+    const phrase = " " + text.replace(/^.*\btro(?:ca|car|que)\b.*\b(?:por|pelo|pela)\b/, "").split(/\b(?:sem|menos|tira|extra|adicional)\b/)[0].trim() + " "
     // "Mussarela com calabresa" can name a topping. A flavour itself can also contain "com".
     const selected = halfKeys.map(key => flat(changes[key]))
     const topping = product.extras.find(e => phrase.endsWith(" com " + flat(e.label) + " "))
@@ -533,6 +548,10 @@ export function lineMismatches(product: MenuItem, line: LiveLine, own: string): 
     // One that ran out was refused before, so it is never offered here.
     const named = group.options.filter(o => !o.stockOut && flavourText.includes(" " + flat(o.label) + " ") && !(changes["+" + o.label] && !halfKeys.some(key => changes[key] === o.label)))
     const flavours = named.filter(o => !named.some(other => other !== o && (" " + flat(other.label) + " ").includes(" " + flat(o.label) + " ")))
+    // "Uma de calabresa e outra de portuguesa": each has its own, and this is one of them.
+    const apart = flavours.length > 1 && changes[halfKeys[0]] === changes[halfKeys[1]] && flavours.some(o => o.label === changes[halfKeys[0]]) && !/\b(meia|meio|metade)\b/.test(text)
+      && flavours.every(o => new RegExp(` (?:um|uma|outra|duas|tres|\\d) (?:pizzas? )?(?:\\w+ )?(?:de |sabor )?${flat(o.label)} `).test(phrase))
+    if (apart) continue
     if (flavours.some(o => !halfKeys.some(key => changes[key] === o.label)) ||
         (flavours.length === 1 && !/\b(meia|meio|metade|troca\w*)\b/.test(text) && halfKeys.some(key => changes[key] !== flavours[0].label)))
       issues.push({ kind: "flavour", flavours: flavours.map(o => o.label), current: [...new Set(halfKeys.map(k => changes[k]))], without: gone })

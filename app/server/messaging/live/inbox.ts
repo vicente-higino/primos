@@ -95,11 +95,18 @@ const hadMeal = /\b(veio|vieram|chegou|chegaram|recebi\w*|entreg(aram|ue)|reclam
 const neverCame = (text: string) => /\bnao (?:me |nos )?(?:mandaram|entregaram|trouxeram|enviaram|colocaram|veio|vieram|recebi|recebemos)\b/.test(text) && !/\b(cardapio|menu|link|codigo|mensage(?:m|ns)|respostas?|confirmacao|avisos?|audio|foto)\b/.test(text)
 /** About something they already received, and not about what is being taken down now. */
 export const isComplaintOfMeal = (body: string) => hadMeal.test(normalize(body)) || neverCame(normalize(body))
+/**
+ * What somebody cannot eat, in the words people use for it: a condition, a way of eating, what happens when they do, and
+ * what only the kitchen knows of an ingredient. "Não como cebola" is a taste, and so is "sem cebola, que me faz mal":
+ * both are read as a removal. "Me fez mal" is about a meal, and a complaint.
+ */
+const diet = /\b(aplv|gluten|lactose|diabet\w*|hipertens\w*|pressao alta|vegan\w*|vegetarian\w*|restric\w+|dieta|reacao|urticaria|coceira|empol\w+|anticoagulante|kosher|halal|contem|tracos|soja)\b|\bnao (?:posso|pode|podemos|podem) (?:com|nem|ter|encostar|chegar|usar)\b(?! (?:cartao|pix|dinheiro))|\bnao (?:como|come|comemos|comem) (?:nenhuma? )?(?:carnes?|nada (?:de origem )?animal|porco)\b|\bpass(?:o|a) mal\b(?! de fome)|(?<!\bsem .{2,40})\b(?:faz|fazem) (?:muito )?mal\b(?! passad)|\b(?:me|te|lhe|ele|ela) (?:incha\w*|fecha a garganta)|\bgarganta fech\w+|\bmesm[oa] (?:oleo|chapa|fritadeira)\b/
+const pregnant = /\b(gravida|gestante|gravidez|amamentando)\b/
 /** What a person must answer, whatever the model would make of it. */
 export function handoffReason(body: string): { reason: string; message?: string } | null {
   const text = normalize(body), found = risk(body)
   if (found === aiWithdrawal) return { reason: reasons.withdrawn }
-  if (found === reasons.allergy) return { reason: reasons.allergy, message: words.allergy }
+  if (found === reasons.allergy || diet.test(text) || (pregnant.test(text) && /[?？]|\b(pode|posso|caseir\w*|cru\w*|ovo)\b/.test(text))) return { reason: reasons.allergy, message: words.allergy }
   if (/\b(atendente|humano|gerente|pessoa de verdade)\b|\bfalar com (alguem|uma pessoa|a equipe|o dono|a dona|voces)\b/.test(text)) return { reason: reasons.human, message: words.handoff }
   if (/\b(estorno|reembolso|dinheiro de volta)\b/.test(text)) return { reason: reasons.cancel, message: words.handoff }
   if (/\b(ja paguei|paguei|comprovante|transferi|(?:fiz|mandei|enviei|acabei de (?:fazer|mandar|enviar)) (?:(?:o|um) )?pix|(?:me )?cobraram duas vezes|(?:caiu|cairam|cobrou|cobraram|cobrad[oa]|debitou|debitaram|debitad[oa]|descontou|descontaram|passou|passaram|saiu)(?: \w+){0,3} (?:duas vezes|2 vezes|em dobro|dobrad[oa]))\b/.test(text)) return { reason: reasons.payment, message: words.payment }

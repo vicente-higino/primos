@@ -5,12 +5,16 @@ const spelling: [RegExp, string][] = [
   [/\b(?:xis|chis|xiz|cheese|x)[ -]+(?=tud[ou]|bac|beic|beyc|eg|burg|dupl|frang|salad)/g, "x "], [/\bx ?tudu\b/g, "x tudo"], [/\bx ?tud(?:ao|inho)\b/g, "x tudo"], [/\bco(?:c|qu)inha\b/g, "coca"], [/\b(?:daquele jeito|no capricho|no grau|bem rechead[oa]s?)\b/g, ""], [/\bx ?eg\b/g, "x egg"],
   [/\bx ?burg(?:er|uer|ue|ers|uers)\b/g, "x burguer"], [/\bh?amburg(?:er|ue)(s?)\b|\bamburguer(s?)\b/g, "hamburguer$1$2"],
   [/\b(x?)(?:bacom|beicon|beycon|becon|baicon|baco)\b/g, "$1bacon"], [/\b(?:sebola|cebolla|ceboula)(s?)\b/g, "cebola$1"], [/\b(?:milo|milio|mio)\b/g, "milho"], [/\bervil(?:ia|a)(s?)\b/g, "ervilha$1"],
-  [/\b(?:mu[sc]+arela|mozz?arela|mus+arella|mucarela)\b/g, "mussarela"], [/\bcalabr(?:eza|esaa|ezza)\b/g, "calabresa"], [/\bportugueza\b/g, "portuguesa"], [/\bcatupir[iy]\b/g, "catupiry"], [/\bchedd?ar?\b/g, "cheddar"],
+  [/\b(?:mu[sc]+arela|mozz?arela|mus+arella|mucarela)\b/g, "mussarela"], [/\bcalabr(?:eza|esaa|ezza)\b/g, "calabresa"], [/\bportugueza\b/g, "portuguesa"], [/\bcatupir[iy]\b/g, "catupiry"], [/\b(?:ch|x|s|c)h?edd?[ae]r?\b/g, "cheddar"], [/\bqueijinho\b/g, "queijo"], [/\btomat(?:i|inhos?)\b/g, "tomate"], [/\bovinhos?\b/g, "ovo"], [/\bmilhinho\b/g, "milho"],
   [/\b(?:piza|pitza|pissa|pitsa)(s?)\b/g, "pizza$1"], [/\b(?:hot ?dog|dog|dogao|cachorrao)(?:s|oes)?\b/g, "cachorro quente"], [/\bling[uü]?i[cs]+a\b/g, "linguica"], [/\bsalxixa\b/g, "salsicha"],
   [/\b1\/2\b/g, "metade"], [/\blatinhas?\b/g, "lata"], [/\bnenhum[a]? (?:d[oa]s|d?eles|delas)? ?(dois|duas|tres|quatro)? ?(?:com|vem com|leva)\b/g, "todos sem"], [/\bsem (?:tirar|retirar) nada\b/g, ""], [/\bsem (?:por|colocar|botar|adicionar|incluir) /g, "sem "], [/\b(?:livre de|exceto|(?<!(?:coca|cola|guarana|pepsi|sprite|refri|lata|refrigerante) )zero|nada de|sem nada de|evit[ae]r?)(?= [a-z])/g, "sem"], [/\bnao (?:coloc[ae]|coloqu?em?|bot[ae]m?|ponham?|poe|inclu[ai]m?|quero com|leva|venham? com|vem com|vir com|(?:gosto|curto|suporto) (?:muito )?d[eoa]s?|gosto muito d[eoa]s?|(?:como|come|comem|curto|curte|suporto|suporta|gosta d[eoa]s?)|pode (?:ter|vir com)|precisa (?:de|por|vir com))\b|\b(?:odeio|detesto|dispenso)\b/g, "sem"],
   [/\b([a-z]{3,}) (?:pode|pode vir|pode ficar|fica|continua)(?=\s*(?:$|[,.;!]))/g, "com $1"],
   // "Só a cebola que tira, milho pode": the verb after what it takes off.
   [/\b(?:so )?[oa]s? ([a-z]{3,}) (?:que |pode |podem |e pra |e para )(?:tira|tirar|tirem|retirar)\b[ ,;.]*(?=(e |tambem\b|por favor|pf\b|$)?)(?![oa]s? )/g, "sem $1 "],
+  // "Dois sem ervilha, sendo que um também sem milho".
+  [/\bsendo que (?=(?:um|uma|1|dois|duas)\b)/g, ""], [/\b(um|uma|1) (?:(?:d?eles|d?elas) )?tambem (?=sem |com )/g, "$1 "],
+  // "Cem tomate", and never "cem reais".
+  [/\bcem (?=[a-z]{4,})(?!reais|conto)/g, "sem "],
   // "X egg s cebola" and "um c cheddar". Alone at the end, "s" is a yes.
   [/\bs (?=[a-z]{3,})/g, "sem "], [/\bc (?=[a-z]{3,})/g, "com "], [/\bbatatinhas?\b/g, "batata"],
   [/\b(?:um|1) litro e meio\b/g, "1 5 litro"], [/\btreis\b/g, "tres"], [/\bqro\b/g, "quero"], [/\bpix(?:zinho|inho)\b/g, "pix"], [/\bmsma\b/g, "mesma"], [/\bmsmo?\b/g, "mesmo"], [/\btbm?\b/g, "tambem"],
@@ -26,6 +30,8 @@ const paying = set("pagar pago pagamento te via passa passar cartao pix dinheiro
 const picking = set("retirar retirada retiro buscar busco pegar pego passo loja balcao viagem levar levo irei comer casa"), bringing = set("entrega entregar entregue delivery manda mandar traz trazer casa")
 /** Whether the words say only how it goes, or how it is paid. Everything else in them makes it null. */
 export function howItGoes(text: string): { type?: "Pickup" | "Delivery"; pays: boolean; exact: boolean } | null {
+  // "No crédito e busco aí, tá?" tells it, and only asks for a yes.
+  text = text.replace(/[\s,]*\b(?:t[aá](?: bom)?|ok|okay|certo|blz|beleza|viu|pode ser|n[eé])\s*[?？]+\s*$/iu, "")
   if (/[?？]/u.test(text)) return null
   const said = spelled(text).replace(/\bpara comer em casa\b|\bpra comer em casa\b/g, "").replace(/[^a-z0-9$.,]+/g, " ").replace(/[.,](?!\d)/g, " ").trim(), words = said.split(" ").filter(Boolean)
   const money = /\b(troco|nota)\b/.test(said), known = (w: string) => courtesy.has(w) || paying.has(w) || picking.has(w) || bringing.has(w) || /^(troco|trocado|certinho|exato|sem)$/.test(w) || (money && /^(r\$)?\d{1,4}([.,]\d{1,2})?$|^(nota|reais|uma)$/.test(w))

@@ -20,7 +20,7 @@ export function expected(order: string, menu: MenuItem[]) {
     const [, count, code, rest] = /^(\d+)(GG|dog|[a-z]{2}|[A-Z])(.*)$/.exec(part)!, name = codes[code], p = menu.find(i => i.name === name)
     assert.ok(p, "not on the menu: " + name)
     const chosen = /^:([^+@-]+)/.exec(rest)?.[1].trim().replace("~", "-"), off = [...rest.matchAll(/-([^-+@:]+)/g)].map(m => m[1].trim()), plus = [...rest.matchAll(/\+([^-+@:]+)/g)].map(m => m[1].trim()), meat = /@(\w+)/.exec(rest)?.[1]
-    let cents = Math.round((p.prices.WhatsApp ?? p.base) * 100), line = count + " " + p.name
+    let cents = Math.round((p.prices?.WhatsApp ?? p.base) * 100), line = count + " " + p.name
     for (const n of off) { const known = p.removable.find(r => r === n || r.startsWith(n + " ")) ?? p.groups.flatMap(g => g.options.flatMap(o => o.parts)).find(x => x.removable && x.name === n)?.name; assert.ok(known, name + " has no " + n); line += " -" + known }
     for (const n of plus.filter(n => n !== "g")) { const e = p.extras.find(x => x.label === n); assert.ok(e, name + " has no add-on " + n); const pizza = p.groups.some(g => g.halves); cents += price(e) * (pizza ? 2 : 1); line += ` +${n}=${pizza ? "inteira" : 1}` }
     for (const g of p.groups) {
@@ -56,7 +56,7 @@ export function formOf(items: string[], menu: MenuItem[], harm: Harm): Partial<D
       const one = (label: string, half: "both" | "first" | "second" = "both", quantity = 1) => ({ group: i + 1, option: g.options.findIndex(o => o.label === label) + 1, quantity, half })
       if (g.halves) { const [x, y] = [/1ª metade=(.+?) 2ª metade=/.exec(rest)![1], /2ª metade=(.+?)(?= #|$)/.exec(rest)![1]]; return x === y ? [one(x)] : [one(x, "first"), one(y, "second")] }
       if ((g.max ?? 1) > 1) return g.options.flatMap(o => { const n = new RegExp("#" + o.id + "=(\\d+)").exec(rest); return n ? [one(o.label, "both", Number(n[1]))] : [] })
-      const chosen = g.options.find(o => rest.includes(" " + g.label + "=" + o.label)); return chosen ? [one(chosen.label)] : []
+      const chosen = g.options.filter(o => rest.includes(" " + g.label + "=" + o.label)).sort((x, y) => y.label.length - x.label.length)[0]; return chosen ? [one(chosen.label)] : []
     })
     if (harm === "sem retirada" && without.length) { without = without.slice(1); harmed = true }
     if (harm === "sem adicional" && extras.length) { extras = extras.slice(1); harmed = true }

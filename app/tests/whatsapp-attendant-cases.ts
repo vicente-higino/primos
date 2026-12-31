@@ -111,7 +111,7 @@ export const talks: Written[] = [
   ["Referências", [["um x-bacon, um x-egg e um guaravita", "1B 1E 1ga"], ["nos lanches coloca cheddar", "1B+Cheddar 1E+Cheddar 1ga"]]],
   ["Referências", [["quero aquela pizza de ontem mas tamanho maior", null, { ask: /./, doubt: { about: "product", products: ["Pizza Família 40cm", "Pizza Gigante 45cm"] } }], ["uma gigante de calabresa", "1GG:Calabresa"]]],
   // Pizzas
-  ["Pizzas", [["quero duas pizzas família", null, { ask: /sabor/i, doubt: { about: "quantity" } }], ["uma de calabresa e outra de portuguesa", "1F:Calabresa 1F:Portuguesa"]]],
+  ["Pizzas", [["quero duas pizzas família", null, { ask: /sabor/i, form: { edits: [{ op: "add", name: "Pizza Família 40cm", quantity: 2 }] } }], ["uma de calabresa e outra de portuguesa", "1F:Calabresa 1F:Portuguesa"]]],
   ["Pizzas", [["uma metade calabresa metade portuguesa", null, { ask: /Qual|tamanho/i, doubt: { about: "product", products: ["Pizza Gigante 45cm", "Pizza Família 40cm", "Pizza Média 30cm"] } }], ["gigante", "1GG:Calabresa/Portuguesa"]]],
   ["Pizzas", [["duas médias, uma de mussarela e a outra meio a meio de atum e bacon", "1M:Mussarela 1M:Atum/Bacon"]]],
   ["Pizzas", [["uma gigante de quatro queijos com o guaraná", "1GG:Quatro queijos+g"]]],

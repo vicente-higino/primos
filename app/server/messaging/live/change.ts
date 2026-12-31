@@ -60,6 +60,11 @@ export function change(cart: { lines: LiveLine[]; last?: string[] }, items: Menu
     delete changes[keys[0]]
     return { lines: [{ ...line, changes }], last: [line.id], loose: true }
   }
+  // "Melhor, um com cebola e o outro sem": the last word is told by the first.
+  text = text.replace(/\b(uma?) (com|sem) ([\p{L} ]+?),? e (?:[oa] )?(outr[oa]) (sem|com)[.! ]*$/iu, (whole, one, how, what, other, then) => how.toLowerCase() === then.toLowerCase() ? whole : `${one} ${how} ${what} e o ${other} ${then} ${what}`)
+    // "A de atum troca por mussarela".
+    .replace(/^(?:e )?([oa] (?:de )?[\p{L} -]+?) (?:troca|muda|vira) (?:por|pra|para) (?=\p{L})/iu, "troca $1 por ").replace(/^troca ([oa]) de /i, "troca $1 ").replace(/^(troca (?:[oa] )?)metade (?:de |do |da )?/i, "$1")
+  if (/^e (?:um|uma) (?:sem|com)\b/.test(normalize(text)) && cart.lines.some(l => l.quantity > 1)) return null
   text = text.replace(/^esqueci de (?:falar|avisar|dizer)[,: ]+(?=sem )/i, "")
   // "Tira um de cada".
   if (/^(?:tira|tirar|diminui|remove|menos) (?:1|um|uma) (?:de|em) cada(?: um| uma)?(?: por favor)?[.! ]*$/.test(spelled(text).trim()) && cart.lines.length > 1) return { lines: cart.lines.map(l => ({ ...l, quantity: l.quantity - 1 })).filter(l => l.quantity > 0), last: [], loose: false }

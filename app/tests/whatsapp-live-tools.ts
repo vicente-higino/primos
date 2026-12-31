@@ -33,8 +33,8 @@ export type Script = (input: Input, at: (name: string) => number) => Partial<Dec
 export const item = (product: number, more: Partial<Decision["edits"][number]> = {}): Decision["edits"][number] => ({ op: "add", line: null, product, quantity: 1, without: [], choices: [], extras: [], note: null, ...more })
 
 /** The restaurant's computer, the provider's webhook and stand-ins of both providers, all in one disposable database. Nothing leaves this process. */
-export async function world(changes: Partial<Record<SettingName, string>> = {}) {
-  const secret = await setup(menuItems)
+export async function world(changes: Partial<Record<SettingName, string>> = {}, menu = menuItems) {
+  const secret = await setup(menu)
   // Only a disposable database gets here. The agent refuses a demonstration.
   await db.serviceState.update({ where: { id: 1 }, data: { origin: "local" } })
   forgetVerified()

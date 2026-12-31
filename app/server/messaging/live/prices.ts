@@ -97,6 +97,42 @@ function priceCount(text: string, name: string) {
   return 1
 }
 
+/** "Quanto fica se eu colocar mais uma carne?", of an item already in the order: what it adds to the price. */
+export function addonAsk(text: string, lines: { productId: string; changes: Record<string, string> }[], items: MenuItem[]): { product: string; addon: string; cents: number } | null {
+  const said = flat(text), cut = /\b(?:mais|acrescent\w*|adicion\w*|coloc\w*|bot\w*|por|poe|extra(?: de)?|com)\b(.+)$/.exec(said)
+  if (!cut || !/\b(quanto|qto|qnto|valor|preco|custa\w*)\b/.test(said) || /\b(entrega\w*|taxa|frete|sem|tir\w*|troc\w*)\b/.test(said)) return null
+  const own = [...lines].reverse().flatMap(line => { const item = items.find(i => i.id === line.productId); return item ? [{ item, line }] : [] })
+  // With the name of a product it is the price of that one, whole.
+  if (items.some(i => ` ${said} `.includes(` ${flat(i.name).replace(/ \d+ ?(cm|g|ml|l)$/, "")} `))) return null
+  for (const { item, line } of own) {
+    const wanted: Record<string, string> = {}, label: string[] = [], rest = cut[1].split(" ").filter(Boolean)
+    for (const e of item.extras) if (!e.stockOut && !line.changes["+" + e.label] && wordsOf(e.label).every(w => wordsOf(cut[1]).includes(w))) { wanted["+" + e.label] = usesHalves(item) ? "inteira" : "1"; label.push(e.label) }
+    if (!label.length) for (const g of item.groups) {
+      if (!counted(g) || !rest.some(w => w.replace(/s$/, "") === flat(g.label))) continue
+      const counts = countedIn(item, g, "mais uma " + flat(g.label))
+      if (counts && counts !== "ask") { for (const [id, n] of Object.entries(counts)) wanted["#" + id] = String(n); label.push(g.label) }
+    }
+    if (label.length !== 1) continue
+    try { const cents = priceOf(item, items, { ...line.changes, ...wanted }).cents - priceOf(item, items, line.changes).cents; if (cents > 0) return { product: item.name, addon: label[0], cents } } catch { return null }
+  }
+  return null
+}
+
+const aroundRecipe = new Set("oi ola boa bom dia tarde noite o a os as que q quais qual e eh vem vai tem leva sao no na do da de dos das nos nas com ingrediente ingredientes composto feito pizza sabor lanche me diz fala saber queria por favor pf voces vcs esse essa nele nela dele dela completo tudo".split(" "))
+/** "O que vem no x-duplo?", "o x-tudo vem com ovo?" and "o que leva a portuguesa?". Only what the menu has, and only when nothing else is asked. */
+export function recipeAsk(text: string, items: MenuItem[]): { name: string; parts: string[] } | null {
+  const said = flat(text)
+  if (!/\b(vem|vai|leva|tem|ingredientes?)\b/.test(said) || !/[?？]|\bo que\b|\bquais\b/.test(text.toLowerCase()) || /\b(quanto|preco|valor|quero|manda|coloca|tira|sem|troca|mais)\b/.test(said)) return null
+  const named = namedIn(text, items), one = named.length === 1 && named[0].removable.length ? named[0] : undefined
+  const flavours = one ? [] : items.flatMap(i => i.groups.filter(g => g.halves).flatMap(g => g.options)).filter((o, at, all) => ` ${said} `.includes(` ${flat(o.label)} `) && all.findIndex(x => x.label === o.label) === at), flavour = flavours.filter(o => !flavours.some(x => x !== o && flat(x.label).includes(flat(o.label))))
+  const label = one?.name ?? (flavour.length === 1 ? flavour[0].label : null)
+  if (!label) return null
+  const parts = one ? [...one.groups.filter(g => counted(g) && g.defaultLabel && !/^sem /i.test(g.defaultLabel)).map(g => ((g.min ?? 1) > 1 ? g.min + "× " : "") + g.defaultLabel), ...one.removable] : [...new Set(flavour[0].parts.map(p => p.name))].filter(n => !/massa|embalagem|caixa/i.test(n))
+  if (parts.length < 2) return null
+  const known = new Set([...wordsOf(label), wordsOf(label).join(""), ...items.flatMap(i => i.removable).flatMap(wordsOf), ...parts.flatMap(wordsOf), ...items.filter(i => i.groups.some(g => g.halves)).flatMap(i => wordsOf(i.name))])
+  return said.split(" ").every(w => aroundRecipe.has(w) || known.has(w) || known.has(w.replace(/s$/, ""))) ? { name: label, parts } : null
+}
+
 /** What each product named costs, with the flavour and the add-ons named beside it. In doubt about those, only the product. */
 export function quoted(text: string, items: MenuItem[]): (ReturnType<typeof priceOf> & { included?: string[]; count?: number })[] {
   const matched = match(text, items), left = matched.found.length ? matched.left : wordsOf(text)
