@@ -10,7 +10,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 - **Step 1, sessions:** migration `202612310020_whatsapp_store_session` only adds `WaStoreSession` and `OnlineOrder.startedInWhatsApp`. One open invitation in each chat, owned by the first browser that claims it, for two hours at most. A new one ends the one before. Items that come back or an order that is sent end it once, and repeats are recognized. Secrets are kept only as hashes. Restoring a copy or erasing a conversation leaves none that works, and orders stay.
 - **Step 2, acceptance:** **Gestão → Loja online → Venda** has a second choice, for orders started in WhatsApp and finished in the store, off by default. It follows the order's own mark at submission, after an advance payment and after a restart. **Aceitar à mão por 1 hora** suspends both. No order carries that mark yet, so the choice has nothing to act on.
 
-**Next:** step 3, the private link in the store, only after the seventh WhatsApp set is measured.
+**Next:** step 3, the private link in the store. The seventh WhatsApp set was measured the same day, so it only waits for the owner to start it. Whoever does agrees on `live/` with `codex/wa-seven` first.
 
 ## History of online payments
 
