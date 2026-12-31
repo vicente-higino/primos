@@ -11,6 +11,7 @@ import type { LiveConfig } from "./config.ts"
 import { messageKey, type LiveEvent, type LiveMessage } from "./events.ts"
 import { cancelPaying, endPaying, payingOf } from "./payments.ts"
 import { isThanks } from "./speech.ts"
+import { revokeSessions } from "./storeSession.ts"
 import { aboutCancel, aboutDelivery, aboutHealth, aboutPaid, asksForPerson, asksWhoAnswers, receiptOnlyAsked, someoneElse, undenied } from "./subjects.ts"
 import { marks, words, type Choice } from "./words.ts"
 
@@ -314,6 +315,7 @@ export function command(input: WhatsappCommand, { actor, assign }: Staff, curren
       case "mute":
         await mayEndPayment()
         await pauseChat(tx, { mode: "on" }, { ...chat, state: "human" }, takeover, undefined, now)
+        await revokeSessions(tx, chat.id, now)
         return set({ state: "human", assignee: null, reason: "", cart: Prisma.DbNull, waitingSince: null, mutedAt: new Date(now) }, "Marcou para nunca atender")
       case "unmute":
         if (!chat.mutedAt) conflict()
@@ -394,7 +396,7 @@ export async function eraseChats(tx: Tx, ids: number[]) {
   const where = { chatId: { in: ids } }
   // Without its summary nobody could tell what a payment was for. Money that comes even so goes back.
   for (const { id } of await tx.waQuote.findMany({ where: { ...where, state: { in: ["paying", "ending"] } }, select: { id: true } })) await cancelPaying(tx, id, Date.now())
-  for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit]) await (table as typeof tx.waMessage).deleteMany({ where })
+  for (const table of [tx.waMessage, tx.waOutbound, tx.waQuote, tx.waAudit, tx.waStoreSession]) await (table as typeof tx.waMessage).deleteMany({ where })
   await tx.waCorrection.updateMany({ where, data: { chatId: null } })
   await tx.waChat.deleteMany({ where: { id: { in: ids }, withdrawnAt: null, mutedAt: null } })
   await tx.waChat.updateMany({ where: { id: { in: ids } }, data: { name: "", cart: Prisma.DbNull, inboundAt: null, waitingSince: null } })
@@ -405,6 +407,7 @@ export async function forgetConversations(days: number, now = Date.now()) {
   const before = new Date(now - days * 86_400_000), old = { createdAt: { lt: before } }
   await db.waOutbound.deleteMany({ where: old })
   await db.waQuote.deleteMany({ where: old })
+  await db.waStoreSession.deleteMany({ where: old })
   await db.waMessage.deleteMany({ where: old })
   await db.waAudit.deleteMany({ where: old })
   await db.waReceipt.deleteMany({ where: { createdAt: { lt: new Date(now - 30 * 86_400_000) } } })

@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Montar pedido pelo WhatsApp
+
+2026-12-31, owner request. Unreleased and unreachable: nothing offers it to customers yet, and the agent answers as before. A customer will leave a WhatsApp chat for the online store, choose there, and finish in either place.
+
+- **Step 1, sessions:** migration `202612310020_whatsapp_store_session` only adds `WaStoreSession` and `OnlineOrder.startedInWhatsApp`. One open invitation in each chat, owned by the first browser that claims it, for two hours at most. A new one ends the one before. Items that come back or an order that is sent end it once, and repeats are recognized. Secrets are kept only as hashes. Restoring a copy or erasing a conversation leaves none that works, and orders stay.
+
+**Next:** step 3, the private link in the store, only after the seventh WhatsApp set is measured.
+
 ## History of online payments
 
 2026-12-31, owner request. Unreleased, no migration, no change in how payments work. **Gestão → Pagamentos online** shows every Pix and card charged through Mercado Pago by the store, the Totem and WhatsApp, earlier ones included. [How it counts](docs/payments.md#history-of-online-payments).
