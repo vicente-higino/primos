@@ -24,7 +24,7 @@ export async function whatsappCopy(tx: Tx, customerIds: number[]) {
 }
 /** For an anonymized customer: the conversations end. A refusal of AI stays with the bare number, or it would be lost. */
 export async function eraseWhatsapp(tx: Tx, phones: string[], orderIds: string[]) {
-  const where: Prisma.WaChatWhereInput = { OR: [{ phone: { in: phones } }, { quotes: { some: { orderId: { in: orderIds } } } }] }
+  const where: Prisma.WaChatWhereInput = { OR: [{ phone: { in: phones } }, { quotes: { some: { orderId: { in: orderIds } } } }, { storeSessions: { some: { online: { orderId: { in: orderIds } } } } }] }
   await eraseChats(tx, (await tx.waChat.findMany({ where, select: { id: true } })).map(c => c.id))
 }
 

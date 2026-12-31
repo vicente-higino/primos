@@ -12,6 +12,7 @@ import { tellPayments } from "./payments.ts"
 import { closeDays } from "./performance.ts"
 import { askAbout, sendDue } from "./send.ts"
 import { beginRun, endRun } from "./state.ts"
+import { expireSessions } from "./storeSession.ts"
 
 // Keep room in the eight-connection pool for the inbox, outbox, kitchen and cashier.
 // The live loop polls again while earlier model calls are pending. A single pass can also be awaited.
@@ -66,6 +67,7 @@ export function startWhatsapp() {
   loop(1_500, () => tellPayments(deps))
   loop(20_000, () => askAbout(deps))
   loop(5_000, async () => keepWebhook(await readConfig(), signal, fetch, Date.now()))
+  loop(60_000, () => expireSessions())
   loop(3_600_000, async () => { await closeDays(); await forgetConversations(keepDays(await settingValues())) })
 }
 export function stopWhatsapp() {

@@ -23,7 +23,7 @@ const cents = (price: number) => Math.round(price * 100)
 type Made = { input: SubmitInput; expected: number; items: number; discount: number; fee: number; linked: number | null; state: "submitted" | "accepted" | "rejected" | "canceled" | "expired"; orderId?: string; patties: number; coupon: boolean }
 
 test("five hundred online orders agree with independent accounts", { skip: !isolated, timeout: 170_000 }, async t => {
-  const started = performance.now(), s = await store({ schedule: { on: true, leadMinutes: 60, days: 2, slotMinutes: 30, perSlot: 5 }, acceptance: { automatic: false, minutes: 30 } })
+  const started = performance.now(), s = await store({ schedule: { on: true, leadMinutes: 60, days: 2, slotMinutes: 30, perSlot: 5 }, acceptance: { automatic: false, fromWhatsApp: false, minutes: 30 } })
   t.after(s.close)
   const { ok, call, boss } = s, sandwich = (i: MenuItem) => simple(i) && i.removable.length > 1 && i.parts.length > 2
   // ---- The menu: a combo, a limited ingredient, a coupon, an automatic offer and points

@@ -65,7 +65,8 @@ export type StoreConfig = {
   pix: { on: boolean; key: string; name: string; city: string; method: string; minutes: number }
   /** Card typed on Mercado Pago's page, paid before preparation. */
   card: { on: boolean; method: string; /** The most the customer may choose. 1 is a single payment. */ installments: number; minutes: number }
-  acceptance: { automatic: boolean; /** Minutes to answer before a request expires. */ minutes: number }
+  /** `automatic` is for ordinary orders and `fromWhatsApp` for those started in a WhatsApp chat and finished here. Neither decides for the other. */
+  acceptance: { automatic: boolean; fromWhatsApp: boolean; /** Minutes to answer before a request expires. */ minutes: number }
   categories: CategoryShow[]
   products: Record<string, ProductShow>
   recommend: { on: boolean; history: boolean }
@@ -87,7 +88,7 @@ export const defaultConfig: StoreConfig = {
   kinds: { delivery: false, pickup: true, table: false }, hours: [], pickupHours: null, special: [], cutoffMinutes: 15,
   schedule: { on: false, leadMinutes: 60, days: 3, slotMinutes: 30, perSlot: 6 }, prepMinutes: null,
   limits: { active: 0, interval: 15, perInterval: 0, deliveryPerInterval: 0, pickupPerInterval: 0, units: 50, totalCents: 100_000 },
-  minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, card: { on: false, method: "", installments: 1, minutes: 30 }, acceptance: { automatic: false, minutes: 10 },
+  minimumCents: 0, areas: {}, payments: { delivery: [], pickup: [], table: [] }, pix: { on: false, key: "", name: "", city: "", method: "", minutes: 15 }, card: { on: false, method: "", installments: 1, minutes: 30 }, acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 },
   categories: [], products: {}, recommend: { on: true, history: true }, drawings: { on: true, looks: {} }, slips: { receipt: false, packing: false, link: "" }, feedback: true, keepDays: 90, indexed: false,
 }
 

@@ -2658,6 +2658,8 @@ model OnlineOrder {
   totem         Boolean        @default(false)
   /// Paid in a WhatsApp chat. `totem` is set too, since every rule that keeps those out of the store holds here. Its id is the WaQuote's.
   whatsapp      Boolean        @default(false)
+  /// The customer came from a WhatsApp chat and finished in the store. An order of the store like any other: never with `whatsapp` or `totem`. Kept after the chat is gone.
+  startedInWhatsApp Boolean    @default(false)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
   decidedAt     DateTime?      @db.Timestamptz(3)
   decidedBy     String?
@@ -2665,6 +2667,7 @@ model OnlineOrder {
   feedback      OrderFeedback?
   charges       PixCharge[]
   pushes        StorePush[]
+  storeSession  WaStoreSession?
 
   @@index([state, deadline])
   @@index([slot])
@@ -3070,6 +3073,7 @@ model WaChat {
   outbound    WaOutbound[]
   audit       WaAudit[]
   corrections WaCorrection[]
+  storeSessions WaStoreSession[]
 
   @@unique([account, phone])
   @@index([state, inboundAt])
@@ -3112,6 +3116,50 @@ model WaQuote {
   order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([chatId, state])
+}
+
+enum WaStoreSessionState {
+  invited
+  /// One browser opened it, and only that one sees it.
+  claimed
+  /// The items went back to the chat.
+  returned
+  /// The order was sent in the store.
+  submitted
+  expired
+  /// Replaced by another invitation, or ended by the team.
+  revoked
+}
+
+/// One invitation to put an order together in the online store, sent in a chat. At most one is open in each chat, by an index only in the migration.
+model WaStoreSession {
+  id           String              @id
+  chatId       Int
+  chat         WaChat              @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  state        WaStoreSessionState @default(invited)
+  /// SHA-256 of the secret in the link and of the one kept by the browser that opened it first.
+  tokenHash    String              @unique
+  browserHash  String?
+  /// The items of the chat when it was made, and what they were, to notice a change meanwhile. Never a name, phone or address.
+  cart         Json?
+  cartRevision String
+  /// The items that came back. The same key and content are the same return, however many times they arrive.
+  returned     Json?
+  returnKey    String?
+  returnDigest String?
+  /// The chat still has to go on from what came back.
+  continueAt   DateTime?           @db.Timestamptz(3)
+  onlineId     String?             @unique
+  online       OnlineOrder?        @relation(fields: [onlineId], references: [id], onDelete: SetNull)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  claimedAt    DateTime?           @db.Timestamptz(3)
+  expiresAt    DateTime            @db.Timestamptz(3)
+  finishedAt   DateTime?           @db.Timestamptz(3)
+
+  @@index([chatId])
+  @@index([browserHash])
+  @@index([continueAt])
+  @@index([state, expiresAt])
 }
 
 /// Everything to be sent, written before the provider is contacted. `key` is also its Idempotency-Key.
