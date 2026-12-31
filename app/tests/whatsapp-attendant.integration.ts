@@ -13,9 +13,11 @@ import { talks as holdout } from "./whatsapp-attendant-holdout.ts"
 import { talks as holdoutAgain } from "./whatsapp-attendant-holdout-2.ts"
 import { talks as holdoutThird } from "./whatsapp-attendant-holdout-3.ts"
 import { talks as holdoutFourth } from "./whatsapp-attendant-holdout-4.ts"
+import { talks as holdoutFifth } from "./whatsapp-attendant-holdout-5.ts"
 import { world } from "./whatsapp-live-tools.ts"
 
 /** Nobody changes what a frozen conversation expects. */
+const frozenFifth = "8d0f1fb8d97b751e0f91b93550c7d381d2052406238efb1972fd2ef435d71c14"
 const frozenFourth = "dff9b9d5010b4d02ab9c1eded54716452987db8e2e842dcaf97f6eb152071a81"
 const frozenThird = "c1cd1e55f8e047b92ffac061a2681e48999b7a80d4e9134f44ecf63734f62130"
 const frozenAgain = "c05e16d4b45eef5eed007f9cb35b85c0e84af6c1073bec7d6c8ad2aace53664b", frozen = "f5fbbc2c61936df8de3e7e62873882dfbe554c1c54df8f85c920936b7af33538"
@@ -26,11 +28,12 @@ test("the attendant on the restaurant's menu", { skip: !isolated, timeout: 20 * 
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-2.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenAgain, "the second holdout changed")
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-3.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenThird, "the third holdout changed")
   assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-4.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenFourth, "the fourth holdout changed")
+  assert.equal(createHash("sha256").update((await readFile("tests/whatsapp-attendant-holdout-5.ts", "utf8")).replaceAll("\r\n", "\n")).digest("hex"), frozenFifth, "the fifth holdout changed")
   const w = await world({ WA_LIVE_PHONES: "todos" }, menuItems)
   w.state.store = "https://loja.exemplo.invalid"
   await publishAreas({ version: 0, feeCents: 500, minutes: 30, areas: [] }, audit)
-  const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain, reserva3: holdoutThird, reserva4: holdoutFourth }
-  const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva,reserva2,reserva3,reserva4").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
+  const { items } = await currentMenu(), only = process.env.WA_QUALITY?.split(","), sets: Record<string, Written[]> = { dev: development, reserva: holdout, reserva2: holdoutAgain, reserva3: holdoutThird, reserva4: holdoutFourth, reserva5: holdoutFifth }
+  const wanted = (process.env.WA_ATTENDANT ?? "dev,reserva,reserva2,reserva3,reserva4,reserva5").split(","), hows = (process.env.WA_ATTENDANT_MODEL?.split(",") ?? ["certo"]) as Damage[], second = process.env.WA_ATTENDANT_SECOND === "1" ? "certo" as const : "nada" as const
   assert.ok(hows.every(h => damages.includes(h)))
   const report: Record<string, ReturnType<typeof tally>> = {}, all: (Judged & { how: string })[] = []
   for (const name of wanted) for (const how of hows) {

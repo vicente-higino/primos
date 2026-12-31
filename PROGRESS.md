@@ -1,5 +1,10 @@
 # Prototype progress
 
+## 2026-12-31 · Fifth WhatsApp sample frozen
+
+- On local master `75d97ca`, wrote and checked 187 fictional conversations before reading the implementation or measuring them. 107 order conversations, 50 requiring a person and 30 other controls. Six mandatory choices have incomplete forms. No normalized duplicate conversations or individual messages against development and the four reserves.
+- Registered `reserva5` with a SHA-256 guard. Next, measure this commit offline with and without a simulated second reading, review both results and keep the file unchanged.
+
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
