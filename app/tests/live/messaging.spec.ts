@@ -27,7 +27,7 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
       return route.fulfill({ json: { ok: true, number: null, told: false } })
     }
     if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Vicente Fictício", since: at, completed: 1, total: order.total, orders: [order], places: [], lastDelivery: { address: "Rua de Teste, 12", at } } })
-    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, alerts: [], audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
+    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chat, alerts: [], reading: { added: [], gone: [], missing: [], doubt: null, pair: null, alone: false }, audit: [], methods: [], cart: lines.map(l => "1× " + l.name),
       entries: [{ id: "m1", at, from: "customer", body: "Pode repetir o meu último pedido?" }],
       draft: { lines, type, method: null, name: chat.name, address: null, point: null, area: null, tender: "" } } })
     return route.fulfill({ json: { chats: [chat], next: null, upNext: [], counts: { needs: 0, mine: 1, approval: 0, problems: 0, all: 1 }, health: { mode: "off" }, agents: [] } })
@@ -76,6 +76,65 @@ test("WhatsApp team reviews, repeats, discards and restores a draft without send
   await expect(page.getByText("Rascunho salvo. Nada foi enviado.")).toBeVisible()
   expect(saved).toMatchObject({ type: "Delivery", address: place })
   expect(actions).toEqual(["draft", "discardDraft", "draft", "draft"])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("WhatsApp approvals show what changed and wait for the newer message, and mistakes are pointed at", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), at = new Date(Date.now() - 6 * 60_000).toISOString(), now = new Date().toISOString()
+  const { id, productId, name } = session.draft.lines[0], posts: { path: string; body: Record<string, unknown> }[] = []
+  let late = true
+  const row = (id: number, name: string, more = {}) => ({ id, name, customer: "", phone: "+552190000016" + id, state: "agent", reason: "", assignee: null, version: 1, withdrawn: false, muted: false, problems: 0, approvals: 1, since: at, last: { text: "sem cebola, e entrega", mine: false, at }, ...more })
+  const chats = [row(5, "Bia Fictícia", { state: "waiting", reason: "Alergia ou restrição alimentar", approvals: 0, since: now }), row(4, "Caio Fictício")]
+  const health = { mode: "review", demo: false, everyone: false, problem: null, stopped: null, link: { phase: "ready", problem: "" }, heardAt: now, sendProblem: "", aiProblem: "", account: "", quality: "", spentMicroUsd: 0, budgetMicroUsd: 1e7, sends: 1, sendLimit: 500 }
+  const day = (day: string, more?: object) => ({ day, chats: 12, orders: 8, alone: 6, canceled: 0, handoffs: { "Alergia ou restrição alimentar": 1, "Reclamação": 2 }, corrected: 2, replies: [20, 11, 3, 1, 0, 0], calls: 30, microUsd: 3200, ...(more ? { more } : {}) })
+  const order = (quantity: number, changes = {}) => ({ lines: [{ name, quantity, changes }], type: "Pickup", method: "Pix" })
+  const correction = (id: number, more = {}) => ({ id, chatId: 4, at, actor: "ana", sent: "customer", before: order(1), after: order(2), changed: ["items"], verdict: null, kind: "quantity", example: "", ...more })
+  await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
+  await page.route("**/api/queue", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), whatsapp: { on: true } } }) })
+  await page.route("**/api/whatsapp**", async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname
+    if (request.method() === "POST") { posts.push({ path, body: request.postDataJSON() }); return route.fulfill({ json: { ok: true } }) }
+    if (path.endsWith("/ready")) return route.fulfill({ json: [] })
+    if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Caio Fictício", since: null, shared: false, completed: 0, total: 0, orders: [], more: false, places: [], lastDelivery: null } })
+    if (path.endsWith("/performance")) return route.fulfill({ json: { examples: 0, corrections: [correction(1), correction(2, { verdict: "agent", kind: "removal" }), correction(3, { verdict: "customer" }), correction(4, { sent: "marked", verdict: "agent", kind: "question", changed: [] })],
+      days: [day("2026-12-30"), day("2026-12-31", { replySeconds: 210, teamWaits: [1, 1, 0, 0, 0], teamSeconds: 200, untouched: 1, questions: 18, repeated: 1, unconfirmed: 2, unsure: 1 })] } })
+    if (path.endsWith("/chat")) return route.fulfill({ json: { ...chats.find(c => c.id === Number(url.searchParams.get("id"))), alerts: [], audit: [], methods: [], quote: null, paying: null, order: null, more: false, openUntil: new Date(Date.now() + 3_600_000).toISOString(), cart: ["1× " + name + " · sem cebola", "2× Guaravita"],
+      reading: { added: ["1× " + name + " · sem cebola"], gone: ["1× " + name], missing: ["endereço", "pagamento"], doubt: null, pair: null, alone: true },
+      draft: { lines: [{ id, productId, name, changes: {}, quantity: 1 }], type: "Delivery", method: null, name: "", address: null, point: null, area: null, tender: "" },
+      entries: [{ id: "m1", at, from: "customer", body: "sem cebola, e entrega" }, { id: "s1", at, from: "agent", body: "Qual é o endereço da entrega? Preciso da rua, do número e do bairro.", outboundId: 9, state: "approval", problem: "", actor: "", canResolve: false, mayEdit: true, ...(late ? { late: true } : {}) }, ...(late ? [{ id: "m2", at: now, from: "customer", body: "pera, melhor retirar" }] : [])] } })
+    return route.fulfill({ json: { chats, next: null, upNext: [chats[0]], counts: { needs: 2, mine: 0, approval: 1, problems: 0, all: 2 }, health, agents: [] } })
+  })
+  await signIn(page)
+  await openView(page, "WhatsApp", tap)
+  await expect(page.getByRole("list", { name: "Lista de conversas" }).getByRole("listitem").first()).toContainText("Alergia")
+  await tap(page.getByRole("button", { name: /Caio Fictício/ }))
+  const reading = page.getByLabel("Leitura do pedido")
+  await expect(reading).toContainText("Mudou"); await expect(reading).toContainText("endereço e pagamento"); await expect(reading).toContainText("Lido só uma vez")
+  await expect(page.getByText("O cliente escreveu depois desta resposta.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Enviar resposta" })).toHaveCount(0); await expect(page.getByRole("button", { name: "Descartar e assumir" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("whatsapp-late.png") })
+  late = false
+  await page.reload(); await openView(page, "WhatsApp", tap); await tap(page.getByRole("button", { name: /Caio Fictício/ }))
+  const send = page.getByRole("button", { name: "Enviar resposta" })
+  await expect(send).toBeVisible(); expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: info.outputPath("whatsapp-approval.png") })
+  await tap(send); await expect.poll(() => posts.at(-1)?.body.action).toBe("approve")
+  await tap(page.getByText("Mais opções")); await tap(page.getByRole("button", { name: "Apontar erro do atendente" }))
+  await tap(page.getByRole("button", { name: "Pergunta à toa" }))
+  await page.screenshot({ path: info.outputPath("whatsapp-mistake.png") })
+  await tap(page.getByRole("button", { name: "Anotar erro" }))
+  await expect.poll(() => posts.at(-1)).toEqual({ path: "/api/whatsapp/mistake", body: { chatId: 4, kind: "question", example: "" } })
+  await expect(page.getByText("Erro anotado em Desempenho.")).toBeVisible()
+  if (await page.getByRole("button", { name: "Voltar", exact: true }).first().isVisible()) await tap(page.getByRole("button", { name: "Voltar", exact: true }).first())
+  await tap(page.getByRole("button", { name: "Desempenho" }))
+  const conversation = page.getByRole("region", { name: "Conversa e equipe" })
+  await expect(conversation).toContainText("Metade em até 5 s"); await expect(conversation).toContainText("1 sem resposta da equipe"); await expect(page.getByText("Desde 31/12").first()).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Erros por tipo" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("whatsapp-performance.png"), fullPage: true })
+  await tap(page.getByRole("button", { name: "Erro do atendente" }))
+  await expect(page.getByRole("group", { name: "Tipo de erro" }).getByRole("button", { name: "Quantidade" })).toHaveAttribute("aria-pressed", "true")
+  await tap(page.getByRole("button", { name: "Salvar revisão" }))
+  await expect.poll(() => posts.at(-1)?.body).toMatchObject({ id: 1, verdict: "agent", kind: "quantity" })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 

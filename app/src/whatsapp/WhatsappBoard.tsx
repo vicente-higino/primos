@@ -259,14 +259,14 @@ function Thread({ id, health, agents, access, call, refresh, back, order, beside
         <Button className="w-full justify-between! gap-2 py-0.5! text-left max-[480px]:px-1.5! max-[480px]:text-[.92rem]!" onClick={() => show(next.id)}><span className="min-w-0"><span className="block">Próxima conversa</span><span className="block truncate text-sm font-normal text-muted">{nameOf(next)}</span></span>{next.since && <span className="shrink-0"><Wait since={next.since} /></span>}</Button>
       </div>}
       {paying ? <p role="status" className={`m-0 shrink-0 border-0 border-t border-solid border-rule bg-[#fff2d8] px-3 py-2 text-sm short:py-1 ${spare}`}><strong>Esperando o pagamento de {money(paying.cents / 100)}</strong> até {timeOf(paying.until)}. O pedido entra na cozinha sozinho quando o Mercado Pago confirmar.</p> :
-        (canEdit || chat.quote || chat.cart.length > 0) && <div className={`flex max-h-[45%] shrink-0 items-center gap-3 overflow-y-auto border-0 border-t border-solid border-rule px-3 py-1 ${spare}`}>
+        (canEdit || chat.quote || chat.cart.length > 0) && <div className={`flex max-h-[45%] shrink-0 flex-wrap items-center gap-x-3 gap-y-0 overflow-y-auto border-0 border-t border-solid border-rule px-3 py-1 ${spare}`}>
           {(chat.quote || chat.cart.length > 0) && <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-x-2"><strong>{chat.quote ? "Aguardando confirmação" : "Rascunho"}</strong><span>{draftPrice(chat, menu)}</span>{chat.quote && <span className="text-warning">até {timeOf(chat.quote.expiresAt)}</span>}</div>
             {chat.quote || chat.cart.length > 1 ? <details><summary className="flex min-h-12 cursor-pointer touch-manipulation items-center gap-2 text-ink"><span className="min-w-0 truncate">{chat.cart.join(" · ")}</span><span className="shrink-0 font-semibold text-ok underline">Ver resumo</span></summary><p className="mt-0 whitespace-pre-wrap">{chat.quote?.text ?? chat.cart.join("\n")}</p></details>
               : <div className="truncate">{chat.cart[0]}</div>}
-            <DraftReading reading={chat.reading} />
           </div>}
           {canEdit && <Button className="ml-auto shrink-0" variant="outlined" disabled={blocked} onClick={() => void edit()}>{chat.cart.length ? "Corrigir pedido" : "Montar pedido"}</Button>}
+          {(chat.quote || chat.cart.length > 0) && <DraftReading reading={chat.reading} />}
         </div>}
       {may && (why ? <p className="m-0 shrink-0 border-0 border-t border-solid border-rule p-3">{why}</p> : rewrite ? <form key="edit" onSubmit={sendRewrite} className="short:[&_label]:sr-only grid shrink-0 gap-2 border-0 border-t border-solid border-rule bg-[#fff2d8] px-3 pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]">
         <Field label="Resposta do atendente" value={rewrite.body} autoFocus input={{ maxLength: rewrite.limit, enterKeyHint: "send", readOnly: call.busy }} multiline maxRows={6} onKeyDown={keys} onChange={event => setRewrite({ ...rewrite, body: event.target.value })} />

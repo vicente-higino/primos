@@ -84,7 +84,7 @@ const list = [
 
   // Pedidos online
   { id: "whatsapp-answer", title: "Responder um cliente no WhatsApp", at: ["messaging"], any: ["messaging.reply"], words: "conversa atendente humano alergia fila assumir respostas prontas robô azul quem atende próxima seguinte", steps: [
-    "Em **WhatsApp**, comece por **Precisam da equipe**. Quem espera há mais tempo vem primeiro. Quem escreve de novo depois da sua resposta volta para lá.",
+    "Em **WhatsApp**, comece por **Precisam da equipe**. Alergias vêm antes, e depois quem espera há mais tempo. Quem escreve de novo depois da sua resposta volta para lá.",
     "Em azul e com o robô, quem atende é o atendente virtual. Toque em **Assumir atendimento** para ele parar. O que o cliente avisou, como uma alergia, fica no alto até o pedido ser registrado.",
     "Escreva em **Resposta**, ou escolha em **Respostas prontas** e confira. Toque em **Enviar** ou aperte Enter. Shift+Enter pula uma linha. Se responder pelo celular, ele também para sozinho.",
     "Para mudar ou cancelar um pedido já confirmado, confira o número em **Pedidos**. Para mudar ou anotar um rascunho, toque em **Corrigir pedido** ou **Montar pedido**.",
@@ -130,11 +130,12 @@ const list = [
   ], wrong: "Um número de mais de uma pessoa não aparece pelo nome do cadastro. Busque pelo telefone ou pelo nome do WhatsApp." },
   { id: "whatsapp-approve", title: "Aprovar respostas do atendente virtual", at: ["messaging"], any: ["messaging.reply"], words: "revisar robô ia descartar editar mudar corrigir texto", steps: [
     "Em **WhatsApp**, toque em **Aguardando aprovação** e abra a conversa.",
-    "Leia o que o cliente escreveu e confira itens, endereço e total.",
+    "Leia o que o cliente escreveu e compare com o rascunho. **Mudou** mostra o que a última mensagem trocou, e **Falta** o que ainda vai ser perguntado.",
+    "Se aparecer **Confira** ou **Duas leituras**, leia a conversa inteira antes de aprovar.",
     "Se estiver certo, toque em **Enviar resposta**. Ela vence em 15 minutos.",
     "Para acertar o texto, toque em **Mudar resposta**, escreva e toque em **Enviar resposta**. Os botões do cliente continuam os mesmos.",
     "Se estiver errado, toque em **Descartar e assumir** e responda você.",
-  ], wrong: "O resumo do pedido e os preços não mudam pelo texto. Para isso, toque em **Corrigir pedido**." },
+  ], wrong: "O resumo do pedido e os preços não mudam pelo texto. Para isso, toque em **Corrigir pedido**. Se o cliente escrever depois da resposta, ela não pode mais ser aprovada: espere a nova." },
   { id: "whatsapp-uncertain", title: "Resolver um envio sem confirmação no WhatsApp", at: ["messaging"], any: ["messaging.recover"], words: "não entregue falhou repetir duplicada", steps: [
     "Em **WhatsApp**, toque em **Envios para conferir** e abra a conversa.",
     "Procure a mensagem na mesma conversa, no celular do restaurante.",
@@ -149,12 +150,18 @@ const list = [
   ] },
   { id: "whatsapp-performance", title: "Ver o desempenho do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "relatório números erros custo ia tempo resposta correção revisar", steps: [
     "Em **WhatsApp**, toque em **Desempenho** e escolha o período.",
-    "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho. **Por que passou à equipe** lista os motivos.",
+    "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho, e **Por que passou à equipe** os motivos. **Como cada número é contado** explica cada um.",
     "Em **Correções da equipe**, compare **Atendente anotou** com **Equipe deixou**. Na dúvida, toque em **Abrir conversa**.",
-    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro.",
+    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro, e pede o tipo.",
     "Se foi erro, você pode reescrever o pedido em **Exemplo para os testes (opcional)**, sem nome, telefone ou endereço.",
     "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
+  { id: "whatsapp-mistake", title: "Apontar um erro do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "pergunta à toa chamou equipe endereço errado reclamar robô falha", steps: [
+    "Em **WhatsApp**, abra a conversa e toque em **Mais opções**.",
+    "Toque em **Apontar erro do atendente** e escolha o tipo.",
+    "Se quiser, escreva o que o cliente disse, sem nome, telefone ou endereço.",
+    "Toque em **Anotar erro**. Ele entra em **Desempenho → Erros por tipo**.",
+  ], wrong: "Se você corrigiu o pedido, não precisa apontar: a correção já aparece em Desempenho para revisar." },
   { id: "whatsapp-texts", title: "Mudar o que o atendente do WhatsApp escreve", at: ["messaging"], any: ["messaging.automate"], words: "mensagem texto frase saudação nome robô editar personalizar aviso", steps: [
     "Em **WhatsApp**, toque em **Mensagens** e escolha o momento da conversa.",
     "Em **Podem ser mudadas**, toque em **Mudar texto**. As de **Texto fixo** são só para leitura.",

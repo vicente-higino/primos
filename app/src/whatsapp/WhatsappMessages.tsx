@@ -48,12 +48,12 @@ export function DraftReading({ reading }: { reading: Reading }) {
   const { added, gone, missing, doubt, pair, alone } = reading
   if (!added.length && !gone.length && !missing.length && !doubt && !pair && !alone) return null
   const row = (label: string, text: ReactNode, tone = "") => <div className="flex gap-2"><dt className="shrink-0 font-semibold">{label}</dt><dd className={"m-0 min-w-0 " + tone}>{text}</dd></div>
-  return <dl aria-label="Leitura do pedido" className="m-0 grid gap-0.5 text-sm [overflow-wrap:anywhere]">
+  return <dl aria-label="Leitura do pedido" className="m-0 grid basis-full gap-0.5 text-sm [overflow-wrap:anywhere]">
     {(added.length > 0 || gone.length > 0) && row("Mudou", <>{gone.map((line, i) => <span key={"g" + i} className="block text-muted"><span className="sr-only">Saiu: </span><span aria-hidden>− </span>{line}</span>)}{added.map((line, i) => <span key={"a" + i} className="block"><span className="sr-only">Entrou: </span><span aria-hidden>+ </span>{line}</span>)}</>)}
     {missing.length > 0 && row("Falta", missing.join(" e "))}
     {doubt && row("Em dúvida", doubt, "text-warning")}
     {pair && row("Duas leituras", <>{pair.map((lines, i) => <span key={i} className="block">{i + 1}. {lines.join("; ")}</span>)}</>, "text-warning")}
-    {alone && row("Confira", "O pedido só foi lido uma vez. Compare com a conversa.", "text-danger font-semibold")}
+    {alone && row("Confira", "Lido só uma vez. Compare com a conversa.", "text-danger font-semibold")}
   </dl>
 }
 
