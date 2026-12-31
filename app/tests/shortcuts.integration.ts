@@ -167,7 +167,8 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
       for (const { id } of (await read()).shortcuts) await send({ action: "remove", id })
       assert.ok((await read()).shortcuts.every(s => s.lines.every(l => l.productId !== burger.id)), "items with notes never become suggestions")
       await db.order.updateMany({ data: { createdAt: new Date(Date.now() - 40 * 86_400_000) } })
-      const pair: Shortcut = { name: "", lines: [meal[2], meal[1]] }
+      // A can with its flavour is one tap in the menu. A burger without tomato is not.
+      const bare = line(burger, { "-Tomate": "remove" }), pair: Shortcut = { name: "", lines: [bare, meal[1]] }
       const last = []
       for (let i = 0; i < 4; i++) last.push((await order(pair)).saved)
       assert.deepEqual((await read()).shortcuts, [])
@@ -175,7 +176,7 @@ test("combinations: pins, suggestions, tickets, slips, stock and prices", { skip
       await db.order.update({ where: { id: canceled.id }, data: { canceledAt: new Date() } })
       for (let i = 0; i < 6; i++) await order({ name: "", lines: [meal[1]] })
       assert.deepEqual((await read()).shortcuts, [], "a canceled order and a product that is already one tap do not count")
-      await order({ name: "", lines: [meal[1], meal[2]] })
+      await order({ name: "", lines: [meal[1], bare] })
       const { shortcuts } = await read()
       assert.deepEqual(shortcuts.map(s => [s.id, s.orders, s.lines.length]), [[undefined, 5, 2], [undefined, 5, 1]])
       assert.doesNotMatch(JSON.stringify(shortcuts), /Teste/, "no customer data")

@@ -1,6 +1,6 @@
 import type { MenuItem, Option, Product } from "./catalog.ts"
 import type { OrderSource } from "./domain.ts"
-import { minimumCharge } from "./recipes.ts"
+import { available, minimumCharge } from "./recipes.ts"
 import { money, sourceLabels } from "./ticketLabels.ts"
 
 export const channels = Object.keys(sourceLabels) as OrderSource[]
@@ -25,6 +25,16 @@ export function inChannel<T extends Product | MenuItem>(item: T, source: OrderSo
     extras: item.extras.map(option => optionIn(option, source)) }
 }
 export const channelItems = <T extends Product | MenuItem>(items: T[], source: OrderSource) => items.map(item => inChannel(item, source))
+
+const selling = new WeakMap<MenuItem[], Map<OrderSource, MenuItem[]>>()
+/** What a channel can sell now. The same list comes back until the menu changes, so a screen redraws only what did. */
+export function saleItems(items: MenuItem[], source: OrderSource): MenuItem[] {
+  const known = selling.get(items) ?? new Map<OrderSource, MenuItem[]>()
+  selling.set(items, known)
+  const list = known.get(source) ?? channelItems(items.filter(item => available(item, items)), source)
+  known.set(source, list)
+  return list
+}
 
 /** The least a product costs, as Cardápio lists it. */
 export const startingPrice = (item: Product) => item.base + item.groups.reduce((sum, group) => sum + minimumCharge(group), 0)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { menuItems, type MenuItem, type Option } from "../src/catalog.ts"
-import { channelItems, channels, inChannel, ownPrices } from "../src/channelPrices.ts"
+import { channelItems, channels, inChannel, ownPrices, saleItems } from "../src/channelPrices.ts"
 import { carryOptions, changeOptions, changeProblem, editPrice, joinFlavours, published, sizeValues } from "../src/flavours.ts"
 import { applyChanges, bulkChanges, type PriceEdit } from "../src/menuChanges.ts"
 import { copyOptions, confirmLinked, extrasShape, linkedShape, linkExtras, optionPrices, ownExtras } from "../src/menuGroups.ts"
@@ -161,4 +161,13 @@ test("a preview without choices uses the cheapest option of the channel", () => 
   const items = varied(), item = named(items, pizza)
   for (const o of item.groups.find(g => g.halves)!.options) o.prices = { iFood: o.price + 10 }
   assert.equal(prepare(inChannel(item, "iFood"), {}, true).price - prepare(inChannel(item, "Counter"), {}, true).price, 20)
+})
+
+test("the products of a channel are the same list until the menu changes", () => {
+  const item = { id: "a", name: "A", base: 10, prices: { iFood: 12 }, category: "", station: "Grill", availability: "active" as const, minutes: null, parts: [], groups: [], extras: [], limit: 0, removable: [] }
+  const items = [item, { ...item, id: "b", stockOut: true }]
+  assert.equal(saleItems(items, "iFood"), saleItems(items, "iFood"))
+  assert.deepEqual(saleItems(items, "iFood").map(i => [i.id, i.base]), [["a", 12]])
+  assert.equal(saleItems(items, "Counter")[0].base, 10)
+  assert.equal(saleItems([{ ...item, base: 11 }], "Counter")[0].base, 11)
 })

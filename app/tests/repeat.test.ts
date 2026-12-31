@@ -3,7 +3,7 @@ import test from "node:test"
 import { menuItems, type MenuItem } from "../src/catalog.ts"
 import type { OrderLine, RestaurantOrder } from "../src/domain.ts"
 import { initialChoices, previewLine } from "../src/recipes.ts"
-import { recentOrders, repeatOrder } from "../src/review.ts"
+import { recentOrders, repeatOrder, usualOrders } from "../src/review.ts"
 
 const items: MenuItem[] = menuItems.map(item => ({ ...item, id: item.name, availability: "active", minutes: null, prices: {} }))
 /** The burgers' meat, counted by unit, as the order form fills it in. */
@@ -59,4 +59,12 @@ test("recent orders skip canceled ones and repeats of the same items", () => {
   const order = (number: string, lines: OrderLine[], canceled = false) => ({ id: number, number, lines, canceled }) as RestaurantOrder
   const list = [order("4", [line("X-egg")], true), order("3", [line("X-duplo"), line("Lata")]), order("2", [line("Lata"), line("X-duplo")]), order("1", [line("X-duplo", { "+Ovo": "1" })])]
   assert.deepEqual(recentOrders(list, 2).map(o => o.number), ["3", "1"])
+})
+
+test("the order made most often is offered even when it is not among the last ones", () => {
+  const order = (number: string, lines: OrderLine[], canceled = false) => ({ id: number, number, lines, canceled }) as RestaurantOrder
+  const list = [order("6", [line("X-egg")]), order("5", [line("Lata")]), order("4", [line("X-duplo")]), order("3", [line("X-duplo")], true), order("2", [line("X-duplo")]), order("1", [line("X-tudo")])]
+  assert.deepEqual(usualOrders(list, 2).map(({ order, times }) => [order.number, times]), [["6", 1], ["5", 1], ["4", 2]], "canceled ones do not count")
+  assert.deepEqual(usualOrders(list.slice(2), 2).map(({ order, times }) => [order.number, times]), [["4", 2], ["1", 1]])
+  assert.deepEqual(usualOrders(list.slice(0, 2), 2).map(({ times }) => times), [1, 1])
 })

@@ -30,13 +30,21 @@ const list = [
     "Confira os itens e o total em **Pedido**. Se aparecer **Combina com este pedido**, ofereça ao cliente e toque no que ele quiser.",
     "Toque em **Adicionar à fila** para cobrar depois. Se aparecer **Pagar**, ele salva o pedido e já abre o recebimento.",
   ], wrong: "Se aparecer **Completar item**, falta uma escolha. Se a conexão cair no envio, tente de novo: o pedido não será duplicado." },
+  { id: "faster-items", title: "Montar os itens com menos toques", at: ["orders", "cash", "delivery"], any: ["orders.create"], words: "rápido atalho lata sabor refrigerante pizza metade duplicar separar desfazer igual diferente", steps: [
+    "Toque direto no sabor ao lado do produto, como **Coca** ao lado de **Lata**. Na pizza de dois sabores, toque em **Meio a meio** ao lado dela.",
+    "Para mais um igual, toque em **+**. Para mais um parecido, toque em **Duplicar** e mude só a cópia.",
+    "Se um de vários é diferente, abra o item, toque em **Separar 1** e mude só esse.",
+    "Errou nas opções? **Voltar ao padrão** deixa o item como no cardápio e mantém o sabor escolhido.",
+    "**Desfazer** traz de volta o último item removido ou o que estava antes do padrão.",
+    "No computador, digite o começo do nome e Enter. Com 2x antes, como 2x coca, entram dois.",
+  ], wrong: "Se a busca corrigir uma palavra e sobrar mais de um produto, Enter não adiciona: toque no certo." },
   { id: "new-delivery", title: "Fazer um pedido de entrega", at: ["orders", "delivery"], any: ["orders.create"], words: "telefone endereço taxa", steps: [
     "Em Entregas, toque em **Nova entrega**. Em Pedidos, use **Novo pedido** e, em **Dados**, o tipo **Entrega**.",
-    "Em **Dados**, digite o telefone com DDD. Se o cliente já tiver cadastro, toque em **Usar cadastro**.",
+    "Em **Dados**, digite o telefone com DDD. Se o cliente já tiver cadastro, toque em **Usar cadastro**, ou em **Repetir** no pedido que ele quer de novo.",
     "Confira o endereço e a taxa de entrega.",
     "Escolha os produtos e toque em **Continuar**.",
     "Escolha o **Recebimento** e toque em **Adicionar à fila**.",
-  ], wrong: "Se aparecer **Revisar entrega**, falta algo no endereço, na taxa ou no prazo." },
+  ], wrong: "Se aparecer **Revisar entrega**, falta algo no endereço, na taxa ou no prazo. Se aparecer **Quem está pedindo?**, o telefone é de mais de uma pessoa: pergunte o nome e toque nele." },
   { id: "find-order", title: "Achar um pedido antigo", at: ["orders"], words: "histórico buscar ontem", steps: [
     "Toque em **Histórico**.",
     "Escolha o dia ou toque em **Todos os dias**.",

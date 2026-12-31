@@ -23,7 +23,7 @@ const measured: Record<string, number> = {
   "store-email": 21, http: 21, "store-tunnel": 20, "manager-tunnel": 20, "crm-orders": 19, halves: 18, tunnel: 18, access: 17, approval: 17, "crm-review": 17, links: 17, "menu-sheet": 17, "financial-backup": 17,
   fixtures: 43, "script:crm-intelligence": 60, "script:ingredients": 37, "script:maps": 32, "script:quantities": 26, "script:editing": 24, "script:group-board": 22, "script:area-points": 21,
   "whatsapp-reliability": 8, "whatsapp-inbox": 8, "whatsapp-live": 9, "whatsapp-texts": 6, "whatsapp-stock": 7, "whatsapp-answers": 8, "whatsapp-quality": 35, "whatsapp-attendant": 40, "live:access": 10, "live:benefits": 13, "live:combinations": 14, "live:courier-offline": 38, "live:crm-forms": 6, "live:crm-sizes": 11, "live:customers-crm": 13, "live:data": 39, "live:drafts": 41,
-  "live:financeiro": 29, "live:health": 33, "live:ifood": 10, "live:interface": 8, "live:keyboard": 9, "live:loading": 7, "live:messaging": 36, "live:order-entry": 12, "live:payment-methods": 14,
+  "live:financeiro": 29, "live:health": 33, "live:ifood": 10, "live:interface": 8, "live:keyboard": 9, "live:loading": 7, "live:messaging": 36, "live:order-entry": 24, "live:order-speed": 45, "live:payment-methods": 14,
   "live:printers": 13, "live:promotions": 13, "live:roles": 49, "live:settings": 15, "store:customer": 26, "store:sizes": 17, "store:email": 11, "store:staff": 9,
 }
 const guess = (name: string) => measured[name] ?? (name.startsWith("live:") || name.startsWith("store:") ? 5 : name.startsWith("script:") ? 18 : 10)
@@ -169,6 +169,8 @@ const shared: typeof areas = [
   { files: /^app\/(server\/(customers|exports)\.ts|src\/(CustomerBook|CustomerLink)\.tsx|src\/(customers|usePhoneMatch)\.ts)$/, suites: need(["core", "customers"], "data drafts guide menu-sheet notices live:data live:interface live:messaging script:details") },
   // The suggestions of Novo pedido.
   { files: /^app\/src\/(MenuPicker|App)\.tsx$/, suites: /^(crm-intelligence|script:crm-intelligence)$/ },
+  // How many taps and how long common orders take.
+  { files: /^app\/src\/(MenuPicker|ShortcutCards|CustomerLink)\.tsx$|^app\/src\/(cart|productSearch|shortcuts)\.ts$/, suites: /^live:order-speed$/ },
   // Clientes and Promoções.
   { files: /^app\/(server\/crm\/|server\/http\/crm\.ts$|src\/crm\/)/, suites: need(["core", "crm"], "store-security script:customers") },
   { files: /^app\/(server\/crm\/|src\/crm\/(baskets|engine|groups|habits|model|offers|reports|rhythm|second|segments|suggest|value)\.ts$)/, suites: /^(crm-.*|financial-ledger|print-events|profit|store-simulation)$/ },

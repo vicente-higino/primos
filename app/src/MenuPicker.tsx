@@ -1,12 +1,12 @@
-import { findProducts, type Found } from "./productSearch"
+import { countedQuery, findProducts, type Found } from "./productSearch"
 import { changeBlocks, pinLines, tapsSaved, type ReadyShortcut } from "./shortcuts"
 import { ShortcutCard } from "./ShortcutCards"
 import type { RepeatFlag } from "./review"
 import SearchField from "./SearchField"
-import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import type { Group, MenuItem, Option, Product } from "./catalog"
-import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, prepare, previewLine, productFor, tapOption, type Choices, type Draft } from "./recipes"
-import { duplicateLine, lineLimit, plainLine, replaceLine, restoreLine, type RemovedLine } from "./cart"
+import { componentChoices, halfKeys, initialChoices, removableNames, minimumCharge, extraCount, usesHalves, linePreview, prepare, previewLine, productFor, quickGroup, sameChoices, standardChoices, tapOption, type Choices, type Draft } from "./recipes"
+import { duplicateLine, lineLimit, plainLine, replaceLine, restoreLine, splitLine, type RemovedLine } from "./cart"
 import { itemPhrases, orderPhrases } from "./phrases"
 import { Phrases } from "./QuickFill"
 import { useStations } from "./useStations"
@@ -32,10 +32,10 @@ const withKeyboard = () => matchMedia("(hover: hover) and (pointer: fine)").matc
 const splits = [["whole", "Inteira"], ["split", "Meio a meio"]] as const
 
 /** Pizza flavours: one flavour for the whole pizza, or one per half. Always buttons, however many there are. Stored under the half keys either way. */
-function Halves({ group, changes, set, flag }: { group: Group; changes: Choices; set: (values: Choices) => void; flag?: boolean }) {
+function Halves({ group, changes, set, flag, halved }: { group: Group; changes: Choices; set: (values: Choices) => void; flag?: boolean; /** Added by Meio a meio in the menu. */ halved?: boolean }) {
   const [first, second] = halfKeys.map(key => changes[key] ?? group.defaultLabel ?? "")
   // One half still open counts too, so reopening or recovering the item shows the flavour already chosen.
-  const [split, setSplit] = useState(first !== second)
+  const [split, setSplit] = useState(first !== second || !!halved)
   const flavours = (halves: number) => group.options.map(option => [option.label, option.label, { disabled: option.stockOut,
     detail: [option.stockOut && "esgotado", option.price ? money(option.price * halves) : ""].filter(Boolean).join(" · ") }] as const)
   const toppings = (label: string) => group.options.find(o => o.label === label)?.parts.map(part => part.name.split(" · ")[0]).join(", ")
@@ -65,9 +65,12 @@ function Section({ label, detail, count, limit }: { label: string; detail?: stri
   </summary>
 }
 
-export function Options({ line, update, menuItems, child = false, hideNotes = false, flag = false, expanded = false }: {
-  /** Show Retirar and Adicionais open from the start. Pizza add-ons, set per half, stay folded. */
+export function Options({ line, update, menuItems, child = false, hideNotes = false, flag = false, expanded = false, halved, tools }: {
+  /** Show Retirar and Adicionais open from the start. Inside a combo the add-ons stay folded, or the next item would be far below. */
   expanded?: boolean
+  halved?: boolean
+  /** Shortcuts for the whole item, beside its recipe. Each keeps its place while it does not apply, so the options below never move. */
+  tools?: ReactNode
   hideNotes?: boolean; menuItems: MenuItem[]; line: Draft; update: (line: Draft) => void; child?: boolean
   /** Mark every required choice still missing, after "Completar item". */
   flag?: boolean
@@ -93,16 +96,28 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
     update({ ...line, changes })
   }
 
+  const recipe = item.parts.length > 0 && <small className={hint}>{description(item)}</small>
+  const notes = !child && !hideNotes && <>
+    <Field className={`${optionRow} pt-3`} multiline minRows={2} maxRows={4}
+      label={<span className="flex items-baseline justify-between gap-2">Observação para a cozinha
+        {line.notes && <small className="font-normal tabular-nums text-muted">{line.notes.length}/140</small>}</span>}
+      input={{ "aria-label": "Observação · " + line.name, maxLength: 140, enterKeyHint: "done" }}
+      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />
+    {expanded && <Phrases label="Frases para a cozinha" phrases={itemPhrases(preview.stations)} limit={140} value={line.notes ?? ""} change={notes => update({ ...line, notes })} />}
+  </>
+  // An item with a choice still to make, such as the flavour of a can, comes before one that is only changed now and then.
+  const asks = (id: string) => { const part = productFor(menuItems, id); return quickGroup(part) || part.groups.some(g => g.halves) ? 0 : 1 }
+
   return <div>
-    {item.parts.length > 0 && <small className={hint}>{description(item)}</small>}
-    {item.components?.map(component => {
+    {tools ? <div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1">{recipe}</div>{tools}</div> : recipe}
+    {item.components?.toSorted((a, b) => asks(a.productId) - asks(b.productId)).map(component => {
       const product = productFor(menuItems, component.productId)
       const prefix = "@" + product.id + ":"
       const childLine = { ...line, name: product.name, productId: product.id, changes: componentChoices(line.changes, product.id) }
       return <fieldset key={product.id} className="my-3 min-w-0 border border-solid border-rule px-3 py-2">
         <legend className="px-[5px] font-bold">{component.quantity}× {product.name}</legend>
         <small className={hint}>Escolhas por unidade · +{money((prepare({ ...product, base: 0 }, childLine.changes, true).price - product.groups.reduce((sum, group) => sum + minimumCharge(group), 0)) * component.quantity)} no combo</small>
-        <Options child flag={flag} line={childLine} menuItems={menuItems} update={edited => {
+        <Options child expanded={expanded} flag={flag} line={childLine} menuItems={menuItems} update={edited => {
           const changes = Object.fromEntries(Object.entries(line.changes).filter(([key]) => !key.startsWith(prefix)))
           for (const [key, value] of Object.entries(edited.changes)) changes[prefix + key] = value
           update({ ...line, changes })
@@ -110,7 +125,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
       </fieldset>
     })}
     {item.groups.map(group => {
-      if (group.halves) return <Halves key={group.label} group={group} changes={line.changes} set={chooseAll} flag={unanswered(group.label)} />
+      if (group.halves) return <Halves key={group.label} group={group} changes={line.changes} set={chooseAll} flag={unanswered(group.label)} halved={halved} />
       const min = group.min ?? 1
       const max = group.max ?? 1
       const included = child ? minimumCharge(group) : 0
@@ -179,7 +194,8 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
         </Button>
       })}</div>
     </details>}
-    {item.extras.length > 0 && <details className="group/section" open={expanded && !pizza || undefined}>
+    {/* The many add-ons of a pizza, set per half, would put the note out of reach. */ pizza && notes && <div className="pb-3">{notes}</div>}
+    {item.extras.length > 0 && <details className="group/section" open={expanded && !child || undefined}>
       <Section label="Adicionais" detail={pizza ? "por metade" : undefined} count={extraTotal} limit={item.limit} />
       {item.extras.map(extra => {
         const key = "+" + extra.label
@@ -205,12 +221,7 @@ export function Options({ line, update, menuItems, child = false, hideNotes = fa
           })]} />
       })}
     </details>}
-    {!child && !hideNotes && <Field className={`${optionRow} pt-3`} multiline minRows={2} maxRows={4}
-      label={<span className="flex items-baseline justify-between gap-2">Observação para a cozinha
-        {line.notes && <small className="font-normal tabular-nums text-muted">{line.notes.length}/140</small>}</span>}
-      input={{ "aria-label": "Observação · " + line.name, maxLength: 140, enterKeyHint: "done" }}
-      value={line.notes ?? ""} onChange={event => update({ ...line, notes: event.target.value })} />}
-    {!child && !hideNotes && expanded && <Phrases label="Frases para a cozinha" phrases={itemPhrases(preview.stations)} limit={140} value={line.notes ?? ""} change={notes => update({ ...line, notes })} />}
+    {!pizza && notes}
   </div>
 }
 
@@ -227,6 +238,101 @@ function LineSummary({ line, parts }: { line: Draft; parts: ReturnType<typeof pr
     </ul>)}
     {line.notes?.trim() && <p className="m-0 font-semibold text-warning"><span className="font-normal">Obs. · </span>{line.notes}</p>}
   </div>
+}
+
+/** What a card of the menu shows, worked out once for each product until the menu changes. */
+type Facts = { price: number; from: boolean; stations: string[]; initial: Choices; quick?: Group; halves: boolean }
+function factsOf(item: MenuItem, items: MenuItem[]): Facts {
+  const { price, stations } = prepare(item, {}, true, items)
+  return { price, stations: stations.filter(s => s !== "Packing" || stations.length === 1), initial: initialChoices(item, items), quick: quickGroup(item), halves: !item.components?.length && item.groups.some(g => g.halves),
+    from: item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
+      || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) }
+}
+/** Which way of adding a product was tapped: as it is, with this option of its one choice, or a pizza of two flavours. */
+type Way = { label?: string; halved?: boolean }
+
+/**
+ * A product of the menu. One tap adds it, and what would be the second tap is offered beside it: the flavour of a can, or
+ * Meio a meio. Drawn again only when something on it changes, since every letter typed in the order passes by here.
+ */
+const ProductCard = memo(function ProductCard({ found, facts, place, units, price, had, other, full, unpacked, next, press }: {
+  found: Found; facts: Facts; place: string; units: number; /** With the choice the search named. */ price: number
+  /** Units of the untouched line a tap would join, for the product and then for each option, separated by commas. */
+  had: string
+  other: boolean; full: boolean; unpacked: boolean; next: boolean; press: (found: Found, way: Way, units: number) => void
+}) {
+  const { item, choice } = found, { quick, halves } = facts, set = choice?.set ? choice : undefined
+  const [own, ...each] = had.split(",").map(Number)
+  const options = set || unpacked ? undefined : quick?.options
+  // On a narrow menu many options go below their product, which then takes a single low row.
+  const many = !!options && options.length > 3, low = many ? "@max-[519px]:col-start-2 @max-[519px]:mt-0 @max-[519px]:justify-self-end" : ""
+  const priced = !!options && options.some(o => o.price !== options[0].price)
+  const main = <Button type="button" aria-label={(own ? "Adicionar mais um " : "Adicionar ") + item.name + (set ? " · " + set.label : "")} disabled={unpacked || (!own && full)} onClick={() => press(found, {}, units)}
+    className={`grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5 ${many ? "@max-[519px]:col-span-full @max-[519px]:grid-cols-[1fr_auto] @max-[519px]:grid-rows-2 @max-[519px]:justify-stretch @max-[519px]:py-2" : ""} ${next ? "border-pressed shadow-[inset_0_0_0_1px_var(--color-pressed)]" : ""}`}>
+    <strong>{item.name}{choice && <span className="block font-semibold text-ok">{choice.group} · {choice.label}</span>}</strong>
+    <small className="font-normal text-muted">{place}</small>
+    <span className={"mt-2.5 " + (many ? low + " @max-[519px]:row-start-1" : "")}>{facts.from && "A partir de "}{money(price)}</span>
+    <small className={(unpacked ? "font-[650] text-warning " : "font-[650] text-ok ") + (many ? low + " @max-[519px]:row-start-2" : "")}>{unpacked ? "Sem embalagem" : own ? `+ Mais ${units > 1 ? units : "um"} · ${own} no pedido`
+      : units > 1 ? "+ Adicionar " + units : other ? "+ Outra versão" : "+ Adicionar"}{next && !unpacked && " · Enter"}</small>
+  </Button>
+  const beside = "min-w-0 flex-col gap-0 px-1.5 text-[.92rem] leading-tight [overflow-wrap:anywhere]"
+  if (options) return <div className={`${many ? "col-span-full" : "col-span-2"} grid grid-cols-subgrid gap-[inherit]`}>
+    {main}
+    <div role="group" aria-label={"Opções de " + item.name} className={`col-end-[-1] grid auto-rows-[minmax(48px,1fr)] grid-cols-[repeat(auto-fit,minmax(80px,1fr))] gap-2 ${many ? "col-start-2 @max-[519px]:col-start-1" : "col-start-2"}`}>
+      {options.map((option, index) => <Button type="button" key={option.label} aria-label={(each[index] ? "Adicionar mais um " : "Adicionar ") + item.name + " · " + option.label}
+        disabled={option.stockOut || (!each[index] && full)} onClick={() => press(found, { label: option.label }, units)} className={beside}>
+        <span>{option.label}</span>{(option.stockOut || each[index] > 0 || (priced && (option.price > 0 || !item.base))) && <small className={each[index] ? "font-[650] text-ok" : "font-normal"}>{option.stockOut ? "esgotado" : each[index] ? each[index] + " no pedido" : (item.base ? "+" : "") + money(option.price)}</small>}
+      </Button>)}
+    </div>
+  </div>
+  if (halves && !unpacked) return <div className="col-span-2 grid grid-cols-subgrid gap-[inherit]">
+    {main}
+    <Button type="button" aria-label={"Adicionar " + item.name + " · Meio a meio"} disabled={full} onClick={() => press(found, { halved: true }, units)} className={beside}>
+      <strong>Meio a meio</strong><small className="font-normal text-muted">{item.name}</small>
+    </Button>
+  </div>
+  return main
+})
+
+/** An item of the order. Lines keep their identity until they change, so typing in one never draws the others again. */
+const CartLine = memo(function CartLine({ line, menuItems, open, flag, halved, warning, full, toggle, duplicate, split, complete, replace, reset }: {
+  line: Draft; menuItems: MenuItem[]; open: boolean; flag: boolean; halved: boolean; warning?: string; full: boolean
+} & CartActions) {
+  const { price, parts, missing } = linePreview(line, menuItems)
+  const item = productFor(menuItems, line.productId)
+  const optional = item.removable.length > 0 || item.extras.length > 0 || !!item.components?.length || item.groups.some(g => (g.min ?? 1) === 0 || (g.max ?? 1) > 1 || g.defaultLabel)
+  const changed = open && optional && (!!line.notes?.trim() || !sameChoices(line.changes, standardChoices(item, line.changes, menuItems)))
+  const tool = "min-w-0 px-2 text-[.88rem] leading-tight"
+  return <section className="min-w-0 border-0 border-t-2 border-solid border-ok pb-3 [overflow-wrap:anywhere]" id={line.id}>
+    <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+      <Button variant="text" className="block flex-[1_1_110px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => toggle(line.id)}>
+        {line.name}<small className={hint}>{/* Left out while open: it would wrap on phones and move the controls below. */ missing.length && !open ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
+      </Button>
+      <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={full}
+        aria-label={"Duplicar " + line.name} onClick={() => duplicate(line)}>
+        <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>
+        Duplicar
+      </Button>
+      <Stepper className="gap-1.5" value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
+        decrease={() => replace({ ...line, quantity: line.quantity - 1 })} increase={() => replace({ ...line, quantity: line.quantity + 1 })} />
+    </div>
+    {warning && <p className="mb-1 rounded-md bg-[#fff0e8] px-2 py-1.5 font-semibold text-danger">Confira · {warning}</p>}
+    {!open && <LineSummary line={line} parts={parts} />}
+    {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
+    {open && <Options expanded flag={flag} halved={halved} menuItems={menuItems} line={line} update={replace} tools={(optional || item.groups.length > 0) && <div className="flex shrink-0 gap-1">
+      <Button type="button" variant="text" className={`${tool} ${line.quantity > 1 ? "" : "invisible"}`} disabled={full} aria-label={"Separar 1 " + line.name} onClick={() => split(line)}>Separar 1</Button>
+      {optional && <Button type="button" variant="text" className={`${tool} max-w-[84px] ${changed ? "" : "invisible"}`} onClick={() => reset(line)}>Voltar ao padrão</Button>}
+    </div>} />}
+  </section>
+})
+type CartActions = { toggle: (id: string) => void; duplicate: (line: Draft) => void; split: (line: Draft) => void; complete: (id: string) => void
+  replace: (line: Draft) => void; reset: (line: Draft) => void }
+
+/** The same function on every render, always running the latest one, for the memoized parts above. */
+function useStable<A extends unknown[]>(action: (...args: A) => void) {
+  const latest = useRef(action)
+  useLayoutEffect(() => { latest.current = action })
+  return useCallback((...args: A) => latest.current(...args), [])
 }
 
 type Page = "menu" | "cart" | "details" | "checkout" | "aside"
@@ -285,10 +391,14 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     if (aside && (page === "aside" || next === "aside")) setRead(aside.count)
     turn(next)
   }
-  const [removed, setRemoved] = useState<RemovedLine>()
+  /** The last item removed, or the last one put back to standard with what it had before. */
+  const [last, setUndo] = useState<{ removed: RemovedLine } | { before: Draft; after: Draft }>()
+  // Changed since, in any way, an item no longer goes back to what it was before.
+  const undo = last && ("removed" in last || lines.includes(last.after)) ? last : undefined
   const count = lines.reduce((sum, line) => sum + line.quantity, 0)
-  const missingLine = lines.find(line => previewLine(line, menuItems).missing.length)
-  const categories = [...new Set(menuItems.map(item => item.category))]
+  const missingLine = lines.find(line => linePreview(line, menuItems).missing.length)
+  const categories = useMemo(() => [...new Set(menuItems.map(item => item.category))], [menuItems])
+  const facts = useMemo(() => new Map(menuItems.map(item => [item.id, factsOf(item, menuItems)])), [menuItems])
   // Kept for as long as the order is open, so products never move under a finger.
   const [usual] = useState(() => frequent.filter(id => menuItems.some(item => item.id === id)))
   const favourites = usual.length > 2 || !!combinations?.list.length
@@ -298,19 +408,35 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
   const [editing, setEditing] = useState("")
   // Set by "Completar item": open editors outline each required choice still missing.
   const [flag, setFlag] = useState(false)
+  // The pizzas added by Meio a meio, which open on the two halves.
+  const [halved, setHalved] = useState<readonly string[]>([])
   const query = search.trim()
-  const plain = (list: MenuItem[]): Found[] => list.map(item => ({ item }))
-  const sections: { title?: string; products: Found[] }[] = query ? [{ products: findProducts(menuItems, query) }]
-    : category === "" ? [
+  // On a slow tablet the letters appear at once and the products right after.
+  const shown = useDeferredValue(query)
+  const { sections, units } = useMemo((): { sections: { title?: string; products: Found[] }[]; units: number } => {
+    const plain = (list: MenuItem[]): Found[] => list.map(item => ({ item }))
+    if (shown) {
+      const { units, text } = countedQuery(shown), products = findProducts(menuItems, text)
+      return { sections: [{ products }], units }
+    }
+    return { units: 1, sections: category === "" ? [
       { title: "Mais pedidos", products: plain(usual.flatMap(id => menuItems.find(item => item.id === id) ?? [])) },
       { title: usual.length ? "Outros produtos" : "Produtos", products: plain(menuItems.filter(item => !usual.includes(item.id))) },
-    ] : [{ products: plain(menuItems.filter(item => item.category === category)) }]
+    ] : [{ products: plain(menuItems.filter(item => item.category === category)) }] }
+  }, [menuItems, shown, category, usual])
   const [keyboard] = useState(withKeyboard)
   const menuArea = useRef<HTMLElement>(null)
   const searchField = useRef<HTMLDivElement>(null)
   const footer = useRef<HTMLDivElement>(null)
   const focusSearch = () => searchField.current?.querySelector("input")?.focus()
-  const opened = useEffectEvent(() => { if (keyboard && page === "menu") focusSearch() })
+  const detailsArea = useRef<HTMLElement>(null)
+  const opened = useEffectEvent(() => {
+    if (!keyboard) return
+    if (page === "menu") focusSearch()
+    // A delivery begins with the phone.
+    const phone = detailsArea.current?.querySelector<HTMLInputElement>("input[type=tel]")
+    if (page === "details" && phone && !phone.readOnly && !phone.value) phone.focus()
+  })
   useEffect(() => opened(), [])
   // Staff shortcuts: / goes to the search and Ctrl+Enter presses the main button. Repeats of a held key are ignored.
   const shortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
@@ -342,11 +468,12 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
       setSearch("")
     } else if (event.key === "Enter" && !event.ctrlKey && !event.nativeEvent.isComposing && keyboard && query) {
       event.preventDefault()
-      const [best] = sections[0].products
-      if (!best || event.repeat || (packed && best.item.packagingOut)) return
+      // From the letters typed now: the products on the screen may still be those of the letter before.
+      const { units, text } = countedQuery(query), [best, second] = findProducts(menuItems, text)
+      if (!best || event.repeat || (packed && best.item.packagingOut) || (best.guess && second)) return
       const { changes, same } = addition(best)
       if (!same && lines.length >= lineLimit) return
-      add(best.item, changes, same)
+      press(best, {}, units)
       setSearch("")
       // Products that still need a choice open on it; the others leave the search ready for the next one.
       if (!prepare(best.item, changes, true, menuItems).missing.length) requestAnimationFrame(focusSearch)
@@ -371,26 +498,34 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
 
   function replace(line: Draft) {
     const result = replaceLine(lines, line)
-    if (result.removed) setRemoved(result.removed)
+    if (result.removed) setUndo({ removed: result.removed })
     update(result.lines)
   }
   /** The choices a product is added with, and the untouched line it would join. */
-  function addition({ item, choice }: Found) {
-    const changes = { ...initialChoices(item, menuItems), ...(choice?.set ? { [choice.group]: choice.label } : {}) }
-    const line = plainLine(lines, item.id, changes)
+  function addition({ item, choice }: Found, label?: string, split = false) {
+    const quick = label && facts.get(item.id)!.quick
+    const changes = { ...facts.get(item.id)!.initial, ...(quick ? { [quick.label]: label } : choice?.set ? { [choice.group]: choice.label } : {}) }
+    // An untouched whole pizza and one of two flavours wait for different choices.
+    const line = plainLine(lines.filter(line => halved.includes(line.id) === split), item.id, changes)
     return { changes, same: line && line.quantity < 1000 ? line : undefined }
   }
+  /** Units of the untouched line each tap on a card would join. */
+  function had(found: Found) {
+    const { quick } = facts.get(found.item.id)!
+    if (!lines.some(line => line.productId === found.item.id)) return "0"
+    return [undefined, ...quick?.options.map(o => o.label) ?? []].map(label => addition(found, label).same?.quantity ?? 0).join()
+  }
   // Tapping a product again adds one more to its untouched line, even before required choices; customised lines stay separate versions.
-  function add(item: MenuItem, changes: Choices, same?: Draft) {
-    if (same) {
-      replace({ ...same, quantity: same.quantity + 1 })
-      return
-    }
+  const press = useStable((found: Found, { label, halved: split = false }: Way, units: number) => {
+    const { item } = found, { changes, same } = addition(found, label, split)
+    if (same) return replace({ ...same, quantity: Math.min(1000, same.quantity + units) })
+    if (lines.length >= lineLimit) return
     const id = newId()
     setFlag(false)
-    update([...lines, { id, productId: item.id, name: item.name, quantity: 1, changes }])
+    if (split) setHalved([...halved, id])
+    update([...lines, { id, productId: item.id, name: item.name, quantity: units, changes }])
     edit(id, keyboard && prepare(item, changes, true, menuItems).missing.length > 0)
-  }
+  })
   // Everything goes in folded, each item with its choices in view and its own Personalizar.
   function addCombination(shortcut: ReadyShortcut) {
     const first = combinations!.add(shortcut)
@@ -408,14 +543,48 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     const id = newId()
     setFlag(false)
     update(duplicateLine(lines, line.id, id))
+    if (halved.includes(line.id)) setHalved([...halved, id])
     edit(id)
+  }
+  const actions: CartActions = {
+    toggle: useStable((id: string) => setEditing(editing === id ? "" : id)),
+    duplicate: useStable(duplicate), complete: useStable(complete), replace: useStable(replace),
+    split: useStable((line: Draft) => {
+      const id = newId()
+      setFlag(false)
+      if (halved.includes(line.id)) setHalved([...halved, id])
+      update(splitLine(lines, line.id, id))
+      edit(id)
+    }),
+    reset: useStable((line: Draft) => {
+      const { notes: _, ...rest } = line, after = { ...rest, changes: standardChoices(productFor(menuItems, line.productId), line.changes, menuItems) }
+      setUndo({ before: line, after })
+      update(replaceLine(lines, after).lines)
+    }),
   }
 
   function restore() {
-    if (!removed) return
-    update(restoreLine(lines, removed))
-    setRemoved(undefined)
-    edit(removed.line.id)
+    if (!undo) return
+    setUndo(undefined)
+    if ("removed" in undo) {
+      update(restoreLine(lines, undo.removed))
+      edit(undo.removed.line.id)
+    } else {
+      update(replaceLine(lines, undo.before).lines)
+      edit(undo.before.id)
+    }
+  }
+
+  // On a phone the order takes the place of the menu, so the second half of a double tap would change the new item.
+  const tapped = useRef({ at: -Infinity, x: 0, y: 0 })
+  const remember = (event: MouseEvent) => { if (event.detail) tapped.current = { at: event.timeStamp, x: event.clientX, y: event.clientY } }
+  const guard = (event: MouseEvent) => {
+    const { at, x, y } = tapped.current
+    // Only the first tap after the menu can be one.
+    tapped.current = { at: -Infinity, x, y }
+    if (!event.detail || event.timeStamp - at > 300 || Math.hypot(event.clientX - x, event.clientY - y) > 20) return
+    event.preventDefault()
+    event.stopPropagation()
   }
 
   // Two or three rows on a phone; a longer list would leave too little room for the products.
@@ -435,7 +604,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     <div className={`grid min-h-0 grid-cols-[minmax(0,1fr)_clamp(380px,40%,560px)] max-[759px]:grid-cols-[minmax(0,1fr)] ${aside ? "min-[1180px]:grid-cols-[minmax(270px,24%)_minmax(0,1fr)_clamp(380px,32%,520px)]" : ""}`} inert={saving || unconfirmed}>
       {/* Reversed, it opens at the newest and stays there as more arrives. */}
       {aside && <section tabIndex={0} aria-label={aside.title} className={`${section} flex flex-col-reverse border-0 border-r border-solid border-rule bg-canvas max-[1179px]:order-last ${page === "aside" ? "" : "max-[1179px]:hidden"}`}><div className="mb-auto">{aside.content}</div></section>}
-      <section ref={menuArea} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
+      <section ref={menuArea} onClickCapture={remember} className={`${section} ${sticky ? "scroll-pt-[190px] short:scroll-pt-[var(--space)]" : ""} border-0 border-r border-solid border-rule bg-[#f5f6f3] ${page === "menu" ? "" : "max-[759px]:hidden"}`} aria-label="Cardápio">
         {/* Search and categories stay in reach while the products scroll. */}
         <div className={`-mx-[var(--space)] -mt-[var(--space)] mb-2 grid gap-2.5 bg-[#f5f6f3] px-[var(--space)] pt-[var(--space)] pb-2 max-[759px]:gap-2 ${sticky ? "sticky -top-[var(--space)] z-10 short:static" : ""}`}>
           <SearchField field={searchField} label="Buscar produto" placeholder={keyboard ? "Buscar no cardápio (tecla /)" : "Buscar no cardápio"} value={search} update={setSearch} onKey={searchKey} />
@@ -446,7 +615,7 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         </div>
         {!sections.some(({ products }) => products.length) && <p role="status">Nenhum produto encontrado.</p>}
         {lines.length >= lineLimit && <p role="status">Limite de {lineLimit} itens diferentes por pedido.</p>}
-        {!query && category === "" && !!combinations?.list.length && <div className="mb-5">
+        {!shown && category === "" && !!combinations?.list.length && <div className="mb-5">
           <div className="mb-2 flex min-h-12 items-center justify-between gap-2">
             <h3 className="m-0 text-base">Combinações</h3>
             {combinations.manage && <Button type="button" variant="text" onClick={combinations.manage}>Organizar</Button>}
@@ -458,25 +627,14 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         </div>}
         {sections.map(({ title, products }, index) => <div key={title ?? ""}>
         {title && products.length > 0 && <h3 className={`mb-2 text-base ${index ? "mt-5" : "mt-0"}`}>{title}</h3>}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map((found, position) => {
-          const { item, choice } = found
-          const { price, stations } = prepare(item, choice?.set ? { [choice.group]: choice.label } : {}, true, menuItems)
-          const { changes, same } = addition(found)
-          // Enter in the search adds the first result.
-          const next = keyboard && !!query && position === 0, unpacked = packed && !!item.packagingOut
-          return <Button type="button" key={item.id} aria-label={(same ? "Adicionar mais um " : "Adicionar ") + item.name + (choice?.set ? " · " + choice.label : "")} disabled={unpacked || (!same && lines.length >= lineLimit)} onClick={() => add(item, changes, same)}
-            className={`grid grid-rows-[auto_1fr_auto_auto] items-start justify-start justify-items-start gap-1 p-3.5 text-left leading-tight max-[759px]:p-2.5 ${next ? "border-pressed shadow-[inset_0_0_0_1px_var(--color-pressed)]" : ""}`}>
-            <strong>{item.name}{choice && <span className="block font-semibold text-ok">{choice.group} · {choice.label}</span>}</strong>
-            <small className="font-normal text-muted">{stations.filter(s => s !== "Packing" || stations.length === 1).map(s => stationName(s)).join(" + ")}</small>
-            <span className="mt-2.5">{item.groups.some(group => group.options.some(o => o.price !== group.options[0].price)
-              || (group.extraPrice !== undefined && (group.max ?? 1) > (group.min ?? 1) && (group.extraPrice || group.options[0].price))) && "A partir de "}
-              {money(price)}</span>
-            <small className={unpacked ? "font-[650] text-warning" : "font-[650] text-ok"}>{unpacked ? "Sem embalagem" : same ? `+ Mais um · ${same.quantity} no pedido`
-              : lines.some(line => line.productId === item.id) ? "+ Outra versão" : "+ Adicionar"}{next && !unpacked && " · Enter"}</small>
-          </Button>
-        })}</div></div>)}
+        <div className="@container"><div className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-2.5 max-[759px]:grid-cols-[repeat(auto-fill,minmax(min(100%,138px),1fr))] max-[759px]:gap-2">{products.map((found, position) =>
+          // Enter in the search adds the first result, unless a misspelt word leaves more than one.
+          <ProductCard key={found.item.id} found={found} facts={facts.get(found.item.id)!} place={facts.get(found.item.id)!.stations.map(s => stationName(s)).join(" + ")} units={units} had={had(found)}
+            price={found.choice?.set ? prepare(found.item, { [found.choice.group]: found.choice.label }, true, menuItems).price : facts.get(found.item.id)!.price}
+            other={lines.some(line => line.productId === found.item.id)} full={lines.length >= lineLimit} unpacked={!!packed && !!found.item.packagingOut}
+            next={keyboard && !!shown && position === 0 && !(found.guess && products.length > 1)} press={press} />)}</div></div></div>)}
       </section>
-      <section className={`${section} ${page === "details" ? "grid content-start gap-4" : "hidden"}`} aria-label="Dados do pedido">
+      <section ref={detailsArea} className={`${section} ${page === "details" ? "grid content-start gap-4" : "hidden"}`} aria-label="Dados do pedido">
         {children}
         {issue && <p className="text-danger">{issue}</p>}
       </section>
@@ -487,40 +645,19 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
         {checkout.content}
         {checkout.issue && <p role="status" className="m-0">{checkout.issue}</p>}
       </section>}
-      <section className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : page === "aside" ? "max-[1179px]:hidden" : ""}`} aria-label="Itens do pedido">
+      <section onClickCapture={guard} className={`${section} ${page === "details" || (page === "checkout" && checkout) ? "hidden" : page === "menu" ? "max-[759px]:hidden" : page === "aside" ? "max-[1179px]:hidden" : ""}`} aria-label="Itens do pedido">
         <Button type="button" variant="text" className="mb-4 flex w-full items-center justify-between gap-2.5 text-left" onClick={() => setPage("details")}>
           {summary} <small className="shrink-0 font-[650] text-ok">Editar dados</small>
         </Button>
         {cartNotice}
         {!lines.length && suggestion}
         {!lines.length && <p>Escolha um produto no cardápio para começar.</p>}
-        {lines.map(line => {
-          const { price, parts, missing } = previewLine(line, menuItems)
-          const open = editing === line.id
-          const warning = flags.find(flag => flag.id === line.id && flag.changes === line.changes)?.text
-          return <section className="min-w-0 border-0 border-t-2 border-solid border-ok pb-3 [overflow-wrap:anywhere]" key={line.id} id={line.id}>
-            <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-              <Button variant="text" className="block flex-[1_1_110px] px-0 py-1 text-left" type="button" aria-expanded={open} onClick={() => setEditing(open ? "" : line.id)}>
-                {line.name}<small className={hint}>{/* Left out while open: it would wrap on phones and move the controls below. */ missing.length && !open ? "A partir de " : ""}{money(price * line.quantity)} · {open ? "Recolher" : "Personalizar"}</small>
-              </Button>
-              <Button type="button" variant="text" className="min-w-14 flex-col gap-0.5 px-1 text-[.8rem]" disabled={lines.length >= lineLimit}
-                aria-label={"Duplicar " + line.name} onClick={() => duplicate(line)}>
-                <svg aria-hidden viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></svg>
-                Duplicar
-              </Button>
-              <Stepper className="gap-1.5" value={line.quantity} name={line.name} decreaseLabel={"Remover " + line.name} canIncrease={line.quantity < 1000}
-                decrease={() => replace({ ...line, quantity: line.quantity - 1 })} increase={() => replace({ ...line, quantity: line.quantity + 1 })} />
-            </div>
-            {warning && <p className="mb-1 rounded-md bg-[#fff0e8] px-2 py-1.5 font-semibold text-danger">Confira · {warning}</p>}
-            {!open && <LineSummary line={line} parts={parts} />}
-            {!open && missing.length > 0 && <Button variant="text" color="error" className="block px-0 py-1 text-left" type="button" onClick={() => complete(line.id)}>Escolha: {missing.join(", ")}</Button>}
-            {open && <Options expanded flag={flag} menuItems={menuItems} line={line} update={replace} />}
-          </section>
-        })}
+        {lines.map(line => <CartLine key={line.id} line={line} menuItems={menuItems} open={editing === line.id} flag={flag} halved={halved.includes(line.id)} full={lines.length >= lineLimit}
+          warning={flags.find(flag => flag.id === line.id && flag.changes === line.changes)?.text} {...actions} />)}
         {!!together?.length && !missingLine && <div role="group" aria-label="Combina com este pedido" className="border-0 border-t-2 border-solid border-ok py-3">
           <span className="font-semibold">Combina com este pedido</span>
           <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-2">{together.map(item => { const { changes, same } = addition({ item })
-            return <Button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => add(item, changes, same)} className="min-h-12 justify-between gap-2 text-left leading-tight"><span>+ {item.name}</span><small className="shrink-0 font-normal text-muted">{prepare(item, changes, true, menuItems).missing.length > 0 && "a partir de "}{money(prepare(item, changes, true, menuItems).price)}</small></Button> })}</div>
+            return <Button type="button" key={item.id} aria-label={"Adicionar " + item.name} disabled={!same && lines.length >= lineLimit} onClick={() => press({ item }, {}, 1)} className="min-h-12 justify-between gap-2 text-left leading-tight"><span>+ {item.name}</span><small className="shrink-0 font-normal text-muted">{prepare(item, changes, true, menuItems).missing.length > 0 && "a partir de "}{money(prepare(item, changes, true, menuItems).price)}</small></Button> })}</div>
         </div>}
         {note && lines.length > 0 && <Field className="border-0 border-t-2 border-solid border-ok pt-3" multiline minRows={2} maxRows={4}
           label={<span className="flex items-baseline justify-between gap-2">Observação do pedido
@@ -538,9 +675,9 @@ export function MenuPicker({ packed, note, title, submitLabel, lines, update, ne
     </div>
     <div ref={footer} className="max-h-[calc(var(--visible-height,100dvh)*.42)] overflow-y-auto bg-white border-0 border-t border-solid border-rule px-[var(--space)] pt-2 pb-[max(8px,env(safe-area-inset-bottom))] short:py-1">
       {notice}
-      {removed && <div className="mb-2 flex items-center justify-between gap-2.5" role="status">
-        <span>{removed.line.name} removido</span>
-        <Button type="button" disabled={saving || unconfirmed || lines.length >= lineLimit} onClick={restore}>Desfazer</Button>
+      {undo && <div className="mb-2 flex items-center justify-between gap-2.5" role="status">
+        <span>{"removed" in undo ? undo.removed.line.name + " removido" : undo.before.name + " voltou ao padrão"}</span>
+        <Button type="button" disabled={saving || unconfirmed || ("removed" in undo && lines.length >= lineLimit)} onClick={restore}>Desfazer</Button>
       </div>}
       <div className={`flex items-center justify-end gap-6 max-[759px]:justify-between max-[759px]:gap-2 [&_button]:min-h-[54px] [&_button]:min-w-[200px] max-[759px]:[&_button]:min-w-0 max-[759px]:[&_button]:px-2.5 short:[&_button]:min-h-12
         ${receiveLabel ? "flex-wrap max-[759px]:[&>div:first-child]:basis-full max-[759px]:[&_button]:flex-1" : "max-[759px]:[&_button]:max-w-[52%]"}`}>

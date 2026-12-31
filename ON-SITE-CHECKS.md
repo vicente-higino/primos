@@ -112,6 +112,17 @@ What remains after the software review of 2026-12-22 ([results](PROGRESS.md#prod
 - [ ] Remove an ingredient from an option and from an add-on; the kitchen ticket shows "sem …" (M51).
 - [ ] Recipes: confirm portion weights, in-store prices, repeated add-ons and the station each product goes to (M13).
 
+## Order entry
+
+On the cashier screen at a quiet hour, with orders canceled afterwards, then ask the team after a busy night.
+
+- [ ] Add three cans of different flavours from **Mais pedidos** and from **Bebidas**, with a finger. No neighbour is hit by mistake.
+- [ ] Time a cashier on orders 5, 6 and 8 of [docs/order-entry.md](docs/order-entry.md) in this version and the one before it. The counts there are of taps, not of time.
+- [ ] Take three burgers apart with **Separar 1**, change one, and check the kitchen ticket.
+- [ ] Tap products twice quickly on a phone. The new item stays as it was.
+- [ ] Call from a phone registered to two people: **Quem está pedindo?** comes before any order.
+- [ ] Watch whether anyone looks for **Meio a meio** where it used to be. It is still inside the pizza too.
+
 ## Devices and network (Milestones 12, 21, 23, 38 and the pre-rollout check)
 
 - [ ] Without KDS: on **Gestão → Estações**, choose **Só comandas** and see no printer warning. Send a table, a pickup and a delivery, and check every kitchen and packing slip on paper. Switch a printer off, send an order, and print the lost slip again from Pedidos.

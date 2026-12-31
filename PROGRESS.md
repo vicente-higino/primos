@@ -21,6 +21,19 @@ Defaults of mine: the words that call the team, allergies first, the types of mi
 
 Next: a third set of new conversations, a paid run on this version (about US$ 0.10, needs the owner's yes), and only then stage 2 with the owner's number.
 
+## Faster order entry
+
+2026-12-31, owner request. Unreleased, no migration, no change in prices, payments or stock. Novo pedido, corrections and WhatsApp orders share it. What each order costs before and after is in [docs/order-entry.md](docs/order-entry.md).
+
+- A product with one choice left shows its options beside it, so a can goes in with its flavour in one tap. Pizzas show **Meio a meio**. Pizza add-ons and the removals inside combos are open.
+- **Separar 1** takes one unit out of several. **Voltar ao padrão** clears an item and keeps its flavour. **Desfazer** undoes both a removal and that.
+- The search accepts plurals, misspelt words and "2x coca". A new delivery starts with the cursor in **Telefone** on a computer.
+- **Repetir** shows each order's changes, what is out and new prices, and adds the order made most often. A phone shared by several people used to offer the first one's orders. Now nothing is offered until somebody is chosen.
+- With a large menu and a long order, a letter or a tap answers in about half the time. A second tap in the same place within 0.3 s no longer changes the new item on a phone.
+- Suggested combinations leave out what the menu already adds in one tap.
+
+The complex orders of the ten asked for cost 11 to 22% fewer taps, and 0.3 s, twelve options and two latest orders plus the usual one are defaults of mine. Six of the ten had no tap to spare. The 103 suites selected by `npm test -- changed` passed, two after a correction: the test of suggested combinations expected a can with its flavour, and a unit test needs `DATABASE_URL`, which a worktree does not have. One desktop group retried because port 30313 was busy. Checked with fictional data, a mouse, a keyboard and emulated touch, not on the restaurant's screens. Next: [the checks on site](ON-SITE-CHECKS.md#order-entry).
+
 ## Update reliability and automatic return
 
 2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados** shows the version in use, each stage with its share, and after a failure why, whether orders and payments are safe and what to do. The result survives restarts, and Diagnóstico repeats it. The [audit](docs/reliability-audit.md#updates-reviewed-again-on-2026-12-31) lists what was found.

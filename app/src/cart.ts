@@ -1,4 +1,4 @@
-import type { Choices, Draft } from "./recipes"
+import { sameChoices, type Choices, type Draft } from "./recipes.ts"
 
 export type RemovedLine = { line: Draft; index: number }
 export const lineLimit = 100
@@ -18,9 +18,7 @@ export function replaceLine(lines: Draft[], line: Draft): { lines: Draft[]; remo
 
 // A line that still matches a fresh addition, including any preselected quantities.
 export function plainLine(lines: Draft[], productId: string, initial: Choices = {}) {
-  const keys = Object.keys(initial)
-  return lines.find(line => line.productId === productId && !line.notes?.trim()
-    && Object.keys(line.changes).length === keys.length && keys.every(key => line.changes[key] === initial[key]))
+  return lines.find(line => line.productId === productId && !line.notes?.trim() && sameChoices(line.changes, initial))
 }
 
 export function restoreLine(lines: Draft[], removed: RemovedLine) {
@@ -36,4 +34,11 @@ export function duplicateLine(lines: Draft[], id: string, newId: string): Draft[
   if (index < 0 || lines.length >= lineLimit) return lines
   const copy = { ...lines[index], id: newId, quantity: 1, changes: { ...lines[index].changes } }
   return [...lines.slice(0, index + 1), copy, ...lines.slice(index + 1)]
+}
+
+/** Takes one unit out of a line of several, right below it, to be changed on its own. The total stays the same. */
+export function splitLine(lines: Draft[], id: string, newId: string): Draft[] {
+  if ((lines.find(line => line.id === id)?.quantity ?? 0) < 2) return lines
+  const next = duplicateLine(lines, id, newId)
+  return next === lines ? lines : next.map(line => line.id === id ? { ...line, quantity: line.quantity - 1 } : line)
 }

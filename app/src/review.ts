@@ -116,12 +116,26 @@ export function repeatOrder(order: Pick<RestaurantOrder, "lines">, source: Resta
 
 /** The latest distinct orders worth repeating, newest first. Canceled ones do not count. */
 export function recentOrders(orders: RestaurantOrder[], count: number) {
-  const seen = new Set<string>()
-  return orders.filter(order => {
+  return distinct(orders).slice(0, count).map(({ order }) => order)
+}
+
+/** What the customer may want again: the latest distinct orders, then the one made most often when it is not among them. */
+export function usualOrders(orders: RestaurantOrder[], count: number): { order: RestaurantOrder; times: number }[] {
+  const all = distinct(orders), latest = all.slice(0, count)
+  const usual = all.reduce<typeof all[number] | undefined>((best, each) => each.times > (best?.times ?? 1) ? each : best, undefined)
+  return usual && !latest.includes(usual) ? [...latest, usual] : latest
+}
+
+/** Each different set of items once, as its latest order, with how many times it was made. */
+function distinct(orders: RestaurantOrder[]) {
+  const found = new Map<string, { order: RestaurantOrder; times: number }>()
+  for (const order of orders) {
+    if (order.canceled) continue
     const key = JSON.stringify(order.lines.map(line => JSON.stringify([line.productId ?? line.name, line.quantity, line.notes ?? "",
       Object.entries(line.changes ?? {}).sort(([a], [b]) => a < b ? -1 : 1)])).sort())
-    if (order.canceled || seen.has(key)) return false
-    seen.add(key)
-    return true
-  }).slice(0, count)
+    const known = found.get(key)
+    if (known) known.times++
+    else found.set(key, { order, times: 1 })
+  }
+  return [...found.values()]
 }
