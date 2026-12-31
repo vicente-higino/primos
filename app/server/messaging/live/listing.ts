@@ -1,4 +1,5 @@
 import type { MenuItem } from "../../../src/catalog.ts"
+import { normalize } from "../../../src/search.ts"
 import { spelled } from "./speech.ts"
 import { halfKeys } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
@@ -27,6 +28,8 @@ export function like(said: string, word: string) {
   if (said === word || said === word + "s" || (said.length >= 4 && word.startsWith(said))) return true
   // One letter apart, and two different things on every burger.
   if (/^m[io]lho$/.test(said) && /^m[io]lho$/.test(word)) return false
+  // "Queiju" and "presuntu", as it sounds.
+  if (said.length >= 4 && said.replace(/u(s?)$/, "o$1") !== said && like(said.replace(/u(s?)$/, "o$1"), word)) return true
   return said[0] === word[0] && word.length >= 5 && said.length >= 4 && distance(said, word) <= (word.length >= 8 ? 2 : 1)
 }
 /** Which words of a name were written. Without the first, nothing was. */
@@ -339,7 +342,9 @@ export function takenOff(text: string): string[] {
   const said = wordsOf(text), gone: string[] = []
   let on = false
   said.forEach((w, i) => {
-    if (takes.test(w) || (/^(quero|precisa|precisava)$/.test(w) && said[i - 1] === "nao")) on = true
+    if (takes.test(w) || (/^(quero|precisa|precisava|vai)$/.test(w) && said[i - 1] === "nao")) on = true
+    // "Não vai com tomate".
+    else if (on && w === "com" && said[i - 1] === "vai" && said[i - 2] === "nao") return
     else if (on && w === "so" && takes.test(said[i - 1])) return
     else if (gives.test(w) || elsewhere.test(w)) on = false
     else if (on) gone.push(w)
@@ -470,7 +475,7 @@ export function countMismatches(text: string, named: MenuItem[], lines: LiveLine
     if (pieces.length < 2 || sum !== expected) expected += sum
     // "Um X-tudo ... aliás faz dois" replaces the earlier count in this same turn.
     if (expected && named.length === 1) {
-      const correction = /\b(?:alias|na verdade|corrigindo|opa|ops|digo|quer dizer|melhor|nao|calma) (?:faz |quero |manda |sao |so )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
+      const correction = /\b(\w+) (?:na verdade|alias|melhor|digo)$/.exec(said.join(" ").replace(/ (?:por favor|pf|pfv)$/, ""))?.[1].replace(/^(?!(?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d{1,2})$).*$/, "") || /\b(?:alias|na verdade|corrigindo|opa|ops|digo|quer dizer|melhor|nao|calma) (?:faz |quero |manda |sao |so )?(\w+)(?: mesmo)?(?: vou)?(?: retirar)?$/.exec(said.join(" "))?.[1]
       if (correction) expected = numbers[correction] ?? (/^\d{1,2}$/.test(correction) ? Number(correction) : expected)
     }
     const actual = lines.filter(l => l.productId === product.id).reduce((sum, l) => sum + l.quantity, 0)
@@ -584,9 +589,12 @@ export function removals(product: MenuItem, changes: Record<string, string> = {}
   const chosen = product.groups.flatMap(g => g.options.filter(o => Object.values(changes).includes(o.label) || changes["#" + o.id])), drinks = product.groups.flatMap(g => { const found = none(g); return found && changes[g.label] && changes[g.label] !== found.option.label ? [found.option.label.slice(4)] : [] })
   return [...new Set([...drinks, ...product.removable, ...chosen.flatMap(o => o.parts.filter(p => p.removable).map(p => p.name))])].filter(name => !changes["-" + name])
 }
+/** "É sem ervilha, não é sem milho": the last words give back what they name, and only the longer rules tell them apart. */
+export const takesBack = (text: string) => /\bsem\b.*\b(?:nao (?:e |era |eh |foi )?|(?:em vez|ao inves|no lugar) de )sem\b/.test(normalize(text))
 /** The words are all about taking off one thing of one line. Null when there is any doubt, and then the message is read whole. */
 export function onlyTakesOff(lines: { id: string; productId: string; quantity: number; changes: Record<string, string> }[], items: MenuItem[], text: string): { line: string; set?: Record<string, string>; /** Choices that leave with it. */ drop?: string[] } | null {
   text = text.replace(/^\s*(?:n[aã]o[,\s]+)?(?:pera|espera|calma)(?: a[ií])?[,\s]+/i, "")
+  if (takesBack(text)) return null
   const gone = takenOff(text).filter(w => !filler.has(w)), said = wordsOf(text).filter(w => !takes.test(w) && !filler.has(w))
   if (!gone.length || gone.length !== said.length) return null
   // "A pizza sem cebola", beside a burger that has it too.
