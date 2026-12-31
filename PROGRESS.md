@@ -30,7 +30,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
 
-Next, address the open failures and verify against fresh conversations before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
+Next: a fifth set written by somebody else before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry
 
