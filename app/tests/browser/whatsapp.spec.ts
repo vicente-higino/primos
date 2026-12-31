@@ -15,7 +15,7 @@ const entries: Record<number, Entry[]> = {
 
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
 const figures: Performance = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
-  corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", before: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, changed: ["items"], verdict: null, example: "" }] }
+  corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", before: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, changed: ["items"], kind: "quantity", verdict: null, example: "" }] }
 const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"].map((label, i) => ({ label, address: `Rua Fictícia, ${i + 1}, Centro · Nova Iguaçu`, point: { lat: -22.75, lng: -43.45 }, area: null,
   place: { street: "Rua Fictícia", number: String(i + 1), complement: "", district: "Centro", city: "Nova Iguaçu", reference: i ? "" : "Portão azul" } }))
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
@@ -59,7 +59,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
     if (url.pathname.endsWith("/chat")) {
       const chat = state.chats.find(r => r.id === Number(url.searchParams.get("id")))
       if (!chat) return route.fulfill({ status: 404, json: { error: "Conversa não encontrada." } })
-      const view: ChatView = { ...chat, alerts: chat.id === 2 ? [{ reason: "Alergia ou restrição alimentar", messages: [{ text: "Tenho alergia a leite", at: at(-2) }] }] : [], draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id] ?? [], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
+      const view: ChatView = { ...chat, reading: { added: [], gone: [], missing: [], doubt: null, pair: null, alone: false }, alerts: chat.id === 2 ? [{ reason: "Alergia ou restrição alimentar", messages: [{ text: "Tenho alergia a leite", at: at(-2) }] }] : [], draft: chat.id === 2 ? draft : { ...draft, lines: [] }, methods, openUntil: chat.id === 4 ? null : at(600), cart: chat.id === 2 ? ["1× X-tudo · sem cebola crua"] : [], quote: null, paying: chat.id === 3 ? { cents: 2100, until: at(12) } : null, order: chat.id === 1 ? { id: "o1", number: "1057" } : null, entries: [...entries[chat.id] ?? [], ...chat.id === 2 ? state.more : []], more: false, audit: [{ id: 1, actor: "Cliente", action: "Autorizou o uso de IA", at: at(-9) }] }
       return route.fulfill({ json: view })
     }
     const filter = (url.searchParams.get("filter") ?? "all") as ChatFilter, found = state.chats.filter(inFilter[filter])
@@ -374,7 +374,7 @@ test("whoever controls the agent sees its figures and says what a correction was
   await expect(page.getByLabel("Exemplo para os testes (opcional)")).toHaveValue("dois x-tudo sem cebola")
   state.refuse = ""
   await tap(button("Salvar revisão"))
-  await expect.poll(() => calls.at(-1)).toEqual({ path: "/api/whatsapp/correction", body: { id: 7, verdict: "agent", example: "dois x-tudo sem cebola" } })
+  await expect.poll(() => calls.at(-1)).toEqual({ path: "/api/whatsapp/correction", body: { id: 7, verdict: "agent", kind: "quantity", example: "dois x-tudo sem cebola" } })
   await tap(button("Abrir conversa"))
   await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
 })

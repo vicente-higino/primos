@@ -117,7 +117,7 @@ export default function WhatsappPerformance({ open }: { open: (chatId: number) =
           <Figure label="Envios sem confirmação" value={more ? count.format(more.unsure) : "—"} detail={partial} />
         </Group>
         <Group title="Conversa e equipe">
-          <Figure label="Tempo de resposta" value={more?.answers ? minutes(more.replySeconds / more.answers) + " em média" : "—"} detail={answers ? `${half === null ? "" : half < replyLimits.length ? `Metade em até ${replyLimits[half]} s · ` : `Metade passa de ${replyLimits.at(-1)} s · `}${share.format(fast / answers)} em até 10 s` : undefined} />
+          <Figure label="Tempo de resposta" value={more?.answers ? minutes(more.replySeconds / more.answers) + " em média" : "—"} detail={answers ? `${half === null ? "" : half < replyLimits.length ? `Metade em até ${replyLimits[half]} s · ` : `Metade passa de ${replyLimits.at(-1)} s · `}${share.format(fast / answers)} em até 10 s · ${count.format(answers)} respostas` : undefined} />
           <Figure label="Perguntas por pedido" value={more?.orders ? decimal.format(more.questions / more.orders) : "—"} detail={more ? `${count.format(more.repeated)} ${more.repeated === 1 ? "repetida" : "repetidas"}` : undefined} />
           <Figure label="Passadas à equipe" value={count.format(handed(sum))} detail={more?.untouched ? `${more.untouched} sem resposta da equipe` : undefined} />
           <Figure label="Espera pela equipe" value={took ? minutes(more!.teamSeconds / took) + " em média" : "—"} detail={took ? `${more!.teamWaits.slice(0, late).reduce((a, b) => a + b, 0)} de ${took} em até ${teamLimits[late - 1]} min` : undefined} />
