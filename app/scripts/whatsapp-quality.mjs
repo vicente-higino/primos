@@ -5,7 +5,7 @@
 //   npm run eval:quality -- --stress     offline replay using data/wa-stress-500/{menu.json,cases.json,paid.jsonl}
 //   npm run eval:quality -- --pay --measure base     paid baseline including independent readings and cache accounting
 //   npm run eval:quality -- --attendant dev        the attendant's conversations on the restaurant's menu, without the frozen set.
-//                                                  "reserva" is the frozen set, --second adds the reading of the whole conversation
+//                                                  "reserva" and "reserva2" are the frozen sets, --second adds the reading of the whole conversation
 //                                                  and --damaged the simulated models that lose something. Names or groups choose some
 // The independent holdout uses the local revision 108 snapshot. Only --stress --pay records or resumes it.
 // With --pay the real model answers instead of the stand-in, with WA_EVAL_OPENAI_KEY of app/.env. The original run costs about US$ 0.07
@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 
-const url = new URL(process.env.DATABASE_URL), attendant = process.argv.includes("--attendant"), sets = ["dev", "reserva"], words = process.argv.slice(2).filter(word => !word.startsWith("--") && !(attendant && sets.includes(word))), pay = process.argv.includes("--pay")
+const url = new URL(process.env.DATABASE_URL), attendant = process.argv.includes("--attendant"), sets = ["dev", "reserva", "reserva2"], words = process.argv.slice(2).filter(word => !word.startsWith("--") && !(attendant && sets.includes(word))), pay = process.argv.includes("--pay")
 if (url.hostname !== "127.0.0.1" || url.port !== "55432" || url.username !== "primos" || url.search)
   throw new Error("Use a configuração local criada por npm run db:start.")
 if (pay && !process.env.WA_EVAL_OPENAI_KEY) throw new Error("Informe WA_EVAL_OPENAI_KEY.")
