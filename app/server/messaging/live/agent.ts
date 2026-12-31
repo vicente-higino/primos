@@ -102,6 +102,17 @@ export async function openNow(tx: Tx | typeof db, now: number): Promise<{ open: 
 }
 
 const simple = (text: string) => normalize(text).replace(/[\s.,!?…]+$/g, "").replace(/\s+/g, " ").trim()
+const teams = { health: { reason: reasons.allergy, body: () => words.allergy }, food: { reason: reasons.complaint, body: () => words.handoff }, delivery: { reason: reasons.complaint, body: () => words.handoff },
+  payment: { reason: reasons.payment, body: () => words.payment }, cancel: { reason: reasons.cancel, body: () => words.handoff }, person: { reason: reasons.human, body: () => words.handoff } }
+/**
+ * Why the model says a person has to read it, once the fixed words found nothing. Correcting or giving up what is still
+ * being put together needs nobody. A warning about health is never set aside.
+ */
+function forTeam(d: Decision, cart: LiveCart) {
+  if (!d.team) return null
+  if (cart.lines.length && (d.team === "cancel" && (d.intent === "discard" || d.edits.length) || (d.team === "food" || d.team === "delivery") && d.edits.length)) return null
+  return teams[d.team]
+}
 /** The order, the food or the courier, told in the past. "Esqueceu a coca" and "chegou murcho" have no end of ways. */
 const concerns = (text: string) => { if (onlyPraise(text)) return false; const said = simple(text); return /\b(pessim\w+|horrivel|horriveis|ruins?|nojent\w+|sem gosto|dur[oa]s?|murch\w+|doendo|doeu|que demora|ate agora nada|decepcion\w+|absurdo|descaso)\b|\bnao (?:era|foi|veio|vieram|mandaram|mandou|chegou|entregaram|recebi|tinha)\b|\b(?:ja|que eu|ontem) (?:pedi|confirmei|paguei|comprei|fiz)\b|^(?:\w+ ){0,3}pedi\b.*\b(?:as|ha|faz|desde)\b/.test(said) || /\b(pedido|lanches?|pizzas?|batatas?|hamburgu\w+|x[ -]?\w+|comida|sacola|entrega|entregador|motoboy|troco|bebidas?|refri\w*|coca)\b/.test(said) && /\b\w{2,}(ou|eu|iu|aram|eram|iram)\b|\b(veio|vieram|foi|foram|tava|estava|tinha|to|estou|ate agora|ontem)\b/.test(said) }
 const concernsMeal = (text: string) => /\b(?:veio|vieram|chegou|chegaram|tava|estava|foi|comi|comemos|pedi|pedimos|ontem|entrega|lanches?|pizzas?)\b/.test(normalize(text)) && !wishes.test(simple(text))
@@ -524,6 +535,8 @@ async function whileClosed(deps: Deps, config: LiveConfig, claimed: Claim, text:
   if (asksHours(text) || isGreeting(text) || !agreed) return only()
   const d = await interpret(deps, config, claimed, text, own, await recentTurns(chat, claimed.messages[0].id, deps.now()))
   if ("failed" in d) return only()
+  const why = forTeam(d, own)
+  if (why) return { do: "hand", reason: why.reason, body: why.body() + "\n\n" + shut }
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff + "\n\n" + shut }
   if (d.intent === "status") return told(words.noOrderNow, { choices: [taps.human] })
   if (d.intent === "menu") return await prices() ?? menu(d.category)
@@ -763,6 +776,8 @@ async function takeOrder(deps: Deps, config: LiveConfig, claimed: Claim, text: s
   }
   const lost = (body: string, choices?: Choice[]): Outcome => ({ do: "answer", body, choices, miss: true })
   const nothing = !d.edits.length && !d.type && !d.address && d.payment === null && d.change === null && !d.name && !d.doubt
+  const why = forTeam(d, cart)
+  if (why) return { do: "hand", reason: why.reason, body: why.body() }
   if (d.intent === "human") return { do: "hand", reason: reasons.human, body: words.handoff }
   if (d.intent === "discard" && cart.lines.length && d.edits.length && deps.second) return { do: "answer", body: words.edit, cart: { ...cart, asked: "line" }, miss: true, reread: true }
   // Nothing was ordered, and nothing in the words speaks of an order made elsewhere.

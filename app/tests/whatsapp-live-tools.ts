@@ -103,7 +103,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}, 
     const answered = await state.script(input, name => { const found = input.menu.products.find(p => p.name === name); assert.ok(found, "not on the menu: " + name); return found.product })
     if (answered === "timeout") throw new DOMException("timeout", "TimeoutError")
     if (answered === "credits") return json({ error: { code: "credit_balance_exhausted", type: "insufficient_quota", message: "" } }, 429)
-    const full = answered === "garbage" ? { intent: "order", price: 0, confirm: true } : { intent: "order", edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...answered }
+    const full = answered === "garbage" ? { intent: "order", price: 0, confirm: true } : { intent: "order", team: null, edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...answered }
     return json({ status: "completed", usage: { input_tokens: 4000, output_tokens: 200 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(full) }] }] })
   }
   const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now, askAlways: true, menuLink: async () => state.store }

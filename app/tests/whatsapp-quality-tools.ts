@@ -44,7 +44,7 @@ export type Learned = { id: number; say: string; items: string[]; type: "Deliver
 export const learnedTalks = (rows: Learned[]): Conversation[] => rows.map(({ id, say, items }) => ({ id: "apr-" + id, group: "Aprendidas", steps: [{ say }], end: { made: false, items } }))
 export const show = (l: { name: string; quantity: number; changes: Record<string, string> }) => [l.quantity + " " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v).sort()].join(" ")
 const full = (edit: Partial<Decision["edits"][number]>): Decision["edits"][number] => ({ op: "add", line: null, product: null, quantity: null, without: [], choices: [], extras: [], note: null, ...edit })
-const empty: Decision = { intent: "order", edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
+const empty: Decision = { intent: "order", team: null, edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
 /** Names to the positions of this call, as the real form has them. */
 export function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments: string[]): Decision {
   const at = (name: string) => { const found = products.findIndex(p => p.name === name); if (found < 0) throw new Error("not on sale: " + name); return found }
