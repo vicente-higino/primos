@@ -103,7 +103,17 @@ test("a Pix paid before the restaurant sees the order", { skip: !isolated, timeo
   })
 
   await t.test("automatic acceptance waits for the money", async () => {
-    await s.set({ acceptance: { automatic: true, minutes: 10 } }); const { input, charge } = await sent(); assert.equal((await online(input.id)).order, null); bank.pay(charge.id); await soon(); assert.ok(await cooking(input.id)); await s.set({ acceptance: { automatic: false, minutes: 10 } })
+    await s.set({ acceptance: { automatic: true, fromWhatsApp: false, minutes: 10 } }); const { input, charge } = await sent(); assert.equal((await online(input.id)).order, null); bank.pay(charge.id); await soon(); assert.ok(await cooking(input.id)); await s.set({ acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 } })
+  })
+
+  await t.test("paid ahead, an order started in WhatsApp follows its own rule", async () => {
+    for (const fromWhatsApp of [true, false]) {
+      await s.set({ acceptance: { automatic: !fromWhatsApp, fromWhatsApp, minutes: 10 } }); const { input, charge } = await sent()
+      await db.onlineOrder.update({ where: { id: input.id }, data: { startedInWhatsApp: true } }); bank.pay(charge.id); await soon()
+      const row = await online(input.id); assert.equal(row.state, fromWhatsApp ? "accepted" : "submitted"); assert.equal(row.order?.payments.length ?? 0, fromWhatsApp ? 1 : 0)
+      if (!fromWhatsApp) assert.equal((await s.accept(input.id)).status, 200, "by hand, as any other")
+    }
+    await s.set({ acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 } })
   })
 
   await t.test("after acceptance, a refund needs someone who may give it", async () => {

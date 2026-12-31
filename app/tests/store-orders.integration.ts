@@ -6,7 +6,7 @@ import { isolated, plain as simple } from "./operations.ts"
 import { far, near, nowhere, place, store } from "./store-tools.ts"
 import { db } from "../server/db.ts"
 import { forgetRankings } from "../server/store/catalog.ts"
-import { expireDue } from "../server/store/orders.ts"
+import { acceptAutomatically, expireDue } from "../server/store/orders.ts"
 import { clearToday } from "../server/store/state.ts"
 import { acceptInterrupted, releaseBooked, storeStep } from "../server/store/worker.ts"
 import { currentMenu, publish } from "../server/menu.ts"
@@ -199,7 +199,7 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
   })
 
   await t.test("automatic acceptance leaves doubts for a person", async () => {
-    await s.set({ acceptance: { automatic: true, minutes: 10 } })
+    await s.set({ acceptance: { automatic: true, fromWhatsApp: false, minutes: 10 } })
     const { track } = await s.sent(); assert.equal(track.state, "accepted")
     await ok("POST", "online/manual", { until: new Date(Date.now() + 60_000).toISOString() })
     const { input, track: waiting } = await s.sent(); assert.equal(waiting.state, "submitted")
@@ -208,7 +208,40 @@ test("online orders", { skip: !isolated, timeout: 110_000 }, async t => {
     const age = (minutes: number, where: object = { id: input.id }) => db.onlineOrder.updateMany({ where, data: { createdAt: new Date(Date.now() - minutes * 60_000) } })
     await age(20, { state: "submitted" }); assert.equal(await acceptInterrupted(), false); await age(1); assert.equal(await acceptInterrupted(), true); assert.equal(await acceptInterrupted(), false)
     assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: input.id } })).state, "accepted")
-    await s.set({ acceptance: { automatic: false, minutes: 10 } })
+    await s.set({ acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 } })
+  })
+
+  await t.test("orders started in WhatsApp have their own automatic rule", async () => {
+    const manual = (until: string | null) => ok("POST", "online/manual", { until }), later = () => new Date(Date.now() + 60_000).toISOString()
+    /** One of each kind, left waiting as if the server had stopped right after saving them. */
+    const pair = async () => {
+      await manual(later()); const [store, chat] = [(await s.sent()).input.id, (await s.sent()).input.id]
+      await db.onlineOrder.update({ where: { id: chat }, data: { startedInWhatsApp: true } })
+      return { store, chat, state: async () => Promise.all([store, chat].map(async id => (await db.onlineOrder.findUniqueOrThrow({ where: { id } })).state)) }
+    }
+    for (const [automatic, fromWhatsApp] of [[false, false], [true, false], [false, true], [true, true]]) {
+      await s.set({ acceptance: { automatic, fromWhatsApp, minutes: 10 } })
+      const { state } = await pair()
+      assert.deepEqual((await s.inbox()).automatic, { store: automatic, whatsapp: fromWhatsApp })
+      await acceptInterrupted(); assert.deepEqual(await state(), ["submitted", "submitted"], "by hand for now")
+      await manual(null); await acceptInterrupted()
+      assert.deepEqual(await state(), [automatic, fromWhatsApp].map(on => on ? "accepted" : "submitted"))
+      await db.onlineOrder.updateMany({ where: { state: "submitted" }, data: { state: "rejected" } })
+    }
+    // What cannot be made waits for a person, with the reason, and is one of the store's orders all along.
+    const { chat } = await pair(); await manual(null)
+    const row = await db.onlineOrder.findUniqueOrThrow({ where: { id: chat } }), details = row.details as { lines: { productId: string }[] }
+    await db.onlineOrder.update({ where: { id: chat }, data: { details: { ...details, lines: details.lines.map(l => ({ ...l, productId: "nenhum" })) } } })
+    assert.equal(await acceptAutomatically(chat), false)
+    const seen = (await s.inbox()).rows.find(r => r.id === chat)!
+    assert.deepEqual([seen.state, seen.startedInWhatsApp], ["submitted", true]); assert.match(seen.issue!, /saiu do cardápio/)
+    await db.onlineOrder.updateMany({ where: { state: "submitted" }, data: { state: "rejected" } })
+    // A version published before the choice existed, and a page opened before it.
+    const { published } = await db.storeState.findUniqueOrThrow({ where: { id: 1 } }), { config } = await db.storeVersion.findUniqueOrThrow({ where: { version: published! } })
+    const older = structuredClone(config) as { acceptance: { fromWhatsApp?: boolean } }; delete older.acceptance.fromWhatsApp
+    await db.storeVersion.update({ where: { version: published! }, data: { config: older } })
+    assert.deepEqual((await s.inbox()).automatic, { store: true, whatsapp: false })
+    await s.set({ acceptance: { automatic: false, minutes: 10 } as never }); assert.deepEqual((await s.inbox()).automatic, { store: false, whatsapp: false })
   })
 
   await t.test("on paper the customer sees the preparation without anyone tapping it", async () => {

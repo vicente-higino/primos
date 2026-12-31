@@ -174,6 +174,21 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await checkout()
     })
 
+    await t.test("a restore opens no link to the store again, and keeps which order came from which chat", async () => {
+      const at = new Date(), expiresAt = new Date(+at + 7_200_000), chats = await Promise.all(["1", "2", "3", "4"].map(n => db.waChat.create({ data: { account: "conta", phone: "+551190000030" + n } })))
+      const online = await db.onlineOrder.create({ data: { id: "pedido-da-loja", tokenHash: "pedido", digest: "", code: "ABCDE", state: "rejected", startedInWhatsApp: true, orderType: "Pickup", details: {}, totalCents: 100, menuVersion: 1, storeVersion: 1, promisedAt: at, deadline: at } })
+      const base = { cart: [], cartRevision: "x", createdAt: at, expiresAt }, opened = { browserHash: "navegador", claimedAt: at }
+      await db.waStoreSession.createMany({ data: [
+        { ...base, id: "convite", chatId: chats[0].id, tokenHash: "a" }, { ...base, ...opened, id: "aberto", chatId: chats[1].id, tokenHash: "b", state: "claimed" },
+        { ...base, ...opened, id: "devolvido", chatId: chats[2].id, tokenHash: "c", state: "returned", returned: [], returnKey: "chave", returnDigest: "y", continueAt: at },
+        { ...base, ...opened, id: "enviado", chatId: chats[3].id, tokenHash: "d", state: "submitted", onlineId: online.id }] })
+      await reply(await restore((await createBackup("convites")).name), 200)
+      assert.deepEqual((await db.waStoreSession.findMany()).map(s => [s.id, s.browserHash, s.cart, s.continueAt, s.onlineId]), [["enviado", null, null, null, online.id]])
+      assert.equal((await db.onlineOrder.findUniqueOrThrow({ where: { id: online.id } })).startedInWhatsApp, true)
+      await db.waChat.deleteMany({ where: { account: "conta" } }); await db.onlineOrder.delete({ where: { id: online.id } })
+      staff = await login(manager.login, secret, device)
+    })
+
     await t.test("a copy downloads, imports back and unknown files are refused", async () => {
       const file = await get("data/backup/file?" + new URLSearchParams({ name: copy.name }), staff)
       const bytes = Buffer.from(await file.arrayBuffer())
@@ -223,7 +238,7 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql(`DO $$ BEGIN
         DROP TABLE "StoreState", "StoreVersion", "StoreImage", "StoreImageFile", "OnlineOrder", "OnlineEvent", "StoreAccount", "StorePasskey", "StoreSession", "StoreEmailCode", "StoreLinkCode", "StoreTable", "TableVisit", "TableCall", "StoreLink", "StoreCount", "OrderFeedback", "StorePush" CASCADE;
         DROP TYPE "OnlineState";
-        DROP TABLE "WaAnswer", "WaText", "WaCorrection", "WaDay", "WaAudit", "WaReceipt", "WaUsage", "WaOutbound", "WaQuote", "WaMessage", "WaChat", "WaState"; DROP TYPE "WaChatState";
+        DROP TABLE "WaStoreSession", "WaAnswer", "WaText", "WaCorrection", "WaDay", "WaAudit", "WaReceipt", "WaUsage", "WaOutbound", "WaQuote", "WaMessage", "WaChat", "WaState"; DROP TYPE "WaChatState", "WaStoreSessionState";
         ALTER TABLE "Order" DROP COLUMN "awaitingPix";
       END $$`)
       // Customers and promotions out, with the one phone per profile there was.

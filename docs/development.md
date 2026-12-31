@@ -222,6 +222,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `whatsapp-attendant` | 979 fictional conversations with a simulated model, five sets frozen. The suite rejects new failures and still scores known faults. About two minutes here. See the [fifth review](whatsapp-production.md#fifth-holdout-review). The [fourth holdout](whatsapp-production.md#fourth-holdout-review) on `1d832e4` had 118/164 clean, 10 wrong orders, 17 missed handoffs raw (125, 9, 16 reviewed). With `--second` the raw figures were 125, 1, 17 (131, 1, 16 reviewed). Both failed stage 1. |
 | `whatsapp-reliability` | the same under races, crashes, repeats, takeovers, refusals, limits and lost answers |
 | `whatsapp-payments` | Pix and cards paid in the chat, against the stand-in of Mercado Pago: codes, refusals, late money, shortages, expiry, races and refunds |
+| `whatsapp-store-session` | invitations to put an order together in the store: one open in each chat, one browser, two hours, returns sent twice, replacement, erasing |
 | `whatsapp-tunnel` | the webhook's tunnel and listener, against a stand-in for Cloudflare |
 | `whatsapp-connect` | connecting Action Connect with one key, against a stand-in for its API |
 | `whatsapp-access` | its permissions, settings, restore, erasure. Needs the PostgreSQL tools on PATH |

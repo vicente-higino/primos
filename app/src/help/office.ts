@@ -525,6 +525,13 @@ export const officeGuides = [
     "Em **Com este computador desligado**, escolha **Mostrar o cardápio** e toque em **Salvar**.",
     "Espere aparecer **Cópia do cardápio conferida em**, com a data e a hora.",
   ], wrong: "O cliente vê o cardápio e guarda o carrinho, mas só envia o pedido com o computador ligado. No horário de funcionamento, a loja mostra o telefone e o WhatsApp de **Identidade**; fora dele, diz quando abre. Para tirar a loja do ar, escolha **Loja desligada** com a internet funcionando." },
+  { id: "store-accept", title: "Aceitar pedidos da loja automaticamente", at: ["manager/store/sales"], any: ["store.sales"], words: "aceite automático manual whatsapp cozinha sozinho", steps: [
+    "Em **Loja online**, abra **Venda** e veja **Como os pedidos são aceitos**.",
+    "Em **Pedidos da loja online**, escolha **Alguém aceita cada um** ou **Aceitar automaticamente**.",
+    "Escolha também para **Pedidos iniciados no WhatsApp e finalizados na loja**. Uma opção não muda a outra.",
+    "Toque em **Salvar no rascunho** e publique em **Situação**.",
+    "Para voltar ao manual por um tempo, abra **Pedidos online** e toque em **Aceitar à mão por 1 hora**. Vale para os dois.",
+  ], wrong: "O que não puder ser aceito sozinho, como um pedido com item em falta, espera uma pessoa em **Pedidos online**." },
   { id: "store-payment", title: "Receber Pix ou cartão na loja online", at: ["manager/store/pix", "manager/store/card"], any: ["payments.manage"], words: "mercado pago pagar antes antecipado", steps: [
     "Em **Integrações**, abra **Mercado Pago** e preencha os dados. O cartão só funciona com eles.",
     "Em **Loja online**, abra **Pix agora** ou **Cartão agora** e ligue a opção.",

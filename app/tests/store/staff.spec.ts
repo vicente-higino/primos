@@ -85,6 +85,27 @@ test("changes the store by draft, preview and publication", async ({ page }, inf
   await tap(page.getByRole("button", { name: "Voltar a esta" }).first()); await tap(page.getByRole("dialog").getByRole("button", { name: /Voltar à versão/ })); await expect.poll(async () => (await view()).name).not.toBe(name)
 })
 
+test("accepts by themselves only the orders chosen for it", async ({ page }, info) => {
+  const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Venda", exact: true }))
+  const store = page.getByRole("group", { name: "Pedidos da loja online" }), chat = page.getByRole("group", { name: "Pedidos iniciados no WhatsApp e finalizados na loja" }), auto = { name: "Aceitar automaticamente" }
+  await expect(chat.getByRole("button", { name: "Alguém aceita cada um" })).toHaveAttribute("aria-pressed", "true")
+  await tap(chat.getByRole("button", auto)); await expect(chat.getByRole("button", auto)).toHaveAttribute("aria-pressed", "true"); await expect(store.getByRole("button", auto)).toHaveAttribute("aria-pressed", "false")
+  expect((await chat.getByRole("button", auto).boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.screenshot({ path: `${shots}/${info.project.name}-acceptance.png`, fullPage: true })
+  await tap(page.getByRole("button", { name: "Salvar no rascunho" })); await expect(page.getByText(/Salvo no rascunho/)).toBeVisible()
+  const manager = await boss(page), { draft, draftVersion } = await manager.get("online/store"); expect(draft.acceptance).toMatchObject({ automatic: false, fromWhatsApp: true })
+  await manager.post("online/store/publish", { draftVersion, note: "" })
+  // An ordinary order still waits, and by hand is offered though only the other choice is on.
+  const sent = await customer(page, "Comum Fictício", "2194443000" + n(page)); expect((await sent.track()).state).toBe("submitted")
+  await page.goto(staff); await tap(page.getByRole("button", { name: "Ver pedidos online" })); await expect(page.getByText("Aceite automático ligado · pedidos iniciados no WhatsApp")).toBeVisible()
+  await page.screenshot({ path: `${shots}/${info.project.name}-automatic.png` })
+  await tap(page.getByRole("button", { name: "Aceitar à mão por 1 hora" })); await expect(page.getByText(/^Aceite automático pausado/)).toBeVisible()
+  await tap(page.getByRole("button", { name: "Voltar ao automático" })); await expect(page.getByText(/^Aceite automático ligado/)).toBeVisible()
+  await tap(page.getByRole("article", { name: "Pedido online " + sent.code }).getByRole("button", { name: "Aceitar pedido" }))
+  const last = await manager.get("online/store"); await manager.post("online/store/draft", { section: "sales", draftVersion: last.draftVersion, values: { acceptance: { ...last.draft.acceptance, fromWhatsApp: false } } })
+  await manager.post("online/store/publish", { draftVersion: (await manager.get("online/store")).draftVersion, note: "" })
+})
+
 test("schedules a publication and chooses which slips carry a QR code", async ({ page }, info) => {
   const tap = press(page); await signIn(page); await page.goto(staff + "/#/gestao"); await openSection(page, "Loja online", tap); await tap(page.getByRole("button", { name: "Links e QR" }))
   const receipt = page.getByRole("checkbox", { name: "Comprovante de pagamento" }), was = await receipt.isChecked()
