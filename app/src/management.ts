@@ -6,7 +6,7 @@ import { settingGroups, type ServiceId } from "./settings.ts"
 const needs = {
   Hoje: ["reports.view"], Vendas: ["reports.view"], Turnos: ["reports.view"], Tempos: ["reports.view"],
   "Loja online": permissionList.filter(p => p.startsWith("store.")),
-  "Formas de pagamento": ["payments.manage"], Repasses: ["payments.reconcile"], Fiado: ["credit.view", "credit.manage"],
+  "Formas de pagamento": ["payments.manage"], "Pagamentos online": ["payments.manage", "payments.reconcile"], Repasses: ["payments.reconcile"], Fiado: ["credit.view", "credit.manage"],
   Equipe: ["staff.manage"], Funções: ["staff.manage"], Dispositivos: ["devices.manage"], Registro: ["audit.view"],
   Estações: ["stations.manage"], Impressoras: ["printers.manage"],
   Integrações: ["settings.manage"], Dados: ["data.manage"], "Diagnóstico": ["devices.manage", "printers.manage", "data.manage"],
@@ -17,7 +17,7 @@ export type ManagementPage = keyof typeof needs
 export const managementAreas: readonly { name: string; pages: readonly ManagementPage[] }[] = [
   { name: "Relatórios", pages: ["Vendas", "Turnos", "Tempos"] },
   { name: "Loja online", pages: ["Loja online"] },
-  { name: "Pagamentos", pages: ["Formas de pagamento", "Repasses", "Fiado"] },
+  { name: "Pagamentos", pages: ["Formas de pagamento", "Pagamentos online", "Repasses", "Fiado"] },
   { name: "Equipe e acesso", pages: ["Equipe", "Funções", "Dispositivos", "Registro"] },
   { name: "Cozinha e impressão", pages: ["Estações", "Impressoras"] },
   { name: "Sistema", pages: ["Integrações", "Dados", "Diagnóstico"] },

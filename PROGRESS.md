@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## History of online payments
+
+2026-12-31, owner request. Unreleased, no migration, no change in how payments work. **Gestão → Pagamentos online** shows every Pix and card charged through Mercado Pago by the store, the Totem and WhatsApp, earlier ones included. [How it counts](docs/payments.md#history-of-online-payments).
+
+- Period, situation, origin, method and search by order, customer or Mercado Pago number, with received, returned and net.
+- Each payment has its numbers to copy, refunds and who approved them, other attempts, the history and the order.
+- **Conferir no Mercado Pago** compares one payment and writes nothing. Refunds made on Mercado Pago's own site appear only there.
+- **Pagamentos para devolver** also appears here, for whoever may refund.
+
+Defaults of mine: seven days at first, who may open it, and leaving out card machines. Checked with fictional data and a stand-in of Mercado Pago, with mouse and emulated touch. **Not checked:** the button against the real Mercado Pago.
+
+Possible next: Mercado Pago's real fees and deposits, and the card machines in the same list.
+
 ## WhatsApp: attendant accuracy, supervision and stages of the rollout
 
 2026-12-31, owner request. Unreleased. Migration `202612310010_whatsapp_correction_kind` only adds a column. WhatsApp stays off, and nothing was sent, paid or connected.

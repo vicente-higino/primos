@@ -704,7 +704,7 @@ function Workspace() {
           : canOpenFinance(access) && activeView === "finance"
           ? finance
           : canOpenManagement(access) && activeView === "manager"
-          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} crm={(section, focus) => { setCrmStart({ section, focus }); setActiveView(["offers", "coupons", "campaigns", "calendar", "simulator", "results", "limits"].includes(section) ? "promotions" : "customers") }} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
+          ? <ManagerPanel orders={activeOrders} staff={staff} drawer={cash} order={access["orders.view"] ? (opened, close) => <OrderDialog {...opened} {...orderActions} key={opened.id} close={close} /> : undefined} crm={(section, focus) => { setCrmStart({ section, focus }); setActiveView(["offers", "coupons", "campaigns", "calendar", "simulator", "results", "limits"].includes(section) ? "promotions" : "customers") }} finance={(section, focus) => { setFinanceStart({ section, focus }); setActiveView("finance") }}
               stockAlert={stockAlert} open={(view, section, find) => { setStockStart(section); setFind(find); setActiveView(view) }} />
           : (activeView === "customers" && !terminal && canOpenCustomers(access)) || (activeView === "promotions" && !terminal && canOpenPromotions(access))
           ? crmBoard(activeView)

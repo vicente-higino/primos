@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { toCsv } from "../../src/csv.ts"
-import { financialDate } from "../../src/finance.ts"
+import { financialDate, validPeriod } from "../../src/finance.ts"
+import { groups, kinds, origins, type Group, type Kind, type Origin } from "../../src/onlinePayments.ts"
 import { icons, openCategories, placeList, type IconName, type Place } from "../../src/payments.ts"
 import { approve } from "../approval.ts"
 import { ordersChanged } from "../live.ts"
@@ -9,6 +10,7 @@ import { connectMachine, machines } from "../payments/machines.ts"
 import { changeCourtesy } from "../payments/courtesy.ts"
 import { changeCredit, creditAccounts, creditStatement } from "../payments/credit.ts"
 import { allReceivables, changeSettlement, receivables, settlements } from "../payments/receivables.ts"
+import { checkOnlinePayment, onlinePayment, onlinePayments } from "../store/ledger.ts"
 import { key, method, money, version } from "./common.ts"
 import { forbidden, operator, parse, readJson, type Api } from "./context.ts"
 
@@ -51,6 +53,10 @@ const settlement = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("adjust"), ...request, id: key, amountCents: nonzero, on: day, reason: z.string().max(400) }),
   z.strictObject({ action: z.literal("cancel"), ...request, id: key, reason: z.string().max(400) }),
 ])
+const keys = <T extends string>(list: Record<T, string>) => Object.keys(list) as [T, ...T[]]
+const onlineFilter = z.strictObject({ from: day, to: day, group: z.enum(keys<Group>(groups)), origin: z.enum(["all", ...keys<Origin>(origins)]), kind: z.enum(["all", ...keys<Kind>(kinds)]), search: z.string().max(80), offset: z.int().min(0).max(1_000_000) })
+  .refine(f => validPeriod(f.from, f.to, financialDate(Date.now())))
+const chargePath = z.strictObject({ id: z.uuid() })
 const customerPath = z.object({ id: z.coerce.number().pipe(key) })
 const credit = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("terms"), customerId: key, version: version.optional(), limit: money, dueDays: z.int().min(0).max(365) }),
@@ -113,6 +119,23 @@ export function registerPayments(app: Api) {
     await changeSettlement(parse(settlement, await readJson(c), "Confira os valores e as datas."), { actor, deviceId })
     ordersChanged()
     return c.json({ ok: true })
+  })
+
+  // By POST, since the search may hold a customer's name. It only reads.
+  app.post("/api/payments/online", async c => {
+    const { access } = operator(c, ["payments.manage", "payments.reconcile"], true)
+    const { offset, ...filter } = parse(onlineFilter, await readJson(c), "Confira o período e os filtros.")
+    return c.json(await onlinePayments(filter, offset, access["orders.refund"]))
+  })
+  app.get("/api/payments/online/:id", async c => {
+    const { access } = operator(c, ["payments.manage", "payments.reconcile"], true)
+    const found = await onlinePayment(parse(chargePath, c.req.param(), "Pagamento inválido.").id, access["payments.fees"] || access["payments.reconcile"])
+    return found ? c.json(found) : c.json({ error: "Pagamento não encontrado." }, 404)
+  })
+  app.post("/api/payments/online/:id/check", async c => {
+    operator(c, ["payments.manage", "payments.reconcile"], true)
+    const found = await checkOnlinePayment(parse(chargePath, c.req.param(), "Pagamento inválido.").id)
+    return found ? c.json(found) : c.json({ error: "Pagamento não encontrado." }, 404)
   })
 
   app.get("/api/credit", async c => {

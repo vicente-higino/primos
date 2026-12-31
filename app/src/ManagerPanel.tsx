@@ -1,6 +1,6 @@
 import { HelpButton } from "./help/Help"
 import { useLive } from "./live"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react"
 import { getManagement } from "./api"
 import { useHistoryState } from "./navigation"
 import type { Drawer } from "./cash"
@@ -38,6 +38,7 @@ import { managementPanel, managementRow, summaryClass } from "./styles"
 import type { StockStart } from "./features"
 import ScreenGuard from "./ScreenGuard"
 
+const OnlinePaymentsPanel = lazy(() => import("./OnlinePaymentsPanel"))
 const StorePanel = lazy(() => import("./store/StorePanel"))
 const total = "my-2 mb-2.5 block text-[clamp(1.8rem,4vw,2.4rem)] text-ok"
 const card = `${managementPanel} [&>button]:mt-3 max-[760px]:[&>button]:w-full`
@@ -49,6 +50,8 @@ export type ManagerProps = {
   drawer: Drawer | null
   /** Opens Financeiro at a section. Missing where it is not offered. */
   finance?: (section: Section, focus?: Focus) => void
+  /** The order's own dialog, as in Pedidos. Missing for whoever does not see orders. */
+  order?: (opened: { id: string; number: string }, close: () => void) => ReactNode
   crm?: (section: CustomerSection | PromotionSection, focus?: CrmFocus) => void
   open: (view: "orders" | "kitchen" | "cash" | "delivery" | "stock", section?: StockStart, /** An order for Pedidos or Entregas, such as "#1248", or a station for Cozinha. */ find?: string) => void
 }
@@ -155,6 +158,7 @@ export default function ManagerPanel(props: ManagerProps) {
     {page === "Loja online" && !tab && <StoreHome access={access} go={go} />}
     {tab && <ScreenGuard key={tab}><Suspense fallback={<Loading page>Abrindo a loja online…</Loading>}><StorePanel key={tab} tab={tab} access={access} refresh={retry} status={() => go("store/status")} /></Suspense></ScreenGuard>}
     {page === "Formas de pagamento" && <PaymentsPanel online={online} refresh={retry} />}
+    {page === "Pagamentos online" && <ScreenGuard><Suspense fallback={<Loading page>Abrindo os pagamentos…</Loading>}><OnlinePaymentsPanel access={access} refresh={retry} order={props.order} /></Suspense></ScreenGuard>}
     {page === "Repasses" && <ReceivablesPanel refresh={retry} />}
     {page === "Fiado" && <CreditPanel online={online} refresh={retry} />}
     {page === "Estações" && <StationsPanel online={online} refresh={retry} />}
