@@ -147,7 +147,7 @@ The server's memory went from 232 to 518 MB in this rush. Whether it settles ove
 
 ## Updates, reviewed again on 2026-12-31
 
-Not in a version yet. Simulated with the packaged programs and PostgreSQL, the installer's own code and a stand-in for Windows Services. The real services still need the administrator's rehearsal.
+Not in a version yet. Simulated with the packaged programs and PostgreSQL, the installer's own code and a stand-in for Windows Services. The administrator's rehearsal then passed on real services, on the development PC: a changed-files update, a damaged and an altered release, a broken version, two updates taking turns and one interrupted. A real power cut was not tried.
 
 | Severity | Problem | Fix |
 | --- | --- | --- |
