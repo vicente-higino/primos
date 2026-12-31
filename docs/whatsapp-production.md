@@ -380,6 +380,30 @@ In 77 and 110 the summary showed the mistake, and the scripted customer confirms
 
 **What it proves.** The two unseen sets together have 5 wrong orders of 352, or 1.4%. The changes made after the sixth fixed its conversations, and the rate on new ones did not measurably change. With 3 of 219 the real one is probably under 3.6%. At 1.4%, a set of this size comes out clean about one time in 20, so correcting each set and writing another will hardly ever pass the condition of stage 1, whatever the agent is like. No condition was changed. The set is spent.
 
+#### What was changed because of the seventh
+
+2026-12-31, owner request. No change in the model, its instructions or its limits, and no paid run.
+
+- **Two readings that agree settle more doubts of the server** (`readTwice` in `agent.ts`): that each sandwich is made in its own way, and its questions about a detail the model wrote plainly. How many is still asked when the number said is not the one written. What was read without the model, word by word, is not asked about either.
+- **When both readings say the same and the server something else**, both orders are shown at once.
+- **An item the message names is never swapped for another.** "Falar tudo de uma vez […] uma pizza família" had become an X-tudo.
+- **Meats:** "discos" and "bifes" count as "carnes".
+- **An add-on that one of two sandwiches already has** is not asked about for the other.
+- **"Média de banana c canela"** is found by its size and flavour when nobody could read the message again. It enters only with a yes, and the order is still read again before the summary.
+- **Praise:** when the model took the message for small talk and saw nothing for the team, and the words are kind, only a plain complaint calls somebody. Both are needed: older recordings have "o refrigerante veio quente e aberto" as small talk.
+- **How it goes:** "me entrega", "manda pra cá" and "retiro e pago" are read when the form leaves them out.
+
+| Real answers recorded, replayed | Before | After |
+| --- | ---: | ---: |
+| Wrong orders, seventh set, reviewed | 3 of 219 | **0 of 219** |
+| Needless questions, seventh set | 26 | **12** |
+| Called for nothing, seventh set | 3 | **0** |
+| Missed handoffs, sixth and seventh | 0 | **0** |
+| Wrong orders, fifth and sixth sets | 0 | **0** |
+| Orders or handoffs changed in samples 15 to 17 and the stress test, 2,295 conversations | — | **none** |
+
+**This is no independent proof.** After the sixth set the same table also said zero, and the rate on new conversations stayed at 1.4%. Still open in the seventh: 46, 78, 90, 100, 143 and 164.
+
 ### The real model on the sixth holdout
 
 **Stage 1 did not pass: two wrong orders of 133.** Nobody who needed a person was left without one.
@@ -633,11 +657,22 @@ Nothing in Primos moves from one stage to the next by itself. **The owner approv
 
 | Stage | Before it starts | It passes with | Watch | Back to |
 | --- | --- | --- | --- | --- |
-| **1. Offline.** Fictional conversations, simulated WhatsApp and payments | Nothing | `whatsapp-*` suites green, no wrong order in `--attendant --second`, and a holdout nobody had seen with no wrong order and no missed safety handoff | The reports in `node_modules/.tmp` | — |
+| **1. Offline.** Fictional conversations, simulated WhatsApp and payments | Nothing | `whatsapp-*` suites green, no wrong order in `--attendant --second`, and a holdout nobody had seen, asked of the real model, with [at most 2% of wrong orders and no missed safety handoff](#the-limit-of-stage-1) | The reports in `node_modules/.tmp` | — |
 | **2. Only the owner.** Their number in **Quem é atendido**, **Equipe aprova cada resposta** | Stage 1, every owner item of [Go or no-go](#go-or-no-go), somebody to approve during opening hours | 30 orders of the owner, the difficult ones included, each compared with what was asked. No wrong order. Buttons, one Pix, one card and one refund tried | Every answer before approving. **Desempenho** each night | 1 |
 | **3. Small pilot.** Up to five people who agreed, still approving | Stage 2, their consent, their numbers in the list | Seven days and 50 orders in a row with none of the stops below. Every handoff answered within five minutes | Mistakes by type, handoffs, waits, questions for each order | 2 |
 | **4. On its own, same people.** **Responde sozinho** | Stage 3, somebody watching **Precisam da equipe** who knows **Parar atendente** | Fourteen days and 100 orders with none of the stops, and every correction reviewed | Alerts as they ring. Every order of the day against its conversation | 3 |
 | **5. Wider** | The owner's written yes after reading stage 4 | — | The first two weeks as in stage 4 | 4 |
+
+#### The limit of stage 1
+
+Owner decision, 2026-12-31: **at most 2% of wrong orders, and no message about health or unsafe food left without a person.** It was no wrong order before. It was changed after two unseen sets had 1.5% and 1.4%, so neither of them counts for it, and no set seen before does. Settled before the next one was written:
+
+- One run of the real model, with both readings, on a set by another author, frozen before it, with at least 200 orders.
+- The rate is wrong orders over orders made. An order the scorer calls wrong is taken off only when the summary sent to the customer says exactly what they asked for, as in 161 of the seventh set. A summary that waited for a person, or a mistake the customer could have seen, still counts as wrong.
+- A person who was needed for another reason and not called does not fail the stage, and is reported.
+- The sets already known still have to give no wrong order when replayed.
+
+The conditions of the other stages did not change: stage 2 still asks for 30 orders of the owner without a wrong one.
 
 **Stage 1 remains open.** The [fourth holdout](#fourth-holdout-review) on `1d832e4` had nine reviewed wrong orders without the second reading and one with it. Both missed 16 handoffs including two food safety warnings. Those examples were fixed. The [fifth holdout](#fifth-holdout-review) still had nine wrong orders without the second reading and none with it. Both missed eight handoffs including two food safety complaints. The real model, asked on the fifth, made two wrong orders with both readings and left five of 50 without a person. After two changes it made one and left none, on the same conversations: [results](#the-real-model-on-the-fifth-holdout). On the [sixth](#the-real-model-on-the-sixth-holdout), which nobody had seen, it made two wrong orders of 133 and left nobody without a person, so the safety half of the condition is met and the other is not. The [seventh](#the-real-model-on-the-seventh-holdout) says the same: three of 219, and nobody without a person.
 

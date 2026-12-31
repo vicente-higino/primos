@@ -185,9 +185,9 @@ export function disputed(lines: LiveLine[], form: Reading2["items"], choice: Rea
   // One position off in the menu: a meat or an add-on that is in no other reading and that nobody spoke of.
   const names = (all: LiveLine[]) => new Set(all.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [...Object.keys(l.changes).filter(k => k.startsWith("+")).map(k => k.slice(1)), ...p.groups.flatMap(g => counted(g) ? g.options.filter(o => l.changes["#" + o.id]).map(o => o.label) : [])] : [] }))
   const said = wordsOf(conversation.filter(t => t.from === "customer").map(t => t.text).join("\n")), others = names([...lines, ...then])
-  if ([...names(first)].some(n => !others.has(n) && !wordsOf(n).some(w => w.length > 3 && w !== "hamburguer" && said.some(s => like(s, w))))) return null
-  // The same order twice, and something else to be asked about it, such as how many.
-  if ([then, read(choice.items, true)].some(two => two && says(two) === says(first))) return null
+  if (says(first) !== says(then) && [...names(first)].some(n => !others.has(n) && !wordsOf(n).some(w => w.length > 3 && w !== "hamburguer" && said.some(s => like(s, w))))) return null
+  // Both readings the same, and the server made something else of the words. Its own is shown beside it.
+  if ([then, read(choice.items, true)].some(two => two && says(two) === says(first))) return doubt && says(first) !== says(lines) ? [lines, first] : null
   return doubt ? [first, then] : [lines, first]
 }
 

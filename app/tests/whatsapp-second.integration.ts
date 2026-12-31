@@ -81,6 +81,26 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     assert.match(await w.say(button(asked, "Opção 2")), /Confira o seu pedido/); assert.deepEqual((await lines()).map(l => l.split(" ").sort().join(" ")), [["1", "X-egg", "-Maionese", "-Mostarda"].sort().join(" ")])
     assert.equal(state.seconds, 1, "what they chose is settled")
   })
+  await t.test("a doubt that only the server has is settled by two readings that agree, and never how many without them", async () => {
+    // Two made in their own way, each written out by the model.
+    const said = "o meu é um x-egg sem ovo, o dela é x-egg com cheddar extra, retirada", two = (at: (name: string) => number) => [item(at("X-egg"), { without: ["Ovo"] }), item(at("X-egg"), { extras: [{ extra: extraOf("X-egg", "Cheddar"), quantity: 1, half: "both" as const }] })]
+    await fresh(); state.script = (_, at) => ({ edits: two(at), type: "Pickup" }); state.second = () => read(["X-egg", 1, ["Ovo"]], ["X-egg", 1, [], ["Cheddar"]])
+    assert.match(await w.say(said), /Como vai pagar/); assert.deepEqual((await lines()).sort(), ["1 X-egg +Cheddar", "1 X-egg -Ovo"])
+    // The second reading heard only one: both orders are shown.
+    await fresh(); state.script = (_, at) => ({ edits: two(at), type: "Pickup" }); state.second = () => read(["X-egg", 1, ["Ovo"], ["Cheddar"]])
+    assert.match(await w.say(said), /qual é o seu pedido\?/)
+    // Nobody could read it again: the question stays.
+    await fresh(); state.script = (_, at) => ({ edits: two(at), type: "Pickup" }); state.second = () => ({ items: [] })
+    assert.match(await w.say(said), /Mantenho essas quantidades/)
+    // The number they said is not the one written, though both readings agree.
+    await fresh(); state.script = (_, at) => ({ edits: [item(at("X-egg"), { quantity: 2 })], type: "Pickup" }); state.second = () => read(["X-egg", 2])
+    assert.doesNotMatch(await w.say("três x-egg, retirada"), /Como vai pagar|Confira/)
+  })
+  await t.test("small talk the model saw nothing in calls nobody, and a plain complaint still does", async () => {
+    for (const [said, state_] of [["nossa aquele cheddar em cima da batata tava um absurdo de bom", "agent"], ["caramba o motoboy de vocês merece uma medalha", "agent"], ["o lanche de ontem tava horrível", "waiting"], ["o refrigerante veio quente e aberto", "waiting"], ["o entregador deixou o lanche na chuva", "waiting"], ["obrigada viu, o meu pedido não chegou", "waiting"], ["o meu pedido não chegou", "waiting"]] as const) {
+      await fresh(); state.script = () => ({ intent: "unrelated", team: null }); await w.say(said); assert.equal((await w.chat()).state, state_, said)
+    }
+  })
   await t.test("one more of the same without \"esse extra\" does not take the extra", async () => {
     await fresh(); state.second = () => read(["X-egg", 1, [], ["Cheddar"]], ["X-egg"])
     state.script = (_, at) => { const p = at("X-egg"); return { edits: [item(p, { extras: [{ extra: extraOf("X-egg", "Cheddar"), quantity: 1, half: "both" as const }] })], type: "Pickup" } }
@@ -137,11 +157,16 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     assert.match(guess, /Entendi assim:\n• 1× Pizza Média 30cm · Atum · Sem refrigerante\n• 1× Lata · Coca\n\nEstá certo\?/)
     assert.equal((await lines()).length, 1)
     await w.say(button(guess, "Isso mesmo")); assert.equal((await lines()).length, 2)
-    // Nothing tells the flavour, the reading cannot be used, or it forgot the pizza too: the question stays.
-    for (const [text, second] of [["uma pizza média e uma coca lata", { items: [pizza, cokeRead] }], [said, { items: [{ ...pizza, product: "Pizza de casa" }, cokeRead] }], [said, { items: [cokeRead] }], [said, null],
+    // Nothing tells the flavour: the question stays.
+    assert.match(await ask("uma pizza média e uma coca lata", { items: [pizza, cokeRead] }, "pizza média"), /Não encontrei "pizza média/)
+    // The reading cannot be used, or it forgot the pizza too: the server found it in the words, and it still enters only with a yes.
+    for (const [text, second] of [[said, { items: [{ ...pizza, product: "Pizza de casa" }, cokeRead] }], [said, { items: [cokeRead] }], [said, null],
       // This menu asks which soda comes with the larger ones, and neither reading said.
       [said, { items: [{ ...pizza, product: "Pizza Família 40cm" }, cokeRead] }]] as const)
-      assert.match(await ask(text, second, text === said ? undefined : "pizza média"), /Não encontrei "pizza média/, JSON.stringify(second))
+    {
+      const shown = await ask(text, second); assert.match(shown, /Entendi assim:\n• 1× Lata · Coca\n• 1× Pizza Média 30cm · Atum/, JSON.stringify(second)); assert.equal((await lines()).length, 1)
+      const before = state.seconds; await w.say(button(shown, "Isso mesmo")); await w.say("retirada"); await w.say("pix"); assert.ok(state.seconds > before, "read again before the summary")
+    }
     // Of something that is not sold, there is nothing to ask again.
     assert.match(await ask("uma coca lata e aquele negócio lá", { items: [cokeRead] }, "aquele negócio lá"), /entrega ou retirada/)
   })

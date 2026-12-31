@@ -66,3 +66,5 @@ const eaten = /\bnao (?:durou|sobrou)(?: (?:nem|nada|nadinha))?\b/g
 const spoiled = /\b(?:pessim\w+|horriv\w+|nojent\w+|dur[oa]s?|murch\w+|crua?s?|queimad\w+|revirad\w+|derram\w+|aberto|mof\w+|cabelos?|azed\w+|troc\w+|cobr\w+|cancel\w+|mas|porem|so que|nao|nem|errad\w+|fri[oa]s?|gelad[oa]s?|falt\w+|atras\w+|demor\w+|ruim|ruins|pena|cade|esquec\w+|sem|queria)\b|\?/
 /** Only thanks or praise for what came. */
 export const onlyPraise = (body: string) => { const text = normalize(body).replace(allThere, " ").replace(eaten, " "); return praise.test(text) && !spoiled.test(text) }
+/** Kind words, alone no proof of anything: "obrigada, mas veio frio" has them too. */
+export const warm = (body: string) => { const text = normalize(body); return praise.test(text) || /\b(?:amei|amo|amor|obrigad\w+|valeu|grat[oa]|educad\w+|gentil\w*|simpatic\w+|atencios\w+|carinho\w*|querid\w+|(?:de|tao) (?:bo[ma]|gostos\w+|educad\w+)|medalha|abraco)\b/.test(text) }

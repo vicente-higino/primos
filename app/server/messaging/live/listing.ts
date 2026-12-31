@@ -11,7 +11,7 @@ import { spoken } from "./prices.ts"
  * "parmesão" for the grated cheese and "molho cru" for the molho.
  */
 const theirs: [RegExp, string][] = [[/\b(?:c|k|qu)[ae]t?ch?(?:up|ap|upe|hup)\b|\bk[ae]tch?up\b/g, "ketchup"], [/\bmolhos? (?:de )?(?=ketchup|maionese|mostarda)/g, ""], [/\bmolho cr[ua]a?\b/g, "molho"], [/\bum dos molhos\b/g, ""], [/\bqueijo (?=cheddar\b|catupiry\b)/g, ""], [/\bmolhos? prontos?\b/g, "ketchup mostarda maionese"],
-  [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
+  [/\bqueijo parmes[ao]+\b|\bparmes[ao]+\b/g, "queijo ralado"], [/\b(?:discos?|bifes?|blends?)(?= |$)/g, "carne"], [/\b(dois|duas|tres|quatro|\d) carne\b/g, "$1 carnes"], [/\bqueijo (?:queijo )?ralado\b|\bqueijo ralada\b/g, "queijo ralado"]]
 export const flat = (text: string) => theirs.reduce((said, [how, word]) => said.replace(how, word), spelled(text).replace(/[^a-z0-9]+/g, " ").trim()).replace(/\s+/g, " ").trim()
 export const wordsOf = (text: string) => flat(text).split(" ").filter(Boolean)
 function distance(a: string, b: string) {

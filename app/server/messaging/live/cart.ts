@@ -72,7 +72,7 @@ export type LiveCart = {
   alone?: true
   /** The order as the model wrote it, and the items it goes with. Any other change of the items leaves it behind. */
   form?: { items: Reading2["items"]; of: string }
-  pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true }; seen?: string
+  pair?: { key: string; lines: LiveLine[]; /** Shown alone, with nothing to compare it to. */ guess?: true; /** Found by the server in the customer's words, for when nobody could read them again. */ own?: true }; seen?: string
   /** What the customer had written when the question was asked, so "a grande" makes sense. */
   before?: string
 }
@@ -481,7 +481,9 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
     && /\bretirar( (ai|no|em|e|pagar|pago|pix|dinheiro|cartao|credito|debito))*$/.test(plain(text))
   // "Traz um x-bacon" and "desce um x-tudo" only order it. How it goes is asked, unless something says that it is to be brought.
   const brought = d.type !== "Delivery" || !!d.address || !/\b(traz|traga|desce|desca|manda|mande)\b/.test(plain(text)) || /\b(entreg\w*|delivery|casa|rua|r|av|avenida|travessa|bairro|endereco|aqui|trabalho|apto|apartamento|portao|moto|motoboy|receber|recebo)\b/.test(plain(text))
-  const type = (brought ? d.type : null) ?? (pickup ? "Pickup" : null)
+  // "Me entrega" and "retiro e pago aí", which the form left out.
+  const goes = d.type || /\bnao\b|[?]/.test(text.toLowerCase().replace("ã", "a")) ? null : /\bme entreg(?:a|ue)\b|\b(?:manda|mande|entrega|traz)(?: a[ií])? (?:pra|para) (?:ca|aqui)\b/.test(plain(text)) ? "Delivery" as const : /\b(?:eu |que )?retiro (?:e|ai|no balcao|hoje|as|la)\b/.test(plain(text)) ? "Pickup" as const : null
+  const type = (brought ? d.type : null) ?? (pickup ? "Pickup" : goes)
   if (type && type !== next.type) goesBy(next, type)
   const { address } = d
   if (address && next.type !== "Pickup") {
@@ -549,7 +551,8 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   // What was in doubt went in by the customer's own words.
   const found_ = missed.length > 0 && ["product", "missing"].includes(d.doubt?.about ?? "") && (!d.doubt!.text || missed.some(m => m.phrase.includes(flat(d.doubt!.text!)) || flat(d.doubt!.text!).includes(m.phrase))) && d.doubt!.products.every(p => given.some(e => e.product === p))
   // "Bastante bacon, pode cobrar a mais": one thing, and only whether it goes in is left to ask.
-  const plus = d.doubt?.about === "addon" && !later.length && !(given_.length && given_.every(e => e.product === null) && d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId); const all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) })) ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId), named = p && d.doubt!.products.includes(products.indexOf(p) + 1) && !accounted(p, d.doubt!.text ?? "") ? p.extras.filter(e => !e.stockOut && !l.changes["+" + e.label] && wordsOf(d.doubt!.text ?? "").some(w => like(w, wordsOf(e.label)[0]))) : []; return named.length === 1 ? [{ kind: "extra" as const, label: named[0].label, count: 1, whole: usesHalves(p!), line: l.id }] : [] }) : []
+  const plus = d.doubt?.about === "addon" && !later.length && !(given_.length && given_.every(e => e.product === null) && d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId); const all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) })) ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId), named = p && d.doubt!.products.includes(products.indexOf(p) + 1) && !accounted(p, d.doubt!.text ?? "") ? p.extras.filter(e => !e.stockOut && !next.lines.some(o => o.productId === l.productId && o.changes["+" + e.label]) && wordsOf(d.doubt!.text ?? "").some(w => like(w, wordsOf(e.label)[0]))) : []; return named.length === 1 ? [{ kind: "extra" as const, label: named[0].label, count: 1, whole: usesHalves(p!), line: l.id }] : [] }) : []
+  // Of two alike, the one they spoke of may already have it.
   if (plus.length === 1) doubted.push(plus[0])
   // "Carne dobrada" is more meat, and has been counted.
   const fed = ["addon", "missing"].includes(d.doubt?.about ?? "") && next.lines.some(l => { const p = products.find(x => x.id === l.productId); return !!p && d.doubt!.products.includes(products.indexOf(p) + 1) && p.groups.some(g => counted(g) && !!countedIn(p, g, d.doubt!.text ?? "")) })
@@ -558,18 +561,26 @@ export function applyDecision(cart: LiveCart, d: Decision, written_: string, { p
   const answered = !between && !!d.doubt?.text && ["removal", "addon", "missing", "line"].includes(d.doubt.about) && !later.length && next.lines.some(l => { const product = products.find(p => p.id === l.productId); return product && accounted(product, d.doubt!.text!) })
   const collecting = pickup && d.doubt?.about === "removal" && plain(d.doubt.text ?? "") === "retirar"
   const extraNamed = d.doubt?.about === "addon" && d.doubt.text ? plain(d.doubt.text).replace(/ extra$/, "") : ""
-  const allAdded = d.doubt?.about === "addon" && !!d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId), all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) && wordsOf(d.doubt!.text!).every(w => w.length < 3 || all.some(e => wordsOf(e.label).some(n => like(w, n)))) })
+  const allAdded = d.doubt?.about === "addon" && !!d.doubt.text && next.lines.some(l => { const p = products.find(x => x.id === l.productId), all = p ? addedIn(p, "com " + d.doubt!.text!) : []; return all.length > 0 && all.every(e => l.changes["+" + e.label]) && wordsOf(d.doubt!.text!).every(w => w.length < 3 || /^(?:extras?|adiciona(?:l|is)|mais)$/.test(w) || all.some(e => wordsOf(e.label).some(n => like(w, n)))) })
   const added = allAdded || extraNamed && next.lines.length === 1 && Object.keys(next.lines[0].changes).some(k => k.startsWith("+") && plain(k.slice(1)) === extraNamed)
   // "Coloca cheddar", with none left, and the form can only doubt it.
   const outToday = d.doubt?.text && ["addon", "missing"].includes(d.doubt.about) ? next.lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? ranOut(p, addedIn(p, "com " + d.doubt!.text!, true)) : [] }) : []
   leads.push(...outToday)
   if (d.doubt && !outToday.length && !idle && !found_ && plus.length !== 1 && !fed && !chosenNow && !pie && !settledAside && !added && !answered && !guess && !single && !collecting && !(d.doubt.about === "payment" && plainly) && !((off.length === 1 || relished) && ["removal", "addon", "line", "missing"].includes(d.doubt.about))) {
+    const pies = d.doubt.about === "missing" && d.doubt.text ? namedIn(d.doubt.text, products).flatMap(p => pizzaOf(products, products.indexOf(p) + 1, d.doubt!.text!) ?? []) : [], pie_ = pies.length === 1 ? pies[0] : null
     const { about, products: picks, text: said } = d.doubt, some = picks.flatMap(p => products[p - 1] ?? []), one = some[0]
     if (about === "product" && new Set(some).size > 1) later.push(which([...new Set(some.map(p => p.name))]))
     else if ((about === "removal" || (about === "addon" && takenOff(text).length > 0)) && one) later.push({ body: words.without(one.name, removals(one, next.lines.find(l => l.productId === one.id)?.changes)), asked: "choice" })
     else if (about === "addon" && one) later.push({ body: words.addon(one.name, one.extras.filter(e => !e.stockOut).map(e => e.label)), asked: "choice" })
     else if (about === "missing" && /^(quero |queria )?(um )?lanche$/.test(plain(text))) later.push({ body: words.items, asked: "items", choices: [taps.menu] })
     else if (between) later.push(which([...new Set(some.map(p => p.name))]))
+    else if (about === "missing" && wrote(text, said) && pie_ && !later.length) {
+      // "Média de banana c canela" is on the menu, only not in those words. It goes in with a yes, and only when the second reading says nothing.
+      const line = { id: randomUUID(), productId: products[pie_.product! - 1].id, name: products[pie_.product! - 1].name, quantity: pie_.quantity!, changes: { ...Object.fromEntries(pie_.without.map(n => ["-" + n, "remove"])), ...Object.fromEntries(pie_.choices.flatMap(c => (c.half === "both" ? halfKeys : [halfKeys[c.half === "first" ? 0 : 1]]).map(k => [k, products[pie_.product! - 1].groups[c.group - 1].options[c.option - 1].label]))) } }
+      const key = randomUUID().slice(0, 8), lines = [...next.lines, line]
+      next.pair = { key, lines, guess: true, own: true }
+      later.push({ body: words.guess(lines.map(l => brief(l, products))), asked: "pair", choices: taps.guess(key) })
+    }
     else if (about === "missing" && wrote(text, said)) later.push(notFound(tidy(said, 40), menu.items, products))
     else if (about === "quantity") later.push({ body: words.quantity, asked: "items" })
     else if (about === "line" && cart.lines.length) later.push({ body: words.line, asked: "line" })
@@ -849,6 +860,8 @@ function notFound(said: string, items: MenuItem[], products: MenuItem[]): Answer
 function instead(edit: Decision["edits"][number], own: string, products: MenuItem[], cart: LiveCart, text: string, recent: string): Decision["edits"][number] | string[] | null {
   const off = takenOff(own), said = wordsOf(own).filter(w => (w.length > 3 || /^\d+$/.test(w)) && !off.includes(w)), telling = said.filter(w => w.length > 3), given = products[edit.product! - 1]
   if (!given || !telling.length || cart.before || namedIn(own, products).includes(given) || wordsOf(given.name).some(w => w.length === 3 && wordsOf(own).some(s => like(s, w)))) return null
+  // Two telling words of its name are somewhere in the message, even when its own words could not be told apart: "pizza família".
+  if (wordsOf(given.name).filter(w => w.length > 4 && wordsOf(text).some(s => like(s, w))).length > 1) return null
   // "Põe bacon nele", of the X-egg they have just asked about, is no X-bacon.
   if (namedIn(text, products).includes(given) || (namedIn(recent, products).includes(given) && [...given.removable, ...given.extras.map(e => e.label)].some(n => telling.some(w => like(w, wordsOf(n)[0]))))) return null
   const spoken = (label: string) => wordsOf(label).filter(w => (w.length > 3 || /^\d+$/.test(w)) && said.some(s => s === w || (w.length > 3 && like(s, w))))
@@ -890,7 +903,7 @@ function shareTail(spoke: string[] | null, adds: Decision["edits"], products: Me
   const food = /^(.+?) (?:n?[oa]s )?(?:lanches|sanduiches|hamburgueres) ((?:sem|com) .+)$/.exec(flat(text))
   // "Um dos lanches" is only one of them.
   if (food && !/\b(d[oa]s|deles|um|uma|dois|duas|tres|\d+)$/.test(food[1]) && adds.filter(e => products[e.product! - 1]?.removable.length).length > 0) return spoke.map((s, i) => products[adds[i].product! - 1]?.removable.length ? (s.includes(food[2]) ? s : s + " " + food[2]) : s.replace(food[2], "").trim())
-  const found = /^(.+?) (?:(?:(?<!\bx )tudo|(?:em |n[oa]s )?(?:todos|todas|tds|ambos|ambas))|n?[oa]s (dois|duas|tres|quatro|2|3|4))(?: (?:eles|elas|lanches))? ((?:sem|com|de|tira|tirar|retira|coloca|bota|poe|adiciona) .+)$/.exec(flat(text)), counts: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 }
+  const found = /^(.+?) (?:(?:(?<!\bx )tudo(?! de (?:uma (?:so )?vez|novo|bom))|(?:em |n[oa]s )?(?:todos|todas|tds|ambos|ambas))|n?[oa]s (dois|duas|tres|quatro|2|3|4))(?: (?:eles|elas|lanches))? ((?:sem|com|de|tira|tirar|retira|coloca|bota|poe|adiciona) .+)$/.exec(flat(text)), counts: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 }
   if (!found || (found[2] && ((counts[found[2]] ?? Number(found[2])) !== adds.length || adds.at(-1)!.quantity === adds.length))) return spoke
   // "Todos sem pimentão e dois deles também sem tomate": only the first part is about all of them.
   const every = found[3].replace(/ e?(?: |\b)(?:so )?(?:um|uma|dois|duas|tres|quatro|cinco|seis|\d+)(?: d?el[ea]s)?(?: tambem)? (?:sem|com) .*$/, "").trim(), means = every.replace(/^(?:tira|tirar|retira) (?:[oa]s? )?/, "sem ").replace(/^(?:coloca|bota|poe|adiciona) (?:[oa]s? )?/, "com ")
