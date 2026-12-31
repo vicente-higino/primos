@@ -17,11 +17,18 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 **Third holdout, same day:** 169 conversations frozen before they were run, two of them repeated from the first set. No missed handoff in 31. Of 131 orders, 5 wrong without the second reading and none with it, plus one counted for an answer of the script. The 13 conversations with something wrong were fixed afterwards, with 26 variations of them added to the development set. The recorded real answers gave the same results as before.
 
-**Not met:** no wrong order on conversations nobody had seen when the second reading fails. The real model was not asked.
+**Fourth holdout, same day.** Independent measurement of `1d832e4`. Froze 164 new conversations in `8348266` after checking notation and duplicates. [Customer messages, outcomes and likely causes](docs/whatsapp-production.md#fourth-holdout-review). Both runs made 110 orders.
+
+| Reading | Clean / wrong orders / missed handoffs, raw | Reviewed | Needless handoffs | Needless questions, raw → reviewed | Questions per order, raw → reviewed |
+| --- | --- | --- | ---: | ---: | ---: |
+| First only | 118 / 10 / 17 | 125 / 9 / 16 | 5 | 7 → 9 | 2.19 → 2.16 |
+| With second | 125 / 1 / 17 | 131 / 1 / 16 | 5 | 7 → 10 | 2.29 → 2.25 |
+
+**Stage 1 failed both ways.** Both missed the sesame reaction and sodium restriction and made two single-patty X-tudos in place of doubles. Model and second reading simulated. No fixes or external calls. The three selected suites passed, including 407 unit tests, with known failures listed in the integration test. Raw JSON stays under ignored `app/data/wa-attendant/`.
 
 Defaults of mine: the words that call the team, allergies first, the types of mistake, the figures and every number of the [stages](docs/whatsapp-production.md#stages-of-the-rollout).
 
-Next: a fourth set of new conversations, a paid run on this version (about US$ 0.10, needs the owner's yes), and only then stage 2 with the owner's number.
+Next, address the open failures and verify against fresh conversations before reconsidering stage 1. Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry
 
@@ -1593,5 +1600,3 @@ Newest first. Move older entries to the archive.
 - 2026-12-21 — 0.5.0: couriers on mobile data, and a choice of network card for the HTTPS address.
 - 2026-12-21 — 0.4.0: HTTPS for other screens, and editable stations.
 - 2026-12-21 — 0.3.0: first published release, with signed updates from Gestão.
-
-- 2026-12-31 · Wrote 164 fictional conversations for `reserva4` against master `1d832e4` before seeing earlier results or the attendant. Checked notation and duplicates. Next, measure offline with and without the simulated second reading.
