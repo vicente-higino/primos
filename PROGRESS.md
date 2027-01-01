@@ -7,6 +7,8 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.43: the staff navigation and its counts, and the fixes of Caixa, Entregas, Pedidos and Cozinha. No migration and no new setting.
 
+The full set passed on `7311a36` (165 parts, 36 minutes). The speed test of Novo pedido ran out of time on desktop and phone and passed alone, near the figures in [order entry](docs/order-entry.md): the PC had 1 GB free and the run was at low priority. Only this note changed since. That test still needs to run apart from the others, or it will fail again on a busy PC.
+
 Next: update the restaurant's computer, then check the bar, **Finalizar pedido** and the kitchen buttons on its own screens. What 0.9.43 left open still applies.
 
 ## Staff navigation
