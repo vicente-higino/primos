@@ -47,7 +47,7 @@ export async function lastOrder(chat: Pick<WaChat, "id" | "phone">): Promise<Rep
 }
 
 const before = "(?:mesm[oa]s?|msm[oa]?|ultim[oa]|anterior|passad[oa])", spot = "(?:endereco|end|local|lugar)", lead = "(?:(?:entreg\\w*|manda\\w*|leva\\w*|e|eh|pode ser|quero|seria)\\s+)*(?:(?:n[oa]|a?o|pr[oa]|par?a o|para|pra|em|de|d[oa]|meu|nesse)\\s+)*"
-const place = new RegExp(`(?<![a-z0-9])${lead}(?:${before}\\s+${spot}(?:\\s+de\\s+(?:sempre|antes|ontem))?|${spot}\\s+(?:(?:e|eh)\\s+)?(?:o\\s+)?(?:${before}|de sempre|de antes|de ontem|d[ao] (?:ultim[oa]|outr[oa])(?:\\s+(?:vez|pedido|compra))?))(?:\\s+(?:de sempre|d[ao] ultim[oa] (?:vez|pedido)|d[ao] pedido anterior))?(?![a-z0-9])`)
+const place = new RegExp(`(?<![a-z0-9])${lead}(?:${before}\\s+${spot}(?:\\s+de\\s+(?:sempre|antes|ontem))?|${spot}\\s+(?:(?:e|eh)\\s+)?(?:o\\s+)?(?:${before}|de sempre|de antes|de ontem|d[ao] (?:ultim[oa](?:\\s+(?:vez|pedido|compra))?|outr[oa]\\s+(?:vez|pedido|compra))))(?:\\s+(?:de sempre|d[ao] ultim[oa] (?:vez|pedido)|d[ao] pedido anterior))?(?![a-z0-9])`)
 /** "Mesmo endereço" and "último endereço": the one of the last order. What else was written comes back in `rest`. */
 export function samePlace(text: string): { rest: string } | null {
   // Each letter keeps its position, so the words around can be cut out of what they wrote.
@@ -55,7 +55,8 @@ export function samePlace(text: string): { rest: string } | null {
   // "O mesmo que eu falei" is in this conversation, and is read there.
   if (/\bque\s+(eu\s+)?(falei|disse|mandei|passei|escrevi)\b/.test(flat) || /\bnao\b[^,.;\n]*\b(endereco|local|lugar)\b/.test(flat)) return null
   const found = place.exec(flat)
-  if (!found) return null
+  // "Frango no lugar da outra" and "atum no lugar da última" are instead of it.
+  if (!found || /\blugar d[ao] (?:ultim|outr)[oa]$/.test(found[0].trim())) return null
   const letters = [...text], rest = letters.slice(0, found.index).join("") + " " + letters.slice(found.index + found[0].length).join("")
   return { rest: rest.replace(/\s+/g, " ").replace(/\s*,(\s*,)+/g, ",").replace(/^[\s,.;!?]+|[\s,;]+$/g, "").replace(/^[.!?]+$/, "") }
 }
