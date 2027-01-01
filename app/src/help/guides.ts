@@ -283,9 +283,10 @@ const list = [
   { id: "receive", title: "Receber um pagamento", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cobrar pagar pix cartão dinheiro troco dividir conta", steps: [
     "Toque no pedido a receber.",
     "Escolha a forma de pagamento.",
-    "Em dinheiro, toque na nota recebida ou digite o valor, e confira o troco. Em Pix ou cartão, confira primeiro se o pagamento entrou.",
-    "Para mais de uma forma, toque em **Dividir pagamento** e registre uma parte de cada vez.",
-    "Toque em registrar.",
+    "Para mais de uma forma, toque em **Dividir pagamento** e informe o valor desta parte.",
+    "Em dinheiro, toque na nota recebida ou digite o valor. Confira o troco acima do botão de registro.",
+    "Em Pix ou cartão, confira se o pagamento entrou. Se a tela pedir confirmação, marque o valor conferido. Se mudar a quantia, confira de novo.",
+    "Registre o pagamento. Se ainda houver saldo, repita com a próxima forma.",
   ], wrong: "Se aparecer que o pagamento não foi confirmado, não cobre de novo. Toque em **Verificar agora**." },
   { id: "machine-charge", title: "Cobrar na maquininha pelo Caixa", at: ["cash", "delivery"], any: ["cash.operate", "cash.allShifts"], words: "cartão crédito débito point mercado pago automático manual pdv standalone", steps: [
     "Toque no pedido e escolha a forma, como Crédito ou Débito.",

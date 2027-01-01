@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import Button from "@mui/material/Button"
 import { request } from "./api"
-import CashInput from "./CashInput"
+import CashInput, { CashChange } from "./CashInput"
 import { BenefitLines } from "./crm/OrderBenefits"
 import { amountDue, cashSettles, cents, type CashCommand } from "./cash"
 import type { RestaurantOrder } from "./domain"
@@ -85,9 +85,13 @@ export default function CounterPayment({ order, shiftId, submit, charge, retry, 
   const sending = !!machine && !byHand
   const issue = sending ? "" : payingIssue(method, paying)
   const blocked = (sending && mode !== "integrated") || amount === null || !!issue || (method!.category === "cash" && !cashSettles(amount, received)) || (method!.category === "customerCredit" && !creditOk)
-  const setAmount = (value?: string) => { setPart(value); setReceived({ value: "", confirmed: false }) }
+  const setAmount = (value?: string) => {
+    setPart(value)
+    setReceived({ value: "", confirmed: false })
+    setPaying(previous => ({ terminalId: previous.terminalId }))
+  }
   const parts = order.receipt && (order.receipt.parts ?? [order.receipt])
-  return <form className={stack} onSubmit={e => {
+  return <form className={`${stack} gap-3!`} onSubmit={e => {
     e.preventDefault()
     if (blocked || !method || amount === null) return
     const cash = method.category === "cash", base = { action: "pay" as const, revision: order.revision, shiftId, orderId: order.id, expectedDueCents, ...(whole ? {} : { amountCents: amount }) }
@@ -114,11 +118,11 @@ export default function CounterPayment({ order, shiftId, submit, charge, retry, 
       </FilterGroup>
     </div>}
     {planned && !method && chosen === planned && <p role="alert" className="text-danger">{methodName(planned)} não está mais disponível. Escolha outra forma de pagamento.</p>}
-    <MethodPicker label="Forma de pagamento" methods={methods} value={method?.id ?? ""} change={id => { setMethod(id); setPaying({}); setByHand(false) }} />
-    {method?.category === "cash" && amount !== null && <CashInput due={amount} entry={received} update={setReceived} />}
+    <MethodPicker compact label="Forma de pagamento" methods={methods} value={method?.id ?? ""} change={id => { setMethod(id); setPaying({}); setByHand(false) }} />
+    {method?.category === "cash" && amount !== null && <CashInput due={amount} entry={received} update={setReceived} separateChange />}
     {method?.category === "customerCredit" && amount !== null && <CreditTerms key={order.customerId} customerId={order.customerId} amount={amount} ready={setCreditOk} />}
     {method && (sending ? <TerminalChoice method={method} value={terminalId} change={id => setPaying({ terminalId: id })} />
-      : <MethodDetails method={method} value={paying} update={setPaying} />)}
+      : <MethodDetails method={method} value={paying} update={setPaying} amountCents={amount} />)}
     {machine && <div className="grid gap-2">
       <p role="status" className={"m-0 [overflow-wrap:anywhere] " + (mode === "integrated" ? "text-ok" : "text-warning")}>
         <strong>{machine.name} · {mode === "integrated" ? "Modo PDV" : mode === "alone" ? "Modo manual" : mode === "unknown" ? "Modo não confirmado" : "Verificando modo…"}</strong>
@@ -128,7 +132,8 @@ export default function CounterPayment({ order, shiftId, submit, charge, retry, 
       <Button type="button" onClick={() => { setPaying({ terminalId: machine.id }); setByHand(!byHand) }}>{byHand ? "Cobrar na maquininha" : "Já cobrei: só registrar"}</Button>
     </div>}
     {/* Always in sight, however many methods or fields come before it. */}
-    <div className="sticky -bottom-[22px] z-10 bg-white py-2.5 max-[660px]:-bottom-4">
+    <div className="sticky -bottom-[22px] z-10 grid gap-2 bg-white py-2 max-[660px]:-bottom-4">
+      {method?.category === "cash" && amount !== null && <CashChange due={amount} value={received.value} />}
       <Button type="submit" fullWidth variant="contained" color="primary" disabled={blocked}>{!method ? "Escolha a forma de pagamento" : sending ? `Cobrar em ${machine.name}` + (amount === null ? "" : " · " + money(amount / 100))
         : `${order.pix && whole && method.category === "pix" ? "Pix recebido" : "Registrar " + method.name}${whole && finishing ? " e finalizar" : ""}` + (amount === null ? "" : " · " + money(amount / 100))}</Button>
     </div>

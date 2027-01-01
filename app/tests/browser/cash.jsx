@@ -29,13 +29,15 @@ const drawer = { id: 7, openedBy: "caixa", openedAt: new Date(clock).toISOString
   methods: Object.keys(names).map(method => ({ method, name: names[method], category: method, amount: 0, count: 0 })),
   expected: 100, refunds: [], receipts, correctionCount: 0, movements: [], deposits: 0, withdrawals: 0, closedAt: null, closedBy: null, counted: null, difference: null, kept: null, differenceReason: null, differenceBy: null }
 window.drawer = drawer
+const query = new URLSearchParams(location.search)
+const methods = defaultPayments.methods.map(m => m.id === "pix" && query.has("confirm") ? { ...m, confirm: true } : m)
+if (query.has("fiado")) methods.push({ ...methods[0], id: "fiado", name: "Fiado", category: "customerCredit" })
+const payments = { ...defaultPayments, methods }
 // ?operator: may run their own drawer but not see every shift.
-const payments = new URLSearchParams(location.search).has("fiado") ? { ...defaultPayments, methods: [...defaultPayments.methods, { ...defaultPayments.methods[0], id: "fiado", name: "Fiado", category: "customerCredit" }] } : defaultPayments
 const staff = { login: "caixa", role: { id: 1, name: "Gerente" },
-  permissions: new URLSearchParams(location.search).has("operator") ? ["orders.view", "cash.operate"] : permissionList }
+  permissions: query.has("operator") ? ["orders.view", "cash.operate"] : permissionList }
 
 // ?counter: a counter sale whose payment comes back in the live list, as after a reload of the snapshot.
-const query = new URLSearchParams(location.search)
 const sale = { ...fixture[0], id: "c30", number: "30", customer: "Cliente 30", orderType: "Pickup", status: "ready", paid: false, total: 12, revision: 0 }
 const paidSale = { ...sale, paid: true, receipt: { id: 30, method: "pix", name: "Pix", remaining: 12 } }
 function Caixa() {

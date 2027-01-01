@@ -330,7 +330,7 @@ export function ReceiveDialog({ order, orders, couriers, drawer, staff, close, d
     else if (result === "recorded") done((command.action === "settle" ? "Acerto registrado · " : "Pagamento registrado · ") + summary)
     return result === "recorded"
   }
-  return <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
+  return <Modal className="scroll-pb-40" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : close()}>
     <div className="grid gap-4">
       <div className={modalHeading}>
         <Typography variant="h2" id="receive-title">Receber {orderTitle(order)}</Typography>
@@ -543,7 +543,7 @@ export default function CashBoard({ benefits, dedicated, couriers, orders, finis
                       {error && <p className="text-danger" role="alert">{error}</p>}
                     </div>
                   </Modal>}
-                  {current && <Modal className="scroll-pb-24" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
+                  {current && <Modal className="scroll-pb-40" aria-labelledby="receive-title" onCancel={e => busy ? e.preventDefault() : setSelected("")}>
                     <div className="grid gap-4">
                       <div className={modalHeading}>
                         <Typography variant="h2" id="receive-title">Receber {orderTitle(current)}</Typography>

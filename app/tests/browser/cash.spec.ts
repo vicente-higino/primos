@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { uncovered } from "../live/reach"
 
 const requestId = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
 
@@ -307,6 +308,64 @@ test("A payment whose answer was lost survives a refresh and is never charged ag
   await expect(saved).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.length === 0 || !Object.keys(sessionStorage).some(key => key.startsWith("primos-pending")))).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("a Pix check belongs only to the amount the cashier verified", async ({ page, hasTouch }) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  const sent: object[] = []
+  await page.route("**/api/cash", route => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto("/tests/browser/cash.html?counter&confirm")
+  await activate(page.getByRole("button", { name: /^#30/ }))
+  const dialog = page.getByRole("dialog")
+  const press = (name: string) => activate(dialog.getByRole("button", { name, exact: true }))
+  const submit = dialog.getByRole("button", { name: /^Registrar Pix/ })
+  const checked = dialog.getByRole("checkbox", { name: /^Conferi/ })
+  await press("Pix")
+  await press("Dividir pagamento")
+  await expect(checked).toBeDisabled()
+  await press("Metade")
+  await expect(checked).toHaveAccessibleName("Conferi R$ 6,00 em Pix")
+  await activate(checked)
+  await expect(submit).toBeEnabled()
+  await dialog.getByLabel("Valor desta parte (R$)").fill("7")
+  await expect(checked).not.toBeChecked()
+  await expect(submit).toBeDisabled()
+  await press("Metade")
+  await activate(checked)
+  await press("Valor total")
+  await expect(checked).toHaveAccessibleName("Conferi R$ 12,00 em Pix")
+  await expect(checked).not.toBeChecked()
+  await expect(submit).toBeDisabled()
+  expect(sent).toHaveLength(0)
+  await activate(checked)
+  await activate(submit)
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ action: "pay", method: "pix", confirmed: true, expectedDueCents: 1200 })
+  expect(sent[0]).not.toHaveProperty("amountCents")
+})
+
+test("cash and change stay visible with the checkout button", async ({ page, hasTouch }, info) => {
+  const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
+  await page.goto("/tests/browser/cash.html?counter")
+  await activate(page.getByRole("button", { name: /^#30/ }))
+  const dialog = page.getByRole("dialog")
+  await activate(dialog.getByRole("button", { name: "R$ 50", exact: true }))
+  const summary = dialog.getByRole("status")
+  const register = dialog.getByRole("button", { name: /^Registrar Dinheiro/ })
+  await expect(summary).toContainText("RecebidoR$ 50,00TrocoR$ 38,00")
+  await uncovered(summary)
+  await uncovered(register)
+  for (const [width, height] of hasTouch ? [[375, 420], [720, 375], [768, 1024]] : [[1280, 800], [1366, 768]]) {
+    await page.setViewportSize({ width, height })
+    await dialog.evaluate(el => el.scrollTo(0, 0))
+    await uncovered(summary)
+    await uncovered(register)
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath("change-" + width + ".png"), animations: "disabled" })
+  }
 })
 
 test("Rapid taps send one payment, and a very large change needs its own confirmation", async ({ page, hasTouch }, info) => {

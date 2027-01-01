@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Caixa and Entregas · payment checks
+
+2027-01-01. Changing a split or going back to the full amount clears the cashier's confirmation. The checkbox names the amount being verified. Cash received and change stay beside the checkout action, including on the delivery terminal. The four standard methods fit on one row at cashier width.
+
+Browser checks cover a change from half to full, typing another amount and keeping the cash figures visible on short screens. Physical screens and keyboards still need an on-site check.
+
 ## Release 0.9.43
 
 Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.41. Three migrations, which only add columns and one table. The WhatsApp attendant, **Montar pedido** and **Consultar ESC/POS** stay off. Hourly copies are on from the start.

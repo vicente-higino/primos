@@ -15,25 +15,34 @@ export function CashNotes({ label, due, value, set, exact = typed(due) }: { labe
   </FilterGroup>
 }
 
-/** Cash received, with the exact amount and the notes that cover it one tap away, and the change in large figures. */
-export default function CashInput({ label = "Valor recebido (R$)", due, entry, update }: {
-  label?: string; due: number; entry: CashEntry; update: (entry: CashEntry) => void
+/** In checkout the amounts stay with the register button. Other forms show them below the notes. */
+export function CashChange({ due, value }: { due: number; value: string }) {
+  const received = cents(value)
+  if (received === null) return null
+  const change = received - due
+  return <div role="status" className={`flex flex-wrap items-baseline justify-between gap-x-5 rounded-md px-3 py-2 leading-tight [overflow-wrap:anywhere] ${change < 0 ? "bg-danger/10 text-danger" : "bg-ok/10"}`}>
+    <div className="flex items-baseline justify-between gap-2 max-[440px]:w-full"><span>Recebido</span><b>{money(received / 100)}</b></div>
+    <div className="flex items-baseline justify-between gap-2 max-[440px]:w-full">
+      <strong className="text-[1.15rem]">{change < 0 ? "Falta" : "Troco"}</strong>
+      <strong className="text-[1.7rem]">{money(Math.abs(change) / 100)}</strong>
+    </div>
+  </div>
+}
+
+/** Cash received, with the exact amount and the notes that cover it one tap away. */
+export default function CashInput({ label = "Valor recebido (R$)", due, entry, update, separateChange }: {
+  label?: string; due: number; entry: CashEntry; update: (entry: CashEntry) => void; separateChange?: boolean
 }) {
   const { value, confirmed } = entry
   const received = cents(value)
   const invalid = !!value && received === null
-  const change = (received ?? 0) - due
   // Another amount needs its own confirmation.
   const set = (next: string) => update({ value: next, confirmed: false })
   return <>
     <Field label={label} required placeholder="0,00" value={value} onChange={e => set(e.target.value)}
       input={{ inputMode: "decimal", maxLength: 15 }} error={invalid} hint={invalid && "Use reais e até duas casas decimais."} />
     <CashNotes label="Preencher valor recebido" due={due} value={value} set={set} />
-    {received !== null && <div role="status" className={`grid grid-cols-[auto_1fr] items-baseline gap-x-3 rounded-md p-3 ${change < 0 ? "bg-danger/10 text-danger" : "bg-ok/10"}`}>
-      <span>Recebido</span><b className="text-right">{money(received / 100)}</b>
-      <strong className="text-[1.15rem]">{change < 0 ? "Falta" : "Troco"}</strong>
-      <strong className="text-right text-[1.6rem]">{money(Math.abs(change) / 100)}</strong>
-    </div>}
+    {!separateChange && <CashChange due={due} value={value} />}
     {received !== null && unusualChange(due, received) && <label className="flex min-h-12 cursor-pointer items-center gap-1 font-semibold text-danger">
       <Checkbox color="error" checked={confirmed} onChange={e => update({ value, confirmed: e.target.checked })} />
       Troco alto. Confirmo {money(received / 100)} recebidos em dinheiro.
