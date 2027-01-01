@@ -7,19 +7,25 @@ import "../../src/index.css"
 import { theme } from "../../src/theme"
 import { Connection, Operator, Page, PageFooter, Screen, TopBar, ViewNav } from "../../src/Shell"
 import { Brand } from "../../src/ui"
+import FeatureSearch from "../../src/FeatureSearch"
 import PasswordButton from "../../src/PasswordDialog"
 import PinButton from "../../src/PinDialog"
 import ManagerPanel from "../../src/ManagerPanel"
 import { LiveContext } from "../../src/live"
 
 // A fictional manager who sees every view. ?views=3 trims the list, ?name= sets the login, ?state=offline changes the connection,
-// ?tall=1 makes each view long enough to scroll (?tall=cash only that one), ?many=1 adds five more views, ?manager=1 shows the real Gestão sections (offline, so nothing loads).
+// ?tall=1 makes each view long enough to scroll (?tall=cash only that one), ?many=1 adds channels, other screens and search, ?manager=1 shows the real Gestão sections.
 const params = new URLSearchParams(location.search)
-const main = true
 const all = [
-  { view: "orders", label: "Pedidos", main }, { view: "kitchen", label: "Cozinha", main }, { view: "delivery", label: "Entregas", main },
-  ...params.has("many") ? ["iFood", "WhatsApp", "Financeiro", "Clientes", "Promoções"].map(label => ({ view: label, label })) : [],
-  { view: "cash", label: "Caixa", main }, { view: "menu", label: "Cardápio" }, { view: "stock", label: "Estoque" }, { view: "manager", label: "Gestão" },
+  { view: "orders", label: "Pedidos" },
+  ...params.has("many") ? [
+    { view: "online", label: "Pedidos online", group: "Canais" }, { view: "messaging", label: "WhatsApp", group: "Canais" },
+    { view: "finance", label: "Financeiro", group: "Administração" }, { view: "customers", label: "Clientes", group: "Clientes e ofertas" },
+    { view: "promotions", label: "Promoções", group: "Clientes e ofertas" },
+  ] : [],
+  { view: "kitchen", label: "Cozinha" }, { view: "delivery", label: "Entregas" }, { view: "cash", label: "Caixa" },
+  { view: "menu", label: "Cardápio", group: "Produtos" }, { view: "stock", label: "Estoque", group: "Produtos" },
+  { view: "manager", label: "Gestão", group: "Administração" },
 ]
 const views = all.slice(0, Number(params.get("views") ?? all.length))
 const paths = Object.fromEntries(all.map(v => [v.view, v.label.normalize("NFD").replace(/[^a-z]/gi, "").toLowerCase()]))
@@ -41,7 +47,8 @@ function Fixture() {
     <TopBar>
       <Brand />
       <ViewNav items={views} active={active} select={setActive} />
-      <Connection state={params.get("state") ?? "online"} />
+      <Connection state={params.get("state") ?? "online"} compact={params.has("many")} />
+      {params.has("many") && <FeatureSearch views={views} access={{}} go={feature => setActive(feature.view)} />}
       <Operator name={params.get("name") ?? "ana.teste"} role="Gerente" logout={() => setLoggedOut(true)}><PinButton /><PasswordButton /></Operator>
     </TopBar>
     <Page><h1>{all.find(v => v.view === active).label}</h1>

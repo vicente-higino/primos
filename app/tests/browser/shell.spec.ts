@@ -1,14 +1,14 @@
 import { expect, test, type Locator } from "@playwright/test"
 import type { HealthView } from "../../src/health"
-import { openSection } from "../management"
+import { openSection, openView } from "../management"
 
-test("top bar keeps every view one tap away and the account actions apart", async ({ page, hasTouch }) => {
+test("top bar keeps service one tap away and account actions apart", async ({ page, hasTouch }) => {
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.goto("/tests/browser/shell.html")
   const header = page.locator("header")
   const nav = page.getByRole("navigation", { name: "Visualização" })
   const account = header.getByRole("button", { name: /ana\.teste/ })
-  await expect(nav.getByRole("button")).toHaveCount(7)
+  await expect(nav.getByRole("button")).toHaveText(["Pedidos", "Cozinha", "Entregas", "Caixa", "Mais"])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   for (const button of await header.getByRole("button").all()) {
     const box = (await button.boundingBox())!
@@ -21,11 +21,10 @@ test("top bar keeps every view one tap away and the account actions apart", asyn
   expect(accountBox.x - (status.x + status.width)).toBeLessThan(40)
   expect(Math.abs(status.y + status.height / 2 - (accountBox.y + accountBox.height / 2))).toBeLessThan(4)
   const bar = (await header.boundingBox())!.height
-  if (hasTouch) expect(bar).toBeLessThan(180)
+  if (hasTouch) expect(bar).toBeLessThan(125)
   else {
-    // Seven views, the connection and the account share one row at 1280 px.
     expect(bar).toBeLessThan(80)
-    expect(Math.abs((await account.boundingBox())!.y - (await nav.boundingBox())!.y)).toBeLessThan(12)
+    expect(Math.abs(accountBox.y - (await nav.getByRole("button").first().boundingBox())!.y)).toBeLessThan(12)
   }
 
   // Sair and PIN stay out of the bar until the account is opened.
@@ -58,8 +57,8 @@ test("top bar keeps every view one tap away and the account actions apart", asyn
   await activate(panel.getByRole("button", { name: "Sair" }))
   await expect(page.getByText("Saiu")).toBeVisible()
 
-  await activate(nav.getByRole("button", { name: "Gestão" }))
-  await expect(nav.getByRole("button", { name: "Gestão" })).toHaveAttribute("aria-pressed", "true")
+  await openView(page, "Gestão", activate)
+  await expect(nav.getByRole("button", { name: "Mais telas · Gestão" })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByRole("heading", { name: "Gestão" })).toBeVisible()
 })
 
@@ -72,28 +71,66 @@ test("the account panel stays on screen when a long login wraps the bar", async 
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
-test("more than eight views leave one row on a phone, with the others behind a button", async ({ page, hasTouch }) => {
+test("a short menu needs no Mais button", async ({ page }) => {
+  await page.goto("/tests/browser/shell.html?many=1&views=4")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  await expect(nav.getByRole("button")).toHaveText(["Pedidos", "Pedidos online", "WhatsApp", "Financeiro"])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("service stays first as channels move between the bar and Mais", async ({ page, hasTouch }) => {
+  const activate = (button: Locator) => hasTouch ? button.tap() : button.click()
   await page.goto("/tests/browser/shell.html?many=1")
   const nav = page.getByRole("navigation", { name: "Visualização" })
-  const shown = nav.getByRole("button").filter({ visible: true })
+  const shown = nav.getByRole("button")
   const more = nav.getByRole("button", { name: /^Mais telas/ })
-  if (!hasTouch) {
-    await expect(shown).toHaveCount(12)
-    await expect(more).toBeHidden()
-    return
+  const service = ["Pedidos", "Cozinha", "Entregas", "Caixa"]
+  for (const width of [320, 375, 540, 740, 768, 992, 1024, 1280]) {
+    await page.setViewportSize({ width, height: width === 740 ? 360 : 800 })
+    const channels = width >= 992 ? ["Pedidos online", "WhatsApp"] : []
+    await expect(shown).toHaveText([...service, ...channels, "Mais"])
+    const header = page.getByRole("banner")
+    expect((await header.boundingBox())!.height, width + " px").toBeLessThan(width < 730 ? 125 : 80)
+    expect(await shown.evaluateAll(all => new Set(all.map(b => b.getBoundingClientRect().top)).size)).toBe(1)
+    expect(await header.getByRole("button").evaluateAll(all => all.every(b =>
+      b.getBoundingClientRect().height >= 48 && b.getBoundingClientRect().width >= 48 && b.scrollWidth <= b.clientWidth))).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
-  await expect(shown).toHaveCount(5)
-  const tops = await shown.evaluateAll(all => new Set(all.map(b => Math.round(b.getBoundingClientRect().top))).size)
-  expect(tops).toBe(1)
-  await expect(nav.getByRole("button", { name: "Caixa" })).toBeVisible()
-  await more.tap()
+  if (hasTouch) await page.setViewportSize({ width: 320, height: 640 })
+  await activate(more)
   await expect(more).toHaveAttribute("aria-expanded", "true")
   await expect(shown).toHaveCount(13)
+  await expect(nav.getByRole("group", { name: "Canais" })).toHaveCount(hasTouch ? 1 : 0)
+  await expect(nav.getByRole("group", { name: "Produtos" }).getByRole("button")).toHaveText(["Cardápio", "Estoque"])
+  await expect(nav.getByRole("group", { name: "Administração" }).getByRole("button")).toHaveText(["Financeiro", "Gestão"])
   for (const button of await shown.all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48)
-  await nav.getByRole("button", { name: "Promoções" }).tap()
-  await expect(more).toHaveText(/Promoções/)
-  await expect(shown).toHaveCount(5)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await activate(nav.getByRole("group", { name: "Clientes e ofertas" }).getByRole("button", { name: "Promoções" }))
+  await expect(more).toHaveText("Mais")
+  await expect(more).toHaveAccessibleName("Mais telas · Promoções")
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByRole("heading", { name: "Promoções" })).toBeVisible()
+  await activate(more)
+  await expect(nav.getByRole("button", { name: "Promoções", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await activate(page.getByText("PRIMOS"))
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+})
+
+test("Mais moves keyboard focus into the groups and returns it on Escape or selection", async ({ page }) => {
+  await page.goto("/tests/browser/shell.html")
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const more = nav.getByRole("button", { name: /^Mais telas/ })
+  await more.press("Enter")
+  await expect(nav.getByRole("button", { name: "Cardápio" })).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(nav.getByRole("button", { name: "Estoque" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(more).toBeFocused()
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Enter")
+  await expect(more).toBeFocused()
+  await expect(more).toHaveAccessibleName("Mais telas · Cardápio")
 })
 
 test("connection state stays readable on narrow screens", async ({ page, hasTouch }) => {
@@ -114,7 +151,7 @@ test("Back and Forward move between views, close dialogs first and keep each scr
   await page.evaluate(() => scrollTo(0, 900))
   await expect.poll(scrollY).toBe(900)
   // A tap would first scroll the phone header back into view; this step is about history, so click in place.
-  await nav.getByRole("button", { name: "Gestão" }).dispatchEvent("click")
+  await openView(page, "Gestão", target => target.dispatchEvent("click"))
   await expect(heading).toHaveText("Gestão")
   await expect.poll(scrollY).toBe(0)
 
@@ -159,7 +196,7 @@ test("Back returns to the previous Gestão section, and a reload keeps the secti
   const activate = (locator: Locator) => hasTouch ? locator.tap() : locator.click()
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { error: "offline" } }))
   await page.goto("/tests/browser/shell.html?manager=1")
-  await activate(page.getByRole("navigation", { name: "Visualização" }).getByRole("button", { name: "Gestão" }))
+  await openView(page, "Gestão", activate)
   const sections = page.getByRole("group", { name: "Seções da gestão" })
   // The fixture has its own heading above the panel.
   const title = page.locator("main").getByRole("heading", { level: 1 }).last()
@@ -207,7 +244,7 @@ test("the footer stays at the bottom of the screen on short views and after the 
   const last = (await page.getByText("Linha 80", { exact: true }).boundingBox())!
   expect(last.y + last.height).toBeLessThanOrEqual((await footer.boundingBox())!.y)
 
-  await activate(nav.getByRole("button", { name: "Estoque" }))
+  await openView(page, "Estoque", activate)
   await expect.poll(bottom).toBe(screen)
 })
 

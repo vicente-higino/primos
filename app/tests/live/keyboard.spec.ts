@@ -33,6 +33,7 @@ test("Caixa, Cozinha and Cardápio are reachable with the keyboard alone", async
   await expect(done).toBeEnabled()
   await expect(done, "the next step keeps the keyboard's place").toBeFocused()
 
+  await press("Mais telas")
   await press("Cardápio")
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   expect(problems(await walk(page))).toEqual([])

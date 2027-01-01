@@ -306,20 +306,20 @@ function Workspace() {
   const access = permissions(staff)
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
-    access["orders.view"] && { view: "orders", label: "Pedidos", main: true },
-    !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online" },
-    demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood" },
-    (demo || !!whatsapp?.on) && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp" },
+    access["orders.view"] && { view: "orders", label: "Pedidos" },
+    !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online", group: "Canais" },
+    demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood", group: "Canais" },
+    (demo || !!whatsapp?.on) && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp", group: "Canais" },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
-    access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha", main: true },
-    access["orders.view"] && { view: "delivery", label: "Entregas", main: true },
-    access["orders.view"] && cashier && { view: "cash", label: "Caixa", main: true, open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
-    !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio" },
-    !!menu && access["stock.manage"] && { view: "stock", label: "Estoque" },
-    canOpenFinance(access) && { view: "finance", label: "Financeiro", open: () => setFinanceStart(undefined) },
-    canOpenCustomers(access) && { view: "customers", label: "Clientes", open: () => setCrmStart(undefined) },
-    canOpenPromotions(access) && { view: "promotions", label: "Promoções", open: () => setCrmStart(undefined) },
-    canOpenManagement(access) && { view: "manager", label: "Gestão" },
+    access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
+    access["orders.view"] && { view: "delivery", label: "Entregas" },
+    access["orders.view"] && cashier && { view: "cash", label: "Caixa", open: () => { setSelectedOrder(""); setAfterPay(undefined) } },
+    !!menu?.canEdit && access["menu.edit"] && { view: "menu", label: "Cardápio", group: "Produtos" },
+    !!menu && access["stock.manage"] && { view: "stock", label: "Estoque", group: "Produtos" },
+    canOpenFinance(access) && { view: "finance", label: "Financeiro", group: "Administração", open: () => setFinanceStart(undefined) },
+    canOpenCustomers(access) && { view: "customers", label: "Clientes", group: "Clientes e ofertas", open: () => setCrmStart(undefined) },
+    canOpenPromotions(access) && { view: "promotions", label: "Promoções", group: "Clientes e ofertas", open: () => setCrmStart(undefined) },
+    canOpenManagement(access) && { view: "manager", label: "Gestão", group: "Administração" },
   ] satisfies (NavItem<typeof requestedView> | false)[]).filter(item => item !== false)
   const home = terminal === "Cashier" ? "cash" : terminal === "Delivery" ? "delivery" : undefined
   const activeView = home ? listing ? "orders" : home : views.find(item => item.view === requestedView)?.view ?? views[0]?.view ?? "orders"

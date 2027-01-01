@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import Alert, { type AlertProps } from "@mui/material/Alert"
 import Button from "@mui/material/Button"
+import useMediaQuery from "@mui/material/useMediaQuery"
 
 export type ConnectionState = "connecting" | "online" | "offline"
 
@@ -10,20 +11,21 @@ const connectionTone: Record<ConnectionState, string> = {
   offline: "text-danger",
 }
 
-/** `compact` leaves only the dot on phones while connected. Any problem is still written out. */
+/** Keep the online status accessible when space is tight. Problems are always written out. */
 export function Connection({ state, compact = false }: { state: ConnectionState; compact?: boolean }) {
   // "connection" stays for the KDS header layout until that screen is migrated.
-  return <span role="status" className={`connection inline-flex items-center gap-[7px] text-sm before:size-2 before:shrink-0 before:rounded-full before:bg-current before:content-[''] ${connectionTone[state]}`}>
-    <span className="max-[540px]:hidden">{state === "online" ? "Servidor conectado" : state === "connecting" ? "Conectando…" : "Servidor indisponível"}</span>
+  return <span role="status" className={`connection inline-flex items-center gap-[7px] text-sm before:size-2 before:shrink-0 before:rounded-full before:bg-current before:content-[''] ${connectionTone[state]}
+    ${state === "online" ? "" : "max-[1220px]:in-[.staff]:order-1 max-[1220px]:in-[.staff]:w-full"}`}>
+    <span className={`max-[540px]:hidden ${state === "online" ? "min-[730px]:max-[1220px]:in-[.staff]:sr-only" : ""}`}>{state === "online" ? "Servidor conectado" : state === "connecting" ? "Conectando…" : "Servidor indisponível"}</span>
     <span className={`hidden max-[540px]:inline ${compact && state === "online" ? "max-[540px]:sr-only" : ""}`}>{state === "online" ? "Conectado" : state === "connecting" ? "Conectando…" : "Sem servidor"}</span>
   </span>
 }
 
 /** Top bar. Terminals get a compact bar with the terminal name instead of navigation. */
 export function TopBar({ terminal = false, children }: { terminal?: boolean, children: ReactNode }) {
-  return <header className={`flex flex-wrap items-center border-b border-rule bg-white px-[4%] ${terminal
-    ? "justify-between gap-4 py-2.5 max-[760px]:gap-2"
-    : "justify-end gap-x-[2vw] gap-y-1.5 max-[1180px]:pt-2 [&>[role=status]]:ml-auto"}`}>
+  return <header className={`flex flex-wrap items-center border-b border-rule bg-white ${terminal
+    ? "justify-between gap-4 px-[4%] py-2.5 max-[760px]:gap-2"
+    : "staff gap-x-2 gap-y-1.5 px-[2%] py-2 min-[1220px]:gap-x-3 [&>[role=status]]:ml-auto max-[730px]:[&>strong]:mr-auto"}`}>
     {children}
   </header>
 }
@@ -32,47 +34,79 @@ export function TerminalTitle({ children }: { children: ReactNode }) {
   return <strong className="mr-auto border-l border-rule pl-4">{children}</strong>
 }
 
-/** `main` keeps the view on the first row of a phone when the rest go behind one button. */
-export type NavItem<View extends string> = { view: View, label: string, open?: () => void, main?: boolean }
+const sections = ["Canais", "Produtos", "Clientes e ofertas", "Administração"] as const
+/** Ungrouped views stay on the bar. A short menu needs no second tap. */
+export type NavItem<View extends string> = { view: View, label: string, open?: () => void, group?: typeof sections[number] }
 
-// Up to eight views, phones use a grid so every view stays one tap away; the column count keeps rows even.
-function phoneColumns(count: number) {
-  if (count === 2 || count === 4) return "max-[540px]:grid-cols-2"
-  if (count === 7) return "max-[540px]:grid-cols-4 max-[364px]:grid-cols-3"
-  return count > 8 ? "max-[540px]:grid-cols-16 max-[540px]:gap-x-1!" : "max-[540px]:grid-cols-3"
-}
+const tab = `flex-auto px-2 text-muted aria-pressed:bg-accent/10 aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)]
+  max-[540px]:bg-chip max-[540px]:px-0.5 max-[540px]:text-[clamp(.75rem,3.75vw,.94rem)] max-[540px]:aria-pressed:bg-pressed
+  max-[540px]:aria-pressed:text-white max-[540px]:aria-pressed:shadow-none`
 
 export function ViewNav<View extends string>({ items, active, select }: {
   items: NavItem<View>[]
   active: View
   select: (view: View) => void
 }) {
-  // More than eight would fill a phone: four stay in one row, and the last button opens the others below it.
-  const folded = items.length > 8, [more, setMore] = useState(false)
-  const main = folded ? [...items].sort((a, b) => Number(!!b.main) - Number(!!a.main)).slice(0, 4) : items
-  const elsewhere = folded && items.find(item => item.view === active && !main.includes(item))
-  const place = (item: NavItem<View>) => !folded ? "" : main.includes(item) ? "max-[540px]:order-1 max-[540px]:col-span-3 max-[540px]:min-w-0 max-[540px]:text-[.86rem]! max-[379px]:px-0! max-[379px]:text-[.78rem]! max-[339px]:text-[.72rem]!"
-    : `max-[540px]:order-3 max-[540px]:col-span-8 ${more ? "" : "max-[540px]:hidden"}`
-  const wideLast = items.length === 7 ? "max-[540px]:col-span-2 max-[364px]:col-span-full" : ""
-  // Many views get their own row sooner, so the bar never wraps halfway through.
-  const [ownRow, rowButton] = items.length > 8
-    ? ["max-[1400px]:order-3 max-[1400px]:w-full max-[1400px]:gap-2 min-[541px]:max-[880px]:gap-0.5", "max-[1400px]:flex-auto max-[1400px]:px-2 max-[1400px]:py-2.5 min-[541px]:max-[880px]:px-0.5 min-[541px]:max-[880px]:text-[.86rem]"]
-    : items.length > 5
-    ? ["max-[1180px]:order-3 max-[1180px]:w-full max-[1180px]:gap-2", "max-[1180px]:flex-auto max-[1180px]:px-2 max-[1180px]:py-2.5"]
-    : ["max-[940px]:order-3 max-[940px]:w-full max-[940px]:gap-2", "max-[940px]:flex-auto max-[940px]:px-2 max-[940px]:py-2.5"]
-  return <nav aria-label="Visualização" className={`flex flex-wrap items-center gap-1 ${ownRow} max-[540px]:grid max-[540px]:pb-2 ${phoneColumns(items.length)}`}>
-    {items.map((item, index) => <Button key={item.view} variant="text" aria-pressed={active === item.view}
-      onClick={() => { setMore(false); item.open?.(); select(item.view) }}
-      className={`rounded-none px-3 py-[18px] text-muted aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)] ${rowButton}
-        max-[540px]:rounded-[5px] max-[540px]:bg-chip max-[540px]:px-0.5 max-[540px]:text-[.92rem]
-        max-[540px]:aria-pressed:bg-pressed max-[540px]:aria-pressed:text-white max-[540px]:aria-pressed:shadow-none
-        ${index === items.length - 1 ? wideLast : ""} ${items.length > 11 ? "min-[541px]:max-[880px]:min-w-0 min-[541px]:max-[880px]:text-[.8rem]!" : ""} ${place(item)}`}>
-      {item.label}
-    </Button>)}
-    {folded && <Button variant="text" aria-expanded={more} aria-label={elsewhere ? `Mais telas · ${elsewhere.label}` : "Mais telas"} onClick={() => setMore(!more)}
-      className={`order-2 col-span-4 min-w-0 rounded-[5px] px-0.5 py-2.5 text-[.86rem] leading-tight max-[379px]:px-0 max-[379px]:text-[.78rem] max-[339px]:text-[.72rem] min-[541px]:hidden ${elsewhere ? "bg-pressed text-white" : "bg-chip text-muted"}`}>
-      {elsewhere ? elsewhere.label : "Mais"}<span aria-hidden="true" className={`ml-1 text-[.6rem] ${more ? "rotate-180" : ""}`}>▼</span>
-    </Button>}
+  const wide = useMediaQuery("(min-width: 62rem)")
+  const direct = items.filter(item => !item.group)
+  const other = items.filter(item => item.group)
+  const shortcuts = other.filter(item => items.length <= 4 || (wide && (item.view === "online" || item.view === "messaging")))
+  const rest = other.filter(item => !shortcuts.includes(item))
+  const elsewhere = rest.find(item => item.view === active)
+  const [more, setMore] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const panelId = useId()
+
+  useEffect(() => {
+    if (!more) return
+    panel.current?.querySelector("button")?.focus({ preventScroll: true })
+    const outside = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (!panel.current?.contains(target) && !toggle.current?.contains(target)) setMore(false)
+    }
+    document.addEventListener("click", outside)
+    return () => document.removeEventListener("click", outside)
+  }, [more])
+
+  function close() {
+    setMore(false)
+    toggle.current?.focus({ preventScroll: true })
+  }
+  function choose(item: NavItem<View>) {
+    if (rest.includes(item)) close()
+    else setMore(false)
+    item.open?.()
+    select(item.view)
+  }
+
+  // The expanded groups take a full row of the header, after the account controls.
+  return <nav aria-label="Visualização" className="contents"
+    onKeyDown={event => { if (event.key === "Escape" && more) close() }}
+    onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMore(false) }}>
+    <div className="flex gap-1 in-[.staff]:mr-auto max-[730px]:order-2 max-[730px]:w-full">
+      {[...direct, ...shortcuts].map(item => <Button key={item.view} variant="text" aria-pressed={active === item.view}
+        onClick={() => choose(item)} className={tab}>{item.label}</Button>)}
+      {rest.length > 0 && <Button ref={toggle} aria-expanded={more} aria-controls={more ? panelId : undefined}
+        aria-label={elsewhere ? `Mais telas · ${elsewhere.label}` : "Mais telas"} aria-pressed={!!elsewhere}
+        className={`${tab} gap-1.5 text-ink aria-expanded:border-ink max-[540px]:bg-white`}
+        onClick={() => setMore(!more)}>
+        Mais<span aria-hidden="true" className={`size-1.5 border-r-2 border-b-2 ${more ? "translate-y-0.5 rotate-225" : "-translate-y-0.5 rotate-45"}`} />
+      </Button>}
+    </div>
+    {more && rest.length > 0 && <div id={panelId} ref={panel}
+      className="order-last grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,155px),1fr))] gap-3 border-t border-rule py-3 max-[540px]:grid-cols-2 max-[540px]:gap-x-2">
+      {sections.map(group => {
+        const views = rest.filter(item => item.group === group)
+        return views.length > 0 && <div key={group} role="group" aria-label={group} className="grid content-start gap-1.5">
+          <strong className="text-sm">{group}</strong>
+          {views.map(item => <Button key={item.view} variant="text" aria-pressed={active === item.view} onClick={() => choose(item)}
+            className="justify-start bg-chip px-3 text-left text-ink aria-pressed:bg-pressed aria-pressed:text-white max-[540px]:px-2 max-[540px]:text-sm">
+            {item.label}
+          </Button>)}
+        </div>
+      })}
+    </div>}
   </nav>
 }
 
@@ -96,7 +130,7 @@ export function Operator({ name, role, logout, children }: { name: string, role:
       toggle.current?.focus()
     }}>
     <Button ref={toggle} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-      className="max-w-[16rem] gap-2 text-ink max-[540px]:max-w-[9.5rem] max-[340px]:max-w-[7.5rem]">
+      className="max-w-[16rem] gap-2 text-ink max-[1361px]:max-w-[9rem] max-[800px]:max-w-[8rem] max-[365px]:max-w-[7rem] max-[365px]:px-2">
       <span className="truncate">{name}<span className="text-muted max-[1360px]:hidden"> · {role}</span></span>
       <span aria-hidden="true" className={`text-[.7rem] transition-transform ${open ? "rotate-180" : ""}`}>▼</span>
     </Button>

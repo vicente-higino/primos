@@ -18,7 +18,7 @@ test("Estoque records a movement on a landscape phone", async ({ page, hasTouch 
     name, unit: "un", quantity: "10", cost: "1,5", minimum: "1" } })
   expect(added.ok()).toBe(true)
   await page.setViewportSize(landscape)
-  await tap(button(page, "Estoque"))
+  await openView(page, "Estoque", tap)
   const row = page.getByRole("article").filter({ hasText: name })
   await expect(row).toContainText("R$ 1,50/un")
   await tap(button(row, "Movimentar"))

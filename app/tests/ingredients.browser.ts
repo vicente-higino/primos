@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import { browserTest, openDetails } from "./browser.ts"
+import { openView } from "./management.ts"
 import { currentMenu, publish } from "../server/menu.ts"
 import { saveOrder } from "../server/orders.ts"
 import { audit, sale } from "./operations.ts"
@@ -113,7 +114,7 @@ await browserTest(async ({ screen, button, fit }) => {
   await page.getByRole("button", { name: /Personalizar$/ }).first().click()
   await exercise(page, "correction")
   await button(page, "Fechar").click()
-  await button(page, "Estoque").click()
+  await openView(page, "Estoque")
   await button(page, "Custos").click()
   await page.getByRole("button", { name: /^Sem custo/ }).click()
   await page.getByRole("button", { name: /^X-duplo/ }).click()

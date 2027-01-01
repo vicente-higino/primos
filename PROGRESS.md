@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Staff navigation
+
+2027-01-01, owner request. The bar keeps **Pedidos**, **Cozinha**, **Entregas** and **Caixa** together. Up to four allowed screens all stay visible. From 992 CSS pixels at the default font size, **Pedidos online** and **WhatsApp** also appear when available. **Mais** groups the remaining screens by subject. It names the current screen for assistive technology and returns focus after selection or Escape. Access, dedicated terminals and order handling keep their existing rules.
+
+Checked the manager bar from 320 to 1280 px with fictional data, desktop mouse, keyboard and emulated touch. At 1024 px the twelve-screen example now uses 65 px of height, down from 167 px. All 41 suites of `npm test -- changed` passed, plus `script:ingredients` separately. The retries used an exact match for **Promoções** and the local map bundle missing from the worktree. The skipped street test passed separately with that bundle. On Windows the sandbox left idle Playwright servers running after the tests, so they were stopped by hand. Next, check reach and legibility on the restaurant’s actual phones, tablets and cashier screens.
+
 ## Entregas · selected orders
 
 2027-01-01. Switching tabs clears the batch and courier. Searching or filtering keeps the selection and shows each order number with a removal button. Dispatchers must show or remove every hidden order before assigning the batch. A changed delivery loses its selection.
