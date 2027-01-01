@@ -18,7 +18,7 @@ import { areaAt } from "../../store/orders.ts"
 import { publishedConfig, readState, todayOf } from "../../store/state.ts"
 import { localMonth } from "../ai/provider.ts"
 import { cameBack, pixSoon } from "../../store/charges.ts"
-import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, dropOut, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type Priced, type Sale } from "./cart.ts"
+import { applyDecision, askedAbout, cartOf, checkQuestion, clarify, dropPoint, goesBy, nearAddress, dropOut, nextStep, payQuestion, picked, pickQuestion, pinKey, placeAsks, resolvePlace, sale, said as paidWith, tenderOf, type Answer, type Asked, type LiveCart, type LiveLine, type Priced, type Sale } from "./cart.ts"
 import { change, numberOf } from "./change.ts"
 import type { LiveConfig } from "./config.ts"
 import { recentTurns, type Turn } from "./history.ts"
@@ -34,7 +34,7 @@ import { asksWhoAnswers, onlyPraise, warm } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
-import { agreed, another, brief, disputed, reading, secondBody, signature } from "./second.ts"
+import { agreed, another, brief, disputed, written, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
@@ -299,13 +299,19 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
-    const other = choice && another(cart.lines, choice, products, conversation), sure = choice && form && !unsure && outcome.do === "order" ? agreed(cart.lines, form, choice, products, conversation) : null
+    const both = !lost && choice && form && outcome.do === "order" ? written(cart.lines, form, choice, products, conversation) : null
+    // Nothing the server knows about words may change what both readings wrote and the order already says.
+    const other = both === "same" ? both : choice && another(cart.lines, choice, products, conversation), sure = unsure || !choice || !form || outcome.do !== "order" ? null : both === "same" ? cart.lines : agreed(cart.lines, form, choice, products, conversation)
+    /** Two whole orders, or only one when the server had none. */
+    const choose = (first: LiveLine[], then: LiveLine[]): Outcome => {
+      const alone = !first.length, pair = { key: randomUUID().slice(0, 8), lines: then, ...(alone ? { guess: true as const } : {}) }, told = (all: LiveLine[]) => all.map(l => brief(l, products))
+      return { ...outcome as Extract<Outcome, { do: "order" }>, cart: { ...cart, lines: first, pair, asked: "pair", review: undefined, only: undefined, sauces: undefined, before: undefined, form: undefined }, answer: { body: alone ? words.guess(told(then)) : words.pair(told(first), told(then)), asked: "pair", choices: alone ? taps.guess(pair.key) : taps.pair(pair.key) } }
+    }
+    // They wrote the same, and reading it back made something else of it.
+    if (both && both !== "same" && (!sure || signature(sure, products) !== signature(both, products))) return choose(sure ?? cart.lines, both)
     if (sure && (early || lost || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early || lost ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early || lost ? { asked: undefined } : {}) } }
     const part = !lost && outcome.do === "order" && form && choice ? disputed(cart.lines, form, choice, products, conversation, early) : null
-    if (part && outcome.do === "order") {
-      const pair = { key: randomUUID().slice(0, 8), lines: part[1] }
-      return { ...outcome, cart: { ...cart, lines: part[0], pair, asked: "pair", review: undefined, only: undefined, sauces: undefined, before: undefined, form: undefined }, answer: { body: words.pair(part[0].map(l => brief(l, products)), part[1].map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
-    }
+    if (part) return part[1].length ? choose(part[0], part[1]) : outcome
     if (early) return !other && again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : outcome
     // A form that cannot be used says nothing about the order.
     if (!other && !lost) return again && !deps.signal.aborted ? readTwice(deps, config, claimed, outcome, false) : unchecked

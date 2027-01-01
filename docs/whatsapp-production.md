@@ -93,7 +93,7 @@ Automated, with stand-ins for both providers. Evidence is in PROGRESS.md.
 - [x] The tunnel, against a stand-in for Cloudflare: one route, one name, closed while off.
 - [x] Restore, erasure, permissions, staff screens with mouse and emulated touch.
 
-Only the owner can do these. **Any one missing is a no-go.**
+Only the owner can do these. **Any one missing is a no-go.** [Stage 2, step by step](whatsapp-stage-2.md) has them in order, with the screens. Those that need a real conversation are done on the first evening, with only the owner's number, before any order counts.
 
 - [ ] The restaurant owns its Meta portfolio and WhatsApp account and can remove Action Connect. Confirm in Meta's own screens.
 - [ ] Privacy review: what goes to Action Connect, Meta and OpenAI, the legal basis, the wording of the consent question and the retention. Nothing here claims LGPD compliance.
@@ -391,6 +391,24 @@ The one left is 79, where both readings counted one sandwich too few. The server
 - **Needless questions:** 19. Two are still about how many sandwiches (79, 92).
 
 **What it proves.** The three unseen sets together have 9 wrong orders of 581, or 1.5%. With 4 of 229 the real rate in conversations like these is probably under 4%. The stage says that the attendant is good enough for the owner alone, with every answer approved, and not for customers. The set is spent.
+
+#### What was changed because of the eighth
+
+2026-12-31, owner request. No change in the model, its instructions or its limits, and no paid run.
+
+- **What both readings wrote is never changed in silence** (`written` in `second.ts`). The corrections of `another` are for slips of one reading alone, such as the meats of two sandwiches added up. When both readings wrote the same and the order already says it, it stays. When those corrections would make something else of it, both are shown.
+- **No empty option.** When the server had taken no item, what both readings wrote is shown alone, and enters with a yes.
+- **"No lugar da outra"** and "no lugar da última" are no longer the address of the last order. With "vez", "pedido" or "compra" they still are.
+- **"4 queijos"** is "quatro queijos".
+
+| Real answers recorded, replayed | Before | After |
+| --- | ---: | ---: |
+| Wrong orders, eighth set | 4 of 229 | **0 of 230** |
+| Missed handoffs, eighth set | 0 | **0** |
+| Wrong orders, fifth to seventh sets, reviewed | 0 | **0** |
+| Orders or handoffs changed in samples 15 to 17 and the stress test, 2,295 conversations | — | **none** |
+
+**The pass of stage 1 is of the version before this one.** This change was made with those conversations at hand and only replayed. Not changed: the seven calls for nothing, 104, and most needless questions.
 
 ### The real model on the seventh holdout
 
