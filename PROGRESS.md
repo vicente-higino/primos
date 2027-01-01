@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.42
+
+Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.41. Three migrations, which only add columns and one table. The WhatsApp attendant, **Montar pedido** and **Consultar ESC/POS** stay off. Hourly copies are on from the start.
+
+Next: publish the tag, update the restaurant's computer, reinstall each print agent, then part A of [stage 2](docs/whatsapp-stage-2.md). Turning the attendant on needs the owner's separate yes.
+
 ## Montar pedido pelo WhatsApp
 
-2026-12-31, owner request. Unreleased and off. A customer leaves a WhatsApp chat for the online store, choose there, and finish in either place.
+2026-12-31, owner request. In 0.9.42, off. A customer leaves a WhatsApp chat for the online store, choose there, and finish in either place.
 
 - **Step 1, sessions:** migration `202612310020_whatsapp_store_session` only adds `WaStoreSession` and `OnlineOrder.startedInWhatsApp`. One open invitation in each chat, owned by the first browser that claims it, for two hours at most. A new one ends the one before. Items that come back or an order that is sent end it once, and repeats are recognized. Secrets are kept only as hashes. Restoring a copy or erasing a conversation leaves none that works, and orders stay.
 - **Step 2, acceptance:** **Gestão → Loja online → Venda** has a second choice, for orders started in WhatsApp and finished in the store, off by default. It follows the order's own mark at submission, after an advance payment and after a restart. **Aceitar à mão por 1 hora** suspends both.
@@ -21,7 +27,7 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 ## History of online payments
 
-2026-12-31, owner request. Unreleased, no migration, no change in how payments work. **Gestão → Pagamentos online** shows every Pix and card charged through Mercado Pago by the store, the Totem and WhatsApp, earlier ones included. [How it counts](docs/payments.md#history-of-online-payments).
+2026-12-31, owner request. In 0.9.42, no migration, no change in how payments work. **Gestão → Pagamentos online** shows every Pix and card charged through Mercado Pago by the store, the Totem and WhatsApp, earlier ones included. [How it counts](docs/payments.md#history-of-online-payments).
 
 - Period, situation, origin, method and search by order, customer or Mercado Pago number, with received, returned and net.
 - Each payment has its numbers to copy, refunds and who approved them, other attempts, the history and the order.
@@ -34,7 +40,7 @@ Possible next: Mercado Pago's real fees and deposits, and the card machines in t
 
 ## WhatsApp: attendant accuracy, supervision and stages of the rollout
 
-2026-12-31, owner request. Unreleased. Migration `202612310010_whatsapp_correction_kind` only adds a column. WhatsApp stays off, and nothing was sent, paid or connected.
+2026-12-31, owner request. In 0.9.42. Migration `202612310010_whatsapp_correction_kind` only adds a column. WhatsApp stays off, and nothing was sent, paid or connected.
 
 - **Orders:** the server no longer drops a removal written after "retirada, pix", an add-on in a word it does not know, or what is asked of "os dois" and "os lanches". When the form and the words share removals out in another way, the customer says which is right.
 - **Safety:** many more ways of telling what somebody cannot eat, that they paid or that the order is late call the team.
@@ -74,7 +80,7 @@ Any paid run or pilot still needs the owner's approval.
 
 ## Faster order entry
 
-2026-12-31, owner request. Unreleased, no migration, no change in prices, payments or stock. Novo pedido, corrections and WhatsApp orders share it. What each order costs before and after is in [docs/order-entry.md](docs/order-entry.md).
+2026-12-31, owner request. In 0.9.42, no migration, no change in prices, payments or stock. Novo pedido, corrections and WhatsApp orders share it. What each order costs before and after is in [docs/order-entry.md](docs/order-entry.md).
 
 - A product with one choice left shows its options beside it, so a can goes in with its flavour in one tap. Pizzas show **Meio a meio**. Pizza add-ons and the removals inside combos are open.
 - **Separar 1** takes one unit out of several. **Voltar ao padrão** clears an item and keeps its flavour. **Desfazer** undoes both a removal and that.
@@ -87,7 +93,7 @@ The complex orders of the ten asked for cost 11 to 22% fewer taps, and 0.3 s, tw
 
 ## Update reliability and automatic return
 
-2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados** shows the version in use, each stage with its share, and after a failure why, whether orders and payments are safe and what to do. The result survives restarts, and Diagnóstico repeats it. The [audit](docs/reliability-audit.md#updates-reviewed-again-on-2026-12-31) lists what was found.
+2026-12-31, owner request. In 0.9.42, no migration. **Gestão → Dados** shows the version in use, each stage with its share, and after a failure why, whether orders and payments are safe and what to do. The result survives restarts, and Diagnóstico repeats it. The [audit](docs/reliability-audit.md#updates-reviewed-again-on-2026-12-31) lists what was found.
 
 - A new version proves itself before it takes orders, prints or sends. Going back repeats and loses nothing.
 - Orders recorded after an update are kept, in place when the previous version can read them, otherwise in a database put aside.
@@ -100,7 +106,7 @@ All 42 suites selected by `npm test -- changed` passed. One desktop group retrie
 
 ## Printer reliability and monitoring
 
-2026-12-31, owner request. Unreleased, no migration. **Gestão → Impressoras** now offers **Consultar ESC/POS** for network printers with DLE EOT 4. It defaults off. Primos checks enabled sensors about every 30 seconds and before sending each slip. Low paper warns. No paper or no valid answer stops that attempt before any ticket bytes leave, allowing the existing retries and backup. A lost connection after sending starts still requires paper inspection.
+2026-12-31, owner request. In 0.9.42, no migration. **Gestão → Impressoras** now offers **Consultar ESC/POS** for network printers with DLE EOT 4. It defaults off. Primos checks enabled sensors about every 30 seconds and before sending each slip. Low paper warns. No paper or no valid answer stops that attempt before any ticket bytes leave, allowing the existing retries and backup. A lost connection after sending starts still requires paper inspection.
 
 **Conectar computador** offers **Ao ligar o PC** for a machine-wide queue, with an administrator installing a Local Service startup task, or **Ao entrar no Windows** for a user queue. New computers default to boot and reinstalls retain the reported mode. Connected older agents prompt **Reinstalar**. Agent v2 reports startup mode and whether Windows listed the queues. **Diagnóstico** groups equipment and slip problems in one warning that opens **Impressoras**. See [printer setup](docs/using-primos.md).
 
@@ -110,7 +116,7 @@ Next on site, update the server first and reinstall each agent. [Check the actua
 
 ## Hourly backups and recovery on another computer
 
-2026-12-31, owner request. Unreleased, no migration. **Gestão → Dados → Cópias a cada hora** offers all day, one daily window including overnight shifts, or daily only. Defaults chosen here are all day on non-demo installations, a check every minute, an extra copy at closing and 24 hourly copies kept separately from the existing history. The daily copy and weekly rehearsal continue. A damaged schedule raises a warning and keeps daily backups.
+2026-12-31, owner request. In 0.9.42, no migration. **Gestão → Dados → Cópias a cada hora** offers all day, one daily window including overnight shifts, or daily only. Defaults chosen here are all day on non-demo installations, a check every minute, an extra copy at closing and 24 hourly copies kept separately from the existing history. The daily copy and weekly rehearsal continue. A damaged schedule raises a warning and keeps daily backups.
 
 Hourly copies use the configured encrypted destination and read-back check. The path stays on the server and must be re-entered when editing. A full restore from an imported file requires the operator to confirm a single server. Primos cannot detect a second PC coming online. The first backup after replacement protects the recovered database before sending anything else.
 
