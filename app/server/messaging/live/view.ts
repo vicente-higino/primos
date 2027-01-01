@@ -147,7 +147,7 @@ export async function agentHours(values?: Awaited<ReturnType<typeof settingValue
 /** Read with every refresh of the queue, so it is a few counts and nothing about anybody. */
 export async function whatsappSummary(): Promise<WhatsappSummary> {
   const mode = (await settingValues()).WA_LIVE_MODE ?? "off", chats = await db.waChat.count()
-  if (mode === "off") return { on: chats > 0, waiting: 0, approvals: 0, problems: 0, alert: "" }
+  if (mode === "off") return { on: chats > 0, needs: 0, waiting: 0, approvals: 0, problems: 0, alert: "" }
   const h = await health(false)
   return { on: true, ...await alertCounts(), alert: h.stopped ? "Atendente parado por " + h.stopped.by : whatsappWarnings(h)[0] ?? "" }
 }

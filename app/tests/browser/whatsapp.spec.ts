@@ -24,6 +24,8 @@ const methods: OrderMethod[] = [{ id: "now:pix", name: "Pix agora", cash: false,
 const inFilter: Record<ChatFilter, (c: ChatRow) => boolean> = { needs: c => inFilter.approval(c) || inFilter.problems(c) || (!c.muted && c.state === "waiting"), mine: c => !c.muted && c.state === "human" && c.assignee === "gerente", approval: c => c.approvals > 0, problems: c => c.problems > 0, all: () => true }
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "", more = "") {
+  // The fictional waits start relative to the time the worker loaded this file, even on a slow run.
+  await page.clock.setFixedTime(now)
   const chats = structuredClone(rows)
   const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats, searches: [] as string[], ready: [] as Ready[], slow: 0, broken: false }
   await page.route("**/api/whatsapp**", async route => {

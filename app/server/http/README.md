@@ -34,7 +34,7 @@
 | POST /api/settings/whatsapp-live/connect | settings.manage where `trusted`. `{ key, account?, domain? }`. Registers the webhook, makes the agent's own key and saves the result with the key sent, which only looks after the webhook and is never returned. `{ ask: "number", numbers }` or `{ ask: "domain", hosts }` when something is missing, with nothing changed, else `{ ask: null, view }` |
 | POST /api/settings/whatsapp-live/check | settings.manage where `trusted`. Reads the provider's account, sends nothing |
 
-Except for the search, POST is refused on a demonstration. GET /api/queue adds `whatsapp` with counts and one warning, never a name or text.
+Except for the search, POST is refused on a demonstration. GET /api/queue adds `whatsapp` with counts and one warning, never a name or text. With the channel enabled, `needs` counts each conversation in **Precisam da equipe** once, even when it appears in several alert categories.
 
 ## Online store
 

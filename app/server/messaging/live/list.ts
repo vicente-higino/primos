@@ -1,7 +1,7 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
 import { phoneKey } from "../../../src/customers.ts"
 import { searchTerms } from "../../../src/search.ts"
-import { allergyReason, type ChatCounts, type ChatFilter, type ChatRow, type ChatState } from "../../../src/whatsapp/model.ts"
+import { allergyReason, type ChatCounts, type ChatFilter, type ChatRow, type ChatState, type WhatsappSummary } from "../../../src/whatsapp/model.ts"
 import { listed } from "../../customers.ts"
 import { db } from "../../db.ts"
 
@@ -95,13 +95,15 @@ export async function chatCounts(actor: string): Promise<ChatCounts> {
     FROM "WaChat" c LEFT JOIN p ON p."chatId" = c.id`
   return counts
 }
+type AlertCounts = Pick<WhatsappSummary, "needs" | "waiting" | "approvals" | "problems">
 /**
- * For the alert of every general screen, which also rings. The same words as the filters, but it only calls for customers
- * of the last 24 hours: later, WhatsApp takes no answer from Primos. The list keeps the others until somebody handles them.
- * A chat answered on the phone has nobody here, and whoever holds the phone hears it ring, so it stays in the list only.
+ * The bar counts each chat in Precisam da equipe once, even if several things need attention.
+ * The alert only rings for waits of the last 24 hours, while WhatsApp still takes an answer from Primos.
+ * Whoever answers on the phone hears it ring there, so an unassigned reply stays in the list and the bar only.
  */
-export async function alertCounts(): Promise<{ waiting: number; approvals: number; problems: number }> {
-  const [counts] = await db.$queryRaw<{ waiting: number; approvals: number; problems: number }[]>`WITH ${pending()} SELECT count(*) FILTER (WHERE (${waiting} OR (${unanswered} AND c.assignee IS NOT NULL)) AND c."inboundAt" > ${recent()})::int AS waiting,
+export async function alertCounts(): Promise<AlertCounts> {
+  const [counts] = await db.$queryRaw<AlertCounts[]>`WITH ${pending()} SELECT count(*) FILTER (WHERE ${needs})::int AS needs,
+      count(*) FILTER (WHERE (${waiting} OR (${unanswered} AND c.assignee IS NOT NULL)) AND c."inboundAt" > ${recent()})::int AS waiting,
       count(*) FILTER (WHERE ${approval})::int AS approvals, count(*) FILTER (WHERE ${problem})::int AS problems
     FROM "WaChat" c LEFT JOIN p ON p."chatId" = c.id WHERE c.state = 'waiting' OR (c.state = 'human' AND c."waitingSince" IS NOT NULL) OR p."chatId" IS NOT NULL`
   return counts

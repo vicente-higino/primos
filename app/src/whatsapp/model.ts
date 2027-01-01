@@ -116,7 +116,7 @@ export function waitOf(since: string, now: number): { text: string; level: "new"
     text: "Aguardando há " + (days > 1 ? days + " dias" : hours ? hours + " h" + (minutes % 60 && hours < 24 ? " " + minutes % 60 + " min" : "") : minutes ? minutes + " min" : "menos de 1 min") }
 }
 /** For the menu and the alert of every general screen. Counts conversations, as the filters do. */
-export type WhatsappSummary = { on: boolean; waiting: number; approvals: number; problems: number; alert: string }
+export type WhatsappSummary = { on: boolean; needs: number; waiting: number; approvals: number; problems: number; alert: string }
 
 /** What decides whether the agent takes orders, sent only while it is running. `change`: when the published hours open or close next. */
 export type AgentHours = { drawer: boolean; hours: boolean; open: boolean; change: string | null }

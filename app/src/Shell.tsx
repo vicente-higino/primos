@@ -36,7 +36,21 @@ export function TerminalTitle({ children }: { children: ReactNode }) {
 
 const sections = ["Canais", "Produtos", "Clientes e ofertas", "Administração"] as const
 /** Ungrouped views stay on the bar. A short menu needs no second tap. */
-export type NavItem<View extends string> = { view: View, label: string, open?: () => void, group?: typeof sections[number] }
+export type NavItem<View extends string> = { view: View, label: string, open?: () => void, group?: typeof sections[number], count?: number }
+
+function pendingDescription({ view, count }: NavItem<string>) {
+  if (!count) return
+  if (view === "online") return count === 1 ? "1 pedido online aguarda resposta" : `${count} pedidos online aguardam resposta`
+  if (view === "messaging") return count === 1 ? "1 conversa do WhatsApp precisa da equipe" : `${count} conversas do WhatsApp precisam da equipe`
+}
+
+/** Keep the button name and position stable. Its accessible description gives the full count. */
+function PendingCount({ count, inPanel = false }: { count?: number, inPanel?: boolean }) {
+  if (!count) return null
+  return <span aria-hidden="true" className={`pointer-events-none inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-white tabular-nums ring-1 ring-white ${inPanel ? "ml-auto shrink-0" : "absolute -top-1 right-0.5"}`}>
+    {count > 99 ? "99+" : count}
+  </span>
+}
 
 const tab = `flex-auto px-2 text-muted aria-pressed:bg-accent/10 aria-pressed:text-accent aria-pressed:shadow-[inset_0_-3px_var(--color-accent)]
   max-[540px]:bg-chip max-[540px]:px-0.5 max-[540px]:text-[clamp(.75rem,3.75vw,.94rem)] max-[540px]:aria-pressed:bg-pressed
@@ -52,6 +66,7 @@ export function ViewNav<View extends string>({ items, active, select }: {
   const other = items.filter(item => item.group)
   const shortcuts = other.filter(item => items.length <= 4 || (wide && (item.view === "online" || item.view === "messaging")))
   const rest = other.filter(item => !shortcuts.includes(item))
+  const hiddenCount = rest.reduce((sum, item) => sum + (item.count ?? 0), 0)
   const elsewhere = rest.find(item => item.view === active)
   const [more, setMore] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -86,23 +101,28 @@ export function ViewNav<View extends string>({ items, active, select }: {
     onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMore(false) }}>
     <div className="flex gap-1 in-[.staff]:mr-auto max-[730px]:order-2 max-[730px]:w-full">
       {[...direct, ...shortcuts].map(item => <Button key={item.view} variant="text" aria-pressed={active === item.view}
-        onClick={() => choose(item)} className={tab}>{item.label}</Button>)}
+        aria-description={pendingDescription(item)} onClick={() => choose(item)} className={tab}>
+        {item.label}<PendingCount count={item.count} />
+      </Button>)}
       {rest.length > 0 && <Button ref={toggle} aria-expanded={more} aria-controls={more ? panelId : undefined}
         aria-label={elsewhere ? `Mais telas · ${elsewhere.label}` : "Mais telas"} aria-pressed={!!elsewhere}
+        aria-description={hiddenCount ? rest.map(pendingDescription).filter(Boolean).join(" · ") : undefined}
         className={`${tab} gap-1.5 text-ink aria-expanded:border-ink max-[540px]:bg-white`}
         onClick={() => setMore(!more)}>
         Mais<span aria-hidden="true" className={`size-1.5 border-r-2 border-b-2 ${more ? "translate-y-0.5 rotate-225" : "-translate-y-0.5 rotate-45"}`} />
+        <PendingCount count={hiddenCount} />
       </Button>}
     </div>
     {more && rest.length > 0 && <div id={panelId} ref={panel}
       className="order-last grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,155px),1fr))] gap-3 border-t border-rule py-3 max-[540px]:grid-cols-2 max-[540px]:gap-x-2">
       {sections.map(group => {
         const views = rest.filter(item => item.group === group)
-        return views.length > 0 && <div key={group} role="group" aria-label={group} className="grid content-start gap-1.5">
+        return views.length > 0 && <div key={group} role="group" aria-label={group} className="@container grid content-start gap-1.5">
           <strong className="text-sm">{group}</strong>
           {views.map(item => <Button key={item.view} variant="text" aria-pressed={active === item.view} onClick={() => choose(item)}
-            className="justify-start bg-chip px-3 text-left text-ink aria-pressed:bg-pressed aria-pressed:text-white max-[540px]:px-2 max-[540px]:text-sm">
-            {item.label}
+            aria-description={pendingDescription(item)}
+            className="justify-start gap-1 bg-chip px-3 text-left text-ink aria-pressed:bg-pressed aria-pressed:text-white @max-[176px]:px-2 @max-[176px]:text-sm max-[540px]:px-2 max-[540px]:text-sm">
+            {item.label}<PendingCount count={item.count} inPanel />
           </Button>)}
         </div>
       })}

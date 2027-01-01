@@ -516,9 +516,11 @@ const list = [
   ], wrong: "**Restaurar** troca os dados atuais pelos da cópia. Só use se tiver certeza. Se a cópia externa falhar, Proteção dos dados diz o motivo e o que fazer." },
 
   // Conta
-  { id: "switch-screen", title: "Trocar de tela", at: ["account"], any: ["orders.view"], words: "barra menu navegação atalhos mais telas", steps: [
+  { id: "switch-screen", title: "Trocar de tela", at: ["account"], any: ["orders.view"], words: "barra menu navegação atalhos mais telas avisos notificações contadores", steps: [
     "No alto, toque na tela que quer abrir. Se ela não estiver na barra, toque em **Mais**.",
     "Procure a tela pelo assunto e toque no nome dela. Para fechar a lista sem mudar de tela, toque em **Mais** de novo.",
+    "O número em **Pedidos online** mostra quantos pedidos aguardam resposta. No **WhatsApp**, ele conta as conversas em **Precisam da equipe**.",
+    "O número em **Mais** soma só os avisos dos canais que ficam ali. Toque em **Mais** para ver o número de cada canal.",
     "Para ver todas as telas da sua função de uma vez, toque no seu nome e em **Trocar tela**.",
   ], wrong: "Numa tela fixa, use os botões da barra. As outras telas ficam disponíveis num aparelho de uso geral." },
   { id: "password", title: "Trocar a sua senha", at: ["account"], words: "alterar login", steps: [

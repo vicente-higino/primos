@@ -2,6 +2,54 @@ import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
 import { openView } from "../management"
 
+test("the bar counts pending orders and distinct conversations, including the channels inside Mais", async ({ page, hasTouch }) => {
+  const press = (target: Locator) => hasTouch ? target.tap() : target.click()
+  await page.setViewportSize({ width: hasTouch ? 320 : 1024, height: 720 })
+  let waiting = 2, needs = 1
+  await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
+  await page.route("**/api/queue", async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(),
+      onlineOrders: { on: true, waiting, deadline: null, issues: 1, calls: 1, returns: 1 },
+      whatsapp: { on: true, needs, waiting: needs, approvals: needs, problems: needs, alert: "" },
+    } })
+  })
+  await signIn(page)
+  const nav = page.getByRole("navigation", { name: "Visualização" })
+  const button = (name: string) => nav.getByRole("button", { name, exact: true })
+  const more = button("Mais telas"), orders = button("Pedidos online"), chats = button("WhatsApp")
+  await expect(more).toHaveText(hasTouch ? "Mais3" : "Mais")
+  if (hasTouch) {
+    await expect(more).toHaveAccessibleDescription("2 pedidos online aguardam resposta · 1 conversa do WhatsApp precisa da equipe")
+    await press(more)
+  }
+  await expect(orders).toHaveText("Pedidos online2")
+  await expect(orders).toHaveAccessibleDescription("2 pedidos online aguardam resposta")
+  await expect(chats).toHaveText("WhatsApp1")
+  await expect(chats).toHaveAccessibleDescription("1 conversa do WhatsApp precisa da equipe")
+  const positions = () => nav.getByRole("button").evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().toJSON()))
+  const before = await positions()
+
+  // Stale counts disappear when the stream drops. The next snapshot replaces them in place.
+  await page.route("**/api/events", route => route.abort())
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")))
+  await expect(more).toHaveText("Mais")
+  await expect(orders).toHaveText("Pedidos online")
+  await expect(chats).toHaveText("WhatsApp")
+  waiting = 108
+  needs = 0
+  await page.unroute("**/api/events")
+  await page.evaluate(() => window.dispatchEvent(new Event("online")))
+  await expect(orders).toHaveText("Pedidos online99+")
+  await expect(orders).toHaveAccessibleDescription("108 pedidos online aguardam resposta")
+  await expect(chats).toHaveText("WhatsApp")
+  await expect(chats).toHaveAccessibleDescription("")
+  await expect(more).toHaveText(hasTouch ? "Mais99+" : "Mais")
+  expect(await positions()).toEqual(before)
+  await press(more)
+  await expect(more).toHaveAttribute("aria-expanded", hasTouch ? "false" : "true")
+})
+
 test("WhatsApp team reviews, repeats, discards and restores a draft without sending", async ({ page, hasTouch }, info) => {
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click()
   const button = (name: string) => page.getByRole("button", { name, exact: true })

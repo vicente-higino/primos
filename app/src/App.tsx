@@ -307,9 +307,9 @@ function Workspace() {
   const cashier = access["cash.operate"] || access["cash.allShifts"]
   const views = ([
     access["orders.view"] && { view: "orders", label: "Pedidos" },
-    !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online", group: "Canais" },
+    !terminal && access["online.view"] && !!onlineOrders?.on && { view: "online", label: "Pedidos online", group: "Canais", count: online ? onlineOrders.waiting : 0 },
     demo && !terminal && access["orders.view"] && { view: "ifood", label: "iFood", group: "Canais" },
-    (demo || !!whatsapp?.on) && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp", group: "Canais" },
+    (demo || !!whatsapp?.on) && !terminal && access["orders.view"] && access["messaging.view"] && { view: "messaging", label: "WhatsApp", group: "Canais", count: online && !demo ? whatsapp?.needs ?? 0 : 0 },
     !access["orders.view"] && access["delivery.own"] && { view: "courier", label: "Minhas entregas" },
     access["kitchen.view"] && (access["orders.view"] || !access["delivery.own"]) && { view: "kitchen", label: "Cozinha" },
     access["orders.view"] && { view: "delivery", label: "Entregas" },
