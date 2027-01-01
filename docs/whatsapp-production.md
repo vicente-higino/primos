@@ -79,7 +79,7 @@ Automated, with stand-ins for both providers. Evidence is in PROGRESS.md.
 - [x] The tunnel, against a stand-in for Cloudflare: one route, one name, closed while off.
 - [x] Restore, erasure, permissions, staff screens with mouse and emulated touch.
 
-Only the owner can do these. **Any one missing is a no-go.**
+Only the owner can do these. **Any one missing is a no-go.** [Stage 2, step by step](whatsapp-stage-2.md) has them in order, with the screens. Those that need a real conversation are done on the first evening, with only the owner's number, before any order counts.
 
 - [ ] The restaurant owns its Meta portfolio and WhatsApp account and can remove Action Connect. Confirm in Meta's own screens.
 - [ ] Privacy review: what goes to Action Connect, Meta and OpenAI, the legal basis, the wording of the consent question and the retention. Nothing here claims LGPD compliance.
