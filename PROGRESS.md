@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.45
+
+Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.44: the printers of Caixa, Entrega and Cozinha. One migration, which only adds columns. Existing printers keep their rules until someone changes them.
+
+The speed test of Novo pedido now runs by itself at the end of a run, like the other tests that read the clock.
+
+Next: update the restaurant's computer, then set up the three printers and try one order of each type on paper. What 0.9.44 left open still applies.
+
 ## Impressoras · caixa, entrega e cozinha
 
 2027-01-01, owner request. A printer can take only some order types (**Tipos de pedido**), print the whole order when the kitchen receives it (**Pedido**) and put all its stations in one kitchen slip (**Comandas da cozinha → Uma por pedido**). **Configuração pronta** sets the rules of the three printers at once. One migration, which only adds columns: existing printers keep what they print.
