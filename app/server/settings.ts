@@ -29,7 +29,7 @@ function createKey() {
 export const readSettingsKey = () => existsSync(keyFile) ? readKey() : null
 
 // The name is authenticated too, so a value copied to another setting does not decrypt.
-function seal(name: SettingName, text: string) {
+function seal(name: string, text: string) {
   const iv = randomBytes(12)
   const cipher = createCipheriv("aes-256-gcm", createKey(), iv).setAAD(Buffer.from(name))
   const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()])
@@ -46,6 +46,10 @@ function open(name: string, sealed: string, key: () => Buffer = readKey) {
     return undefined
   }
 }
+
+/** For a secret kept outside the settings. `about` says what it belongs to, and it opens for nothing else. */
+export const sealSecret = (about: string, text: string) => seal("secret:" + about, text)
+export const openSecret = (about: string, sealed: string) => open("secret:" + about, sealed)
 
 /** Values restored from another computer were sealed with its key. Seals them again with this computer's own. */
 export async function adoptSettings(tx: Prisma.TransactionClient, key: Buffer) {

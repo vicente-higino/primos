@@ -112,6 +112,12 @@ const list = [
     "Para o cliente conferir, toque em **Enviar para o cliente confirmar**. O atendente volta para a conversa e pergunta o que faltar.",
     "Se já combinou tudo com o cliente, toque em **Registrar pedido**. Ele vai para a cozinha, e o cliente recebe o número.",
   ], wrong: "Depois de registrado, abra o pedido pelo botão com o número, no alto da conversa, para mudar ou cancelar." },
+  { id: "whatsapp-store", title: "Atender quem monta o pedido na loja pelo WhatsApp", at: ["messaging", "online"], any: ["messaging.view", "online.view"], words: "montar pedido link loja online finalizar continuar itens escolhidos", steps: [
+    "O cliente toca em **Montar pedido** na conversa e escolhe na loja. O link vale para um navegador, por até 2 horas.",
+    "Se ele continua no WhatsApp, o atendente pergunta o que falta ou mostra o resumo sozinho.",
+    "Se ele finaliza na loja, o pedido aparece em **Pedidos online**, como **iniciado no WhatsApp**. Aceite como os outros.",
+    "Se você assumiu a conversa antes, os itens esperam por você: em **Corrigir pedido**, toque em **Usar estes itens**.",
+  ], wrong: "O cliente recebe pelo WhatsApp se o pedido chegou, foi aceito, recusado ou venceu, e quando fica pronto ou sai. A devolução de um pagamento aparece só na página do pedido." },
   { id: "whatsapp-customer", title: "Cadastrar ou editar o cliente pela conversa", at: ["messaging"], any: ["orders.create"], words: "nome telefone endereço perfil alterar mudar dados esconder lateral", steps: [
     "Em **WhatsApp**, abra a conversa e toque no nome do cliente, no alto. Quem ainda não tem cadastro abre direto no formulário.",
     "Para mudar nome, telefone ou endereços, toque em **Editar cadastro** e depois em **Salvar cliente**.",

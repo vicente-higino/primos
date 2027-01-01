@@ -1,3 +1,4 @@
+import { linked } from "./linked.ts"
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { findProducts } from "../src/productSearch.ts"
 import { kindLabels, type OrderKind } from "../src/store/config.ts"
@@ -87,12 +88,12 @@ export default function Home({ category }: { category?: string }) {
   const recent = loadSearches()
   return <>
     <header className="masthead">
-      <div className="identity">{view.logo && <Photo picture={view.logo} sizes="72px" eager className="logo" />}<div><h1>{view.name}</h1>{view.description && <p>{view.description}</p>}</div>{totem ? <button type="button" className="button" onClick={totem.leave}>Cancelar</button> : <Link to="/conta" className="icon" aria-label="Minha conta e pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></svg></Link>}</div>
+      <div className="identity">{view.logo && <Photo picture={view.logo} sizes="72px" eager className="logo" />}<div><h1>{view.name}</h1>{view.description && <p>{view.description}</p>}</div>{totem ? <button type="button" className="button" onClick={totem.leave}>Cancelar</button> : !linked && <Link to="/conta" className="icon" aria-label="Minha conta e pedidos"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 4-7 8-7s7 2 8 7" /></svg></Link>}</div>
       {!totem && <p className="status" data-open={status.open}><b>{status.text}</b> {status.detail} <Link to="/sobre">Horários e contato</Link></p>}
     </header>
     {!found && !category && <Hero item={star} />}
     {view.announcement && <Notice>{view.announcement}</Notice>}
-    {!table && !kept && !totem && <InstallInvite />}
+    {!table && !kept && !totem && !linked && <InstallInvite />}
     <KindSwitch />
     {kind === "delivery" && view.feeCents && <p className="fees">Entrega {view.feeCents[0] === view.feeCents[1] ? view.feeCents[0] ? money(view.feeCents[0]) : "grátis" : `de ${money(view.feeCents[0])} a ${money(view.feeCents[1])}, conforme o endereço`}{view.minimumCents > 0 && ` · pedido mínimo ${money(view.minimumCents)}`}</p>}
     {view.offers.length > 0 && <section className="offers" aria-label="Promoções">{view.offers.map(o => <p key={o.name}><b>{o.name}</b> {o.text}</p>)}</section>}

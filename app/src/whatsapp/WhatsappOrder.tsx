@@ -65,7 +65,7 @@ export default function WhatsappOrder({ chat, version, alerts, conversation, men
     try { previewLine(line, items); return true } catch { return false }
   }))
   const [lost] = useState(() => repeat?.unavailable ?? chat.draft.lines.filter(line => !lines.includes(line)).map(l => l.name))
-  const [discard, setDiscard] = useState(false)
+  const [discard, setDiscard] = useState(false), { returned } = chat, [used, setUsed] = useState(false)
   const [start] = useState(() => startOf(chat, previous, chosen))
   const [form, setForm] = useState(() => ({ type: start.type, district: start.from.address?.district ?? "", method: chat.draft.method ?? "", tender: chat.draft.tender, name: chat.draft.name || chat.name || chat.customer.slice(0, 40) }))
   const [place, setPlace] = useState(() => placeOf(start.from, plan))
@@ -121,7 +121,9 @@ export default function WhatsappOrder({ chat, version, alerts, conversation, men
             <Button type="button" variant="outlined" color="error" onClick={() => { setError(""); setDiscard(true) }}>Descartar rascunho</Button>
           </div>}
         summary={[form.name, form.type && (delivery ? "Entrega" : "Retirada"), method?.name].filter(Boolean).join(" · ")} issue={checking || (badTender ? "Confira o valor do troco." : "")} saving={false} blocked={!online} close={close}
-        notice={<><ChatAlerts alerts={alerts} className="mb-2 overflow-hidden rounded-md" />{lost.length > 0 && <Notice severity="warning">Item ou opção indisponível · {lost.join(", ")}. Confira antes de continuar.</Notice>}</>}>
+        notice={<><ChatAlerts alerts={alerts} className="mb-2 overflow-hidden rounded-md" />{lost.length > 0 && <Notice severity="warning">Item ou opção indisponível · {lost.join(", ")}. Confira antes de continuar.</Notice>}
+          {returned && !previous && !used && <Notice severity="info"><b>O cliente escolheu na loja</b><ul className="my-1 ps-5">{returned.text.map((text, i) => <li key={i}>{text}</li>)}</ul>
+            <Button type="button" variant="outlined" onClick={() => { setUsed(true); setLines(returned.lines.filter(line => { try { previewLine(line, items); return true } catch { return false } })) }}>Usar estes itens</Button></Notice>}</>}>
         <Field label="Nome" value={form.name} input={{ maxLength: 40 }} onChange={event => set({ name: event.target.value })} />
         <ChoiceGroup label="Tipo" value={form.type ?? ""} change={type => set({ type: type as "Delivery" | "Pickup" })} options={[["Delivery", "Entrega"], ["Pickup", "Retirada"]]} />
         {delivery && <>

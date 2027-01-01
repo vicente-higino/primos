@@ -1,6 +1,7 @@
 import { seriousReasons, type ChatAlert } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { handoffReason, isComplaintOfMeal, reasons } from "./inbox.ts"
+import { ordersOf } from "./storeSession.ts"
 
 const day = 24 * 3_600_000
 /** The latest messages kept of each warning. */
@@ -15,7 +16,7 @@ const quoted = 3
 export async function chatAlerts(chatId: number, reason: string, now = Date.now()): Promise<ChatAlert[]> {
   const latest = (actions: string[]) => db.waAudit.findFirst({ where: { chatId, OR: actions.map(action => ({ action: { startsWith: action } })) }, orderBy: { id: "desc" }, select: { createdAt: true } })
   const [order, alone, given] = await Promise.all([
-    db.order.findFirst({ where: { waQuote: { chatId } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    db.order.findFirst({ where: ordersOf(chatId), orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     latest(["Voltou sozinho"]), latest(["Devolveu ao atendente virtual", "Corrigiu o pedido e devolveu"]),
   ])
   const start = Math.max(now - day, +(order?.createdAt ?? 0), +(alone?.createdAt ?? 0)), settled = Math.max(start, +(given?.createdAt ?? 0))

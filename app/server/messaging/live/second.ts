@@ -48,7 +48,7 @@ export function secondBody(products: MenuItem[], conversation: Turn[]) {
 
 const chosenOf = (p: MenuItem, changes: Record<string, string>) => p.groups.flatMap(g => g.options.filter(o => changes["#" + o.id] || (g.halves ? halfKeys.some(k => changes[k] === o.label) : (changes[g.label] ?? g.defaultLabel) === o.label)))
 /** With what comes when nobody asks, so that both readings say the same thing in the same way. */
-function whole(p: MenuItem, changes: Record<string, string>): Record<string, string> {
+export function whole(p: MenuItem, changes: Record<string, string>): Record<string, string> {
   const out = { ...changes }
   for (const g of p.groups) {
     if (counted(g)) { const usual = g.options.find(o => o.label === g.defaultLabel); if (usual && !g.options.some(o => out["#" + o.id])) out["#" + usual.id] = String(g.min ?? 1) }

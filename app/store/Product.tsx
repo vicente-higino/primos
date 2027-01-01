@@ -97,7 +97,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
   const lacking = (name?: string) => (label: string) => tried && missing.includes(name ? name + " · " + label : label)
   const finish = () => {
     if (missing.length) { setTried(true); requestAnimationFrame(() => { const first = page.current?.querySelector("[data-missing]")?.closest("[data-group]"); first?.scrollIntoView({ block: "center" }); first?.querySelector<HTMLElement>("button:not(:disabled), input")?.focus({ preventScroll: true }) }); return }
-    const line: KeptLine = { id: editing?.id ?? newId(), productId: item.id, name: item.name, quantity, changes: full, notes: notes.trim(), cents: unit }
+    const line: KeptLine = { id: editing?.id ?? newId(), productId: item.id, name: item.name, quantity, changes: full, notes: notes.trim(), cents: unit, ...(editing?.noted ? { noted: true } : {}) }
     saveDraft(key, null)
     if (editing) { change(cart => ({ lines: cart.lines.map(l => l.id === line.id ? line : l) })); back("/carrinho") } else { add(line); tally("add", item.id); say(item.name + (totem ? " no pedido" : " no carrinho")); back() }
   }
@@ -118,6 +118,7 @@ export default function Product({ id, editing, saved }: { id: string; editing?: 
       {parts.length > 0 && <><h2>O combo leva</h2><ol className="parts">{parts.map(({ child, quantity: n }) => { const pending = missing.filter(m => m.startsWith(child.name + " · ")).length; return <li key={child.id}><span>{n > 1 && n + "× "}{child.name}</span>{editable.some(e => e.child === child) && <span data-missing={pending || undefined}>{pending ? `${pending} ${pending === 1 ? "escolha" : "escolhas"}` : "Pronto"}</span>}</li> })}</ol></>}
       <Editor item={item} edit={{ changes, change: alter, prefix: "" }} lacking={lacking()} />
       {editable.map(({ child }) => <section key={child.id} className="part"><h2>{child.name}</h2><Editor item={child} edit={{ changes, change: alter, prefix: "@" + child.id + ":" }} lacking={lacking(child.name)} /></section>)}
+      {editing?.noted && <p className="hint">A observação que você mandou no WhatsApp continua valendo.</p>}
       <label className="field"><span>Observação para este item</span><input value={notes} maxLength={140} onChange={e => setNotes(e.target.value)} enterKeyHint="done" /></label>
       {account && !preview && Object.keys(changes).length > 0 && <button type="button" className="plain" onClick={() => void keep()}>Salvar esta combinação na minha conta</button>}
       {suggestions.length > 0 && <Suggested items={suggestions} />}

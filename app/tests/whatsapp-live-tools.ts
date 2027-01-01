@@ -33,8 +33,8 @@ export type Script = (input: Input, at: (name: string) => number) => Partial<Dec
 export const item = (product: number, more: Partial<Decision["edits"][number]> = {}): Decision["edits"][number] => ({ op: "add", line: null, product, quantity: 1, without: [], choices: [], extras: [], note: null, ...more })
 
 /** The restaurant's computer, the provider's webhook and stand-ins of both providers, all in one disposable database. Nothing leaves this process. */
-export async function world(changes: Partial<Record<SettingName, string>> = {}, menu = menuItems) {
-  const secret = await setup(menu)
+export async function world(changes: Partial<Record<SettingName, string>> = {}, menu = menuItems, /** The database is already set up, by the online store's tools. */ ready = "") {
+  const secret = ready || await setup(menu)
   // Only a disposable database gets here. The agent refuses a demonstration.
   await db.serviceState.update({ where: { id: 1 }, data: { origin: "local" } })
   forgetVerified()
@@ -44,7 +44,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}, 
   assert.ok(config)
   const door = createWebhook(async () => state.on ? liveConfig(values) : null, () => state.now())
   const state = {
-    /** The address of the online store while it is open to the internet. */ store: null as string | null,
+    /** The address of the online store while it is open to the internet, and while orders may be put together there. */ store: null as string | null, build: null as string | null,
     clock: 0, now: () => Date.now() + state.clock, on: true,
     /** Every message a customer's phone would have shown, once for each idempotency key. */
     phone: [] as { to: string; body: string; key: string; id: string; sent: { type: string; text?: { body: string }; interactive?: Interactive } }[],
@@ -106,7 +106,7 @@ export async function world(changes: Partial<Record<SettingName, string>> = {}, 
     const full = answered === "garbage" ? { intent: "order", price: 0, confirm: true } : { intent: "order", team: null, edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null, ...answered }
     return json({ status: "completed", usage: { input_tokens: 4000, output_tokens: 200 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(full) }] }] })
   }
-  const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now, askAlways: true, menuLink: async () => state.store }
+  const deps: Deps = { read: async () => state.on ? liveConfig(values) : null, fetch: fake, signal: new AbortController().signal, now: state.now, askAlways: true, menuLink: async () => state.store, buildLink: async () => state.build }
   const event = (name: string, data: object, id: string = randomUUID(), at = state.now()) => ({ id, event: name, timestamp: new Date(at).toISOString(), profiles: [{ id: "profile-1" }], data: { account_id: "account-1", ...data } })
   /** A signed delivery of the provider, as it arrives through the tunnel. */
   const webhook = async (body: unknown, tamper = "") => {

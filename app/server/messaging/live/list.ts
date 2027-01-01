@@ -125,7 +125,7 @@ export function searchChats(text: string, mayMatch: boolean, after?: Cursor) {
   const digits = text.replace(/\D/g, ""), number = /^#?\d+$/.test(text.trim()) ? text.trim().replace("#", "") : ""
   let found: Prisma.Sql
   if (digits && /^[\d\s()+#./-]+$/.test(text)) {
-    const order = number ? sql`c.id IN (SELECT q."chatId" FROM "WaQuote" q JOIN "Order" o ON o.id = q."orderId" WHERE o.number = ${number})` : sql`false`
+    const order = number ? sql`c.id IN (SELECT q."chatId" FROM "WaQuote" q JOIN "Order" o ON o.id = q."orderId" WHERE o.number = ${number} UNION SELECT s."chatId" FROM "WaStoreSession" s JOIN "OnlineOrder" w ON w.id = s."onlineId" JOIN "Order" o ON o.id = w."orderId" WHERE o.number = ${number})` : sql`false`
     // Two digits are in almost every phone.
     found = digits.length < 3 || text.includes("#") ? order : sql`(${order} OR regexp_replace(c.phone, '\\D', '', 'g') LIKE ${like(digits)})`
   } else {

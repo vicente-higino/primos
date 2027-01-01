@@ -12,7 +12,7 @@ const embed = (value: object) => `<script type="application/ld+json">${JSON.stri
 /** Lowest price the product can be ordered for. */
 export const priceFrom = (item: StoreItem) => item.base + item.groups.reduce((sum, g) => sum + minimumCharge(g), 0)
 const indexable = async () => (await liveConfig())?.config.indexed === true
-const privatePages = /^\/(pedido|finalizar|carrinho|conta|mesa)(\/|$)/
+const privatePages = /^\/(pedido|finalizar|carrinho|conta|mesa|montar)(\/|$)/
 const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 /** Title, description and sharing data of one address. Only pages of the published menu can be indexed. */
@@ -42,7 +42,7 @@ async function restaurantData(view: StoreView, site: Site) {
     hasMenu: { "@type": "Menu", hasMenuSection: view.categories.map(c => ({ "@type": "MenuSection", name: c.name, url: site.origin + "/c/" + slug(c.name) })) } }
 }
 export async function robots(site: Site) {
-  return site.secure && await indexable() ? `User-agent: *\nDisallow: /api/\nAllow: /api/store/images/\nDisallow: /pedido\nDisallow: /finalizar\nDisallow: /carrinho\nDisallow: /conta\nDisallow: /mesa\nSitemap: ${site.origin}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n"
+  return site.secure && await indexable() ? `User-agent: *\nDisallow: /api/\nAllow: /api/store/images/\nDisallow: /pedido\nDisallow: /finalizar\nDisallow: /carrinho\nDisallow: /conta\nDisallow: /mesa\nDisallow: /montar\nSitemap: ${site.origin}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n"
 }
 export async function sitemap(site: Site) {
   const view = await storeView()

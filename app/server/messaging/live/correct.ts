@@ -15,6 +15,7 @@ import type { LiveConfig } from "./config.ts"
 import { conflict, corrected, lockChat, note, pauseChat, readStopped, say, windowMs } from "./inbox.ts"
 import { payingOf } from "./payments.ts"
 import { noteCorrection } from "./performance.ts"
+import { pendingOnline, revokeSessions } from "./storeSession.ts"
 import { taps, words } from "./words.ts"
 
 type By = { actor: string; deviceId: string; assign: boolean }
@@ -95,6 +96,9 @@ export async function correct(input: WhatsappOrder, by: By, current: LiveConfig 
       const step = await nextStep(tx, chat, cart, now, doubt)
       if ("body" in step) return conflict(explain(step))
       if (step.ahead) return conflict("Pix ou cartão agora é pago pelo cliente. Envie para ele confirmar ou escolha outra forma.")
+      // The same order could still be open in the store.
+      if (await pendingOnline(chat.id, tx)) return conflict("Este cliente já enviou o pedido pela loja. Veja em Pedidos online.")
+      await revokeSessions(tx, chat.id, now)
       const saved = await createOrder(tx, step.order, { actor: by.actor, deviceId: by.deviceId }, false, undefined, undefined, null, step.agreed)
       await learn()
       await take({ state: "human", ...(reaches ? { waitingSince: null } : {}), assignee: by.actor, cart: Prisma.DbNull })

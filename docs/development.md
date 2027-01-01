@@ -190,6 +190,7 @@ Run each of these with `node --test tests/<name>.integration.ts`, on a fresh mig
 | `store-email` | sign-in by a code: guesses and requests sent at once, limits, address changes, sessions, a stand-in for the provider and restore. Needs the PostgreSQL tools on PATH |
 | `manager-tunnel` | the managers' internet door against local stand-ins for Cloudflare and Access: forged, expired and foreign signatures, phone approval, roles, and what stays closed |
 | `store-totem` | the Totem's menu, and Pix and cards by its QR code, from the code to the order or the refund |
+| `store-whatsapp` | orders started in a WhatsApp chat: who owns the link, going back to the chat, finishing in the store, both at once, payments ahead and the six notices |
 | `store-tunnel` | the store's own Cloudflare tunnel against a local stand-in: when it exists, what it opens, and that it never mixes with the couriers' |
 | `store-security` | what the store's listener refuses, accounts, tables, photos, permissions, removed customers and restore |
 | `store-simulation` | 500 online orders with lost answers, restarts and shortages against separate accounts. About 45 seconds |

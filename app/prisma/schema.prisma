@@ -3170,6 +3170,8 @@ model WaOutbound {
   key        String    @unique
   kind       String
   body       String
+  /// Secret of a private link in it, encrypted. The text has a mark in its place, so no screen, copy or log shows it.
+  sealed     String?
   /// Buttons sent with it: id and title.
   choices    Json?
   state      String    @default("queued")

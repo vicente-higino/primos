@@ -1,5 +1,6 @@
 // Web server for playwright.store.config.ts: a fresh verify_* database with a fictional, open store, then the real server
 // with its two listeners. It serves the builds in dist and dist-store, so run npm run build first.
+import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { createServer } from "node:http"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -9,6 +10,12 @@ import { audit, enroll, plain } from "../operations.ts"
 import { fakeMercadoPago } from "../fake-mercado-pago.ts"
 import { currentMenu, publish } from "../../server/menu.ts"
 import { saveSettings } from "../../server/settings.ts"
+import { Prisma } from "../../generated/prisma/client.ts"
+import { db } from "../../server/db.ts"
+import { goOn } from "../../server/messaging/live/agent.ts"
+import { tellOrders } from "../../server/messaging/live/orderNotices.ts"
+import { sendDue } from "../../server/messaging/live/send.ts"
+import { world } from "../whatsapp-live-tools.ts"
 
 const s = await store({ kinds: { delivery: true, pickup: true, table: true }, acceptance: { automatic: false, fromWhatsApp: false, minutes: 10 },
   texts: { about: "Lanches e pizzas desde sempre, em um restaurante de teste.", pickup: "Entre pela porta lateral.", delivery: "", payment: "", cancellation: "Antes do preparo, cancele pelo acompanhamento do pedido.", privacy: "Texto fictício para teste.", terms: "" }, faq: [{ question: "Tem estacionamento?", answer: "Sim, na rua ao lado." }] })
@@ -37,7 +44,26 @@ await saveSettings({ STORE_LISTENER: "on", RESEND_API_KEY: "re_ficticia_12345678
 mkdirSync(folder, { recursive: true })
 // Credentials of this disposable database only; the folder is ignored by Git.
 writeFileSync(sessionFile, JSON.stringify({ login: audit.actor, secret: s.secret, burger, pizza, meats, combo, drink, table: { code: table.code, pin: visit.pin }, customerId, totem: (await enroll({ terminal: "Kiosk" })).authorization.slice(7) }))
+// A stand-in of WhatsApp and its agent, in this process and over the same database. The server below is a demonstration, which
+// never starts the real one, so nothing here can reach a provider.
+const { origin } = await db.serviceState.findUniqueOrThrow({ where: { id: 1 } })
+const w = await world({ WA_LIVE_STORE: "on", WA_LIVE_NUMBER: "+55 11 90000-0100 · Primos Teste" }, undefined, s.secret), site = "http://localhost:" + ports.store
+assert.notEqual(origin, "local"); await db.serviceState.update({ where: { id: 1 }, data: { origin } })
+await saveSettings(w.values, audit); w.state.store = w.state.build = site
 await s.close()
+let stepping = false
+setInterval(async () => { if (stepping) return; stepping = true; try { await w.step(); await goOn(w.deps); await tellOrders(w.deps); await sendDue(w.deps) } catch (error) { console.error("Chat of the tests:", error) } finally { stepping = false } }, 250)
+/** GET: what a phone received, and how many messages it sent. POST { from, body }: it writes. POST { clock }: time passes for the agent. */
+createServer(async (request, response) => {
+  let text = ""; for await (const chunk of request) text += chunk
+  const phone = "+" + new URL(request.url!, "http://x").searchParams.get("phone")
+  if (request.method === "GET") return void response.end(JSON.stringify({ received: w.state.phone.filter(p => p.to === phone).map(p => p.body), wrote: await db.waMessage.count({ where: { chat: { phone } } }) }))
+  const { from, body, clock, forget } = JSON.parse(text)
+  // Whatever an earlier test left under way in this chat ends.
+  if (forget) { await db.order.updateMany({ where: { source: { in: ["WhatsApp", "Online"] }, status: { not: "completed" } }, data: { status: "completed" } }); await db.onlineOrder.updateMany({ data: { createdAt: new Date(Date.now() - 3_600_000) } }); await db.waChat.updateMany({ where: { phone: forget }, data: { state: "agent", assignee: null, reason: "", cart: Prisma.DbNull, waitingSince: null } }) }
+  else if (clock !== undefined) w.state.clock = clock; else await w.webhook(w.wrapped(body, from))
+  response.end("{}")
+}).listen(ports.chat, "127.0.0.1")
 await fakeMercadoPago(ports.bank)
 // Stands in for the e-mail provider. The tests read the last message for an address with GET /?to=
 const mails: { to: string[]; text: string }[] = []

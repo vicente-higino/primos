@@ -12,7 +12,7 @@ const some = (items: string[], max = 12) => items.slice(0, max).join(", ") + (it
 /** An answer the customer gives with a tap. The id says what it means, so an old button never means something new. */
 export type Choice = { id: string; title: string }
 export const taps = {
-  human: { id: "human", title: "Falar com atendente" }, menu: { id: "menu:", title: "Ver cardápio" }, agree: { id: "ai:yes", title: "Sim, pode anotar" },
+  human: { id: "human", title: "Falar com atendente" }, build: { id: "build:", title: "Montar pedido" }, menu: { id: "menu:", title: "Ver cardápio" }, agree: { id: "ai:yes", title: "Sim, pode anotar" },
   delivery: { id: "type:Delivery", title: "Entrega" }, pickup: { id: "type:Pickup", title: "Retirada" }, exact: { id: "change:exact", title: "Sem troco" },
   confirm: (quote: string, ahead = false): Choice[] => [{ id: "ok:" + quote, title: ahead ? "Confirmar e pagar" : "Confirmar pedido" }, { id: "edit:" + quote, title: "Mudar pedido" }, taps.human],
   pay: (methods: { id: string; name: string }[]): Choice[] => methods.map(m => ({ id: "pay:" + m.id, title: m.name })),
@@ -35,7 +35,7 @@ export const taps = {
 
 /** Everything the agent can say. The model never writes a word of it. What `said` gives may have been changed by the team, so nothing may recognise a message by its text: see `marks`. */
 /** Starts the key of messages the agent looks for later. */
-export const marks = { consent: "consent:", greeting: "greeting:" }
+export const marks = { consent: "consent:", greeting: "greeting:", invite: "invite:" }
 const whoIs = () => { const agent = nameOf("agentName"), place = nameOf("restaurantName"); return `Aqui é ${agent ? agent + ", atendente virtual" : "o atendente virtual"} do restaurante${place ? " " + place : ""}.` }
 const reviewTitle = "Confira o seu pedido:"
 export const words = {
@@ -164,6 +164,10 @@ export const words = {
   included: (product: string, part: string) => `${product} já vem com ${part.toLowerCase()}. Se quiser mais, escreva "${part.toLowerCase()} extra".`,
   topped: (product: string, part: string, own: number, paid: number) => `${product} já vem com ${own} de ${part.toLowerCase()}, então somei mais ${paid}.`,
   store: (url: string) => `Nosso cardápio, com os preços, está aqui:\n${url}\n\nDepois é só escrever aqui o que você vai querer.`,
+  storePaying: "Seu pedido na loja está esperando o pagamento. Termine por lá, na mesma página.",
+  received: "Recebemos seu pedido. Estamos aguardando a confirmação do restaurante.",
+  /** `url` is private: see `WaOutbound.sealed`. */
+  invite: (url: string) => `Monte seu pedido por aqui:\n${url}\n\nEste link é pessoal e funciona no primeiro navegador que abrir, por até 2 horas. Não encaminhe para outras pessoas.`,
   storeClosed: (url: string) => `Enquanto isso, veja o nosso cardápio:\n${url}`,
   prices: (name: string, items: { name: string; cents: number; from: boolean }[]) => `*${name}*\n` + items.map(i => `${i.name} · ${i.from ? "a partir de " : ""}${reais(i.cents)}`).join("\n") + "\n\nO que você vai querer?",
   closed: (when: string | null) => when ? said("closedUntil", { quando: when }) : said("closedLater"),
@@ -201,6 +205,11 @@ export const words = {
   payNone: "Não encontrei um pagamento aberto por aqui. Se você já pagou, a equipe confere para você.",
   returned: "O pagamento chegou depois que o pedido já tinha sido encerrado. Devolvi o valor inteiro pelo Mercado Pago, e ele volta para a sua conta ou o seu cartão.",
   unmade: (why: string, back: boolean) => `Não consegui fazer o pedido${why ? ": " + why.replace(/[.\s]+$/, "") : ""}.` + (back ? " O valor inteiro está sendo devolvido pelo Mercado Pago." : ""),
+  /** Of an order finished in the store. The first of these two only when nobody answers it at once. */
+  accepted: (number: string, total: number, when: string, delivery: boolean, pay: string) => `Pedido confirmado! O número é *#${number}*.\nTotal: ${reais(total)}\n${delivery ? "Previsão de entrega" : "Previsão para retirar"}: ${when}\n${pay}\n\n${said("orderedEnd")}`,
+  acceptedPix: (number: string) => `Pedido *#${number}* confirmado. Falta o pagamento do Pix para começar o preparo. O código está na página do pedido, na loja.`,
+  refusedStore: (why: string) => "Não conseguimos aceitar seu pedido." + (why ? " " + why : ""),
+  expiredStore: "O prazo terminou e seu pedido não foi confirmado.",
   ready: (number: string) => said("ready", { numero: number }),
   departed: (number: string) => said("departed", { numero: number }),
   ordered: (number: string, total: number, when: number, delivery: boolean, pay: string) =>

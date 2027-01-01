@@ -217,6 +217,17 @@ test("Enter sends the answer once and keeps the field ready, and Shift+Enter sta
   await expect(field).toBeFocused()
 })
 
+test("staff use the items the customer chose in the store, only when they say so", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), dialog = page.getByRole("dialog"), button = (name: string | RegExp, scope: Page | Locator = page) => scope.getByRole("button", { name, exact: typeof name === "string" })
+  await open(page)
+  await page.evaluate(() => { const real = window.fetch; window.fetch = async (...args) => { const reply = await real(...args); if (!String(args[0]).includes("/api/whatsapp/chat")) return reply; const body = await reply.json()
+    return Response.json({ ...body, returned: { at: new Date().toISOString(), text: ["3× Guaravita"], lines: [{ id: "r1", productId: "Guaravita", name: "Guaravita", quantity: 3, changes: {} }] }, online: null }) } })
+  await tap(button(/Rui Fictício/)); await tap(button("Corrigir pedido"))
+  await expect(dialog.getByText("O cliente escolheu na loja")).toBeVisible(); await expect(button(/^(Remover|Tirar|Excluir).*X-tudo/, dialog)).toBeVisible(); await page.screenshot({ path: info.outputPath("returned.png") })
+  const use = button("Usar estes itens", dialog); expect((await use.boundingBox())!.height).toBeGreaterThanOrEqual(47.5); await tap(use)
+  await expect(dialog.getByText("O cliente escolheu na loja")).toBeHidden(); await expect(button(/^(Remover|Tirar|Excluir).*X-tudo/, dialog)).toBeHidden(); await expect(button(/^(Remover|Tirar|Excluir).*Guaravita/, dialog)).toBeVisible()
+})
+
 test("staff correct an order, send it back or register it", async ({ page, hasTouch }, info) => {
   const street = { id: 1, street: "Rua Teste das Flores", district: "Centro", city: "Nova Iguaçu", number: "", point: { lat: -22.75, lng: -43.45 } }
   await page.route("**/api/map/info", route => route.fulfill({ status: 404, body: "" }))

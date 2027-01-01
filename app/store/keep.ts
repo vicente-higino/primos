@@ -1,10 +1,11 @@
 import { totem } from "./api.ts"
+import { linked, nameOf } from "./linked.ts"
 import type { AskedReward } from "./types.ts"
 import type { OrderKind } from "../src/store/config.ts"
 import type { CartLine, Place, SubmitInput } from "../src/store/model.ts"
 
 // What stays in this browser. The cart holds products and choices only: no name, phone or address.
-export type KeptLine = CartLine & { name: string; /** Unit price the customer last saw. */ cents: number }
+export type KeptLine = CartLine & { name: string; /** Unit price the customer last saw. */ cents: number; /** The chat it came from has a note about it. */ noted?: true }
 export type Cart = { lines: KeptLine[]; kind: OrderKind | null; codes: string[]; rewards: AskedReward[]; cashback: number }
 export const emptyCart: Cart = { lines: [], kind: null, codes: [], rewards: [], cashback: 0 }
 export type Person = { name: string; phone: string; place: Place | null; remember: boolean }
@@ -15,14 +16,24 @@ export type Known = { token: string; code: string; at: number }
 const read = <T>(where: () => Storage, key: string, valid: (value: T) => boolean, fallback: T): T => {
   // The next person at the Totem is someone else.
   if (totem) return fallback
-  try { const value = JSON.parse(where().getItem(key) ?? "null") as T; return value && valid(value) ? value : fallback } catch { return fallback }
+  try { const value = JSON.parse(where().getItem(nameOf(key)) ?? "null") as T; return value && valid(value) ? value : fallback } catch { return fallback }
 }
-const write = (where: () => Storage, key: string, value: unknown) => { if (totem) return; try { if (value === null) where().removeItem(key); else where().setItem(key, JSON.stringify(value)) } catch { /* Blocked storage: it lasts while the page is open. */ } }
+const write = (where: () => Storage, key: string, value: unknown) => { if (totem) return; try { if (value === null) where().removeItem(nameOf(key)); else where().setItem(nameOf(key), JSON.stringify(value)) } catch { /* Blocked storage: it lasts while the page is open. */ } }
 const local = () => localStorage, tab = () => sessionStorage
 const line = (l: KeptLine) => typeof l?.id === "string" && typeof l.productId === "string" && Number.isInteger(l.quantity) && l.quantity > 0 && !!l.changes && typeof l.changes === "object" && typeof l.name === "string"
 
 export const loadCart = () => ({ ...emptyCart, ...read<Cart>(local, "loja-carrinho", c => Array.isArray(c.lines) && c.lines.every(line), emptyCart) })
-export const saveCart = (cart: Cart) => write(local, "loja-carrinho", cart.lines.length || cart.kind ? cart : null)
+export const saveCart = (cart: Cart) => write(local, "loja-carrinho", cart.lines.length || cart.kind || linked ? cart : null)
+/** The items of the chat, unless this browser already changed them. How many there are. */
+export function startLinkedCart(lines: KeptLine[]) {
+  const kept = read<Cart | null>(local, "loja-carrinho", c => !!c && Array.isArray(c.lines) && c.lines.every(line), null)
+  if (!kept) write(local, "loja-carrinho", { ...emptyCart, lines })
+  return (kept?.lines ?? lines).length
+}
+/** The return to the chat being sent, kept from before the first try, and whether it arrived. */
+export type Return = { key: string; body: string; sent: boolean }
+export const loadReturn = () => read<Return | null>(tab, "loja-volta", r => !!r && typeof r.key === "string", null)
+export const saveReturn = (value: Return) => write(tab, "loja-volta", value)
 const nobody: Person = { name: "", phone: "", place: null, remember: false }
 /** Kept while the tab is open, or on this device when the customer asks. */
 export const loadPerson = () => ({ ...nobody, ...read<Person>(tab, "loja-dados", () => true, read<Person>(local, "loja-dados", () => true, nobody)) })

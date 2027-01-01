@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { choiceLines } from "./describe.ts"
 import type { Check, CheckInput } from "../src/store/model.ts"
 import type { ApiError } from "./api.ts"
@@ -7,10 +7,12 @@ import { Picture } from "./Drawn.tsx"
 import { KindSwitch, Row } from "./Home.tsx"
 import { outOfStock } from "./menu.ts"
 import type { KeptLine } from "./keep.ts"
+import { linked } from "./linked.ts"
 import { Empty, Link, Notice, Stepper, Top } from "./parts.tsx"
 import { go } from "./route.ts"
 import { lineCents, money, newId, statusText, useStore } from "./store.ts"
 import { useCheck } from "./useCheck.ts"
+import { Sending, Sent, useReturn, Which } from "./WhatsappReturn.tsx"
 
 export const stripped = (lines: KeptLine[]) => lines.map(({ id, productId, quantity, changes, notes }) => ({ id, productId, quantity, changes, notes }))
 /** Prices that differ from what the customer last saw, and ingredients that ran out since. Nothing goes on until they agree. */
@@ -42,6 +44,7 @@ export function Coupons({ check, error }: { check: Check | undefined; error?: Ap
   return <details className="coupons" open={open} onToggle={e => setOpen(e.currentTarget.open)}><summary>Cupom de desconto</summary>
     {cart.codes.map(c => { const refused = check?.refused.find(r => r.code === c); return <p key={c} className="code"><span><b>{c}</b> {refused ? refused.reason : check?.offers.some(o => o.code === c) ? "aplicado" : ""}</span><button type="button" className="plain" onClick={() => change({ codes: cart.codes.filter(x => x !== c) })}>Retirar</button></p> })}
     {problem && <p role="alert" className="bad">{problem.text}</p>}{error?.code === "slow" && <p role="alert" className="bad">{error.message}</p>}
+    {linked && <p className="hint">O cupom vale para finalizar aqui na loja.</p>}
     <form className="inline" onSubmit={e => { e.preventDefault(); apply() }}><label className="field"><span>Código</span><input value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" maxLength={32} /></label><button className="button" disabled={!code.trim()}>Aplicar</button></form></details>
 }
 /** Balances of a linked account. Shown only to its owner, signed in. */
@@ -61,7 +64,18 @@ export function Kept() {
   const { view, now } = useStore(), { text, detail } = statusText(view, now, true)
   return <Notice tone="warn"><b>{text}.</b> {detail} Seu carrinho está guardado neste aparelho.</Notice>
 }
-export default function CartPage() {
+export default function CartPage() { return linked ? <LinkedCart /> : <CartView /> }
+/** Two ways to finish an order that started in WhatsApp, both in sight. */
+function LinkedCart() {
+  const { cart } = useStore(), { phase, error, closed, send, stay } = useReturn(cart.lines)
+  if (phase.at === "sending") return <Sending />
+  if (phase.at === "sent") return <Sent />
+  if (phase.at === "asking") return <Which both={phase.both} send={keep => void send(keep)} stay={stay} />
+  return <CartView back={{ closed, send: () => void send(), notice: <>
+    {error && <Notice tone="bad" action={["offline", "unavailable", "slow"].includes(error.code) ? <button type="button" className="plain" onClick={() => void send()}>Tentar de novo</button> : undefined}>{error.message}{error.status === 0 && " Seus itens continuam aqui."}</Notice>}
+    {closed !== null && <Notice>Pelo WhatsApp, os pedidos estão fechados agora{closed && `. Abrem ${closed}`}. Você ainda pode finalizar aqui.</Notice>}</> }} />
+}
+function CartView({ back }: { back?: { closed: string | null; send: () => void; notice: ReactNode } }) {
   const { view, cart, kind, change, say, table, kept } = useStore(), [refresh, setRefresh] = useState(0), [hide, setHide] = useState(false)
   const input: CheckInput | null = kind ? { kind, lines: stripped(cart.lines), codes: cart.codes, rewards: cart.rewards, cashback: cart.cashback, point: null, method: null, slot: null, ...(table ? { visit: table.visit } : {}) } : null
   const { check, error } = useCheck(input, refresh), notes = changesIn(cart.lines, check)
@@ -73,19 +87,19 @@ export default function CartPage() {
   const suggestions = hide || !view.items.some(i => i.suggest?.length) ? [] : [...new Set(cart.lines.flatMap(l => view.items.find(i => i.id === l.productId)?.suggest ?? []))].filter(id => !cart.lines.some(l => l.productId === id)).flatMap(id => view.items.find(i => i.id === id && !outOfStock(i)) ?? []).slice(0, 3)
   return <><Top title="Carrinho" /><main>
     <KindSwitch />
-    {kept && <Kept />}
+    {kept && <Kept />}{back?.notice}
     {error && error.code !== "slow" && <Notice tone="bad" action={<button type="button" className="plain" onClick={() => setRefresh(refresh + 1)}>Tentar de novo</button>}>{error.message}</Notice>}
     {notes.length > 0 && check && <Notice tone="warn" action={<button type="button" className="button" onClick={() => change({ lines: agree(cart.lines, check) })}>Entendi</button>}>{notes.map(n => <p key={n}>{n}</p>)}</Notice>}
     {problems.map(p => <Notice key={p.text} tone="warn">{p.text}</Notice>)}
     <ul className="lines">{cart.lines.map(line => { const issue = check?.problems.find(p => p.line === line.id), now = check?.lines.find(l => l.id === line.id), item = view.items.find(i => i.id === line.productId)
       return <li key={line.id} data-bad={!!issue || undefined}>{item && <div className="thumb"><Picture item={item} sizes="72px" changes={item.drawing && (!item.pictures?.length || Object.keys(line.changes).length) ? line.changes : undefined} /></div>}<div className="what"><div className="line"><b>{line.name}</b><span className="dots" aria-hidden="true" /><span className="price">{money((now?.unitCents || line.cents) * line.quantity)}</span></div>
-        {choiceLines(line.changes, view.items, line.productId).map(t => <small key={t}>{t}</small>)}{line.notes && <small>“{line.notes}”</small>}{issue && <p className="bad" role="alert">{issue.text}</p>}
-        <div className="tools"><Stepper name={line.name} value={line.quantity} change={quantity => change({ lines: cart.lines.map(l => l === line ? { ...l, quantity } : l) })} />{item && <Link to={"/carrinho/" + line.id} className="plain">Editar</Link>}<button type="button" className="plain" onClick={() => change({ lines: cart.lines.toSpliced(cart.lines.indexOf(line) + 1, 0, { ...line, id: newId(), quantity: 1 }) })}>Duplicar</button><button type="button" className="plain danger" onClick={() => remove(line)}>Retirar</button></div></div></li> })}</ul>
+        {choiceLines(line.changes, view.items, line.productId).map(t => <small key={t}>{t}</small>)}{line.notes && <small>“{line.notes}”</small>}{line.noted && <small>Com a observação do WhatsApp</small>}{issue && <p className="bad" role="alert">{issue.text}</p>}
+        <div className="tools"><Stepper name={line.name} value={line.quantity} change={quantity => change({ lines: cart.lines.map(l => l === line ? { ...l, quantity } : l) })} />{item && <Link to={"/carrinho/" + line.id} className="plain">Editar</Link>}<button type="button" className="plain" onClick={() => change({ lines: cart.lines.toSpliced(cart.lines.indexOf(line) + 1, 0, { ...line, id: newId(), quantity: 1, noted: undefined }) })}>Duplicar</button><button type="button" className="plain danger" onClick={() => remove(line)}>Retirar</button></div></div></li> })}</ul>
     {suggestions.length > 0 && <section onClickCapture={e => { if ((e.target as HTMLElement).closest("a")) tally("suggested") }}><div className="legend"><h2>Falta alguma coisa?</h2><button type="button" className="plain" onClick={() => setHide(true)}>Agora não</button></div>{suggestions.map(i => <Row key={i.id} item={i} />)}</section>}
     <Coupons check={check} error={error} />{check && <Benefits check={check} />}
     {check ? <Totals check={check} kind={kind ?? ""} /> : <dl className="totals"><div className="total"><dt>Itens</dt><dd>{money(local)}</dd></div></dl>}
     {kind !== "table" && minimum > subtotal && <div className="minimum"><progress max={minimum} value={subtotal} aria-label="Pedido mínimo" /><small>Faltam {money(minimum - subtotal)} para o pedido mínimo de {money(minimum)}.</small></div>}
     {check && kind === "delivery" && <FreeDelivery check={check} />}
   </main>
-  <footer className="action"><button type="button" className="button primary" disabled={!view.accepting || kept || !check || notes.length > 0 || bad.length > 0 || problems.length > 0} onClick={() => go("/finalizar")}>{!view.accepting ? "Pedidos desligados" : bad.length ? "Ajuste os itens marcados" : notes.length ? "Confira as mudanças" : `Continuar · ${money(check?.totalCents ?? local)}${kind === "delivery" && check?.freeDeliveryCents !== 0 ? " + entrega" : ""}`}</button></footer></>
+  <footer className="action">{back && back.closed === null && <button type="button" className="button primary whats" disabled={kept || notes.length > 0 || bad.length > 0} onClick={back.send}>Continuar no WhatsApp</button>}<button type="button" className="button primary" disabled={!view.accepting || kept || !check || notes.length > 0 || bad.length > 0 || problems.length > 0} onClick={() => go("/finalizar")}>{!view.accepting ? "Pedidos desligados" : bad.length ? "Ajuste os itens marcados" : notes.length ? "Confira as mudanças" : back ? `Finalizar aqui · ${money(check?.totalCents ?? local)}` : `Continuar · ${money(check?.totalCents ?? local)}${kind === "delivery" && check?.freeDeliveryCents !== 0 ? " + entrega" : ""}`}</button></footer></>
 }

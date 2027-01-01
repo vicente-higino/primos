@@ -54,6 +54,20 @@ The rules are the ones of the online store and the Totem (`store/charges.ts`, `a
 
 Lock order is always the stop switch (`WaState`), the chat, its messages, then what `createOrder` locks.
 
+## Putting an order together in the store
+
+Owner request, 2026-12-31. **Off by default**, in **Gestão → Integrações → Atendente do WhatsApp → Permitir montar pedido na loja online**. Tested only with a stand-in of WhatsApp and emulated phones: the change between the browser and the WhatsApp application was never tried on a real phone.
+
+1. **Montar pedido** appears with the menu, under an answer that did not understand the order and after **Mudar pedido**. It needs a published store that takes orders, its address and the connected number. The tunnel being ready does not prove that customers reach the store.
+2. The link works in the first browser that opens it, for up to two hours, and another link ends it. Previews that only read the page use nothing up. One that runs its script would.
+3. **Continuar no WhatsApp** gives the items to the server and opens the conversation, with no text written. The agent asks the next question or shows the summary within about a second, without a message of the customer. That takes no model and does not renew the 24 hours. The order still needs **Confirmar pedido**.
+4. **Finalizar aqui** is an ordinary order of the store, with the phone of the chat, which the page never shows. It appears in **Pedidos online** as **iniciado no WhatsApp**, and may be accepted by its own rule in **Loja online → Venda**.
+5. The customer hears in the chat that it arrived (only when nobody answered it at once), was accepted, refused or expired, and when it is ready or leaves. Refunds are told only on the order's page.
+
+When both sides changed the items, the customer chooses which are right. With a person in the chat, the items wait in **Corrigir pedido → Usar estes itens**, and the order cannot be finished in the store. An allergy or complaint written in the store calls the team, or stops the automatic acceptance.
+
+**Accepted risk:** whoever opens a forwarded link first can order with the original customer's number, and with automatic acceptance that reaches the kitchen. Limits: one use, two hours, a warning in the message, the limits by phone of the store, and a new link that ends the old one.
+
 ## Checked against the provider's documentation
 
 Read on 2026-12-26: the [guide](https://actionconnect.com.br/guia) and the [reference](https://actionconnect.com.br/docs) with its `openapi.json`.
