@@ -1,4 +1,5 @@
 import type { RestaurantOrder } from "./domain.ts"
+import { canAssign } from "./delivery.ts"
 import { inKitchen } from "./kitchen.ts"
 import { elapsedMinutes, timeUntil } from "./ticketLabels.ts"
 
@@ -17,15 +18,24 @@ export function awaitsCounterHandoff(order: RestaurantOrder, paper?: boolean) {
   return !order.canceled && !order.delivery && (order.status === "ready" || cookingOnPaper(order, paper))
 }
 
-function rank(order: RestaurantOrder, clock: number) {
-  if (order.status === "ready") return 0
-  if (isLate(order, clock)) return 1
-  return 2
+/** The server keeps a delivery ready through the trip and settlement. Only food still
+ * here (including a return or an undone departure) is waiting for handoff. */
+export function readyHere(order: RestaurantOrder) {
+  return !order.canceled && order.status === "ready" && (!order.delivery || canAssign(order.delivery.state))
 }
 
-/** Minutes a ready order has waited for handoff, pickup or a courier; undefined while it is not ready. */
+function rank(order: RestaurantOrder, clock: number) {
+  if (readyHere(order)) return 0
+  if (isLate(order, clock)) return 1
+  if (order.delivery?.state === "failed") return 2
+  if (order.delivery?.state === "delivered") return 4
+  if (order.delivery?.state === "dispatched") return 5
+  return 3
+}
+
+/** Minutes since preparation finished, only while waiting here. */
 export function readyMinutes(order: RestaurantOrder, clock: number) {
-  if (order.canceled || order.status !== "ready" || !order.readyAt) return undefined
+  if (!readyHere(order) || !order.readyAt) return undefined
   return elapsedMinutes(order.readyAt, clock)
 }
 
@@ -35,7 +45,7 @@ export const readyWaitAlert = 10
 export const noCourierAlert = 5
 
 /**
- * Queue order for Pedidos: ready first, longest wait first, then late, then by deadline.
+ * Pedidos: food waiting here, late work, failed trips, other work, settlement and finally trips in progress.
  * Ties go to the earliest deadline, then the oldest order.
  */
 export function byUrgency(orders: RestaurantOrder[], clock: number) {

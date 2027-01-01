@@ -77,6 +77,37 @@ test("a ticket that moves under a finger ignores the tap, and a touched queue ke
   expect(sent[0]).toContain("urgent")
 })
 
+test("Pronto counts only food still here and follows departures without hiding settlement in Todos", async ({ page, hasTouch }) => {
+  const act = (target: Locator) => hasTouch ? target.tap() : target.click()
+  await open(page, "screen=orders&count=15")
+  const rows = page.getByRole("article")
+  await expect(rows.first()).toBeVisible()
+  await change(page, list => [list[4], list[14], list[9], list[0]])
+  const ready = page.getByRole("button", { name: /^Pronto/ })
+  await expect(ready).toContainText("3")
+  await act(ready)
+  await expect(rows).toHaveCount(3)
+  await change(page, list => list.map((o, i) => !o.delivery ? o : {
+    ...o, delivery: { ...o.delivery, state: i === 0 ? "delivered" : "dispatched", courierId: 1 },
+  }))
+  await expect(ready).toContainText("1")
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText("#1209")
+  await act(page.getByRole("button", { name: /^Todos/ }))
+  await expect(rows).toHaveCount(4)
+  expect((await headings(page)).map(h => h.split(" ")[0])).toEqual(["#1209", "#1200", "#1204", "#1214"])
+  await live(page, { minutes: 30 })
+  for (const [row, label] of [[rows.nth(2), "Acerto pendente"], [rows.nth(3), "Em rota"]] as const) {
+    await expect(row.getByText(label, { exact: true })).toBeVisible()
+    await expect(row).not.toContainText("Pronto")
+    await expect(row).not.toHaveAttribute("data-cold")
+    await expect(row).not.toHaveAttribute("data-ready")
+    await expect(row.getByRole("button", { name: "Ver em Entregas" })).toBeVisible()
+  }
+  await act(rows.nth(2).getByRole("button", { name: "Receber" }))
+  await expect(page).toHaveTitle(/"receive","busy-4"/)
+})
+
 test("a second tap on Finalizar pedido cannot hand off the next order", async ({ page, hasTouch }) => {
   await open(page, "screen=orders&count=20")
   const rows = page.getByRole("article")

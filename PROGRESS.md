@@ -19,6 +19,8 @@ Checked the manager bar from 320 to 1280 px with fictional data, desktop mouse, 
 
 Checked with fictional orders by mouse and emulated phone and tablet touch. Two taps about 180 ms apart completed one order and a later tap completed the next. Next, check the timing on the restaurant’s touchscreens.
 
+The **Pronto** count, waiting time and priority now follow food still in the restaurant. Trips in progress and settlements remain in **Todos** after kitchen work. Failed attempts keep their own warning. A returned order or an undone departure counts again from the recorded preparation time. Checked counts, order and settlement access on desktop and emulated phone, plus the order queue and kitchen flow unit tests.
+
 ## Entregas · selected orders
 
 2027-01-01. Switching tabs clears the batch and courier. Searching or filtering keeps the selection and shows each order number with a removal button. Dispatchers must show or remove every hidden order before assigning the batch. A changed delivery loses its selection.

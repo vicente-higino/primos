@@ -40,7 +40,7 @@ function Fixture() {
     seenAt: start, lowStock: 0, demo: true, retry: () => {}, setError: () => {} }}>
     {screen === "kds" ? <KitchenDisplay orders={orders.filter(o => o.status !== "ready")} screen={{ station, otherStations }} />
       : <div className="p-4">{screen === "orders" ? <OrdersBoard orders={orders} history={[]} access={access} openDelivery={() => open("delivery")}
-        finish={async id => {
+        receive={id => open("receive", id)} finish={async id => {
           open("finish", id)
           if (params.has("refuse")) return false
           setOrders(list => list.filter(o => o.id !== id))

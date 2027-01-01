@@ -10,7 +10,7 @@ import { usePayments } from "./usePayments"
 import SearchField from "./SearchField"
 import { normalize } from "./search"
 import { canCollect, states } from "./delivery"
-import { awaitsCounterHandoff, byUrgency, cookingOnPaper, historyPage, isLate, newestFirst, readyMinutes, readyWaitAlert, searchPage, serviceDate } from "./orderQueue"
+import { awaitsCounterHandoff, byUrgency, cookingOnPaper, historyPage, isLate, newestFirst, readyHere, readyMinutes, readyWaitAlert, searchPage, serviceDate } from "./orderQueue"
 import { ordersOnDay, searchOrders } from "./api"
 import ReadyButton from "./ReadyButton"
 import SlipAlerts from "./SlipAlerts"
@@ -97,7 +97,10 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
   const waited = readyMinutes(order, clock)
   const held = !closed && order.heldUntil
   const cooking = cookingOnPaper(order, paper)
-  const label = cooking ? "Na cozinha" : statusLabels[order.status]
+  const dispatch = ready && !closed ? order.delivery?.state : undefined
+  const away = readyHere(order) ? undefined : dispatch
+  const settlement = away === "delivered" && !order.paid
+  const label = settlement ? "Acerto pendente" : away ? states[away] : cooking ? "Na cozinha" : statusLabels[order.status]
   const since = held ? undefined : cooking ? order.createdAt : order.status === "new" ? order.createdAt : order.status === "preparing" ? order.preparingAt : undefined
   const minutes = since ? elapsedMinutes(since, clock) : waited
   const cold = waited !== undefined && waited >= readyWaitAlert
@@ -105,14 +108,16 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
   const handoff = !!finish && awaitsCounterHandoff(order, paper) && access["orders.create"]
   const title = [`#${order.number}`, identification(order)].filter(Boolean).join(" ")
   const channel = <>{sourceLabels[order.source]}{order.marketplace && " #" + order.marketplace.displayId} · {typeLabels[order.orderType]}</>
-  const dispatch = ready && !closed && order.delivery ? states[order.delivery.state] : undefined
+  const tone = away === "failed" ? "text-danger" : settlement ? "text-warning" : away ? "text-info"
+    : cooking ? stateTone.preparing : order.status === "new" && !closed ? "text-new" : stateTone[order.status]
   const status = <>
-    <strong className={cooking ? stateTone.preparing : order.status === "new" && !closed ? "text-new" : stateTone[order.status]}>
-      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado" : minutes ? `${label} (${minutes}\u00a0min)` : dispatch ?? label}
+    <strong className={tone}>
+      {order.canceled ? "Cancelado" : held ? order.pix ? "Aguardando Pix" : "Agendado"
+        : minutes ? `${label} (${minutes}\u00a0min)` : label}
     </strong>
     {held && order.pix && <small className={detail}>{order.pix.saidAt ? "Cliente avisou às " + clockTime(order.pix.saidAt) : (Date.parse(order.pix.payBy) > clock ? "Prazo até " : "Prazo vencido às ") + clockTime(order.pix.payBy)}</small>}
     {held && !order.pix && <small className={detail}>Cozinha às {new Date(held).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small>}
-    {dispatch && waited !== undefined && <small className={detail}>{dispatch}</small>}
+    {dispatch && (!away || settlement) && <small className={detail}>{states[dispatch]}</small>}
   </>
   const refunded = order.corrections?.reduce((sum, c) => c.action === "refund" ? sum + c.refund : sum, 0) ?? 0
   const paymentLabel = order.canceled ? "Cancelado"
@@ -120,7 +125,7 @@ function useOrderView({ order, online, clock, finish, receive, access }: Pick<Ac
     : closed && order.receipt && order.receipt.remaining < order.total ? "Recebido " + money(order.receipt.remaining)
     : closed && !order.paid ? "Sem recebimento"
     : <span className={`inline-block rounded px-2 py-0.5 font-bold ${order.paid ? "bg-green-100 text-ok" : "bg-amber-100 text-warning"}`}>
-      {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : order.delivery?.state === "delivered" ? "Acerto pendente" : "A receber"}
+      {order.onlinePaid ? "Pago no iFood" : order.paid ? "Pago" : order.receipt ? "A receber " + money(amountDue(order)) : "A receber"}
     </span>
   // Nobody taps the stations on paper, so their states would say nothing.
   const holding = !paper && notable(order) ? holdUp(order, clock, stationName) : ""
@@ -233,7 +238,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   // A scheduled order is not in the kitchen, so its deadline asks for nothing yet.
   const urgency = !ready && !closed && !order.heldUntil ? urgencyLevel(remaining) : null
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
-  return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
+  return <article data-ready={readyHere(order) && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
     data-new={order.status === "new" && !cooking && !closed && !late || undefined}
     data-preparing={(cooking || order.status === "preparing") && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere] data-moved:[&_button]:pointer-events-none
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
@@ -354,7 +359,8 @@ export default function OrdersBoard({ customers, orders, history, create, find =
   const past = every ? found : byDay
   const loading = closed && chosen !== today && !past.orders && (!every || !!search)
   const shown = !closed ? orders : chosen === today ? history : past.orders ?? []
-  const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock) : order.status === value || (paper && value === "preparing" && order.status === "new"))
+  const fits = (order: RestaurantOrder, value: typeof status) => !value || (value === "late" ? isLate(order, clock)
+    : value === "ready" ? readyHere(order) : order.status === value || (paper && value === "preparing" && order.status === "new"))
   const lateCount = orders.filter(order => isLate(order, clock)).length
   // The server already searched every day.
   const matching = every ? shown : shown.filter(order => fits(order, status)

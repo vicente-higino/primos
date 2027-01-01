@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { awaitsCounterHandoff, byUrgency, isLate, newestFirst } from "../src/orderQueue.ts"
+import { awaitsCounterHandoff, byUrgency, isLate, newestFirst, readyHere, readyMinutes, readyWaitAlert } from "../src/orderQueue.ts"
+import type { DispatchState } from "../src/delivery.ts"
 import type { RestaurantOrder } from "../src/domain.ts"
 
 const clock = Date.parse("2026-01-01T12:30Z")
@@ -55,8 +56,26 @@ test("the service day turns at 05:00 in São Paulo", async () => {
   assert.equal(serviceDate(Date.parse("2026-12-20T08:00Z"), 1), "2026-12-19")
 })
 
-test("ready orders count their wait and the longest wait comes first", async () => {
-  const { readyMinutes, readyWaitAlert } = await import("../src/orderQueue.ts")
+test("departed food loses its ready timer and priority until it returns", () => {
+  const delivery = (state: DispatchState) => order(state, {
+    orderType: "Delivery", status: "ready", readyAt: "2026-01-01T12:10Z",
+    delivery: { state, collection: "cash", address: "Rua A", reference: "", phone: "", fee: 2, arrival: base.promisedAt,
+      version: 1, courierId: state === "waiting" ? null : 1, tendered: null, events: [] },
+  })
+  for (const state of ["waiting", "assigned", "returned"] as const) {
+    assert.equal(readyHere(delivery(state)), true)
+    assert.equal(readyMinutes(delivery(state), clock), 20)
+  }
+  for (const state of ["dispatched", "failed", "delivered"] as const) {
+    assert.equal(readyHere(delivery(state)), false)
+    assert.equal(readyMinutes(delivery(state), clock), undefined)
+  }
+  const queue = byUrgency([delivery("dispatched"), delivery("delivered"), delivery("failed"), order("cooking", {}),
+    order("late", { promisedAt: "2026-01-01T12:15Z" }), order("pickup", { status: "ready" }), delivery("waiting")], clock)
+  assert.deepEqual(queue.map(o => o.id), ["waiting", "pickup", "late", "failed", "cooking", "delivered", "dispatched"])
+})
+
+test("ready orders count their wait and the longest wait comes first", () => {
   const ready = (id: string, readyAt: string) => order(id, { status: "ready", readyAt })
   assert.equal(readyMinutes(ready("a", "2026-01-01T12:18Z"), clock), 12)
   assert.ok(readyMinutes(ready("a", "2026-01-01T12:18Z"), clock)! >= readyWaitAlert)

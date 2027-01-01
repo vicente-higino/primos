@@ -52,7 +52,7 @@ const list = [
     "Toque no pedido para ver os detalhes ou usar **Repetir pedido**.",
   ] },
   { id: "hand-over", title: "Entregar um pedido pronto no balcão", at: ["orders"], any: ["orders.create"], words: "finalizar concluir retirada", steps: [
-    "Os pedidos prontos ficam no topo de Pedidos.",
+    "Em Pedidos, toque em **Pronto** para ver o que ainda aguarda retirada ou saída. Em **Todos**, veja também as entregas em rota ou com acerto pendente.",
     "Confira o número e os itens com o cliente.",
     "Se ainda falta pagar, toque em **Receber e finalizar**.",
     "Se já está pago, toque uma vez em **Finalizar pedido** e confira o número na confirmação.",
