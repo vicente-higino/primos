@@ -15,7 +15,8 @@ const entries: Record<number, Entry[]> = {
 
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
 const figures: Performance = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
-  corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", before: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, changed: ["items"], kind: "quantity", verdict: null, example: "" }] }
+  corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", source: { sure: true, said: [{ at: at(-95), text: "dois x-tudo sem cebola" }], reply: "Confira o seu pedido: 1× X-tudo" }, before: { lines: [{ name: "X-tudo", quantity: 1, parts: [] }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, parts: ["sem cebola crua"] }], type: "Pickup", method: "Pix" }, changed: ["items"], kind: "quantity", verdict: null, example: "" },
+    { id: 6, chatId: null, at: at(-200), actor: "gerente", sent: "kitchen", source: null, before: { lines: [], type: "Pickup", method: "Pix" }, after: { lines: [], type: "Delivery", method: "Pix" }, changed: ["type"], kind: "type", verdict: "agent", example: "" }] }
 const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"].map((label, i) => ({ label, address: `Rua Fictícia, ${i + 1}, Centro · Nova Iguaçu`, point: { lat: -22.75, lng: -43.45 }, area: null,
   place: { street: "Rua Fictícia", number: String(i + 1), complement: "", district: "Centro", city: "Nova Iguaçu", reference: i ? "" : "Portão azul" } }))
 const both: OrderMethod["types"] = ["Delivery", "Pickup"]
@@ -374,9 +375,15 @@ test("whoever controls the agent sees its figures and says what a correction was
   await expect(page.getByRole("region", { name: "Por que passou à equipe" })).toContainText("Cliente pediu atendimento humano")
   const card = page.getByRole("region", { name: "Correções da equipe" })
   await expect(card).toContainText("2× X-tudo · sem cebola crua")
+  await expect(card).toContainText("Mensagem que levou a isso“dois x-tudo sem cebola”")
+  await expect(card).toContainText("X-tudo: 1× → 2×")
+  const ranked = page.getByRole("region", { name: "O que melhorar primeiro" })
+  await tap(ranked.getByText("1. Entrega ou retirada · Retirada → Entrega"))
+  await expect(ranked).toContainText("A conversa já foi apagada.")
   await expect(button("Salvar revisão")).toHaveCount(0)
   await tap(button("Erro do atendente"))
-  await page.getByLabel("Exemplo para os testes (opcional)").fill("dois x-tudo sem cebola")
+  await tap(button("Usar a mensagem do cliente"))
+  await expect(page.getByLabel("Exemplo para os testes (opcional)")).toHaveValue("dois x-tudo sem cebola")
   for (const name of ["Erro do atendente", "Salvar revisão", "Abrir conversa"]) expect((await button(name).boundingBox())!.height).toBeGreaterThanOrEqual(48)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath("desempenho.png"), fullPage: true })

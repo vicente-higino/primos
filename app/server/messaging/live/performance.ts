@@ -1,14 +1,19 @@
 import type { Prisma, WaChat } from "../../../generated/prisma/client.ts"
 import { shiftDay } from "../../../src/analysis.ts"
+import type { MenuItem } from "../../../src/catalog.ts"
+import { componentChoices } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
-import { kindOf, mistakeKinds, noFigures, orderKinds, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
+import { type CorrectionSource, kindOf, mistakeKinds, noFigures, orderKinds, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
+import { differences, type Shown } from "../../../src/whatsapp/corrections.ts"
 import { db } from "../../db.ts"
+import { currentMenu } from "../../menu.ts"
 import { InputError } from "../../http/context.ts"
 import { financialDate } from "../../../src/finance.ts"
 import type { Tx } from "../../stock.ts"
 import { cartOf, type LiveCart } from "./cart.ts"
 import { conflict, corrected, left, lockChat, note, reasons } from "./inbox.ts"
 import { agentActor } from "./payments.ts"
+import { whole } from "./second.ts"
 
 /** The day of the restaurant, which starts three hours after the one of UTC. */
 const range = (day: string) => ({ from: new Date(day + "T03:00:00.000Z"), to: new Date(shiftDay(day, 1) + "T03:00:00.000Z") })
@@ -100,8 +105,12 @@ export async function performance(days: number, now = Date.now()): Promise<Perfo
   const today = financialDate(now), from = shiftDay(today, 1 - days), since = range(from).from
   const saved = await db.waDay.findMany({ where: { day: { gte: from, lt: today } }, orderBy: { day: "asc" } })
   const rows = await db.waCorrection.findMany({ where: { sentAt: { gte: since } }, orderBy: { sentAt: "desc" }, take: 200 })
+  const { items } = await currentMenu(), sources = await sourcesOf(rows.map(r => r.id))
   return { days: [...saved.map(d => ({ day: d.day, ...noFigures, ...d.figures as Partial<DayFigures> })), { day: today, ...await figuresOf(today) }],
-    corrections: rows.map((r): Correction => ({ id: r.id, chatId: r.chatId, at: r.sentAt!.toISOString(), actor: r.actor, sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: r.before as Snapshot, after: r.after as Snapshot, changed: r.changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(r.before as Snapshot, r.after as Snapshot, r.changed), example: r.example })),
+    corrections: rows.map((r): Correction => {
+      const [before, after] = [r.before, r.after].map(s => filled(s as Snapshot, items)), changed = itemsOf(before) === itemsOf(after) ? r.changed.filter(c => c !== "items") : r.changed
+      return { id: r.id, chatId: r.chatId, source: sources.get(r.id) ?? null, at: r.sentAt!.toISOString(), actor: r.actor, sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: shown(before, items), after: shown(after, items), changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(before, after, changed), example: r.example }
+    }),
     examples: await db.waCorrection.count({ where: usable }) }
 }
 /** A mistake of the order itself, with a request somebody rewrote. A question or a handoff has no order to compare. */
@@ -112,6 +121,27 @@ async function snapshot(tx: Tx, cart: LiveCart): Promise<Snapshot> {
   const id = cart.method, named = id && !id.startsWith("now:") ? (await tx.paymentMethod.findUnique({ where: { id }, select: { name: true } }))?.name : undefined
   return { lines: cart.lines.map(({ name, quantity, changes }) => ({ name, quantity, changes })), type: cart.type ?? null, method: !id ? null : id === "now:pix" ? "Pix agora" : id === "now:card" ? "Cartão agora" : named ?? id }
 }
+/** With the options that come by themselves written out. The agent leaves them unsaid and the editor of the team does not, and it is the same order. */
+function filled(s: Snapshot, items: MenuItem[]): Snapshot {
+  return { ...s, lines: s.lines.map(line => {
+    const product = items.find(p => p.name === line.name)
+    if (!product) return line
+    const changes = whole(product, line.changes)
+    for (const { productId } of product.components ?? []) {
+      const child = items.find(p => p.id === productId)
+      if (child) for (const [key, value] of Object.entries(whole(child, componentChoices(changes, productId)))) changes["@" + productId + ":" + key] = value
+    }
+    return { ...line, changes }
+  }) }
+}
+/** Every choice by its name. An option counted by unit is kept by its id, which says nothing to anybody. */
+function partsOf(changes: Record<string, string>, product: MenuItem | undefined, items: MenuItem[]): string[] {
+  const own = Object.entries(changes).filter(([k]) => !k.startsWith("@")), times = (n: string) => n === "1" ? "" : n + "× "
+  const parts = own.map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + times(v) + k.slice(1)
+    : k.startsWith("#") ? times(v) + (product?.groups.flatMap(g => g.options).find(o => o.id === k.slice(1))?.label ?? "opção fora do cardápio") : v)
+  return [...new Set(parts), ...(product?.components ?? []).flatMap(({ productId }) => { const child = items.find(p => p.id === productId); return partsOf(componentChoices(changes, productId), child, items).map(p => (child?.name ?? "Item") + ": " + p) })]
+}
+const shown = (s: Snapshot, items: MenuItem[]): Shown => ({ ...s, lines: s.lines.map(({ name, quantity, changes }) => ({ name, quantity, parts: partsOf(changes, items.find(p => p.name === name), items) })) })
 const sorted = (changes: Record<string, string>) => JSON.stringify(Object.entries(changes).sort(([a], [b]) => a.localeCompare(b)))
 /** The same items in another order, or split in two lines, are the same. */
 function itemsOf({ lines }: Snapshot) {
@@ -122,25 +152,104 @@ function itemsOf({ lines }: Snapshot) {
 const alike = (a: Snapshot, b: Snapshot) => itemsOf(a) === itemsOf(b) && a.type === b.type && a.method === b.method
 const place = ({ address, area }: LiveCart) => JSON.stringify([address?.street ?? "", address?.number ?? "", address?.complement ?? "", address?.district ?? "", address?.reference ?? "", area ?? ""].map(normalize))
 const byHand = ["address", "name", "notes"]
+const json = (value: object) => value as Prisma.InputJsonValue
+const moved = (a: Snapshot, b: Snapshot) => [...(itemsOf(a) !== itemsOf(b) ? ["items"] : []), ...(a.type !== b.type ? ["type"] : []), ...(a.method !== b.method ? ["method"] : [])]
+/** What is only said to have changed, never what it was. */
+function movedByHand(old: LiveCart, next: LiveCart) {
+  const notes = (cart: LiveCart) => cart.lines.map(l => normalize(l.notes ?? "")).filter(Boolean).sort().join("|")
+  return [...(next.type === "Delivery" && place(old) !== place(next) ? ["address"] : []), ...((old.name ?? "") !== (next.name ?? "") && next.name ? ["name"] : []), ...(notes(old) !== notes(next) ? ["notes"] : [])]
+}
 
 /**
  * What the team changed in what the agent had taken down, in the transaction that changes it. Several drafts of the same
  * order are one correction, against what the agent wrote. An order the team puts together from nothing is none.
  */
 export async function noteCorrection(tx: Tx, chat: Pick<WaChat, "id" | "cart">, next: LiveCart, send: "customer" | "kitchen" | "draft", actor: string, now: number) {
-  const old = cartOf(chat), current = await snapshot(tx, old), after = await snapshot(tx, next), pending = await tx.waCorrection.findFirst({ where: { chatId: chat.id, sentAt: null }, orderBy: { id: "desc" } })
+  const { items } = await currentMenu(tx), old = cartOf(chat), current = await snapshot(tx, old), after = await snapshot(tx, next), full = (s: unknown) => filled(s as Snapshot, items), pending = await tx.waCorrection.findFirst({ where: { chatId: chat.id, sentAt: null }, orderBy: { id: "desc" } })
   // The agent or the customer moved on since that draft, so this is another correction.
-  const same = !!pending && alike(pending.after as Snapshot, current), before = same ? pending.before as Snapshot : current
+  const same = !!pending && alike(full(pending.after), full(current)), before = same ? pending.before as Snapshot : current, was = full(before), now_ = full(after)
   if (pending && !same) await tx.waCorrection.delete({ where: { id: pending.id } })
   if (!before.lines.length) return
-  const notes = (cart: LiveCart) => cart.lines.map(l => normalize(l.notes ?? "")).filter(Boolean).sort().join("|")
-  const now_ = [...(next.type === "Delivery" && place(old) !== place(next) ? ["address"] : []), ...((old.name ?? "") !== (next.name ?? "") && next.name ? ["name"] : []), ...(notes(old) !== notes(next) ? ["notes"] : [])]
-  const changed = [...new Set([...(itemsOf(before) !== itemsOf(after) ? ["items"] : []), ...(before.type !== after.type ? ["type"] : []), ...(before.method !== after.method ? ["method"] : []), ...(same ? pending.changed.filter(c => byHand.includes(c)) : []), ...now_])]
-  const data = { actor, before: before as unknown as Prisma.InputJsonValue, after: after as unknown as Prisma.InputJsonValue, changed, sent: send === "draft" ? "" : send, sentAt: send === "draft" ? null : new Date(now) }
+  const changed = [...new Set([...moved(was, now_), ...(same ? pending.changed.filter(c => byHand.includes(c)) : []), ...movedByHand(old, next)])]
+  const data = { actor, before: json(before), after: json(after), changed, sent: send === "draft" ? "" : send, sentAt: send === "draft" ? null : new Date(now) }
   // Opened and sent as it was.
   if (!changed.length) { if (same) await tx.waCorrection.delete({ where: { id: pending.id } }); return }
-  if (same) await tx.waCorrection.update({ where: { id: pending.id }, data })
-  else await tx.waCorrection.create({ data: { ...data, chatId: chat.id, createdAt: new Date(now) } })
+  // Worked out once, before the team's own changes get in the way.
+  const causes = await causesOf(tx, chat.id, was, changed, items, [...new Set(differences(shown(was, items), shown(now_, items)).filter(d => d.aspect !== "type" && d.aspect !== "method").map(d => d.subject))])
+  if (same) await tx.waCorrection.update({ where: { id: pending.id }, data: { ...data, causes } })
+  else await tx.waCorrection.create({ data: { ...data, causes, chatId: chat.id, createdAt: new Date(now) } })
+}
+
+type Read = Snapshot & { changed: string[] }
+/** What the agent had written after reading these messages, when they changed it, so a correction can say where a mistake came from. It goes with the message. */
+export async function noteRead(tx: Tx, chat: Pick<WaChat, "id" | "cart">, messages: number[]) {
+  if (!messages.length) return
+  const { cart } = await tx.waChat.findUniqueOrThrow({ where: { id: chat.id }, select: { cart: true } })
+  // An order was made of it, or nothing was written yet.
+  if (!cart || JSON.stringify(cart) === JSON.stringify(chat.cart)) return
+  const old = cartOf(chat), next = cartOf({ cart }), before = await snapshot(tx, old), after = await snapshot(tx, next), changed = [...moved(before, after), ...movedByHand(old, next)]
+  if (changed.length) await tx.waMessage.updateMany({ where: { id: { in: messages } }, data: { draft: json({ ...after, changed }) } })
+}
+
+/**
+ * The messages on which the agent wrote what the team changed: the last time each thing became what it was. An item it
+ * never wrote is looked for by its name. Empty when nobody can tell, such as for what came from the store.
+ */
+async function causesOf(tx: Tx, chatId: number, before: Snapshot, changed: string[], items: MenuItem[], names: string[]): Promise<number[]> {
+  const last = await tx.waQuote.findFirst({ where: { chatId, state: "used" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }), found = new Set<number>()
+  const said = await tx.waMessage.findMany({ where: { chatId, origin: "customer", handledAt: { not: null }, ...(last ? { createdAt: { gt: last.createdAt } } : {}) }, orderBy: { id: "asc" }, select: { id: true, body: true, draft: true, handledAt: true } })
+  const steps: { ids: number[]; read: Read }[] = []
+  for (const { id, draft, handledAt } of said) {
+    if (!draft) continue
+    const turn = said.filter(m => +m.handledAt! === +handledAt!)
+    if (turn[0].id === id) steps.push({ ids: turn.map(m => m.id), read: { ...filled(draft as Snapshot, items), changed: (draft as Read).changed } })
+  }
+  const became = (aspect: string, value: (s: Snapshot) => string | null) => {
+    let at = steps.length
+    while (at > 0 && value(steps[at - 1].read) === value(before)) at--
+    // Something else changed it in between, such as the store or the team.
+    if (!steps[at]?.read.changed.includes(aspect)) return false
+    for (const id of steps[at].ids) found.add(id)
+    return true
+  }
+  if (changed.includes("items")) for (const name of names) {
+    const only = (s: Snapshot) => itemsOf({ ...s, lines: s.lines.filter(l => l.name === name) })
+    if (before.lines.some(l => l.name === name) && became("items", only)) continue
+    const words = normalize(name).split(/[^a-z0-9]+/).filter(w => w.length > 3), heard = said.findLast(m => { const text = normalize(m.body).split(/[^a-z0-9]+/); return words.some(w => text.includes(w)) })
+    if (heard) found.add(heard.id)
+  }
+  if (changed.includes("type") && before.type) became("type", s => s.type)
+  if (changed.includes("method") && before.method) became("method", s => s.method)
+  if (changed.includes("address")) for (const id of steps.findLast(s => s.read.changed.includes("address"))?.ids ?? []) found.add(id)
+  return [...found].sort((a, b) => a - b)
+}
+/** For a mistake pointed at in a conversation: what was read before the last question, before the team was called, or when that part of the order was last written. */
+async function markedCauses(tx: Tx, chatId: number, kind: MistakeKind): Promise<number[]> {
+  const read = { chatId, origin: "customer", handledAt: { not: null } } satisfies Prisma.WaMessageWhereInput, last = (until?: Date) => tx.waMessage.findFirst({ where: { ...read, ...(until ? { createdAt: { lte: until } } : {}) }, orderBy: { id: "desc" }, select: { id: true } })
+  if (kind === "other") return []
+  if (kind === "question" || kind === "handoff") {
+    const at = kind === "question" ? await tx.waOutbound.findFirst({ where: { chatId, kind: "agent", body: { contains: "?" } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+      : await tx.waAudit.findFirst({ where: { chatId, actor: agentActor.actor, action: { startsWith: "Pausado · " } }, orderBy: { id: "desc" }, select: { createdAt: true } })
+    const found = at && await last(at.createdAt)
+    return found ? [found.id] : []
+  }
+  const aspect = kind === "type" || kind === "method" || kind === "address" ? kind : "items", wrote = await tx.waMessage.findFirst({ where: { ...read, draft: { path: ["changed"], array_contains: [aspect] } }, orderBy: { id: "desc" }, select: { handledAt: true } })
+  return wrote ? (await tx.waMessage.findMany({ where: { ...read, handledAt: wrote.handledAt }, orderBy: { id: "asc" }, select: { id: true } })).map(m => m.id) : []
+}
+
+/** The words behind each correction, read from the conversation every time and never kept with it. */
+async function sourcesOf(ids: number[]): Promise<Map<number, CorrectionSource>> {
+  const found = new Map<number, CorrectionSource>(), said = await db.$queryRaw<{ correction: number; sure: boolean; id: number; body: string; at: Date }[]>`SELECT c.id AS correction, cardinality(c.causes) > 0 AS sure, m.id, left(m.body, 400) AS body, m."createdAt" AS at FROM "WaCorrection" c
+    JOIN LATERAL (SELECT * FROM "WaMessage" x WHERE x."chatId" = c."chatId" AND x.origin = 'customer' AND (x.id = ANY(c.causes) OR cardinality(c.causes) = 0 AND x."createdAt" <= c."createdAt" AND x."createdAt" > c."createdAt" - interval '3 hours') ORDER BY x.id DESC LIMIT 5) m ON true
+    WHERE c.id = ANY(${ids}) ORDER BY m.id`
+  const last = new Map(said.map(m => [m.correction, m.id]))
+  const replies = new Map((await db.$queryRaw<{ id: number; body: string }[]>`SELECT m.id, left(o.body, 400) AS body FROM "WaMessage" m JOIN LATERAL (SELECT body FROM "WaOutbound" x WHERE x."chatId" = m."chatId" AND x.kind IN ('agent', 'handoff') AND x.state = ANY(${sent})
+    AND x."createdAt" >= m."handledAt" AND x."createdAt" < m."handledAt" + interval '1 minute' ORDER BY x.id LIMIT 1) o ON true WHERE m.id = ANY(${[...last.values()]})`).map(r => [r.id, r.body]))
+  for (const { correction, sure, body, at } of said) {
+    const source = found.get(correction) ?? { sure, said: [], reply: replies.get(last.get(correction)!) ?? null }
+    source.said.push({ at: at.toISOString(), text: body }); found.set(correction, source)
+  }
+  return found
 }
 
 /** An example goes into the project's tests, so it may say nothing of anybody. A person rewrites it, and this catches a slip. */
@@ -170,8 +279,8 @@ export async function markMistake({ chatId, kind, example }: { chatId: number; k
     if (text && personal(text, chat)) throw new InputError("Tire nome, telefone e endereço do exemplo. Se precisar de um endereço, use Rua Teste.", 409)
     // The same thing said twice is one mistake.
     if (await tx.waCorrection.count({ where: { chatId, sent: "marked", kind, sentAt: { gt: new Date(now - 3_600_000) } } })) conflict("Este erro já foi apontado nesta conversa.")
-    const seen = await snapshot(tx, cartOf(chat)) as unknown as Prisma.InputJsonValue
-    await tx.waCorrection.create({ data: { chatId, actor, before: seen, after: seen, changed: [], sent: "marked", sentAt: new Date(now), createdAt: new Date(now), verdict: "agent", kind, example: text, reviewedBy: actor } })
+    const seen = json(await snapshot(tx, cartOf(chat)))
+    await tx.waCorrection.create({ data: { chatId, actor, before: seen, after: seen, changed: [], sent: "marked", sentAt: new Date(now), createdAt: new Date(now), verdict: "agent", kind, example: text, reviewedBy: actor, causes: await markedCauses(tx, chatId, kind) } })
     await note(tx, chatId, actor, "Apontou um erro do atendente · " + mistakeKinds[kind])
   })
 }

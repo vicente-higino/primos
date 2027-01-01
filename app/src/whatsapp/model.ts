@@ -1,6 +1,7 @@
 import type { SettingsView } from "../settings.ts"
 import type { RestaurantOrder } from "../domain.ts"
 import type { Point } from "../areas.ts"
+import type { Shown } from "./corrections.ts"
 import { whenText } from "../store/hours.ts"
 
 /** What the WhatsApp screen and the server exchange about real customers. The simulation has its own shapes. */
@@ -173,7 +174,9 @@ export function kindOf(before: Snapshot, after: Snapshot, changed: string[]): Mi
 export type Snapshot = { lines: { name: string; quantity: number; changes: Record<string, string> }[]; type: "Delivery" | "Pickup" | null; method: string | null }
 export const verdicts = { agent: "Erro do atendente", customer: "Cliente mudou", other: "Outro motivo" } as const
 export type Verdict = keyof typeof verdicts
-export type Correction = { id: number; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Snapshot; after: Snapshot; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
+/** What the customer wrote before a correction. `sure`: the agent wrote what was corrected on reading it. Otherwise it is only what came before. */
+export type CorrectionSource = { sure: boolean; said: { at: string; text: string }[]; reply: string | null }
+export type Correction = { id: number; /** Null once the conversation was erased. */ source: CorrectionSource | null; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Shown; after: Shown; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
 export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
 export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }
 /** A line of a draft, as the team reads it. */

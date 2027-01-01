@@ -36,6 +36,7 @@ import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
 import { agreed, another, brief, disputed, written, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
+import { noteRead } from "./performance.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -1103,7 +1104,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
     if ("unpay" in outcome && outcome.unpay && !await cancelPaying(tx, outcome.unpay, now)) { await set({}); return "silent" }
     // This already goes on from what came back from the store. After an answer to something else, the next question still comes.
     if (outcome.do !== "answer" && outcome.do !== "silent") await wentOn(tx, chat.id)
-    switch (outcome.do) {
+    const write = async () => { switch (outcome.do) {
       case "silent": await set({}); return "silent"
       case "confirm": {
         const result = await confirm(tx, config, chat, outcome.quoteId, now)
@@ -1157,7 +1158,10 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
         await say(tx, config, chat, { kind: "agent", key, body: (lead ? lead + "\n\n" : noted ? words.noted(cart.lines.map(l => brief(l, products))) + "\n\n" : "") + step.body, choices: step.choices }, now)
         return "answered"
       }
-    }
+    } }
+    const result = await write()
+    await noteRead(tx, chat, messages.map(m => m.id))
+    return result
   }, { timeout: 20_000, maxWait: 15_000 })
 }
 

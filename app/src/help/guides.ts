@@ -165,16 +165,16 @@ const list = [
   { id: "whatsapp-performance", title: "Ver o desempenho do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "relatório números erros custo ia tempo resposta correção revisar", steps: [
     "Em **WhatsApp**, toque em **Desempenho** e escolha o período.",
     "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho, e **Por que passou à equipe** os motivos. **Como cada número é contado** explica cada um.",
-    "Em **Correções da equipe**, compare **Atendente anotou** com **Equipe deixou**. Na dúvida, toque em **Abrir conversa**.",
-    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro, e pede o tipo.",
-    "Se foi erro, você pode reescrever o pedido em **Exemplo para os testes (opcional)**, sem nome, telefone ou endereço.",
+    "Em **Correções da equipe**, leia **Mensagem que levou a isso** e **O que mudou**. **Cliente escreveu antes** aparece quando não dá para saber qual mensagem foi. Na dúvida, toque em **Abrir conversa**.",
+    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro, e entra em **O que melhorar primeiro**, do mais frequente ao menos.",
+    "Se foi erro, toque em **Usar a mensagem do cliente** ou reescreva o pedido em **Exemplo para os testes (opcional)**. Tire nome, telefone e endereço.",
     "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
   { id: "whatsapp-mistake", title: "Apontar um erro do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "pergunta à toa chamou equipe endereço errado reclamar robô falha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Mais opções**.",
     "Toque em **Apontar erro do atendente** e escolha o tipo.",
     "Se quiser, escreva o que o cliente disse, sem nome, telefone ou endereço.",
-    "Toque em **Anotar erro**. Ele entra em **Desempenho → Erros por tipo**.",
+    "Toque em **Anotar erro**. Ele entra em **Desempenho → O que melhorar primeiro**.",
   ], wrong: "Se você corrigiu o pedido, não precisa apontar: a correção já aparece em Desempenho para revisar." },
   { id: "whatsapp-texts", title: "Mudar o que o atendente do WhatsApp escreve", at: ["messaging"], any: ["messaging.automate"], words: "mensagem texto frase saudação nome robô editar personalizar aviso", steps: [
     "Em **WhatsApp**, toque em **Mensagens** e escolha o momento da conversa.",

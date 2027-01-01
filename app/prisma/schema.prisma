@@ -3103,6 +3103,8 @@ model WaMessage {
   at        DateTime  @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   handledAt DateTime? @db.Timestamptz(3)
+  /// Items, type and method the agent had written after reading it, and what that reading changed. Only when it changed something.
+  draft     Json?
 
   @@index([chatId, id])
   @@index([handledAt, chatId])
@@ -3250,6 +3252,8 @@ model WaCorrection {
   reviewedBy String    @default("")
   /// Written by the manager without anybody's data, for the tests.
   example    String    @default("")
+  /// Ids of the messages that made the agent write it. Their words stay in the conversation and go with it.
+  causes     Int[]     @default([])
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([chatId])

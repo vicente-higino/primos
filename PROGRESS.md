@@ -3,6 +3,18 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp · where each mistake came from
+
+2027-01-01, owner request, unreleased. **Desempenho → Correções da equipe** shows the customer's message behind each correction, the agent's answer and only what changed. **O que melhorar primeiro** ranks the confirmed mistakes by type and item, in place of **Erros por tipo**. One migration, which only adds columns.
+
+Also fixed: options counted by unit, such as the meats of a burger, were missing from both sides, so two different orders looked equal. Sending an order as it was could count as a correction, because the editor writes the usual options out.
+
+My defaults, not the owner's: the order is by how often, never by a weight. Corrections made before this update only show what the customer wrote in the three hours before.
+
+The suites of `npm test -- changed` passed, except one live test on desktop and phone whose fixture had the old format. It passed after being updated. Checked with fictional data, by desktop mouse and emulated phone touch. Not tried on real conversations.
+
+Next: after the update, review a few real corrections and check that the message shown is the right one.
+
 ## Release 0.9.45
 
 Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.44: the printers of Caixa, Entrega and Cozinha. One migration, which only adds columns. Existing printers keep their rules until someone changes them.

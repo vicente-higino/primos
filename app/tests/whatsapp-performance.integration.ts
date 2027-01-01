@@ -6,6 +6,9 @@ import { correct } from "../server/messaging/live/correct.ts"
 import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
 import { closeDays, examples, performance, personal } from "../server/messaging/live/performance.ts"
 import { conversation } from "../server/messaging/live/view.ts"
+import { differences } from "../src/whatsapp/corrections.ts"
+import { currentMenu, resolveIngredients } from "../server/menu.ts"
+import { initialChoices } from "../src/recipes.ts"
 import { kindOf, middle, sumFigures, sumMore, type Performance, type WhatsappOrder } from "../src/whatsapp/model.ts"
 import { audit, enroll, isolated, manager } from "./operations.ts"
 import { ana, codeOf, item, rui, world } from "./whatsapp-live-tools.ts"
@@ -46,8 +49,11 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     await edited(rui, "customer")
     const [row, ...rest] = (await performance(7)).corrections
     assert.equal(rest.length, 0)
-    assert.deepEqual(row.before, { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" })
-    assert.deepEqual(row.after.lines, [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }])
+    assert.deepEqual([row.before.type, row.before.method, row.before.lines.map(l => [l.name, l.quantity])], ["Pickup", "Pix", [["X-tudo", 1]]])
+    assert.deepEqual(differences(row.before, row.after), [{ aspect: "quantity", subject: "X-tudo", was: "1×", now: "2×" }, { aspect: "parts", subject: "X-tudo", was: "", now: "sem cebola crua" }])
+    // Where it came from, read from the conversation and never kept with the correction.
+    assert.deepEqual([row.source?.sure, row.source?.said.map(m => m.text)], [true, ["um x-tudo pra retirar no pix"]]); assert.match(row.source!.reply!, /X-tudo/)
+    assert.doesNotMatch(JSON.stringify(await saved()), /pra retirar/)
     assert.deepEqual(row.changed, ["items", "name"]); assert.equal(row.sent, "customer")
     assert.doesNotMatch(JSON.stringify(await saved()), /Rui|Fict|5511900/, "nothing of the customer is kept with it")
     // Somebody of the team was in the conversation, so the order is not the agent's alone.
@@ -70,6 +76,42 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     const product = (await db.menuRevision.findFirstOrThrow({ orderBy: { version: "desc" } })).items as { id: string; name: string }[]
     await edited(ana, "kitchen", o => { o.lines = [{ id: "l1", productId: product.find(p => p.name === "X-tudo")!.id, name: "X-tudo", quantity: 1, changes: {} }]; o.type = "Pickup"; o.method = "pix" })
     assert.equal((await saved()).length, 1)
+  })
+
+  await t.test("the message that led to each mistake, and the usual options written out are no correction", async () => {
+    await db.waCorrection.updateMany({ data: { createdAt: new Date(Date.now() - 1000) } })
+    const started = new Date(), script = w.state.script, last = async () => (await performance(7)).corrections[0], before = (await saved()).length
+    // As on the restaurant's menu: a meat counted by burger, with one that comes when nobody asks.
+    await db.$transaction(async tx => {
+      const { items, version } = await currentMenu(tx), { linkId: _, ...plain } = items.find(i => i.name === "Cachorro quente (20cm)")!.groups[0], meat = (id: string, label: string) => ({ ...plain.options[0], id, label, price: 0, parts: [] })
+      await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, items.map(i => i.name === "X-tudo" ? { ...i, groups: [{ ...plain, label: "Carne", min: 1, max: 4, defaultLabel: "Hambúrguer", extraPrice: 6, options: [meat("meat-1", "Hambúrguer"), meat("meat-2", "Hambúrguer de frango")] }] } : i)) } })
+    })
+    await again(ana)
+    w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))] })
+    await w.say("me ve um x-tudo"); await w.say("retirada"); await w.say("pix")
+    // The editor writes the usual options out, where the agent leaves them unsaid.
+    const { items } = await currentMenu(), product = items.find(p => p.name === "X-tudo")!, usual = initialChoices(product, items)
+    assert.ok(Object.keys(usual).some(k => k.startsWith("#")), "the burger has options counted by unit")
+    await take(ana); await edited(ana, "customer", o => { o.lines[0].changes = { ...usual } })
+    assert.equal((await saved()).length, before)
+    await take(ana); await edited(ana, "customer", o => { o.type = "Pickup"; o.method = "cash" })
+    assert.deepEqual([(await last()).changed, (await last()).source?.said.map(m => m.text)], [["method"], ["pix"]], "not the message of the item")
+    await db.waCorrection.deleteMany({ where: { id: (await last()).id } })
+    const key = Object.keys(usual).find(k => k.startsWith("#"))!, option = product.groups.flatMap(g => g.options).find(o => "#" + o.id !== key && product.groups.some(g => g.options.includes(o) && g.options.some(x => "#" + x.id === key)))!
+    await take(ana); await edited(ana, "customer", o => { o.lines[0].changes = { ["#" + option.id]: usual[key] } })
+    const row = await last(), [change] = differences(row.before, row.after)
+    assert.ok(change.now.includes(option.label), "counted options are named: " + change.now); assert.doesNotMatch(JSON.stringify([row.before, row.after]), /#/)
+    assert.deepEqual([row.source?.sure, row.source?.said.map(m => m.text)], [true, ["me ve um x-tudo"]])
+    // One from before this was recorded only has what came before it.
+    await db.waCorrection.update({ where: { id: row.id }, data: { causes: [] } })
+    const old = (await last()).source!; assert.equal(old.sure, false); assert.ok(old.said.some(m => m.text === "me ve um x-tudo"))
+    await db.waCorrection.deleteMany({ where: { id: row.id } })
+    await command({ action: "take", chatId: (await w.chat()).id, version: (await w.chat()).version }, { actor: audit.actor, assign: true }, w.config)
+    await command({ action: "discardDraft", chatId: (await w.chat()).id, version: (await w.chat()).version }, { actor: audit.actor, assign: true }, w.config)
+    await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
+    // The figures after this count its questions otherwise.
+    await db.waOutbound.deleteMany({ where: { chatId: (await w.chat()).id, createdAt: { gte: started } } })
+    w.state.script = script
   })
 
   await t.test("only whoever controls the agent sees and reviews, and an example names nobody", async () => {
@@ -140,7 +182,7 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     assert.equal(await db.waMessage.count(), 0)
     assert.deepEqual(await totals(), before)
     const { corrections, days } = await performance(7)
-    assert.equal(corrections[0].chatId, null); assert.equal(days.at(-1)!.chats, 0)
+    assert.equal(corrections[0].chatId, null); assert.equal(corrections[0].source, null, "its words went with the conversation"); assert.equal(days.at(-1)!.chats, 0)
     // A year later it teaches nothing.
     await closeDays(Date.now() + 370 * day)
     assert.equal(await db.waCorrection.count(), 0)

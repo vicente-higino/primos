@@ -7,7 +7,8 @@ import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup } from "../ui"
 import { useReport } from "../useReport"
-import { changedText, lineText, middle, mistakeKinds, orderKinds, replyLimits, sumFigures, sumMore, teamLimits, verdicts, type MistakeKind, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "./model"
+import { differences, ranking, shownText, type Improvement, type Shown } from "./corrections"
+import { changedText, middle, mistakeKinds, orderKinds, replyLimits, sumFigures, sumMore, teamLimits, verdicts, type MistakeKind, type Correction, type DayFigures, type Performance, type Verdict } from "./model"
 
 const periods = [["7", "7 dias"], ["30", "30 dias"], ["90", "90 dias"]] as const
 const count = new Intl.NumberFormat("pt-BR"), share = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 })
@@ -42,16 +43,40 @@ const rules: [string, string][] = [
   ["Consultas à OpenAI", "Chamadas feitas, divididas pelas conversas do período. O custo é o uso cobrado, estimado pela tabela de preços."],
 ]
 
-function Order({ title, order }: { title: string; order: Snapshot }) {
+function Order({ title, order }: { title: string; order: Shown }) {
   return <div className="min-w-0"><b>{title}</b>
-    <ul className="m-0 list-none p-0">{order.lines.map((line, i) => <li key={i}>{lineText(line)}</li>)}</ul>
+    <ul className="m-0 list-none p-0">{order.lines.map((line, i) => <li key={i}>{shownText(line)}</li>)}</ul>
     <small>{[order.type && (order.type === "Delivery" ? "Entrega" : "Retirada"), order.method].filter(Boolean).join(" · ")}</small>
+  </div>
+}
+
+/** What the customer wrote, and what the agent answered. */
+function Source({ row }: { row: Correction }) {
+  const { source } = row
+  if (!source) return <p className="m-0 text-muted">{row.chatId === null ? "A conversa já foi apagada." : "Mensagem de origem não encontrada."}</p>
+  return <div className="grid gap-1 rounded-lg border border-solid border-rule p-3">
+    <b>{source.sure ? "Mensagem que levou a isso" : "Cliente escreveu antes"}</b>
+    {source.said.map((m, i) => <blockquote key={i} className="m-0 whitespace-pre-line">“{m.text}” <small>{stamp.format(new Date(m.at))}</small></blockquote>)}
+    {source.reply && <p className="m-0 whitespace-pre-line text-sm text-muted"><b>Atendente respondeu:</b> {source.reply}</p>}
+  </div>
+}
+
+function Changes({ row }: { row: Correction }) {
+  const found = row.sent === "marked" ? [] : differences(row.before, row.after), rest = row.changed.filter(c => ["address", "name", "notes"].includes(c)).map(c => changedText[c])
+  if (row.sent === "marked") return null
+  return <div><b>O que mudou</b>
+    <ul className="m-0 list-none p-0">
+      {found.map((d, i) => <li key={i}>{d.subject}: {d.was && <del className="text-danger">{d.was}</del>}{d.was && d.now && " → "}{d.now && <ins className="font-semibold no-underline">{d.now}</ins>}{!d.was && " (faltou)"}{!d.now && " (sobrou)"}</li>)}
+      {rest.length > 0 && <li>Também: {rest.join(", ")}</li>}
+      {!found.length && !rest.length && <li>Nada. As opções de costume só foram escritas por extenso.</li>}
+    </ul>
   </div>
 }
 
 function Review({ row, open, done }: { row: Correction; open: (chatId: number) => void; done: () => void }) {
   const { online } = useLive(), [verdict, setVerdict] = useState<Verdict | "">(row.verdict ?? ""), [kind, setKind] = useState<MistakeKind>(row.kind), [example, setExample] = useState(row.example), [busy, setBusy] = useState(false), [error, setError] = useState("")
   const saved = verdict === (row.verdict ?? "") && (verdict !== "agent" || (example.trim() === row.example && kind === row.kind))
+  const asks = verdict === "agent" && row.sent !== "marked" && orderKinds.includes(kind)
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!verdict || busy) return
@@ -64,19 +89,32 @@ function Review({ row, open, done }: { row: Correction; open: (chatId: number) =
   }
   return <li className="grid gap-3 border-0 border-t border-solid border-rule py-4 first:border-t-0 first:pt-0 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-x-3">
-      <span className="mr-auto"><b>{stamp.format(new Date(row.at))} · {row.actor}</b><br /><small>{row.sent === "marked" ? "Apontado na conversa" : "Mudou: " + row.changed.map(c => changedText[c] ?? c).join(", ")}{row.verdict === "agent" && " · " + mistakeKinds[row.kind]}</small></span>
+      <span className="mr-auto"><b>{stamp.format(new Date(row.at))} · {row.actor}</b><br /><small>{[row.sent === "marked" && "Apontado na conversa", row.sent === "kitchen" && "Registrado pela equipe", row.verdict === "agent" && mistakeKinds[row.kind]].filter(Boolean).join(" · ")}</small></span>
       {row.chatId !== null && <Button onClick={() => open(row.chatId!)}>Abrir conversa</Button>}
     </div>
+    <Source row={row} />
+    <Changes row={row} />
     {row.sent === "marked" ? row.before.lines.length > 0 && <Order title="Pedido naquele momento" order={row.before} />
       : <div className="grid gap-3 min-[600px]:grid-cols-2"><Order title="Atendente anotou" order={row.before} /><Order title="Equipe deixou" order={row.after} /></div>}
     <form onSubmit={save} className="grid gap-3">
       <ChoiceGroup label="O que houve" options={Object.entries(verdicts) as [Verdict, string][]} value={verdict} change={setVerdict} />
       {verdict === "agent" && <ChoiceGroup label="Tipo de erro" options={Object.entries(mistakeKinds) as [MistakeKind, string][]} value={kind} change={setKind} />}
-      {verdict === "agent" && row.sent !== "marked" && orderKinds.includes(kind) && <Field label="Exemplo para os testes (opcional)" hint="Reescreva o pedido do cliente sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />}
+      {asks && <Field label="Exemplo para os testes (opcional)" hint="Reescreva o pedido do cliente sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />}
+      {asks && row.source && !example && <Button variant="outlined" className="justify-self-start" onClick={() => setExample(row.source!.said.map(m => m.text).join(" ").replace(/\s+/g, " ").slice(0, 400))}>Usar a mensagem do cliente</Button>}
       {error && <p role="alert" className="m-0 text-danger!">{error}</p>}
       {verdict && !saved && <Button type="submit" variant="contained" color="primary" className="justify-self-start" disabled={busy || !online}>{busy ? "Salvando…" : "Salvar revisão"}</Button>}
     </form>
   </li>
+}
+
+/** What to improve first, by how often a manager said it was the agent's mistake. */
+function Ranking({ list, total, open }: { list: Improvement[]; total: number; open: (chatId: number) => void }) {
+  return <Panel title="O que melhorar primeiro"><ol className="m-0 list-none p-0">{list.map(({ kind, subject, rows }, i) => <li key={kind + subject} className="border-0 border-t border-solid border-rule first:border-t-0 [overflow-wrap:anywhere]">
+    <details><summary className={summaryClass}><span><b>{i + 1}. {mistakeKinds[kind]}{subject && " · " + subject}</b><br /><small>{rows.length === 1 ? "1 erro" : rows.length + " erros"} de {total} · último em {stamp.format(new Date(rows.reduce((at, r) => r.at > at ? r.at : at, "")))}</small></span></summary>
+      <ul className="m-0 grid list-none gap-3 p-0 pb-3">{rows.slice(0, 5).map(row => <li key={row.id} className="grid gap-2"><Source row={row} /><Changes row={row} />
+        {row.chatId !== null && <Button variant="outlined" className="justify-self-start" onClick={() => open(row.chatId!)}>Abrir conversa de {stamp.format(new Date(row.at))}</Button>}</li>)}
+        {rows.length > 5 && <li><small>Mais {rows.length - 5} em Correções da equipe.</small></li>}</ul>
+    </details></li>)}</ol></Panel>
 }
 
 function Corrections({ data, open, done }: { data: Performance; open: (chatId: number) => void; done: () => void }) {
@@ -100,7 +138,7 @@ export default function WhatsappPerformance({ open }: { open: (chatId: number) =
     <Loaded what="desempenho" data={data} failed={failed} problem={problem}>{found => {
       const sum = sumFigures(found.days), answers = sum.replies.reduce((a, b) => a + b, 0), fast = sum.replies.slice(0, quick).reduce((a, b) => a + b, 0), mistakes = found.corrections.filter(c => c.verdict === "agent"), more = sumMore(found.days), half = middle(sum.replies), took = more?.teamWaits.reduce((a, b) => a + b, 0) ?? 0, late = teamLimits.indexOf(5) + 1
       const counted = found.days.find(d => d.more)?.day, partial = more && found.days.some(d => !d.more && d.chats) ? "Desde " + dayText(counted!) : undefined
-      const kinds = [...mistakes.reduce((all, c) => all.set(c.kind, (all.get(c.kind) ?? 0) + 1), new Map<MistakeKind, number>())].sort(([, a], [, b]) => b - a)
+      const improve = ranking(found.corrections)
       const waiting = found.corrections.filter(c => !c.verdict).length
       const reasons = Object.entries(sum.handoffs).sort(([, a], [, b]) => b - a), used = found.days.filter(d => d.chats || d.orders || d.calls || handed(d))
       return <>
@@ -127,7 +165,7 @@ export default function WhatsappPerformance({ open }: { open: (chatId: number) =
           <Figure label="Custo por pedido" value={sum.orders ? usd(sum.microUsd / sum.orders, 4) : "—"} />
           <Figure label="Consultas à OpenAI" value={sum.chats ? decimal.format(sum.calls / sum.chats) + " por conversa" : "—"} detail={sum.calls ? `${count.format(sum.calls)} no período` : undefined} />
         </Group>
-        {kinds.length > 0 && <Panel title="Erros por tipo">{kinds.map(([kind, n]) => <Line key={kind} label={mistakeKinds[kind]} value={count.format(n)} />)}</Panel>}
+        {improve.length > 0 && <Ranking list={improve} total={mistakes.length} open={open} />}
         <Corrections data={found} open={open} done={() => setRefresh(n => n + 1)} />
         <Panel title="Por que passou à equipe">{reasons.length ? reasons.map(([reason, n]) => <Line key={reason} label={reason} value={count.format(n)} />) : <Empty>Nenhuma conversa passou à equipe neste período.</Empty>}</Panel>
         <Panel title="Por dia">{used.length ? <details><summary className={summaryClass}>{used.length === 1 ? "1 dia com movimento" : used.length + " dias com movimento"}</summary>
