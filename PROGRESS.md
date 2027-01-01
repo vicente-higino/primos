@@ -9,6 +9,8 @@ Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9
 
 The speed test of Novo pedido now runs by itself at the end of a run, like the other tests that read the clock.
 
+The full set was skipped (owner decision). It was stopped on `8b4b3de` with 20 of 168 parts done, all passed. Before that, the 147 of 215 suites that the printers could affect had passed.
+
 Next: update the restaurant's computer, then set up the three printers and try one order of each type on paper. What 0.9.44 left open still applies.
 
 ## Impressoras · caixa, entrega e cozinha
