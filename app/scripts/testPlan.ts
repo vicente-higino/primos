@@ -85,7 +85,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/tests\/[\w-]+\.test\.ts$/, suites: /^unit$/ },
   { files: /^app\/tests\/browser\//, suites: /^fixtures$/ },
   { files: /^app\/tests\/busy-kitchen\.ts$/, suites: /^(unit|fixtures)$/ },
-  { files: /^app\/(installer\/|scripts\/(package|pack|release|release-key)\.ts$|server\/(launcher|service|trial|updateFiles|updates)\.ts$|tests\/(updates-prepare\.ts|updates\.ps1|installer\.ps1|update-recovery\.cs|package-ports\.ts)$)/,
+  { files: /^app\/(installer\/|scripts\/(package|pack|release|release-key)\.ts$|server\/(launcher|service|trial|updateFiles|updates|releaseFile)\.ts$|tests\/(updates-prepare\.ts|updates\.ps1|installer\.ps1|update-recovery\.cs|package-ports\.ts)$)/,
     suites: /^(package|package-recovery|update-recovery|health|live:(data|health|loading))$/ },
   { files: /^app\/(src\/(updates\.ts|UpdatePanel\.tsx))$/, suites: /^(fixtures|update-recovery|live:(data|health|loading))$/ },
   // The online store's own pages. Its server side takes part in orders, so it is not here.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -10,7 +11,8 @@ import { brotliCompressSync, constants } from "node:zlib"
 import { explainUpdate, newer, updateCauses } from "../src/updates.ts"
 import { onTrial } from "../server/trial.ts"
 import { downloadFile, downloadPieces, missingPieces, Offline, piecesSize, readList, writeList, type PackedFile } from "../server/updateFiles.ts"
-import { latestResult, openRelease } from "../server/updates.ts"
+import { openRelease } from "../server/releaseFile.ts"
+import { latestResult } from "../server/updates.ts"
 
 test("versions compare by number", () => {
   assert.ok(newer("0.10.0", "0.9.9"))
@@ -44,6 +46,22 @@ test("only a release signed with the right key is accepted", () => {
   assert.throws(() => openRelease(manifest, "", publicKey), /assinatura/)
   const path = Buffer.from(JSON.stringify({ ...release, file: "..\\evil.exe" }))
   assert.throws(() => openRelease(path, signed(path), publicKey))
+})
+
+test("a version is signed on a computer without a database", t => {
+  const folder = mkdtempSync(join(tmpdir(), "primos-sign-"))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const { n, e } = publicKey.export({ format: "jwk" }), base64 = (part = "") => Buffer.from(part, "base64url").toString("base64")
+  const setup = join(folder, "Primos-Setup-1.2.3.exe"), key = join(folder, "key.xml"), notes = join(folder, "notes.txt")
+  writeFileSync(setup, "setup")
+  writeFileSync(notes, "Novidades\n")
+  writeFileSync(key, `<RSAKeyValue><Modulus>${base64(n)}</Modulus><Exponent>${base64(e)}</Exponent></RSAKeyValue>`)
+  // Empty and not missing, or app/.env of this computer would fill it in and hide what the build server lacks.
+  execFileSync(process.execPath, [join(import.meta.dirname, "..", "scripts", "release.ts"), setup, notes],
+    { env: { ...process.env, DATABASE_URL: "", PRIMOS_RELEASE_KEY: key, RELEASE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }) as string }, stdio: "pipe", windowsHide: true })
+  const release = openRelease(readFileSync(join(folder, "latest.json")), readFileSync(join(folder, "latest.sig"), "utf8"), publicKey)
+  assert.deepEqual([release.version, release.notes, release.size], ["1.2.3", "Novidades", 5])
 })
 
 /** GitHub's part, with a connection that may drop. */

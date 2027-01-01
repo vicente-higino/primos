@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto"
+import { createHash } from "node:crypto"
 import { createReadStream, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises"
 import { join } from "node:path"
@@ -11,6 +11,7 @@ import { newer, updateCauses, type InstallStep, type UpdateActivity, type Update
 import { BackupError } from "./backups.ts"
 import { db } from "./db.ts"
 import { appDirectory, dataDirectory, programsDirectory, version } from "./paths.ts"
+import { openRelease, readReleaseKey, UpdateError, type Release } from "./releaseFile.ts"
 import { exclusive } from "./restore.ts"
 import { downloadFile, downloadPieces, listName, missingPieces, Offline, piecesSize, readList, type Piece } from "./updateFiles.ts"
 
@@ -27,9 +28,7 @@ import { downloadFile, downloadPieces, listName, missingPieces, Offline, piecesS
 const source = process.env.PRIMOS_UPDATE_URL ?? "https://github.com/vicente-higino/primos/releases/latest/download/"
 const service = process.env.PRIMOS_SERVICE ?? ""
 const folder = join(dataDirectory, "updates")
-const sizeLimit = 1_000_000_000
 
-export class UpdateError extends Error {}
 /** An update that ended here, before the helper changed anything. */
 class Failure extends Error {
   readonly cause: UpdateCause
@@ -41,12 +40,6 @@ function causeOf(error: unknown): UpdateCause {
   return error instanceof Offline ? "internet" : code === "ENOSPC" ? "space" : ["EBUSY", "EPERM", "EACCES"].includes(code) ? "locked" : /^status \d/.test((error as Error)?.message) ? "published" : "other"
 }
 
-const releaseShape = z.object({
-  version: z.string().regex(/^\d+\.\d+\.\d+$/), file: z.string().regex(/^\w+-Setup-[\d.]+\.exe$/),
-  size: z.number().int().positive().max(sizeLimit), sha256: z.string().regex(/^[0-9a-f]{64}$/), notes: z.string().max(5000),
-  changes: z.object({ index: z.string().regex(/^\w+-Files-[\d.]+\.idx$/), pack: z.string().regex(/^\w+-Files-[\d.]+\.bin$/), indexSha256: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
-})
-export type Release = z.infer<typeof releaseShape>
 /** Versions up to 0.9.41 wrote only the first four. */
 const resultShape = z.object({ from: z.string(), to: z.string(), at: z.string(), problem: z.string(),
   outcome: z.enum(["updated", "returned", "failed", "closed"]).optional(), cause: z.enum(["", ...updateCauses]).catch("other").optional(), kept: z.boolean().default(false) })
@@ -56,19 +49,6 @@ const resultShape = z.object({ from: z.string(), to: z.string(), at: z.string(),
 const attemptShape = z.object({ at: z.string(), to: z.string(), from: z.string(), state: z.enum(["downloading", "waiting", "installing", "ended"]),
   cause: z.enum(["", ...updateCauses]).catch("other"), problem: z.string(), /** A version that already returned here. */ returned: z.string() })
 type Attempt = z.infer<typeof attemptShape>
-
-/** The public half of the release key. The package keeps it beside the app; without it there are no updates. */
-export function readReleaseKey(file: string): KeyObject | null {
-  if (!existsSync(file)) return null
-  const xml = readFileSync(file, "utf8")
-  const part = (name: string) => Buffer.from(new RegExp(`<${name}>([^<]+)</${name}>`).exec(xml)?.[1] ?? "", "base64").toString("base64url")
-  return createPublicKey({ key: { kty: "RSA", n: part("Modulus"), e: part("Exponent") }, format: "jwk" })
-}
-
-export function openRelease(manifest: Buffer, signature: string, key: KeyObject): Release {
-  if (!verify("sha256", manifest, key, Buffer.from(signature.trim(), "base64"))) throw new UpdateError("A versão publicada não tem uma assinatura válida.")
-  return releaseShape.parse(JSON.parse(manifest.toString("utf8")))
-}
 
 const key = readReleaseKey(join(appDirectory, "..", "release-key.xml"))
 type Changes = { list: Buffer; pieces: Piece[]; size: number }

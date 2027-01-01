@@ -6,7 +6,7 @@ import { createHash, sign } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { brotliDecompressSync } from "node:zlib"
-import { openRelease, readReleaseKey } from "../server/updates.ts"
+import { openRelease, readReleaseKey } from "../server/releaseFile.ts"
 import { appDirectory, dataDirectory } from "../server/paths.ts"
 
 const [setup, notes] = process.argv.slice(2)
