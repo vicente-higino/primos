@@ -1249,6 +1249,10 @@ model Printer {
   cut Boolean @default(true)
   stations String[]
   triggers String[]
+  /// Orders whose slips to prepare, pack or check come out here. Receipts, departures and closings ignore it.
+  orderTypes String[] @default(["Dine in", "Pickup", "Delivery"])
+  /// One kitchen slip for all its stations instead of one for each.
+  joined Boolean @default(false)
   backupId Int?
   simulation String @default("normal")
   jobs PrintJob[]
@@ -1271,6 +1275,10 @@ model PrintJob {
   orderId String?
   kind String
   station String?
+  /// Every station a joined slip answers for, without `station`. Empty for the others.
+  stations String[] @default([])
+  /// Revision of the order it was written from. Null for slips that no revision replaces.
+  revision Int?
   label String
   content String
   /// Address printed as a QR code at the end. Null for none.

@@ -1,7 +1,8 @@
 import { z } from "zod"
 import { db } from "../db.ts"
 import { installedPrinters } from "../printing/discovery.ts"
-import { agentTarget, equipmentWarnings, privateIPv4, simulations, triggers } from "../../src/printing.ts"
+import { agentTarget, equipmentWarnings, orderTypes, privateIPv4, roleLabels, roleRules, roles, routeWarnings, simulations, triggers } from "../../src/printing.ts"
+import type { PrinterConfig } from "../../src/printing.ts"
 import { paperReadings, sendTcp, slipText, validTarget } from "../printing/adapters.ts"
 import { big, formatSlip, pair, rule, strong } from "../printing/layout.ts"
 import { pendingStates } from "../printing/worker.ts"
@@ -18,10 +19,13 @@ const settings = z.strictObject({
   backupId: key.nullable(), simulation: z.enum(simulations),
   target: z.string().max(175).refine(validTarget),
   stations: z.array(station).max(24), triggers: z.array(z.enum(triggers)).max(triggers.length),
+  orderTypes: z.array(z.enum(orderTypes)).min(1).max(orderTypes.length), joined: z.boolean(),
 })
+const chosen = z.strictObject({ id: key, version })
 const job = { id: key, updatedAt: z.iso.datetime(), requestId: z.uuid(), reason: z.string().trim().min(1).max(120) }
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("save"), id: key.nullable(), version, settings }),
+  z.strictObject({ action: z.literal("arrange"), counter: chosen, delivery: chosen, kitchen: chosen }),
   z.strictObject({ action: z.literal("test"), id: key, requestId: z.uuid(), version }),
   z.strictObject({ action: z.literal("dismiss"), ...job }),
   z.strictObject({ action: z.literal("retry"), ...job }),
@@ -33,7 +37,7 @@ const problems = ["retry", "failed", "uncertain"]
 // Slips held by a paused printer count too: nothing else would tell that they are waiting.
 const needsAttention = { OR: [{ status: { in: problems } }, { status: { in: ["pending"] }, printer: { enabled: false } }] }
 const conflict = () => new InputError("A fila ou a configuração mudou. Atualize e confira.", 409)
-const actions = { test: "Teste de impressão", save: "Configuração de impressora", dismiss: "Impressão encerrada",
+const actions = { test: "Teste de impressão", save: "Configuração de impressora", arrange: "Configuração de impressora", dismiss: "Impressão encerrada",
   retry: "Nova tentativa de impressão", redirect: "Impressão redirecionada", reprint: "Segunda via" }
 
 async function queues() {
@@ -59,12 +63,13 @@ export function registerPrinters(app: Api) {
   })
   app.get("/api/printers/alerts", async c => {
     operator(c, "printers.manage", true)
-    const [problems, printers, agents] = await Promise.all([
+    const [problems, printers, agents, stations] = await Promise.all([
       db.printJob.count({ where: needsAttention }),
-      db.printer.findMany({ where: { enabled: true }, select: { id: true, name: true, target: true, enabled: true } }),
+      db.printer.findMany({ where: { enabled: true }, select: { id: true, name: true, target: true, enabled: true, triggers: true, orderTypes: true, stations: true } }),
       printAgents(),
+      stationList(),
     ])
-    return c.json({ problems, issues: equipmentWarnings(printers, agents, paperReadings(printers)) })
+    return c.json({ problems, issues: [...equipmentWarnings(printers, agents, paperReadings(printers)), ...routeWarnings(printers as PrinterConfig[], stations)] })
   })
   app.get("/api/printers", async c => {
     operator(c, "printers.manage", true)
@@ -135,8 +140,19 @@ export function registerPrinters(app: Api) {
         const printerId = id ?? (await tx.printer.create({ data })).id
         await audit("Impressora " + printerId, [data.name, data.enabled ? "ativa" : "pausada", data.target,
           data.width + " mm", "Vias " + data.copies, "Reserva " + (data.backupId ?? "nenhuma"),
-          list.filter(s => data.stations.includes(s.id)).map(s => s.name).join(", "), data.triggers.join(", ")].filter(Boolean).join(" · "))
+          list.filter(s => data.stations.includes(s.id)).map(s => s.name).join(", "), data.triggers.join(", "), data.orderTypes.join(", "), data.joined ? "Uma comanda por pedido" : ""].filter(Boolean).join(" · "))
         return { id: printerId }
+      }
+      if (body.action === "arrange") {
+        const list = await stationList(tx), printers = await tx.printer.findMany()
+        if (new Set(roles.map(role => body[role].id)).size !== roles.length) throw new InputError("Escolha uma impressora diferente para cada lugar.")
+        for (const role of roles) {
+          const { id, version } = body[role], printer = printers.find(p => p.id === id)
+          if (!printer?.enabled || printer.version !== version) throw conflict()
+          await tx.printer.update({ where: { id }, data: { ...roleRules(role, list), version: { increment: 1 } } })
+          await audit("Impressora " + id, printer.name + " · Configuração pronta · " + roleLabels[role])
+        }
+        return { ok: true }
       }
       const event = "manual:" + body.requestId
       const printerId = "printerId" in body ? body.printerId : body.id
@@ -171,7 +187,7 @@ export function registerPrinters(app: Api) {
         const prefix = copy && !row.content.startsWith("2ª VIA") ? "2ª VIA\n" : ""
         await tx.printJob.create({ data: { event, printerId: printer.id, target: printer.target,
           content: prefix + row.content, label: (prefix ? "2ª via · " : "") + row.label,
-          kind: row.kind, qr: row.qr, station: row.station, orderId: row.orderId } })
+          kind: row.kind, qr: row.qr, station: row.station, stations: row.stations, revision: row.revision, orderId: row.orderId } })
       }
       await audit(target, body.reason + ("printerId" in body ? " · Impressora " + body.printerId : ""))
       return { ok: true }

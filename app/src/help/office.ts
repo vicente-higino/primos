@@ -461,10 +461,10 @@ export const officeGuides = [
     "Para tirar uma, passe antes os produtos e as telas para outra. Depois toque em **Arquivar**.",
   ], wrong: "Se **Arquivar** não estiver disponível, toque em **Ver usos** para saber o que ainda depende dela." },
   { id: "paper-kitchen", title: "Trabalhar sem telas na cozinha", at: ["manager/Estações"], words: "kds comanda papel impressora tablet pronto preparo", steps: [
-    "Em **Impressoras**, confira se cada estação sai em uma impressora com **Comanda** marcada.",
+    "Em **Impressoras**, confira se cada estação sai em uma impressora com **Comanda** marcada. Para Embalagem, **Pedido** também serve.",
     "Em **Estações**, em **Como a cozinha recebe os pedidos**, toque em **Só comandas**.",
     "Se aparecer que falta impressora de papel para uma estação, resolva antes de abrir.",
-    "Faça um pedido de teste e confira as comandas e a conferência no papel.",
+    "Faça um pedido de teste e confira no papel as comandas e a conferência ou o pedido.",
     "Para voltar a marcar o preparo em cada estação, toque em **Telas**.",
   ], wrong: "Sem telas, o relatório Tempos não mede as estações e os prazos não aumentam com a cozinha cheia." },
   { id: "integrations", title: "Conectar um serviço externo", at: ["manager/Integrações", "manager/integrations/store", "manager/integrations/mercado-pago", "manager/integrations/email", "manager/integrations/store-map", "manager/integrations/google"], words: "chave api google cloudflare mercado pago resend token", steps: [

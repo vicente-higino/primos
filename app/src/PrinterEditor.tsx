@@ -3,12 +3,13 @@ import Button from "@mui/material/Button"
 import { ChoiceGroup, CloseButton, Field, FilterButton, FilterGroup, Modal } from "./ui"
 import { useStations } from "./useStations"
 import PrinterDestination from "./PrinterDestination"
-import { networkIP, privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
+import { networkIP, orderTypes, privateIPv4, printLabels, triggers, type PrintPanel, type PrinterConfig, type PrinterSettings } from "./printing"
 import { Notice } from "./Shell"
+import { typeLabels } from "./ticketLabels"
 
 const initial: PrinterSettings = {
   name: "", target: "virtual", width: 80, copies: 1, large: false, spacing: 0, cut: true, enabled: true,
-  stations: [], triggers: [], backupId: null, simulation: "normal",
+  stations: [], triggers: [], orderTypes: [...orderTypes], joined: false, backupId: null, simulation: "normal",
 }
 
 const simulations = [["normal", "Normal"], ["offline", "Sem rede"], ["paper", "Sem papel"],
@@ -56,6 +57,15 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
         </FilterGroup>
       </div>
       <div>
+        <h3 className="mb-2 font-bold">Tipos de pedido</h3>
+        <FilterGroup label="Tipos de pedido">
+          {orderTypes.map(type => <FilterButton className="min-h-12" key={type} pressed={form.orderTypes.includes(type)}
+            onClick={() => patch({ orderTypes: toggle(form.orderTypes, type) })}>{typeLabels[type]}</FilterButton>)}
+        </FilterGroup>
+        {form.orderTypes.length ? <p className="mt-2 text-sm text-muted">Não muda comprovantes, devoluções, saídas para entrega e fechamentos.</p>
+          : <p role="alert" className="mt-2 text-sm font-semibold text-danger">Escolha pelo menos um tipo de pedido.</p>}
+      </div>
+      <div>
         <h3 className="mb-2 font-bold">Estações atendidas</h3>
         <FilterGroup label="Estações atendidas">
           {stations.map(station => <FilterButton className="min-h-12" key={station} pressed={form.stations.includes(station)}
@@ -63,6 +73,8 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
         </FilterGroup>
         <p className="mt-2 text-sm text-muted">Aplica-se a comandas, acréscimos, correções e cancelamentos. Para a conferência, marque {stationName("Packing")}.</p>
       </div>
+      <ChoiceGroup label="Comandas da cozinha" value={form.joined ? "joined" : "split"} options={[["split", "Uma por estação"], ["joined", "Uma por pedido"]]}
+        change={value => patch({ joined: value === "joined" })} />
       <ChoiceGroup label="Bobina" value={String(form.width)} options={[["58", "58 mm"], ["80", "80 mm"]]}
         change={value => patch({ width: value === "58" ? 58 : 80 })} />
       <ChoiceGroup label="Vias" value={String(form.copies)} options={[["1", "1"], ["2", "2"], ["3", "3"]]}
@@ -80,7 +92,7 @@ export default function PrinterEditor({ data, printer, close, busy, error, submi
     </div>
     <footer className="sticky bottom-0 border-t border-rule bg-white p-4">
       {error && submitted === form && <Notice severity="error">{error}</Notice>}
-      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || ["windows:", "agent:"].includes(form.target) || (form.target.startsWith("tcp:") && !privateIPv4(networkIP(form.target)))}
+      <Button variant="contained" color="success" className="min-h-12 w-full" disabled={busy || !form.name.trim() || !form.orderTypes.length || ["windows:", "agent:"].includes(form.target) || (form.target.startsWith("tcp:") && !privateIPv4(networkIP(form.target)))}
         onClick={save}>{busy ? "Salvando…" : "Salvar impressora"}</Button>
     </footer>
   </Modal>

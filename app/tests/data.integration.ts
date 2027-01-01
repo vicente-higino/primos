@@ -306,6 +306,8 @@ test("copies, restore, exports and customer import", { skip: !isolated }, async 
       await sql('DROP TABLE "StockCountLine", "StockCount"')
       await sql('ALTER TABLE "StockMovement" DROP COLUMN "expiresOn"')
       await sql('DROP INDEX "StockMovement_createdAt_idx"')
+      await sql('ALTER TABLE "Printer" DROP COLUMN "orderTypes", DROP COLUMN joined')
+      await sql('ALTER TABLE "PrintJob" DROP COLUMN stations, DROP COLUMN revision')
       await sql(`DO $$ BEGIN
         ALTER TABLE "StationTaskEvent" DROP CONSTRAINT "StationTaskEvent_orderId_station_fkey";
         ALTER TABLE "Ingredient" ALTER COLUMN "highlightStations" DROP DEFAULT;

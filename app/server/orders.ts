@@ -354,6 +354,8 @@ export type Agreed = {
   readyAt: Date; arrival: Date | null; heldUntil: Date | null; contactPhone?: string
   /** Kept from the kitchen until the Caixa records the Pix. */
   awaitingPix?: boolean
+  /** Paid before it was accepted. The caller records the payment right after, in the same transaction. */
+  paid?: boolean
 }
 
 export function saveOrder(order: NewRestaurantOrder, audit: Audit, kiosk: boolean, access?: Access, guideVersion?: number, terminal: Terminal | null = null) {
@@ -481,7 +483,7 @@ export async function createOrder(tx: Tx, order: NewRestaurantOrder, audit: Audi
   }
   if (order.chatMessageId !== undefined) await queueNotice(tx, saved.id, "confirmed")
   // A scheduled order reaches the kitchen at its time.
-  if (!agreed?.heldUntil) await kitchenTickets(tx, saved)
+  if (!agreed?.heldUntil) await kitchenTickets(tx, agreed?.paid ? { ...saved, paid: true } : saved)
   // Saved for certain: the draft goes in the same transaction.
   if (audit.actor) await tx.orderDraft.deleteMany({ where: { id: saved.id, deviceId: audit.deviceId, login: audit.actor } })
   return saved

@@ -3,12 +3,15 @@ import { usePolling } from "./usePolling"
 import Button from "@mui/material/Button"
 import { request } from "./api"
 import { ChoiceGroup, CloseButton, FilterButton, FilterGroup, Modal, Loading } from "./ui"
-import { equipmentWarnings, paperLabels, paperPrefix, targetName, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
+import { equipmentWarnings, orderTypes, paperLabels, paperPrefix, printLabels, routeWarnings, targetName, triggers, typedTriggers, printStates, type PrinterConfig, type PrintPanel, type QueueEntry } from "./printing"
 import { Notice } from "./Shell"
 import { managementPanel, managementRow } from "./styles"
 import ReasonField from "./ReasonField"
 import PrintAgents from "./PrintAgents"
 import PrinterEditor from "./PrinterEditor"
+import PrinterSetup from "./PrinterSetup"
+import { typeLabels } from "./ticketLabels"
+import { useStations } from "./useStations"
 
 const endpoint = "/api/printers"
 const actionNames = { retry: "Tentar novamente", redirect: "Redirecionar", reprint: "Imprimir 2ª via", dismiss: "Encerrar sem imprimir" }
@@ -82,7 +85,14 @@ function JobDialog({ job, data, busy, error, close, submit }: {
   </Modal>
 }
 
-type Dialog = { type: "config"; printer: PrinterConfig | null } | { type: "job"; job: QueueEntry }
+/** What comes out by itself, and for which orders when not for all of them. */
+function rulesOf(p: PrinterConfig) {
+  const typed = p.triggers.some(t => typedTriggers.includes(t)) && p.orderTypes.length < orderTypes.length
+  return [triggers.filter(t => p.triggers.includes(t)).map(t => printLabels[t]).join(", ") || "Nada automático",
+    ...(typed ? ["Pedidos: " + orderTypes.filter(t => p.orderTypes.includes(t)).map(t => typeLabels[t]).join(", ")] : [])].join(" · ")
+}
+
+type Dialog = { type: "setup" } | { type: "config"; printer: PrinterConfig | null } | { type: "job"; job: QueueEntry }
 export default function PrinterPanel({ online, refresh }: { online: boolean; refresh: number }) {
   const [filter, setFilter] = useState("all")
   const [before, setBefore] = useState<number[]>([])
@@ -94,6 +104,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const { all } = useStations()
   const submitting = useRef(false)
   const queue = useRef<HTMLHeadingElement>(null)
   function show(next?: Dialog) {
@@ -112,7 +123,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
       show()
       setBefore([])
       setFilter("all")
-      setMessage(dialog?.type === "config" ? "Impressora salva." : dialog ? "Operação registrada." : "Teste na fila de impressão.")
+      setMessage(dialog?.type === "setup" ? "Impressoras configuradas." : dialog?.type === "config" ? "Impressora salva." : dialog ? "Operação registrada." : "Teste na fila de impressão.")
       update(n => n + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Confira a fila antes de repetir.")
@@ -124,7 +135,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
   if (!online) return <Notice severity="warning">Reconecte para consultar as impressoras.</Notice>
   if (!data) return failed ? <Notice severity="error">Falha ao carregar. Toque em Atualizar painel.</Notice> : <Loading>Carregando impressoras…</Loading>
   const shared = { data, busy, submit, error, close: () => show() }
-  const issues = equipmentWarnings(data.printers, data.agents, data.paper)
+  const issues = [...equipmentWarnings(data.printers, data.agents, data.paper), ...routeWarnings(data.printers, all)]
   const selected = dialog?.type === "job" ? data.jobs.find(job => job.id === dialog.job.id) ?? dialog.job : undefined
   return <section aria-label="Impressoras e fila" className="grid gap-4">
     {failed && <Notice severity="error">A fila pode estar desatualizada. Confira a conexão.</Notice>}
@@ -139,11 +150,15 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
     <div className={managementPanel}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold">Impressoras</h2>
-        <Button variant="contained" onClick={() => show({ type: "config", printer: null })}>Nova impressora</Button>
+        <div className="flex flex-wrap gap-2 [&>button]:min-h-12">
+          <Button variant="outlined" onClick={() => show({ type: "setup" })}>Configuração pronta</Button>
+          <Button variant="contained" onClick={() => show({ type: "config", printer: null })}>Nova impressora</Button>
+        </div>
       </div>
       {data.printers.map(p => <div key={p.id} className={managementRow}>
         <div className="mr-auto"><b>{p.name}</b> · {p.enabled ? "Ativa" : "Pausada"}
           <small>{targetName(p.target, data.agents)} · {p.width} mm · {p.copies} {p.copies === 1 ? "via" : "vias"}{p.id === 1 ? " · Padrão" : ""}</small>
+          <small>{rulesOf(p)}</small>
           {p.enabled && p.target.startsWith(paperPrefix) && <small>{data.paper?.[p.id]
             ? paperLabels[data.paper[p.id].state] + " · " + new Date(data.paper[p.id].at).toLocaleTimeString("pt-BR")
             : "Aguardando leitura do sensor"}</small>}
@@ -177,6 +192,7 @@ export default function PrinterPanel({ online, refresh }: { online: boolean; ref
         {data.more && <Button onClick={() => setBefore([...before, data.jobs.at(-1)!.id])}>Mais antigas</Button>}
       </div>
     </div>
+    {dialog?.type === "setup" && <PrinterSetup {...shared} create={() => show({ type: "config", printer: null })} />}
     {dialog?.type === "config" && <PrinterEditor {...shared} printer={dialog.printer} />}
     {selected && <JobDialog {...shared} job={selected} key={selected.updatedAt} />}
   </section>

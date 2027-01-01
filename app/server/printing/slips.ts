@@ -32,9 +32,9 @@ export async function settleSlip({ id, action }: SlipCommand, audit: { actor: st
       // A slip that may be on paper already comes out marked as a copy, so nobody prepares it twice.
       if (job.status === "failed") await tx.printJob.update({ where: { id }, data: { status: "pending", attempts: 0, availableAt: new Date(), note: "", target } })
       else {
-        const { kind, station, orderId, printerId, qr, content, label } = job, copy = content.startsWith("2ª VIA")
+        const { kind, station, stations, revision, orderId, printerId, qr, content, label } = job, copy = content.startsWith("2ª VIA")
         await tx.printJob.update({ where: { id }, data: { status: "dismissed", note: "Impressa de novo" } })
-        await tx.printJob.create({ data: { event: "manual:" + randomUUID(), kind, station, orderId, printerId, target, qr,
+        await tx.printJob.create({ data: { event: "manual:" + randomUUID(), kind, station, stations, revision, orderId, printerId, target, qr,
           content: copy ? content : "2ª VIA\n" + content, label: copy ? label : "2ª via · " + label } })
       }
     }

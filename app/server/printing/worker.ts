@@ -7,7 +7,7 @@ import type { PrintJob, Printer } from "../../generated/prisma/client.ts"
 
 const waiting = ["pending", "retry"]
 /** What tells the kitchen what to prepare, pack or stop. */
-export const kitchenKinds = ["kitchen", "addition", "correction", "cancel", "packing"]
+export const kitchenKinds = ["order", "kitchen", "addition", "correction", "cancel", "packing"]
 /** Minutes a slip may wait, such as on a paused printer, before a person decides whether it is still needed. */
 const patience = 30
 const oldest = () => new Date(Date.now() - patience * 60_000)
@@ -43,9 +43,17 @@ export async function holdOldJobs() {
     data: { status: "failed", note: `Mais de ${patience} minutos na fila. Confira se ainda precisa sair.` } })
 }
 
-/** A correction or cancellation made while this slip was on its way. The newer slip already says what to prepare. */
-const replaced = async ({ id, orderId, station, kind }: PrintJob) => !!orderId && !!await db.printJob.findFirst({
-  where: { id: { gt: id }, orderId, station, kind: { in: kind === "packing" ? ["packing", "correction", "cancel"] : ["correction", "cancel"] } }, select: { id: true } })
+/**
+ * A correction or cancellation made while this slip was on its way. The newer slip already says what to prepare. The same
+ * revision on another printer replaces nothing.
+ */
+async function replaced({ id, orderId, station, stations, revision, kind }: PrintJob) {
+  if (!orderId) return false
+  const newer = kind === "packing" ? ["packing", "correction", "cancel"] : ["correction", "cancel"]
+  return !!await db.printJob.findFirst({ select: { id: true }, where: { orderId, ...(revision === null ? { id: { gt: id }, station, kind: { in: newer } }
+    : { revision: { gt: revision }, OR: [{ kind: "cancel" }, kind === "order" ? { kind } : stations.length ? { kind: { in: newer }, stations: { equals: stations } }
+      : { kind: { in: newer }, station }] }) } })
+}
 
 async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) {
   const where = { id: job.id, status: "sending", attempts: job.attempts }
@@ -67,14 +75,14 @@ async function complete(job: PrintJob & { printer: Printer }, outcome: Outcome) 
     return
   }
   await db.$transaction(async tx => {
-    const { printer, event, kind, label, content, qr, station, orderId } = job
+    const { printer, event, kind, label, content, qr, station, stations, revision, orderId } = job
     // A virtual printer has no paper: a slip sent there would look settled and never reach the kitchen.
     const backup = printer.backupId && !event.startsWith("backup:") ?
       await tx.printer.findFirst({ where: { id: printer.backupId, enabled: true, ...(printer.target === "virtual" ? {} : { target: { not: "virtual" } }) } }) : null
     const changed = await tx.printJob.updateMany({ where, data: backup ?
       { status: "redirected", note: outcome.note + " Reserva · " + backup.name } : outcome })
     if (changed.count && backup) await tx.printJob.create({ data: {
-      event: "backup:" + job.id, kind, label, content, qr, station, orderId, printerId: backup.id, target: backup.target,
+      event: "backup:" + job.id, kind, label, content, qr, station, stations, revision, orderId, printerId: backup.id, target: backup.target,
     } })
   })
   ordersChanged()

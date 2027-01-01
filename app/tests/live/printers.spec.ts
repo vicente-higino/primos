@@ -184,3 +184,44 @@ test("connect another computer, choose its printer and remove it", async ({ page
   const saved = await (await page.request.get("/api/printers", { headers })).json()
   expect(saved.agents).toEqual([])
 })
+
+test("arrange the counter, delivery and kitchen printers at once", async ({ page, hasTouch }, info) => {
+  const headers = await signIn(page)
+  const tap = (loc: Locator) => hasTouch ? loc.tap() : loc.click()
+  const button = (name: string | RegExp, scope = page.locator("body")) => scope.getByRole("button", { name, exact: true })
+  const dialog = page.getByRole("dialog"), tag = info.project.name
+  const places = { Caixa: "Caixa " + tag, Entrega: "Entrega " + tag, Cozinha: "Cozinha " + tag }
+  const settings = { target: "virtual", width: 80, copies: 1, large: false, spacing: 0, cut: true, enabled: true, stations: [], triggers: [],
+    orderTypes: ["Dine in", "Pickup", "Delivery"], joined: false, backupId: null, simulation: "normal" }
+  for (const name of Object.values(places))
+    expect((await page.request.post("/api/printers", { headers, data: { action: "save", id: null, version: 0, settings: { ...settings, name } } })).ok()).toBe(true)
+  await openView(page, "Gestão", tap)
+  await openSection(page, "Impressoras", tap)
+  await tap(button("Configuração pronta"))
+  for (const [place, name] of Object.entries(places)) {
+    const choice = dialog.getByRole("group", { name: place, exact: true }).getByRole("button", { name })
+    if (await choice.count()) await tap(choice)
+    else await dialog.getByLabel(place, { exact: true }).selectOption({ label: name + " · Virtual" })
+  }
+  await page.screenshot({ path: info.outputPath("setup.png") })
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await tap(button("Aplicar configuração", dialog))
+  await expect(page.getByText("Impressoras configuradas.")).toBeVisible()
+  await expect(page.getByText("Pedido · Pedidos: Entrega", { exact: true }).first()).toBeVisible()
+  await tap(button("Configurar " + places.Entrega))
+  await expect(button("Entrega", dialog)).toHaveAttribute("aria-pressed", "true")
+  await expect(button("Levar", dialog)).toHaveAttribute("aria-pressed", "false")
+  await tap(button("Entrega", dialog))
+  await expect(dialog.getByText("Escolha pelo menos um tipo de pedido.")).toBeVisible()
+  await expect(button("Salvar impressora", dialog)).toBeDisabled()
+  await page.screenshot({ path: info.outputPath("types.png") })
+  await tap(button("Entrega", dialog))
+  await tap(button("Uma por pedido", dialog))
+  await tap(button("Salvar impressora", dialog))
+  await expect(dialog).toHaveCount(0)
+  // Other tests share this database, and these would take their slips.
+  const { printers } = await (await page.request.get("/api/printers", { headers })).json()
+  for (const { id, version, ...saved } of printers.filter((p: { name: string }) => Object.values(places).includes(p.name)))
+    expect((await page.request.post("/api/printers", { headers, data: { action: "save", id, version, settings: { ...saved, enabled: false } } })).ok()).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

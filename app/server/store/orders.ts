@@ -328,7 +328,7 @@ export async function accept(id: string, input: Acceptance, who: By, now = Date.
       menuVersion: menu.version, createdAt: new Date(now).toISOString(), promisedAt: new Date(readyAt).toISOString(), total: d.totalCents / 100, ...(about ? { notes: cut(about, 200) } : {}),
       ...(delivery ? { delivery } : {}), ...(method && (!row.totem || row.whatsapp) && (!delivery || ahead) ? { preferredMethod: method } : {}), benefits: { ...d.asked, choices: [], expectedCents: d.totalCents },
       lines: d.lines.map(l => ({ id: randomUUID(), productId: l.productId, name: l.name, quantity: l.quantity, changes: l.changes, ...(l.notes ? { notes: l.notes } : {}), stations: [] })) }
-    const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, contactPhone: delivery ? undefined : d.phone || undefined })
+    const order = await createOrder(tx, sale, who, false, undefined, undefined, null, { menu, plan, at: +row.createdAt, readyAt: new Date(readyAt), arrival: delivery ? new Date(arrivalAt) : null, heldUntil, awaitingPix: prepay, paid: !!received, contactPhone: delivery ? undefined : d.phone || undefined })
     check(Math.round(order.total * 100) === d.totalCents, "O total mudou. Recuse e peça para o cliente enviar de novo.")
     if (received) await recordAhead(tx, order, received, method!)
     if (row.whatsapp) await tx.waQuote.updateMany({ where: { id }, data: { orderId: order.id, state: "used" } })

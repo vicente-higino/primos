@@ -4,6 +4,7 @@ import type { MenuItem } from "../src/catalog.ts"
 import type { Station } from "../src/domain.ts"
 import { normalize } from "../src/search.ts"
 import { packingStation, screenStations, type ManagedStation, type StationCommand, type StationInfo } from "../src/stations.ts"
+import { orderTypes } from "../src/printing.ts"
 import { db } from "./db.ts"
 import { ManagementError } from "./manager.ts"
 import { currentMenu } from "./menu.ts"
@@ -26,10 +27,12 @@ export async function paperKitchen(tx: Tx | typeof db = db) {
   return (await tx.serviceState.findUnique({ where: { id: 1 }, select: { paperKitchen: true } }))?.paperKitchen ?? false
 }
 
-/** Stations in use whose slips no printer would put on paper. A virtual printer only simulates. */
+/** Stations in use whose slips no printer would put on paper for some order. A virtual printer only simulates. */
 export async function unprintedStations(tx: Tx | typeof db = db): Promise<string[]> {
-  const printers = await tx.printer.findMany({ where: { enabled: true, triggers: { has: "kitchen" }, target: { not: "virtual" } }, select: { stations: true } })
-  return (await stationList(tx)).filter(s => !s.archived && !printers.some(p => p.stations.includes(s.id))).map(s => s.name)
+  const printers = await tx.printer.findMany({ where: { enabled: true, triggers: { hasSome: ["kitchen", "order"] }, target: { not: "virtual" } }, select: { stations: true, triggers: true, orderTypes: true } })
+  // The Pedido slip has everything to pack.
+  const serves = (p: typeof printers[number], id: Station) => (p.triggers.includes("kitchen") && p.stations.includes(id)) || (id === packingStation && p.triggers.includes("order"))
+  return (await stationList(tx)).filter(s => !s.archived && !orderTypes.every(type => printers.some(p => p.orderTypes.includes(type) && serves(p, s.id)))).map(s => s.name)
 }
 
 /** Stations that products, screens, printers and summaries may use. */
@@ -68,8 +71,9 @@ export async function managedStations(tx: Tx | typeof db = db): Promise<ManagedS
     orders: orders.filter(o => o.has(id)).length }))
 }
 
-/** A printer that serves every station keeps doing so when one is added. */
-async function addToPrinters(tx: Tx, id: Station, others: Station[]) {
+/** A printer that serves every station, or every one but Embalagem, keeps doing so when one is added. */
+async function addToPrinters(tx: Tx, id: Station, active: Station[]) {
+  const others = active.filter(s => s !== packingStation)
   for (const printer of await tx.printer.findMany()) {
     if (printer.stations.includes(id) || !others.every(s => printer.stations.includes(s))) continue
     await tx.printer.update({ where: { id: printer.id }, data: { stations: { push: id }, version: { increment: 1 } } })

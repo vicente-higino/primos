@@ -95,7 +95,7 @@ const areas: { files: RegExp; suites: RegExp }[] = [
   { files: /^app\/(server\/(maps|geocoder)\.ts|server\/http\/maps\.ts|src\/(AddressEditor|AreaManager|AreaOutline|AreaPicker|LocalMap|VectorMap)\.tsx|src\/(mapStyle|mapView)\.ts)$/,
     suites: /^(fixtures|areas|pins|hono|script:(maps|areas|area-points|entrances|customers|details)|remember|customers|store-orders|store-security|live:(order-entry|drafts|interface|entregas|couriers|courier-offline|delivery-payments|settings)|store:(customer|sizes))$/ },
   // server/printing itself takes part in orders and the Caixa.
-  { files: /^app\/(agent\/|server\/http\/(printers|printAgents)\.ts$|src\/(PrintAgents|PrinterDestination|PrinterEditor|PrinterPanel)\.tsx$)/,
+  { files: /^app\/(agent\/|server\/http\/(printers|printAgents)\.ts$|src\/(PrintAgents|PrinterDestination|PrinterEditor|PrinterPanel|PrinterSetup)\.tsx$)/,
     suites: /^(fixtures|print-.*|stations|health|hono|shift|live:(printers|health|settings|loading))$/ },
   { files: /^app\/(server\/http\/ifood\.ts|src\/IfoodBoard\.tsx)$/, suites: /^(fixtures|ifood|hono|live:(ifood|loading))$/ },
   { files: /^app\/(server\/http\/(messaging|relay)\.ts|src\/(MessageAssist|AiDashboard)\.tsx)$/, suites: /^(messaging|relay|ai|guide|hono|live:(messaging|settings|loading|order-entry))$/ },

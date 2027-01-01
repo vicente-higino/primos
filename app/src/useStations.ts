@@ -15,6 +15,8 @@ export function useStations() {
       return screenStations(screen).sort((a, b) => position(a) - position(b))
     }
     return {
+      /** Archived ones too. */
+      all: list,
       stations: list.filter(s => !s.archived).map(s => s.id),
       stationName, shownOn,
       /** "Chapa + Fritura" */

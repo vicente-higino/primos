@@ -470,6 +470,13 @@ const list = [
     "Dê um nome e escolha a função. Na cozinha, escolha também as estações.",
     "Toque em ativar. O aparelho passa a abrir só essa tela.",
   ], wrong: "Para mudar a função, use outro aparelho: em **Gestão → Dispositivos**, toque em **Revogar tela** e configure de novo." },
+  { id: "printer-setup", title: "Separar as impressoras do caixa, da entrega e da cozinha", at: ["manager/Impressoras"], any: ["printers.manage"], words: "configurar balcão tipo de pedido comanda junta via estação", steps: [
+    "Em **Gestão → Impressoras**, cadastre as três impressoras e toque em **Testar** em cada uma.",
+    "Toque em **Configuração pronta** e escolha a impressora do caixa, da entrega e da cozinha.",
+    "Toque em **Aplicar configuração**. As três trocam as regras que tinham.",
+    "Para mudar uma delas depois, toque em **Configurar** e escolha **Tipos de pedido** ou **Comandas da cozinha**.",
+    "Faça um pedido de teste de cada tipo e confira o papel.",
+  ], wrong: "Se sair via repetida, outra impressora ativa tem as mesmas vias marcadas. Toque em **Configurar** nela e desmarque em **Quando imprimir**." },
   { id: "printer", title: "A impressora não imprime", at: ["manager/Impressoras", "manager/Diagnóstico"], any: ["printers.manage"], words: "papel cupom via comanda falha", steps: [
     "Confira se ela está ligada, com papel e na rede.",
     "Abra **Gestão → Impressoras** e toque em **Testar**.",

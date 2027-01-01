@@ -118,7 +118,7 @@ test("stations are created, used, renamed, ordered and archived without touching
     assert.deepEqual(gone.printers, [])
     await assert.rejects(setStation(burger, id), /arquivada/)
     const settings = { name: "Outra", target: "virtual", width: 80, copies: 1, large: false, spacing: 0, cut: true, enabled: true,
-      stations: [id], triggers: [], backupId: null, simulation: "normal" }
+      stations: [id], triggers: [], orderTypes: ["Pickup"], joined: false, backupId: null, simulation: "normal" }
     assert.equal((await post("printers", staff, { action: "save", id: null, version: 0, settings })).status, 400)
     assert.equal((await post("device/dedicate", staff, { deviceName: "Tela", assignment: id })).status, 400)
     // The old events and the archived name are still there.

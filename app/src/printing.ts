@@ -1,4 +1,6 @@
-import type { Station } from "./domain.ts"
+import type { RestaurantOrder, Station } from "./domain.ts"
+import { packingStation, type StationInfo } from "./stations.ts"
+import { typeLabels } from "./ticketLabels.ts"
 
 /** Existing tcp: destinations remain write-only. Only an explicitly selected profile may send a status command. */
 export const paperPrefix = "tcp:paper:"
@@ -27,18 +29,23 @@ export function targetName(target: string, agents: PrintAgent[] = []) {
   if (target.startsWith(paperPrefix)) return "Rede · " + networkIP(target) + " · Sensor de papel"
   return target === "virtual" ? "Virtual" : target.replace("tcp:", "Rede · ").replace("windows:", "Windows · ")
 }
-export const triggers = ["kitchen", "addition", "correction", "cancel", "packing", "receipt", "refund", "delivery", "closing"] as const
+export const triggers = ["order", "kitchen", "addition", "correction", "cancel", "packing", "receipt", "refund", "delivery", "closing"] as const
 export type Trigger = typeof triggers[number]
 export const printLabels = {
+  order: "Pedido",
   kitchen: "Comanda", addition: "Acréscimo", correction: "Correção", cancel: "Cancelamento",
   packing: "Conferência", receipt: "Comprovante", refund: "Devolução", delivery: "Saída para entrega",
   closing: "Fechamento", test: "Teste",
 }
+export type OrderType = RestaurantOrder["orderType"]
+export const orderTypes = ["Dine in", "Pickup", "Delivery"] as const satisfies readonly OrderType[]
+/** Slips to prepare, pack or check an order. Only these follow the order types of a printer. */
+export const typedTriggers: readonly Trigger[] = ["order", "kitchen", "addition", "correction", "cancel", "packing"]
 export const simulations = ["normal", "offline", "paper", "failure", "unknown"] as const
 export type Simulation = typeof simulations[number]
 export type PrinterSettings = {
   name: string; target: string; width: 58 | 80; copies: number; large: boolean; spacing: number; cut: boolean
-  enabled: boolean; stations: Station[]; triggers: Trigger[]; backupId: number | null; simulation: Simulation
+  enabled: boolean; stations: Station[]; triggers: Trigger[]; orderTypes: OrderType[]; joined: boolean; backupId: number | null; simulation: Simulation
 }
 export type PrinterConfig = PrinterSettings & { id: number; version: number }
 export const printStates = {
@@ -69,6 +76,30 @@ export type PrintPanel = {
   addresses: string[]; /** HTTPS address of the installed Primos. */ origin: string | null
   localSetup: boolean
   printers: PrinterConfig[]; jobs: QueueEntry[]; problems: number; pending: number; more: boolean
+}
+
+/** The ready-made arrangement: one printer at the counter, one for deliveries and one in the kitchen. */
+export const roles = ["counter", "delivery", "kitchen"] as const
+export type Role = typeof roles[number]
+export const roleLabels: Record<Role, string> = { counter: "Caixa", delivery: "Entrega", kitchen: "Cozinha" }
+type Rules = Pick<PrinterSettings, "stations" | "triggers" | "orderTypes" | "joined">
+export function roleRules(role: Role, stations: StationInfo[]): Rules {
+  if (role === "kitchen") return { triggers: ["kitchen", "addition", "correction", "cancel"], orderTypes: [...orderTypes], joined: true,
+    stations: stations.filter(s => !s.archived && s.id !== packingStation).map(s => s.id) }
+  return role === "counter" ? { triggers: ["order", "receipt", "refund", "closing"], orderTypes: ["Dine in", "Pickup"], stations: [], joined: false }
+    : { triggers: ["order"], orderTypes: ["Delivery"], stations: [], joined: false }
+}
+
+/** Order types left without a slip that other types have. Stations no printer serves at all are told in Estações. */
+export function routeWarnings(printers: Pick<PrinterConfig, "enabled" | "triggers" | "orderTypes" | "stations">[], stations: StationInfo[]) {
+  const active = printers.filter(p => p.enabled)
+  const missing = (list: typeof active) => list.length ? orderTypes.filter(type => !list.some(p => p.orderTypes.includes(type))) : []
+  const say = (what: string, types: OrderType[]) => types.length ? [what + " · Nenhuma impressora ativa para " + types.map(t => typeLabels[t]).join(" e ") + "."] : []
+  return [...say(printLabels.order, missing(active.filter(p => p.triggers.includes("order")))),
+    ...stations.filter(s => !s.archived).flatMap(s => say(printLabels.kitchen + " de " + s.name,
+      missing(active.filter(p => p.triggers.includes("kitchen") && p.stations.includes(s.id)))
+        // Whoever packs reads the whole order on the Pedido slip.
+        .filter(type => s.id !== packingStation || !active.some(p => p.triggers.includes("order") && p.orderTypes.includes(type)))))]
 }
 
 /** Tell the team once per computer when several destinations share the same problem. */

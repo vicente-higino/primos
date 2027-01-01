@@ -5,7 +5,7 @@ import { packingStation } from "./stations.ts"
 type Routed = Pick<OrderLine, "stations" | "parts">
 
 // Sweets, ingredients and instructions that no other station handles. Combos repeat each item's name at Embalagem.
-function packingWork({ stations, parts = [] }: Routed) {
+export function packingWork({ stations, parts = [] }: Routed) {
   return stations.every(s => s === "Packing") || parts.some(p => p.station === "Packing" && !p.packaging && (p.amount > 0
     || !!p.instruction && !parts.some(other => other.station !== "Packing"
       && other.instruction === p.instruction && other.component === p.component)))

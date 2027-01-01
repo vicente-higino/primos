@@ -3,6 +3,18 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Impressoras · caixa, entrega e cozinha
+
+2027-01-01, owner request. A printer can take only some order types (**Tipos de pedido**), print the whole order when the kitchen receives it (**Pedido**) and put all its stations in one kitchen slip (**Comandas da cozinha → Uma por pedido**). **Configuração pronta** sets the rules of the three printers at once. One migration, which only adds columns: existing printers keep what they print.
+
+My defaults, not the owner's: the counter prints **Pedido** for every Agora and Levar order, paid or not; every edit prints a new one; order types never limit receipts, refunds, departures or closings; the arrangement leaves out Conferência and Saída para entrega, since **Pedido** has the items and the address.
+
+Also fixed: when two printers serve the same station, a correction that failed on one was dropped instead of tried again, because the copy on the other looked newer.
+
+The 147 suites of `npm test -- changed` passed after retries. `data` needed the new columns in its simulated old copy. `script:ingredients`, a store part and a live part failed once on the busy PC and passed alone. The print and order-correction suites ran again on the final code. Checked the setup by desktop mouse and emulated phone touch.
+
+Next: try the three printers on paper in the restaurant, above all the length of **Pedido** on a 58 mm roll. No physical printer was tested.
+
 ## Release 0.9.44
 
 Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.43: the staff navigation and its counts, and the fixes of Caixa, Entregas, Pedidos and Cozinha. No migration and no new setting.
