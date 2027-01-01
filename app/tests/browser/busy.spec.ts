@@ -77,6 +77,43 @@ test("a ticket that moves under a finger ignores the tap, and a touched queue ke
   expect(sent[0]).toContain("urgent")
 })
 
+test("a second tap on Finalizar pedido cannot hand off the next order", async ({ page, hasTouch }) => {
+  await open(page, "screen=orders&count=20")
+  const rows = page.getByRole("article")
+  await expect(rows.first()).toBeVisible()
+  await change(page, list => [list[9], list[19]].map((o, i) => ({
+    ...o, paid: true, orderType: "Pickup", delivery: undefined, readyAt: new Date(Date.now() - (8 - i) * 60_000).toISOString(),
+  })))
+  const finish = rows.first().getByRole("button", { name: "Finalizar pedido" })
+  await expect(finish).toBeVisible()
+  await expect(rows.first()).not.toHaveAttribute("data-moved")
+  const box = (await finish.boundingBox())!
+  const point = [box.x + box.width / 2, box.y + box.height / 2] as const
+  const press = () => hasTouch ? page.touchscreen.tap(...point) : page.mouse.click(...point)
+  await press()
+  await expect(rows).toHaveCount(1)
+  await press()
+  await expect(page).toHaveTitle(/"finish","busy-9"/)
+  await expect(page.getByRole("status")).toHaveText("Pedido #1209 finalizado")
+  await expect(rows.first().getByRole("heading")).toContainText("#1219")
+  await expect(rows.first()).not.toHaveAttribute("data-moved")
+  await press()
+  await expect(rows).toHaveCount(0)
+  await expect(page.getByRole("status")).toHaveText("Pedido #1219 finalizado")
+})
+
+test("Pedidos never confirms a refused handoff", async ({ page, hasTouch }) => {
+  await open(page, "screen=orders&count=10&refuse=1")
+  const row = page.getByRole("article").filter({ hasText: "#1209" })
+  await expect(row).toBeVisible()
+  await change(page, list => list.map(o => ({ ...o, paid: true })))
+  const finish = row.getByRole("button", { name: "Finalizar pedido" })
+  await (hasTouch ? finish.tap() : finish.click())
+  await expect(page).toHaveTitle(/"finish","busy-9"/)
+  await expect(finish).toBeEnabled()
+  await expect(page.getByText(/Pedido .* finalizado/)).toHaveCount(0)
+})
+
 test("warnings follow the clock and end with their cause", async ({ page }) => {
   await open(page, "screen=board&count=0")
   await change(page, () => [{ id: "a", number: "1248", source: "Counter", customer: "", orderType: "Pickup", status: "preparing", total: 1,

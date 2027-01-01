@@ -55,7 +55,7 @@ const list = [
     "Os pedidos prontos ficam no topo de Pedidos.",
     "Confira o número e os itens com o cliente.",
     "Se ainda falta pagar, toque em **Receber e finalizar**.",
-    "Se já está pago, toque em **Finalizar pedido**.",
+    "Se já está pago, toque uma vez em **Finalizar pedido** e confira o número na confirmação.",
   ], wrong: "Se nenhum dos dois aparecer em um pedido a receber, peça a quem opera o caixa." },
   { id: "paper-ready", title: "Marcar um pedido como pronto sem telas na cozinha", at: ["orders", "delivery"], any: ["orders.create", "delivery.dispatch"], words: "comanda papel impressora kds finalizar sem preparar", steps: [
     "Vale quando a cozinha trabalha **Só comandas**. As comandas saem sozinhas quando o pedido entra na fila.",

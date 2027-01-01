@@ -17,6 +17,7 @@ import SlipAlerts from "./SlipAlerts"
 import { useHistoryState } from "./navigation"
 import { useEffect, useEffectEvent, useState } from "react"
 import { holdUp, notable } from "./kitchenFlow"
+import { useQueueGuard } from "./KitchenSummary"
 import type { OrderStatus, RestaurantOrder, StationTaskStatus } from "./domain"
 import { OrderNote, TicketLine } from "./Ingredients"
 import { deadlineText, elapsedMinutes, money, sourceLabels, timeUntil, typeLabels, urgencyLevel } from "./ticketLabels"
@@ -54,7 +55,7 @@ function identification(order: RestaurantOrder) {
 type Actions = {
   reorder: (order: RestaurantOrder) => void; /** Says where a repeated order goes, when not to Novo pedido. */ reorderLabel?: string; access: Access; correct: Correct
   /** Left out where counter orders are not completed, as on the dedicated Delivery screen. */
-  finish?: (id: string) => Promise<unknown>
+  finish?: (id: string) => Promise<boolean>
   /** Opens the Caixa on this order; with finish, a ready counter order is completed once paid. */
   receive?: (id: string, finish?: boolean) => void
   openDelivery?: () => void
@@ -234,7 +235,7 @@ function OrderRow({ order, online, clock, dated, finish, receive, access, correc
   const count = order.lines.reduce((total, line) => total + line.quantity, 0)
   return <article data-ready={ready && !closed && !cold || undefined} data-cold={cold || undefined} data-late={late || undefined}
     data-new={order.status === "new" && !cooking && !closed && !late || undefined}
-    data-preparing={(cooking || order.status === "preparing") && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere]
+    data-preparing={(cooking || order.status === "preparing") && !closed && !late || undefined} className={`relative grid grid-cols-[1.3fr_1fr_minmax(210px,1fr)_190px_120px] items-start gap-x-[22px] border-t border-rule bg-white px-5 py-4 [overflow-wrap:anywhere] data-moved:[&_button]:pointer-events-none
     data-ready:border-l-[6px] data-ready:border-l-ok data-ready:pl-[14px] max-[1000px]:data-ready:pl-2
     data-new:border-l-[6px] data-new:border-l-new data-new:pl-[14px] max-[1000px]:data-new:pl-2
     data-cold:border-l-[6px] data-cold:border-l-warning data-cold:pl-[14px] max-[1000px]:data-cold:pl-2
@@ -359,6 +360,19 @@ export default function OrdersBoard({ customers, orders, history, create, find =
   const matching = every ? shown : shown.filter(order => fits(order, status)
     && normalize("#" + order.number + " " + identification(order) + " " + (order.delivery?.phone ?? order.contactPhone ?? "")).includes(search))
   const visible = closed ? newestFirst(matching) : byUrgency(matching, clock)
+  const section = useQueueGuard(closed ? [] : visible.map(order => order.id), JSON.stringify([closed, status, search]))
+  const [finished, setFinished] = useState("")
+  useEffect(() => {
+    if (!finished) return
+    const timer = window.setTimeout(() => setFinished(""), 3000)
+    return () => window.clearTimeout(timer)
+  }, [finished])
+  const { finish } = actions
+  const finalize = finish && (async (id: string) => {
+    const done = await finish(id)
+    if (done) setFinished(orders.find(order => order.id === id)?.number ?? "")
+    return done
+  })
   return <>
     <PageHeading title={closed ? "Histórico de pedidos" : "Pedidos"} help={<HelpButton place="orders" />}>
       <div className="flex flex-wrap gap-3">
@@ -395,8 +409,9 @@ export default function OrdersBoard({ customers, orders, history, create, find =
       <span role="status">{every ? `${visible.length}${past.more ? "+" : ""} ${visible.length === 1 ? "pedido" : "pedidos"}` : `${visible.length} de ${shown.length} pedidos`}</span>
       <Button onClick={() => { if (status) filter({ ...filters, status: "" }); setQuery("") }}>Ver todos</Button>
     </div>}
-    <section aria-label="Pedidos da fila">
-      {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} dated={every} {...actions} />)}
+    {finished && !closed && <div role="status" className="fixed top-2 right-2 z-20 rounded bg-ok px-3 py-2 font-bold whitespace-nowrap text-white max-[540px]:text-sm min-[541px]:right-1/2 min-[541px]:translate-x-1/2">Pedido #{finished} finalizado</div>}
+    <section ref={section} aria-label="Pedidos da fila">
+      {visible.map(order => <OrderRow key={order.id} order={order} online={online} clock={clock} dated={every} {...actions} finish={finalize} />)}
       {!visible.length && (online && loading ? <Loading>{every ? "Buscando pedidos…" : "Carregando pedidos do dia…"}</Loading> : <Empty>{!online ? "Fila indisponível" : closed && past.error ? past.error : every ? search ? "Nenhum pedido encontrado." : "Busque por número, nome ou telefone." :
         shown.length ? "Nenhum pedido encontrado." : closed ? "Nenhum pedido concluído." : "Nenhum pedido pendente."}</Empty>)}
       {closed && past.more && <Button className="mt-3 min-h-[52px] w-full" disabled={!online} onClick={past.next}>Carregar mais</Button>}

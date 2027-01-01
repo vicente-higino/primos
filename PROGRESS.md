@@ -13,6 +13,12 @@ All 68 suites selected by `npm test -- changed` passed after rerunning `fixtures
 
 Checked the manager bar from 320 to 1280 px with fictional data, desktop mouse, keyboard and emulated touch. At 1024 px the twelve-screen example now uses 65 px of height, down from 167 px. All 41 suites of `npm test -- changed` passed, plus `script:ingredients` separately. The retries used an exact match for **Promoções** and the local map bundle missing from the worktree. The skipped street test passed separately with that bundle. On Windows the sandbox left idle Playwright servers running after the tests, so they were stopped by hand. Next, check reach and legibility on the restaurant’s actual phones, tablets and cashier screens.
 
+## Pedidos · handoff
+
+2027-01-01, owner request. When an update moves an order under a finger, the affected rows ignore pointer taps for the same 400 ms as kitchen tickets. A successful **Finalizar pedido** briefly shows the order number without moving the queue. A refusal leaves the order available.
+
+Checked with fictional orders by mouse and emulated phone and tablet touch. Two taps about 180 ms apart completed one order and a later tap completed the next. Next, check the timing on the restaurant’s touchscreens.
+
 ## Entregas · selected orders
 
 2027-01-01. Switching tabs clears the batch and courier. Searching or filtering keeps the selection and shows each order number with a removal button. Dispatchers must show or remove every hidden order before assigning the batch. A changed delivery loses its selection.

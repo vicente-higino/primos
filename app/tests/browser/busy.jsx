@@ -39,7 +39,13 @@ function Fixture() {
   return <LiveContext.Provider value={{ online, connection: online ? "online" : "offline", clock, stations: busyStations, couriers: busyCouriers, paper: params.has("paper"),
     seenAt: start, lowStock: 0, demo: true, retry: () => {}, setError: () => {} }}>
     {screen === "kds" ? <KitchenDisplay orders={orders.filter(o => o.status !== "ready")} screen={{ station, otherStations }} />
-      : <div className="p-4">{screen === "orders" ? <OrdersBoard orders={orders} history={[]} access={access} openDelivery={() => open("delivery")} />
+      : <div className="p-4">{screen === "orders" ? <OrdersBoard orders={orders} history={[]} access={access} openDelivery={() => open("delivery")}
+        finish={async id => {
+          open("finish", id)
+          if (params.has("refuse")) return false
+          setOrders(list => list.filter(o => o.id !== id))
+          return true
+        }} />
         : screen === "delivery" ? <DeliveryBoard orders={orders} couriers={busyCouriers} areas={false} plan={{ version: 0, areas: [] }} newId={() => "x"} access={access} correct={() => {}} />
         : screen === "now" ? <Operations orders={orders} open={open} section={open} refresh={0} staff={{ login: "ana.teste", role: { id: 1, name: "Gerente" }, permissions: Object.keys(access) }} />
         : <KitchenBoard orders={orders} canAdvance />}</div>}

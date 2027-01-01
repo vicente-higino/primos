@@ -41,9 +41,8 @@ const idOf = ({ order, station }: Tasked) => order.id + ":" + station
 export function useSteadyQueue<T extends Tasked>(queue: T[], view = "") {
   const [held, setHeld] = useState<{ view: string; ids: string[] }>()
   const tickets = steady(queue, held?.view === view ? held.ids : undefined, idOf)
-  const ids = tickets.map(idOf), signature = ids.join("\n")
-  const section = useRef<HTMLElement>(null)
-  const shown = useRef({ view, ids })
+  const ids = tickets.map(idOf)
+  const section = useQueueGuard(ids, view)
   const release = useRef(0)
 
   function touch() {
@@ -53,17 +52,31 @@ export function useSteadyQueue<T extends Tasked>(queue: T[], view = "") {
   }
   useEffect(() => () => window.clearTimeout(release.current), [])
 
+  return { tickets, area: { ref: section, onPointerDownCapture: touch, onPointerUpCapture: touch, onKeyDownCapture: touch } }
+}
+
+/** Pedidos and Cozinha both replace rows under the operator's finger on a live update.
+ * Each visible id corresponds to a direct article. Deliberate changes of filter start fresh. */
+export function useQueueGuard(ids: string[], view: string) {
+  const section = useRef<HTMLElement>(null)
+  const shown = useRef({ view, ids })
+  const signature = ids.join("\n")
+  const release = useRef(0)
+  useEffect(() => () => window.clearTimeout(release.current), [])
+
   // Before the screen is painted, so no tap can land between the move and the pause.
   useLayoutEffect(() => {
     const before = shown.current, now = signature ? signature.split("\n") : []
     shown.current = { view, ids: now }
-    if (before.view !== view || !before.ids.length) return
-    const moved = [...section.current?.querySelectorAll(":scope > article") ?? []].slice(now.findIndex((id, place) => id !== before.ids[place]))
-    if (now.every((id, place) => id === before.ids[place])) return
-    for (const ticket of moved) ticket.setAttribute("data-moved", "")
-    const timer = window.setTimeout(() => { for (const ticket of moved) ticket.removeAttribute("data-moved") }, settleFor)
-    return () => { window.clearTimeout(timer); for (const ticket of moved) ticket.removeAttribute("data-moved") }
+    const first = now.findIndex((id, place) => id !== before.ids[place])
+    if (before.view === view && (!before.ids.length || first < 0)) return
+    const rows = [...section.current?.querySelectorAll(":scope > article") ?? []]
+    const clear = () => { for (const row of rows) row.removeAttribute("data-moved") }
+    window.clearTimeout(release.current)
+    if (before.view !== view) return clear()
+    for (const row of rows.slice(first)) row.setAttribute("data-moved", "")
+    release.current = window.setTimeout(clear, settleFor)
   }, [signature, view])
 
-  return { tickets, area: { ref: section, onPointerDownCapture: touch, onPointerUpCapture: touch, onKeyDownCapture: touch } }
+  return section
 }
