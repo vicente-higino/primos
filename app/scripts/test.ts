@@ -81,7 +81,7 @@ const databasePort = await new Promise<number>(done => {
 const url = (name: string) => `postgresql://postgres@127.0.0.1:${databasePort}/${name}`
 const base: NodeJS.ProcessEnv = { ...process.env, PRIMOS_TEST: "1", CHECKPOINT_DISABLE: "1", API_TLS_CERT_PATH: "", API_TLS_KEY_PATH: "", PRIMOS_SHIFT: "" }
 
-type Task = { name: string; seconds: number; lane: keyof typeof lanes; args: string[]; env?: NodeJS.ProcessEnv; database?: boolean; after?: "package" }
+type Task = { name: string; seconds: number; lane: keyof typeof lanes; args: string[]; env?: NodeJS.ProcessEnv; database?: boolean; after?: "package"; /** Runs by itself after the others. */ alone?: boolean }
 type Result = { name: string; ok: boolean; seconds: number; again?: boolean }
 let copies = 0
 async function run(task: Task, label = task.name): Promise<Result> {
@@ -122,16 +122,18 @@ async function tasks() {
   const total = (part: Suite[]) => part.reduce((sum, suite) => sum + suite.seconds, 12)
   for (const project of ["desktop", "phone"]) {
     // Each part has a server, a database and a browser, so more parts cost memory.
-    for (const [i, part] of share(prefixed("live:"), 4).entries())
-      list.push({ name: `live ${project} ${i + 1}`, seconds: total(part), lane: "browser", env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
-        args: playwright("playwright.live.config.ts", project, part.map(suite => `tests/live/${suite.name.slice(5)}.spec.ts`)) })
+    const live = async (name: string, part: Suite[]): Promise<Task> => ({ name, seconds: total(part), lane: "browser", env: { PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" },
+      args: playwright("playwright.live.config.ts", project, part.map(suite => `tests/live/${suite.name.slice(5)}.spec.ts`)) })
+    const own = prefixed("live:").filter(suite => alone.includes(suite.name))
+    for (const [i, part] of share(prefixed("live:").filter(suite => !own.includes(suite)), 4).entries()) list.push(await live(`live ${project} ${i + 1}`, part))
+    for (const suite of own) list.push({ ...await live(`${suite.name} ${project}`, [suite]), alone: true })
     const store = prefixed("store:")
     if (store.length) list.push({ name: "store " + project, seconds: total(store), lane: "browser", env: { PRIMOS_STORE_UNLIMITED: "1", PRIMOS_STORE_TEST_PORT: String(await port(5480, [30_000, 20_000, 25_000])) },
       args: playwright("playwright.store.config.ts", project, store.map(suite => `tests/store/${suite.name.slice(6)}.spec.ts`)) })
   }
   for (const { name, seconds } of chosen) {
     const test = `tests/${name}.integration.ts`
-    if (/^(live|store):/.test(name) || alone.includes(name)) continue
+    if (/^(live|store):/.test(name)) continue
     if (name === "unit") list.push({ name, seconds, lane: "light", database: false, args: ["--test", ...readdirSync(join(app, "tests")).filter(file => file.endsWith(".test.ts")).map(file => "tests/" + file)] })
     else if (name === "fixtures") list.push({ name, seconds, lane: "browser", database: false, args: playwright("playwright.config.ts", null, [], low ? "--workers=1" : "--workers=4") })
     else if (name === "shift") list.push({ name, seconds, lane: "browser", env: { PRIMOS_SHIFT: "1", PRIMOS_LIVE_PORT: String(await port(5310)), PRIMOS_LIVE_BUILT: "1" }, args: playwright("playwright.live.config.ts", "desktop", []) })
@@ -143,7 +145,7 @@ async function tasks() {
       if (!scenarios.length) throw new Error("No scenarios found in " + test)
       for (const [i, scenario] of scenarios.entries())
         list.push({ name: `${name} ${i + 1}`, seconds: 5, lane: "light", args: ["--test", "--test-name-pattern", "^" + scenario.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", test] })
-    } else list.push({ name, seconds, lane: "light", args: ["--test", test] })
+    } else list.push({ name, seconds, lane: "light", alone: alone.includes(name), args: ["--test", test] })
   }
   return list.sort((a, b) => b.seconds - a.seconds)
 }
@@ -155,7 +157,7 @@ function report(result: Result) {
   console.log(`${result.ok ? "ok  " : "FAIL"} ${result.name} ${result.seconds}s`)
 }
 try {
-  const list = await tasks(), last = chosen.filter(suite => alone.includes(suite.name))
+  const all = await tasks(), list = all.filter(task => !task.alone), last = all.filter(task => task.alone)
   const needsPackage = list.some(task => task.after)
   console.log(`${list.length + last.length} parts, ${Math.min(most, Object.values(lanes).reduce((sum, count) => sum + count))} at a time, ${Math.round(freemem() / 1e9)} GB of memory free`)
   const steps: (() => Promise<void>)[] = [
@@ -197,11 +199,10 @@ try {
     }
     const timer = setInterval(tick, 200)
   })
-  for (const { name, seconds } of last) report(await run({ name, seconds, lane: "light", args: ["--test", `tests/${name}.integration.ts`] }))
+  for (const task of last) report(await run(task))
 
   // A second try alone tells a defect from a test that suffers when others run beside it. It never hides the first result.
   const everyTask = new Map((await tasks()).map(task => [task.name, task]))
-  for (const name of alone) everyTask.set(name, { name, seconds: 0, lane: "light", args: ["--test", `tests/${name}.integration.ts`] })
   for (const result of results.filter(each => !each.ok)) {
     const task = everyTask.get(result.name)
     const retried = task && !(task.after && !packageReady) ? await run(task, result.name + " again") : undefined

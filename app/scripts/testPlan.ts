@@ -9,7 +9,7 @@ export type Suite = {
   seconds: number
 }
 /** Read the clock, so nothing else may run beside them. */
-export const alone = ["crm-intelligence-performance", "crm-performance", "financial-performance", "profitability-performance", "store-performance"]
+export const alone = ["crm-intelligence-performance", "crm-performance", "financial-performance", "profitability-performance", "store-performance", "live:order-speed"]
 /** Need the built Windows package. */
 export const packaged = ["package", "package-recovery", "update-recovery"]
 /** Each scenario needs an empty database of its own. */
