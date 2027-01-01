@@ -7,6 +7,8 @@ Current state and open work. Finished milestones, verification notes and the ful
 
 Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.41. Three migrations, which only add columns and one table. The WhatsApp attendant, **Montar pedido** and **Consultar ESC/POS** stay off. Hourly copies are on from the start.
 
+The full set passed on `0076597` (165 parts, 34 minutes). `update-recovery` failed once and passed alone: one test gave a new version 12 s to start, where the installer gives 5 minutes, most likely too little on a busy PC. It now gives 30 s, and the suite passed again. Only that test changed since.
+
 Next: publish the tag, update the restaurant's computer, reinstall each print agent, then part A of [stage 2](docs/whatsapp-stage-2.md). Turning the attendant on needs the owner's separate yes.
 
 ## Montar pedido pelo WhatsApp

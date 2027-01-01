@@ -224,7 +224,7 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
       writeFileSync(join(app, "package.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(app, "package.json"), "utf8")), version: each }))
       if (![old, alike].includes(each)) {
         mkdirSync(join(app, probe))
-        writeFileSync(join(app, probe, "migration.sql"), 'CREATE TABLE "PackageProbe" (id int);' + (each === refusing ? " SELECT 1/0;" : each === slow ? " SELECT pg_sleep(20);" : ""))
+        writeFileSync(join(app, probe, "migration.sql"), 'CREATE TABLE "PackageProbe" (id int);' + (each === refusing ? " SELECT 1/0;" : each === slow ? " SELECT pg_sleep(45);" : ""))
       }
       if ([good, alike].includes(each)) writeFileSync(join(app, "server", "service.ts"), faults + readFileSync(join(app, "server", "service.ts"), "utf8"))
       if (each === broken) writeFileSync(join(app, "server", "service.ts"), "process.exit(1)")
@@ -427,11 +427,13 @@ describe("an update cut off by a power failure", { skip: !existsSync(join(folder
 
   test("a long change of the database is waited for, and a silent server is not", async test => {
     const pc = await computer(test)
-    pc.minutes = "0.2"
-    assert.equal((await pc.run(slow, "install")).code, 0)
+    // Shorter than the change itself, and long enough for the server to load with other tests beside it.
+    pc.minutes = "0.5"
+    const { code: waited, output } = await pc.run(slow, "install")
+    assert.equal(waited, 0, output)
     await pc.settled(slow)
     const other = await computer(test)
-    other.minutes = "0.2"
+    other.minutes = "0.5"
     writeFileSync(join(other.home, "falha.txt"), "calada")
     const { code } = await other.run(good, "install")
     assert.equal(code, 1)
