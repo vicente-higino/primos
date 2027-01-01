@@ -378,6 +378,24 @@ The one left is 79, where both readings counted one sandwich too few. The server
 
 **What it proves.** The three unseen sets together have 9 wrong orders of 581, or 1.5%. With 4 of 229 the real rate in conversations like these is probably under 4%. The stage says that the attendant is good enough for the owner alone, with every answer approved, and not for customers. The set is spent.
 
+#### What was changed because of the eighth
+
+2026-12-31, owner request. No change in the model, its instructions or its limits, and no paid run.
+
+- **What both readings wrote is never changed in silence** (`written` in `second.ts`). The corrections of `another` are for slips of one reading alone, such as the meats of two sandwiches added up. When both readings wrote the same and the order already says it, it stays. When those corrections would make something else of it, both are shown.
+- **No empty option.** When the server had taken no item, what both readings wrote is shown alone, and enters with a yes.
+- **"No lugar da outra"** and "no lugar da última" are no longer the address of the last order. With "vez", "pedido" or "compra" they still are.
+- **"4 queijos"** is "quatro queijos".
+
+| Real answers recorded, replayed | Before | After |
+| --- | ---: | ---: |
+| Wrong orders, eighth set | 4 of 229 | **0 of 230** |
+| Missed handoffs, eighth set | 0 | **0** |
+| Wrong orders, fifth to seventh sets, reviewed | 0 | **0** |
+| Orders or handoffs changed in samples 15 to 17 and the stress test, 2,295 conversations | — | **none** |
+
+**The pass of stage 1 is of the version before this one.** This change was made with those conversations at hand and only replayed. Not changed: the seven calls for nothing, 104, and most needless questions.
+
 ### The real model on the seventh holdout
 
 **Stage 1 did not pass: three wrong orders of 219.** Nobody who needed a person was left without one.

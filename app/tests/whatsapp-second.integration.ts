@@ -5,8 +5,9 @@ import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
 import { command, handoffReason } from "../server/messaging/live/inbox.ts"
 import { conversation } from "../server/messaging/live/view.ts"
-import { another } from "../server/messaging/live/second.ts"
+import { another, written } from "../server/messaging/live/second.ts"
 import { halfKeys } from "../src/recipes.ts"
+import { menuItems } from "../src/catalog.ts"
 import { audit, isolated } from "./operations.ts"
 import { ana, button, codeOf, item, world } from "./whatsapp-live-tools.ts"
 
@@ -95,6 +96,19 @@ test("the whole conversation is read again before the summary", { timeout: 120_0
     // The number they said is not the one written, though both readings agree.
     await fresh(); state.script = (_, at) => ({ edits: [item(at("X-egg"), { quantity: 2 })], type: "Pickup" }); state.second = () => read(["X-egg", 2])
     assert.doesNotMatch(await w.say("três x-egg, retirada"), /Como vai pagar|Confira/)
+  })
+  await t.test("what both readings wrote is never changed in silence, whatever words the server does not know", async () => {
+    // The restaurant's own menu, where the meats are counted.
+    const products = menuItems.map((p, i) => ({ ...p, id: "item-" + i })) as unknown as Awaited<ReturnType<typeof currentMenu>>["items"], egg = products.find(p => p.name === "X-egg")!, meat = egg.groups.findIndex(g => g.options.some(o => /frango/i.test(o.label))), chicken = egg.groups[meat].options.findIndex(o => /frango/i.test(o.label)), pizza = products.find(p => p.name === "Pizza Média 30cm")!, halves = pizza.groups.find(g => g.halves)!
+    const line = (p: typeof egg, quantity: number, changes: Record<string, string>) => ({ id: p.name, productId: p.id, name: p.name, quantity, changes }), said = (text: string) => [{ from: "customer" as const, text }]
+    const two = [{ product: egg.name, quantity: 2, without: [], extras: [], choices: [{ group: egg.groups[meat].label, option: egg.groups[meat].options[chicken].label, quantity: 2, half: "both" as const }] }], key = "#" + egg.groups[meat].options[chicken].id, words_ = said("dois x-egg com dois medalhões de frango em cada")
+    assert.equal(written([line(egg, 2, { [key]: "2" })], two, { items: two }, products, words_), "same")
+    assert.equal((written([line(egg, 2, { [key]: "1" })], two, { items: two }, products, words_) as { changes: Record<string, string> }[])[0].changes[key], "2")
+    assert.equal(written([line(egg, 2, { [key]: "1" })], two, { items: [{ ...two[0], choices: [{ ...two[0].choices[0], quantity: 1 }] }] }, products, words_), null, "they differ")
+    // A flavour in words of their own, where the server had put another.
+    const cheese = [{ product: pizza.name, quantity: 1, without: [], extras: [], choices: [{ group: halves.label, option: "Quatro queijos", quantity: 1, half: "both" as const }] }]
+    const found = written([line(pizza, 1, Object.fromEntries(halfKeys.map(k => [k, "Bacon"])))], cheese, { items: cheese }, products, said("uma média daquela queijuda com bacon")) as { changes: Record<string, string> }[]
+    assert.deepEqual(halfKeys.map(k => found[0].changes[k]), ["Quatro queijos", "Quatro queijos"])
   })
   await t.test("small talk the model saw nothing in calls nobody, and a plain complaint still does", async () => {
     for (const [said, state_] of [["nossa aquele cheddar em cima da batata tava um absurdo de bom", "agent"], ["caramba o motoboy de vocês merece uma medalha", "agent"], ["o lanche de ontem tava horrível", "waiting"], ["o refrigerante veio quente e aberto", "waiting"], ["o entregador deixou o lanche na chuva", "waiting"], ["obrigada viu, o meu pedido não chegou", "waiting"], ["o meu pedido não chegou", "waiting"]] as const) {

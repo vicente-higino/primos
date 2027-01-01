@@ -62,7 +62,7 @@ const totals = (lines: LiveLine[]) => { const all = new Map<string, number>(); f
 export const signature = (lines: LiveLine[], products: MenuItem[]) => totals(lines.map(l => { const p = products.find(x => x.id === l.productId); return p ? { ...l, changes: whole(p, l.changes) } : l }))
 
 /** The lines of the second reading when it is another order. Null is a reading that cannot be used, which says nothing about the order and never settles a doubt. */
-export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[], /** One of a dearer meat, where two come, leaves the other as usual. Otherwise it is all of them. */ part = false): LiveLine[] | "same" | null {
+export function another(lines: LiveLine[], read: Reading2, products: MenuItem[], conversation: Turn[], /** One of a dearer meat, where two come, leaves the other as usual. Otherwise it is all of them. */ part = false, /** As it was written, without correcting what one reading alone often gets wrong. */ exact = false): LiveLine[] | "same" | null {
   if (!read.items.length) return null
   const said = conversation.filter(t => t.from === "customer").map(t => t.text).join("\n"), words = wordsOf(said), named = (label: string) => words.some(w => like(w, wordsOf(label)[0]))
   const mine = lines.flatMap(l => { const p = products.find(x => x.id === l.productId); return p ? [{ ...l, changes: whole(p, l.changes) }] : [] })
@@ -92,9 +92,9 @@ export function another(lines: LiveLine[], read: Reading2, products: MenuItem[],
         if (!halfKeys.every(k => changes[k])) return null
         // It may still name a flavour nobody spoke of, where the one in the order was spoken of.
         const flat_ = (label: string) => wordsOf(label).filter(w => w.length > 2), spoke = (label: string) => flat_(label).every(w => words.some(s => like(s, w)))
-        if (halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
+        if (!exact && halfKeys.some(k => !spoke(changes[k])) && known.length === 1 && halfKeys.every(k => spoke(known[0].changes[k] ?? ""))) for (const k of halfKeys) changes[k] = known[0].changes[k] }
       else if (counted(g)) {
-        const min = g.min ?? 1, sum = picks.reduce((n, c) => n + c.quantity, 0), share = item.quantity > 1 && min > 0 && sum === min * item.quantity && !picks.some(c => meatsSaid(g, said) === c.quantity) ? item.quantity : 1
+        const min = g.min ?? 1, sum = picks.reduce((n, c) => n + c.quantity, 0), share = !exact && item.quantity > 1 && min > 0 && sum === min * item.quantity && !picks.some(c => meatsSaid(g, said) === c.quantity) ? item.quantity : 1
         const usual = g.options.find(o => o.label === g.defaultLabel)
         if (part && picks.length === 1 && usual && picks[0].o !== usual && picks[0].quantity < min) changes["#" + usual.id] = String(min - picks[0].quantity)
         for (const c of picks) changes["#" + c.o.id] = part && picks.length === 1 && c.quantity < min ? String(c.quantity) : String(picks.length === 1 ? Math.max(min, c.quantity / share) : c.quantity)
@@ -170,6 +170,18 @@ export function agreed(lines: LiveLine[], form: Reading2["items"], choice: Readi
   if (!one || ![...form, ...choice.items].every(goes)) return null
   const units = (all: LiveLine[]) => JSON.stringify(products.map(p => all.filter(l => l.productId === p.id).reduce((n, l) => n + l.quantity, 0)))
   return units(one) === units(lines) && [read(choice.items), read(choice.items, true)].some(two => two && signature(one, products) === signature(two, products)) ? one : null
+}
+
+/**
+ * What both readings wrote, word for word the same. `another` corrects slips of a single reading, such as the meats of two
+ * sandwiches added up, and two readings do not slip alike: three wrong orders of the holdouts were right in both until it
+ * corrected them. "same" is the order there is. Lines are another one, which the server may show and never drop.
+ */
+export function written(lines: LiveLine[], form: Reading2["items"], choice: Reading2, products: MenuItem[], conversation: Turn[]): LiveLine[] | "same" | null {
+  const ways = (items: Reading2["items"]) => [false, true].flatMap(part => { const found = another(lines, { items }, products, conversation, part, true); return found ? [found === "same" ? lines : found] : [] }), says = (all: LiveLine[]) => signature(all, products)
+  const first = ways(form), then = ways(choice.items), now = says(lines), has = (all: LiveLine[][], what: string) => all.some(l => says(l) === what)
+  if (lines.length && has(first, now) && has(then, now)) return "same"
+  return first.find(l => has(then, says(l))) ?? null
 }
 
 /**

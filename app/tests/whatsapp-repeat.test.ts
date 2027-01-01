@@ -16,6 +16,8 @@ test("with a change, the change is read on its own", () => {
   assert.deepEqual(repeatAsk("quero a mesma coisa. pago no pix"), { earlier: false, rest: "pago no pix" })
 })
 test("the same address, alone or inside an order", () => {
+  for (const text of ["x-bacon com carne de frango no lugar da outra", "põe cheddar no lugar do outro", "atum no lugar da última"]) assert.equal(samePlace(text), null, text)
+  for (const text of ["entrega no lugar da outra vez", "no endereço do outro pedido"]) assert.ok(samePlace(text), text)
   for (const text of ["Msm endereço", "Último endereço", "mesmo endereço", "no mesmo endereço", "o mesmo endereço de sempre", "endereço de sempre", "entrega no mesmo lugar", "é o mesmo endereço da última vez", "manda pro mesmo endereço", "meu ultimo endereço", "endereço do último pedido", "endereço é o mesmo", "msm end"])
     assert.deepEqual(samePlace(text), { rest: "" }, text)
   assert.deepEqual(samePlace("um x-tudo, entrega no mesmo endereço, pago no pix"), { rest: "um x-tudo, pago no pix" })

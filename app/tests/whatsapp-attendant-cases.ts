@@ -288,4 +288,9 @@ export const talks: Written[] = [
   ["Quarta leitura", [["me entrega dois x-duplo", "2D", { type: "Delivery" }]]],
   ["Quarta leitura", [["dois x-egg, eu retiro e pago no pix", "2E", { ...P, ...pix }]]],
   ["Quarta leitura", [["um x-egg pra minha irmã sem ovo, o meu é x-egg também só que com catupiry extra", "1E-Ovo 1E+Catupiry"]]],
+  // Kinds of mistake the eighth holdout showed, in other words
+  ["Quinta leitura", [["dois x-egg, cada um com dois hambúrgueres de picanha", "2E@Pi2"]]],
+  ["Quinta leitura", [["3 x-burguer com uma carne normal a mais em cada", "3Q@H2"]]],
+  ["Quinta leitura", [["uma pizza família de 4 queijos com catupiry extra nela inteira", "1F:Quatro queijos+Catupiry"]]],
+  ["Quinta leitura", [["um x-tudo com picanha no lugar da outra e ovo extra", "1T+Ovo@Pi"]]],
 ]
