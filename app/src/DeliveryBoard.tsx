@@ -441,13 +441,23 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
   const dispatcher = access["delivery.dispatch"]
   const [picked, setPicked] = useState<string[]>([])
   const [target, setTarget] = useState("")
-  // Typed values belong to one version of the delivery, so an edited or returned order starts again.
+  // Selections and cash amounts belong to the delivery version the dispatcher saw.
   const [floats, setFloats] = useState<Record<string, string>>({})
-  const floatKey = (o: Job) => o.id + ":" + o.delivery.version
-  const float = (o: Job) => floats[floatKey(o)] ?? owedChange(o)
+  const jobKey = (o: Job) => o.id + ":" + o.delivery.version
+  const float = (o: Job) => floats[jobKey(o)] ?? owedChange(o)
   const batch = useDispatch()
   const selectable = (o: Job) => dispatcher && o.status !== "completed" && canAssign(o.delivery.state)
-  const chosen = active.filter(o => picked.includes(o.id) && selectable(o))
+  const chosen = active.filter(o => picked.includes(jobKey(o)) && selectable(o))
+  const hidden = chosen.filter(o => !visible.includes(o))
+  const available = couriers.filter(c => c.active && !c.archived)
+  const canSubmit = online && !batch.busy && !hidden.length && available.some(c => c.id === Number(target))
+  const clearSelection = () => { setPicked([]); setTarget("") }
+  const clearFilters = () => { setSearch(""); setFilter(""); setLateOnly(false) }
+  const toggle = (order: Job) => {
+    const key = jobKey(order)
+    if (!chosen.length || (chosen.length === 1 && picked.includes(key))) setTarget("")
+    setPicked(list => list.includes(key) ? list.filter(id => id !== key) : [...list, key])
+  }
   const courierName = (id: number | null) => couriers.find(c => c.id === id)?.name ?? ""
   const loads = (id: number) => courierLoad(active, id)
   // The order moves to another group, so the keyboard goes to the message above the list.
@@ -455,7 +465,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     if (undo?.chosen) chosenAt.current = performance.now()
     setMessage(text); setLast(undo); status.current?.focus({ preventScroll: true })
   }
-  const send = async (command: DeliveryCommand, text: string, undo?: Undo) => { if (await batch.save(command)) { setPicked([]); setTarget(""); done(text, undo) } }
+  const send = async (command: DeliveryCommand, text: string, undo?: Undo) => { if (await batch.save(command)) { clearSelection(); done(text, undo) } }
   // Offered while every order is still as that step left it.
   const left = active.filter(o => last?.ids.includes(o.id) && (last.chosen ? o.delivery.state === "assigned" && o.delivery.courierId === last.chosen.to : o.delivery.state === "dispatched"))
   function undo() {
@@ -464,13 +474,16 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     if (from === null) return void send(unassign(left), taken(left))
     void send({ action: "batch", step: "assign", courierId: from, orders: left.map(o => ({ orderId: o.id, version: o.delivery.version })) }, `#${left[0].number} atribuído a ${courierName(from)}`)
   }
-  const open = (next: DeliveryTab) => { setTab(next); setMessage(""); setLast(undefined); setLateOnly(false) }
+  const open = (next: DeliveryTab) => {
+    if (next !== tab) clearSelection()
+    setTab(next); setMessage(""); setLast(undefined); setLateOnly(false)
+  }
   const shown = couriers.filter(c => (c.active && !c.archived) || active.some(o => o.delivery.courierId === c.id) || String(c.id) === filter)
   const pinned = active.filter(o => o.delivery.state !== "delivered" && typeof o.delivery.latitude === "number" && typeof o.delivery.longitude === "number")
   const listed = tab !== "Entregadores" && tab !== "Áreas" && tab !== "Mapa"
-  const show = (order: Job) => <DeliveryRow key={floatKey(order)} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
-    loads={loads} float={float(order)} setFloat={value => setFloats(all => ({ ...all, [floatKey(order)]: value }))} done={done} claim={claim}
-    picked={picked.includes(order.id)} toggle={selectable(order) ? () => setPicked(list => list.includes(order.id) ? list.filter(id => id !== order.id) : [...list, order.id]) : undefined} />
+  const show = (order: Job) => <DeliveryRow key={jobKey(order)} order={order} couriers={couriers} clock={clock} online={online} receive={receive} here={here} correct={correct} access={access}
+    loads={loads} float={float(order)} setFloat={value => setFloats(all => ({ ...all, [jobKey(order)]: value }))} done={done} claim={claim}
+    picked={picked.includes(jobKey(order))} toggle={selectable(order) ? () => toggle(order) : undefined} />
   return <>
     <PageHeading title="Entregas" help={<HelpButton place={"delivery/" + tab} />} className="mb-3! [&>[data-title]]:mr-3">
       {listed && <SearchField className="max-w-[540px] flex-[1_1_16rem]" label="Buscar entrega" placeholder="Pedido, cliente, endereço ou telefone" value={search} update={setSearch} />}
@@ -501,7 +514,7 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
     </section> : tab === "Áreas" && areas ? <AreaManager plan={plan} newId={newId} online={online} /> : tab === "Entregadores" ? <Roster couriers={couriers} online={online} access={access} jobs={jobs} receive={receive} here={here} /> : <>
       {(filter || search || onlyLate) && <div className="mb-1 flex items-center justify-between gap-3">
         <span>{visible.length} {visible.length === 1 ? "entrega" : "entregas"}</span>
-        <Button onClick={() => { setSearch(""); setFilter(""); setLateOnly(false) }}>Limpar filtros</Button>
+        <Button onClick={clearFilters}>Limpar filtros</Button>
       </div>}
       {tab === "Em aberto" && !couriers.some(c => c.active) && <Notice severity="warning">Nenhum entregador disponível. Confira a aba Entregadores.</Notice>}
       {batch.error && <Notice severity="error">{batch.error}</Notice>}
@@ -523,19 +536,33 @@ export default function DeliveryBoard({ plan, newId, orders, couriers, access, a
             </div>
           </section>
         })}
-      {chosen.length > 0 && <form aria-label="Pedidos selecionados" className="sticky bottom-0 z-10 mt-4 grid gap-3 border-0 border-t-2 border-solid border-rule bg-white p-3 shadow-lg" onSubmit={e => {
+      {chosen.length > 0 && <form aria-label="Pedidos selecionados" className="sticky bottom-0 z-10 mt-4 grid max-h-[60dvh] gap-2 overflow-y-auto border-0 border-t-2 border-solid border-rule bg-white p-3 shadow-lg short:py-2" onSubmit={e => {
         e.preventDefault()
+        if (!canSubmit) return
         void send({ action: "batch", step: "assign", courierId: Number(target), orders: chosen.map(o => ({ orderId: o.id, version: o.delivery.version })) },
           (chosen.length === 1 ? `#${chosen[0].number} atribuído a ` : chosen.length + " pedidos atribuídos a ") + courierName(Number(target)),
           // Orders taken from several couriers have no single way back.
           chosen.some(o => o.delivery.state === "assigned") ? undefined : { ids: chosen.map(o => o.id), chosen: { to: Number(target), from: null } })
       }}>
-        <b>{chosen.length} {chosen.length === 1 ? "pedido selecionado" : "pedidos selecionados"}</b>
+        <div className="flex flex-wrap items-center gap-2">
+          <b>{chosen.length} {chosen.length === 1 ? "pedido selecionado" : "pedidos selecionados"}</b>
+          {chosen.map(o => {
+            const outside = hidden.includes(o)
+            return <Button key={o.id} type="button" className="gap-2 px-2.5" color={outside ? "warning" : "inherit"}
+              aria-label={`Remover #${o.number} da seleção${outside ? " (fora do filtro)" : ""}`} onClick={() => toggle(o)}>
+              #{o.number}{outside && " · Fora do filtro"}<span aria-hidden="true" className="text-xl">×</span>
+            </Button>
+          })}
+        </div>
+        {hidden.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
+          <span role="status" className="flex-1 text-warning">Mostre ou remova os pedidos fora do filtro para atribuir.</span>
+          <Button type="button" onClick={clearFilters}>Mostrar todos</Button>
+        </div>}
         <ChoiceGroup label="Atribuir a" value={target} change={setTarget} maxButtons={6} placeholder="Escolher entregador"
-          options={couriers.filter(c => c.active && !c.archived).map(c => [String(c.id), c.name, { detail: loads(c.id) }] as const)} />
+          options={available.map(c => [String(c.id), c.name, { detail: loads(c.id) }] as const)} />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => setPicked([])}>Limpar seleção</Button>
-          <Button type="submit" variant="contained" color="primary" className="flex-auto" disabled={!online || batch.busy || !target}>Atribuir {chosen.length}</Button>
+          <Button type="button" onClick={clearSelection}>Limpar seleção</Button>
+          <Button type="submit" variant="contained" color="primary" className="flex-auto" disabled={!canSubmit}>Atribuir {chosen.length}</Button>
         </div>
       </form>}
       {!visible.length && <Empty>Nenhuma entrega nesta lista.</Empty>}

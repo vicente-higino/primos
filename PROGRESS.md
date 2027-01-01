@@ -3,6 +3,14 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Entregas · selected orders
+
+2027-01-01. Switching tabs clears the batch and courier. Searching or filtering keeps the selection and shows each order number with a removal button. Dispatchers must show or remove every hidden order before assigning the batch. A changed delivery loses its selection.
+
+Desktop and emulated phone checks cover switching tabs, searching by number, filtering by courier, showing all, removing one order and sending only the remaining order.
+
+Verification for both changes passed with `npm test -- changed` (52 suites), including the 24-order shift. Two unit files initially lacked `DATABASE_URL` at import in the fresh worktree. All 415 unit tests passed on retry with a local placeholder for imports. Tests that use PostgreSQL ran on isolated databases. Cash with change still takes three taps.
+
 ## Caixa and Entregas · payment checks
 
 2027-01-01. Changing a split or going back to the full amount clears the cashier's confirmation. The checkbox names the amount being verified. Cash received and change stay beside the checkout action, including on the delivery terminal. The four standard methods fit on one row at cashier width.

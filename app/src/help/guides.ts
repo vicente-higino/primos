@@ -327,6 +327,8 @@ const list = [
   // Entregas
   { id: "dispatch", title: "Mandar um pedido com o entregador", at: ["delivery"], any: ["delivery.dispatch"], words: "saída despachar atribuir motoboy entregador", steps: [
     "Em **Sem entregador**, toque no entregador. Para vários pedidos, marque a caixa de cada um.",
+    "Confira os números na seleção. Toque no número para remover o pedido. Se algum estiver fora do filtro, toque em **Mostrar todos**.",
+    "Em **Atribuir a**, escolha o entregador e toque em **Atribuir**. Trocar de aba limpa a seleção.",
     "Se o pedido ainda está em **Na cozinha**, toque em **Escolher entregador** ou espere ficar pronto.",
     "Em **Prontos para sair**, confira o **Troco levado (R$)** dos pedidos em dinheiro.",
     "Toque em **Registrar saída**. Com dois ou mais do mesmo entregador, use **Registrar saída de todos**.",
