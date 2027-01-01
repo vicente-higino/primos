@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.44
+
+Prepared on 2027-01-01 (owner request) with everything below down to Release 0.9.43: the staff navigation and its counts, and the fixes of Caixa, Entregas, Pedidos and Cozinha. No migration and no new setting.
+
+Next: update the restaurant's computer, then check the bar, **Finalizar pedido** and the kitchen buttons on its own screens. What 0.9.43 left open still applies.
+
 ## Staff navigation
 
 2027-01-01, owner request. **Pedidos online** counts orders waiting for a response. With live WhatsApp enabled, **WhatsApp** counts each conversation in **Precisam da equipe** once. **Mais** shows the total for channels inside it. The existing queue refresh supplies the counts without changing sounds or permissions. Zero and offline counts stay hidden. Screen readers get the full numbers even above **99+**.
