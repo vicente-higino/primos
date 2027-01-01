@@ -13,6 +13,14 @@ All 68 suites selected by `npm test -- changed` passed after rerunning `fixtures
 
 Checked the manager bar from 320 to 1280 px with fictional data, desktop mouse, keyboard and emulated touch. At 1024 px the twelve-screen example now uses 65 px of height, down from 167 px. All 41 suites of `npm test -- changed` passed, plus `script:ingredients` separately. The retries used an exact match for **Promoções** and the local map bundle missing from the worktree. The skipped street test passed separately with that bundle. On Windows the sandbox left idle Playwright servers running after the tests, so they were stopped by hand. Next, check reach and legibility on the restaurant’s actual phones, tablets and cashier screens.
 
+## Cozinha · ticket actions
+
+2027-01-01, owner request. Each kitchen ticket ends just below its own actions, even beside a long ticket. **Iniciar preparo** and **Marcar como pronto** repeat the order number and, where stations share a screen, the station. The grid still reads by deadline across each row.
+
+Checked the staff board and station display with fictional orders. At 1024 × 768 the neighboring one-line ticket’s action moved from 792 to 547 px down the screen beside the same nine-line ticket. Also checked mouse and emulated touch, including portrait and landscape phones. Next, check the buttons at the actual workstations.
+
+All 85 suites selected by `npm test -- changed` for Cozinha and Pedidos passed after two retries. The unit tests needed a placeholder database URL for imports in the isolated checkout. The browser test now distinguishes the handoff confirmation from the message for an empty queue. The three keyboard-only cases skipped on phones passed on desktop. After joining the navigation counts, the unit, browser and nine affected live and WhatsApp suites passed again at the first try.
+
 ## Pedidos · handoff
 
 2027-01-01, owner request. When an update moves an order under a finger, the affected rows ignore pointer taps for the same 400 ms as kitchen tickets. A successful **Finalizar pedido** briefly shows the order number without moving the queue. A refusal leaves the order available.

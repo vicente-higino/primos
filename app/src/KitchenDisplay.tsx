@@ -87,10 +87,11 @@ export const Ticket = memo(function Ticket({ order, station, clock, online, supe
   const last = !paper && station !== packingStation && lastStation(order) === station
   const state = held ? foodWaitingText(order, clock, stationName) || "Aguardando outras estações"
     : station === packingStation ? started ? "Embalando" : "Disponível para embalar" : started ? "Em preparo" : "Na fila"
+  const ticket = (named ? stationName(station) + " " : "") + "#" + order.number
   const headerInset = look ? "-mx-[15px] -mt-[15px] px-[15px] py-3 max-[540px]:-mx-[13px] max-[540px]:-mt-[13px] short:-mx-[13px] short:-mt-[13px]" : ""
-  return <article aria-busy={saving} data-urgency={urgency ?? undefined} data-blocked={held || undefined} className={`${card} border-t-[5px] data-moved:[&_button]:pointer-events-none max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${look?.edge ?? (held ? "border-dashed border-t-[#59665a]" : "border-t-[#59665a]")}`}>
+  return <article aria-busy={saving} data-urgency={urgency ?? undefined} data-blocked={held || undefined} className={`${card} self-start border-t-[5px] data-moved:[&_button]:pointer-events-none max-[540px]:p-3.5 short:p-3.5 ${supervisor ? "text-[1.07rem]" : "text-[1.25rem]"} ${look?.edge ?? (held ? "border-dashed border-t-[#59665a]" : "border-t-[#59665a]")}`}>
     <header className={`mb-2.5 flex items-center justify-between gap-3 ${headerInset} ${look?.head ?? ""}`}>
-      <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{named && stationName(station) + " "}#{order.number}{!!order.revision && " · Revisado " + order.revision}</Typography>
+      <Typography variant="h2" className={supervisor ? "text-[1.28rem]" : "text-[1.9rem]"}>{ticket}{!!order.revision && " · Revisado " + order.revision}</Typography>
       <strong className={`text-right text-[1.1rem] ${look?.time ?? ""}`}>
         {urgency ? deadlineText(remaining) : `Prazo ${due}`}
       </strong>
@@ -101,15 +102,16 @@ export const Ticket = memo(function Ticket({ order, station, clock, online, supe
       <span>Há {elapsedMinutes(order.createdAt, clock)} min</span>
     </div>
     <OrderNote notes={order.notes} kitchen />
-    <ul className="mt-3 mb-auto border-0 border-t border-dashed border-rule p-0 py-3.5">
+    <ul className="mt-3 border-0 border-t border-dashed border-rule p-0 py-3.5">
       {!lines.length && <li>Conferir alteração · sem novos itens para preparar.</li>}
       {lines.map(line => <TicketLine key={line.id} line={line} station={station} demo={order.id.startsWith("demo-")} kitchen pinned={pinned} />)}
     </ul>
     <ThermalPrint order={order} station={station} />
     {error?.status === task.status && <p className="text-danger" role="alert">{error.text}</p>}
     {!readOnly && <Button ref={action} variant="contained" color={started ? "success" : "primary"} disabled={!online || saving || waiting.length > 0}
-      className="mt-3.5 min-h-[60px] text-[1.1rem] font-bold" onClick={advance}>
+      className="mt-3.5 min-h-[60px] flex-col text-[1.1rem] font-bold" onClick={advance}>
       {waiting.length ? `Aguarda ${waiting.join(", ")}` : saving ? "Salvando…" : started ? "Marcar como pronto" : "Iniciar preparo"}
+      {!waiting.length && <span className="text-base leading-tight">{ticket}</span>}
     </Button>}
   </article>
 })

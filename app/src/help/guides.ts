@@ -251,7 +251,7 @@ const list = [
     "Comece pelo primeiro da fila: é o de prazo mais próximo. Faixa vermelha cheia é atraso de 10 minutos ou mais.",
     "Toque em **Iniciar preparo**.",
     "Em **Última estação · Libera o pedido**, as outras estações já terminaram e a comida delas está esperando.",
-    "Quando terminar, toque em **Marcar como pronto**.",
+    "Quando terminar, confira o número do pedido no botão e toque em **Marcar como pronto**.",
     "Na embalagem, comece por **Disponível para embalar**. Os que aguardam outras estações ficam no fim, com o nome de quem falta.",
   ], wrong: "Se a tela ficar sem conexão, a fila pausa e volta sozinha. Se não houver aviso sonoro, toque em **Tocar para ativar o som** ou **Som desligado**." },
   { id: "out-of-ingredient", title: "Avisar que um ingrediente acabou", at: ["kitchen"], any: ["ingredients.availability"], words: "falta esgotado sem", steps: [

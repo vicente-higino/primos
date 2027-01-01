@@ -42,6 +42,35 @@ test("a hundred orders stay readable, sized for touch and quick to update", asyn
   expect(await tickets.count()).toBeLessThan(shown)
 })
 
+for (const screen of ["board", "kds"]) {
+  test(`${screen} keeps a short ticket's action next to its items and identifies the order after scrolling`, async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await open(page, "screen=" + screen + "&count=7")
+    const sent: string[] = []
+    await page.route("**/api/orders/**", route => {
+      sent.push(new URL(route.request().url()).pathname + " " + route.request().postDataJSON().status)
+      return route.fulfill({ json: {} })
+    })
+    const rows = page.getByRole("article")
+    await expect(rows.first()).toBeVisible()
+    await change(page, list => [list[1], list[6]].map((o, i) => ({
+      ...o, stationTasks: [{ station: "Grill", status: "preparing" }],
+      lines: Array.from({ length: i ? 1 : 12 }, (_, n) => ({ ...o.lines[0], id: o.id + "-" + n, notes: "Item " + n })),
+    })))
+    const prefix = screen === "board" ? "Chapa " : ""
+    const done = (number: string) => page.getByRole("button", { name: "Marcar como pronto " + prefix + "#" + number, exact: true })
+    await expect(rows).toHaveCount(2)
+    await expect(done("1206")).toBeInViewport({ ratio: 1 })
+    const short = (await rows.last().boundingBox())!, long = (await rows.first().boundingBox())!
+    expect(short.y).toBe(long.y)
+    expect(short.height).toBeLessThan(long.height)
+    await done("1201").scrollIntoViewIfNeeded()
+    await expect(rows.first().getByRole("heading")).not.toBeInViewport()
+    await (hasTouch ? done("1201").tap() : done("1201").click())
+    await expect.poll(() => sent).toEqual(["/api/orders/busy-1/stations/Grill ready"])
+  })
+}
+
 test("a ticket that moves under a finger ignores the tap, and a touched queue keeps its places", async ({ page, hasTouch }) => {
   await open(page, "screen=kds&stations=Grill")
   let sent: string[] = []
@@ -121,16 +150,17 @@ test("a second tap on Finalizar pedido cannot hand off the next order", async ({
   const box = (await finish.boundingBox())!
   const point = [box.x + box.width / 2, box.y + box.height / 2] as const
   const press = () => hasTouch ? page.touchscreen.tap(...point) : page.mouse.click(...point)
+  const confirmation = page.getByRole("status").filter({ hasText: "finalizado" })
   await press()
   await expect(rows).toHaveCount(1)
   await press()
   await expect(page).toHaveTitle(/"finish","busy-9"/)
-  await expect(page.getByRole("status")).toHaveText("Pedido #1209 finalizado")
+  await expect(confirmation).toHaveText("Pedido #1209 finalizado")
   await expect(rows.first().getByRole("heading")).toContainText("#1219")
   await expect(rows.first()).not.toHaveAttribute("data-moved")
   await press()
   await expect(rows).toHaveCount(0)
-  await expect(page.getByRole("status")).toHaveText("Pedido #1219 finalizado")
+  await expect(confirmation).toHaveText("Pedido #1219 finalizado")
 })
 
 test("Pedidos never confirms a refused handoff", async ({ page, hasTouch }) => {
