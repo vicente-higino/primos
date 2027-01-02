@@ -2,6 +2,12 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## WhatsApp · a meat on top of the usual one
+
+2027-01-02, owner request. The fix of 0.9.49 for "+1 carne de picanha" did not hold with the real model: both readings dropped the usual burger and won over the server. Both are now told what it means, and when they still drop it the customer is asked. Checked with the real model up to the summary, 22 of 22, and on 534 ordinary conversations without getting worse, for about US$ 0.11. See [docs/whatsapp-production.md](docs/whatsapp-production.md#a-meat-on-top-of-the-usual-one). Corrections 1 and 2 are now marked as fixed in 0.9.51. No migration.
+
+Next: release it. 0.9.49 and 0.9.50 still have the mistake, and 0.9.50 says that it is fixed.
+
 ## Release 0.9.50
 
 Prepared on 2027-01-02 (owner request) with the two changes below. One migration, `202701020010_whatsapp_example_taken`, which only adds a column. No new setting. The full set was stopped and skipped (owner decision). The suites that the changes could affect had passed.

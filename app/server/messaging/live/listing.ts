@@ -393,6 +393,12 @@ function sharesOf(group: Group, own: string, wanted: Group["options"]): Record<s
   if (total === null || total < min || total > max || kinds.length !== 1 || kinds[0].n > total) return null
   return kinds[0].n === total || kinds[0].id === normal.id ? { [kinds[0].id]: total } : { [normal.id!]: total - kinds[0].n, [kinds[0].id]: kinds[0].n }
 }
+/** What a group is called in these words: "carne", and "hambúrguer" where that is the usual one. */
+const unitOf = (group: Group) => { const normal = usual(group); return "(?:" + [wordsOf(group.label)[0], ...(!normal || /^sem /i.test(normal.label) ? [] : [wordsOf(normal.label)[0]])].map(w => w + "(?:s|es)?").join("|") + ")" }
+const some_ = "(\\d|um|uma|dois|duas|tres|quatro)"
+/** "Mais uma carne de frango" and "uma carne extra": on top of what comes. */
+const onTop = (group: Group, said: string) => { const unit = unitOf(group); return new RegExp(`\\b(?:mais|extra de|adicional de) (?:${some_} )?${unit}\\b`).exec(said) ?? new RegExp(`\\b(?:${some_} )?${unit}(?: de \\w+| (?:normal|normais|comum|comuns|tradiciona(?:l|is)))? (?:a mais|extras?|adiciona(?:l|is))\\b`).exec(said) }
+export const saysOnTop = (group: Group, text: string) => counted(group) && !!group.defaultLabel && !/^sem /i.test(group.defaultLabel) && !!onTop(group, flat(text))
 /**
  * How many of each option these words ask for, by id. Null when they say nothing, and then it comes as usual, and "ask" when
  * they name more than fit. The number of sandwiches is never the number of burgers in each.
@@ -408,8 +414,8 @@ export function countedIn(product: MenuItem, group: Group, own: string): Record<
   const said = (" " + flat(own) + " ").replace(" " + flat(product.name) + " ", " / ").trim(), words = said.split(" "), gone = takenOff(own), bare = !normal || /^sem /i.test(normal.label)
   const named = asks(group, words), wanted = named.filter(o => !tells(group, o.label).some(t => gone.some(w => like(w, t)))), others = group.options.filter(o => o !== normal)
   if (named.length && !wanted.length) return normal ? { [normal.id!]: min } : {}
-  const n = "(\\d|um|uma|dois|duas|tres|quatro)", unit = "(?:" + [wordsOf(group.label)[0], ...(bare ? [] : [wordsOf(normal!.label)[0]])].map(w => w + "(?:s|es)?").join("|") + ")", count = (word: string | undefined) => word === undefined ? 1 : numbers[word] ?? Number(word)
-  const more = new RegExp(`\\b(?:mais|extra de|adicional de) (?:${n} )?${unit}\\b`).exec(said) ?? new RegExp(`\\b(?:${n} )?${unit}(?: de \\w+| (?:normal|normais|comum|comuns|tradiciona(?:l|is)))? (?:a mais|extras?|adiciona(?:l|is))\\b`).exec(said), twice = min === 1 && new RegExp(`\\b${unit} (?:dupl[oa]|dobrad[oa]|em dobro)\\b`).test(said), all = new RegExp(`\\b${unit} tripl[oa]\\b`).test(said) ? ["", "3"] : twice ? ["", "2"] : new RegExp(`\\bcom ${n} ${unit}\\b`).exec(said) ?? (meatsSaid(group, said) ? ["", String(meatsSaid(group, said))] : null)
+  const n = some_, unit = unitOf(group), count = (word: string | undefined) => word === undefined ? 1 : numbers[word] ?? Number(word)
+  const more = onTop(group, said), twice = min === 1 && new RegExp(`\\b${unit} (?:dupl[oa]|dobrad[oa]|em dobro)\\b`).test(said), all = new RegExp(`\\b${unit} tripl[oa]\\b`).test(said) ? ["", "3"] : twice ? ["", "2"] : new RegExp(`\\bcom ${n} ${unit}\\b`).exec(said) ?? (meatsSaid(group, said) ? ["", String(meatsSaid(group, said))] : null)
   const shares = sharesOf(group, own, wanted)
   if (shares) return shares
   if (wanted.length > 1) return min === wanted.length ? Object.fromEntries(wanted.map(o => [o.id!, 1])) : "ask"

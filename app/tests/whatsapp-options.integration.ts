@@ -5,7 +5,7 @@ import { db } from "../server/db.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { audit, isolated } from "./operations.ts"
 import { world } from "./whatsapp-live-tools.ts"
-import { add, converse, set, type Conversation, type End, type Form, type Pick, type Result } from "./whatsapp-quality-tools.ts"
+import { add, converse, set, type Conversation, type End, type Form, type Pick, type Result, type Step } from "./whatsapp-quality-tools.ts"
 
 // The restaurant's menu has what the demonstration one lacks: a meat counted by burger, with dearer ones, and pizzas that
 // take up to three drinks. Here they are on the portable menu.
@@ -85,6 +85,11 @@ test("choices counted by unit, as on the restaurant's menu", { skip: !isolated }
     const conversation: Conversation = { id: "opt-" + (i + 1), group: "Opções", end: { made: true, hand: false, type: "Pickup", pay: "pix", total: end.total, items: end.items!.map(items) }, steps: turns.map(turn => typeof turn === "string" ? { say: turn } : { say: turn[0], model: turn[1] }) }
     results.push(await converse(w, conversation))
   }
+  // Both readings of the real model took "+1 carne" for the only one (2027-01-02). It is asked, and never taken away in silence. Without "mais" they are right.
+  const only = (option: string, quantity = 1) => [{ items: [{ product: "X-tudo", quantity: 1, without: [], extras: [], choices: [{ group: "Carne", option, quantity, half: "both" as const }] }] }], twice = (id: string, say: string, model: Form, readings: ReturnType<typeof only>, reply: RegExp, line: string, total: number, more: Step[] = []): Conversation =>
+    ({ id, group: "Opções", end: { made: true, hand: false, type: "Pickup", pay: "pix", total, items: [items(line)] }, steps: [{ say, model }, { say: "retirada" }, { say: "pix", readings, reply }, ...more, { say: "@confirm" }] })
+  for (const [i, say] of ["boa noite, me vê 1 x-tudo +1 carne de picanha", "um x-tudo com uma carne de picanha a mais"].entries()) results.push(await converse(w, twice("opt-duas-" + i, say, one("X-tudo", 1, meat(P)), only(P), /Opção 1[^]*Hambúrguer · Hambúrguer de picanha[^]*Opção 2/, `1 X-tudo {${H}} {${P}}`, 3200, [{ say: "[Opção 1]" }])))
+  results.push(await converse(w, twice("opt-duas-sem", "um x-tudo de picanha", one("X-tudo", 1, meat(P)), only(P), /Confira o seu pedido/, `1 X-tudo {${P}}`, 2600)))
   for (const r of results.filter(r => r.wrong.length)) t.diagnostic(`${r.id} ${r.wrong.join(" · ")}\n` + r.turns.map(x => `   > ${x.say}\n   < ${x.reply.replace(/\]\([^)]*\)/g, "]").replaceAll("\n", " / ").slice(0, 230)}`).join("\n"))
   assert.deepEqual(results.filter(r => r.wrong.length).map(r => r.id), [])
 })

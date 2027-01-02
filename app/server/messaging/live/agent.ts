@@ -34,7 +34,7 @@ import { asksWhoAnswers, onlyPraise, warm } from "./subjects.ts"
 import { asksChange, infoAsk, type Info } from "./info.ts"
 import { addonAsk, namedIn, priceOf, quoted, recipeAsk } from "./prices.ts"
 import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrder, preparedOrder, priceAsk } from "./read.ts"
-import { agreed, another, brief, disputed, written, reading, secondBody, signature } from "./second.ts"
+import { losesOnTop, agreed, another, brief, disputed, written, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { noteRead } from "./performance.ts"
 import { formOf, noteTurn, nothingHeard, type Heard } from "./replay.ts"
@@ -319,6 +319,9 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
       const alone = !first.length, pair = { key: randomUUID().slice(0, 8), lines: then, ...(alone ? { guess: true as const } : {}) }, told = (all: LiveLine[]) => all.map(l => brief(l, products))
       return { ...outcome as Extract<Outcome, { do: "order" }>, cart: { ...cart, lines: first, pair, asked: "pair", review: undefined, only: undefined, sauces: undefined, before: undefined, form: undefined }, answer: { body: alone ? words.guess(told(then)) : words.pair(told(first), told(then)), asked: "pair", choices: alone ? taps.guess(pair.key) : taps.pair(pair.key) } }
     }
+    // Neither may take away in silence a meat the customer asked for on top.
+    const fewer = [sure, both].find(x => x && x !== "same" && x !== cart.lines && losesOnTop(cart.lines, x, products, conversation)) as LiveLine[] | undefined
+    if (fewer) return choose(cart.lines, fewer)
     // They wrote the same, and reading it back made something else of it.
     if (both && both !== "same" && (!sure || signature(sure, products) !== signature(both, products))) return choose(sure ?? cart.lines, both)
     if (sure && (early || lost || signature(sure, products) !== now)) return { ...outcome as Extract<Outcome, { do: "order" }>, ...(early || lost ? { answer: undefined } : {}), cart: { ...cart, lines: sure, seen: signature(sure, products), review: undefined, pair: undefined, only: undefined, sauces: undefined, last: undefined, before: undefined, form: undefined, ...(early || lost ? { asked: undefined } : {}) } }

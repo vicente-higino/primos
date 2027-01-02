@@ -733,6 +733,24 @@ Numbers after the file choose some of the examples. Files of any version are rea
 - The ones with no answer from then, which only the model can read, are listed apart and count only in a paid run.
 - Nothing here teaches the agent by itself. An example shows a mistake until somebody fixes it, and keeps it from coming back.
 
+### A meat on top of the usual one
+
+2027-01-02, approved by the owner up to US$ 0.50, spent about **US$ 0.11**. In 0.9.49 "+1 carne de picanha" was read right by the server only. With the real model, both readings took it for the only meat, and their agreement won: 4 of 6 conversations showed a summary without the usual burger, and the other 2 asked. The simulated tests and examples that stop before the summary did not show it.
+
+- Both readings are now told that "+1", "mais uma carne" and "carne extra" add to what comes, and that "de frango" alone takes its place.
+- `losesOnTop` in `live/second.ts` shows both orders when the customer asked for one more and the agreement of the readings has fewer meats.
+
+| Real model, both readings | Before | After |
+|---|---|---|
+| The two examples up to the summary, 3 times each | 2 of 6 kept the meat in the order | 6 of 6 |
+| Made-up sentences with and without an extra meat | Not run | 16 of 16 |
+| Eighth holdout, wrong orders | 0 of 230 | 1 of 231 |
+| Fifth holdout, wrong orders | 0 of 108 | 0 of 107 |
+
+Before is the recorded answers on the same day's code, for the holdouts. They are not unseen any more, so this only says that ordinary orders did not get worse. The wrong one, 86, swaps what two sandwiches go without. Asked 4 more times with each version, it came out right in all 8. One summary of "carne extra" waited for a person, since the second reading had missed it.
+
+The answers are in ignored `app/data/wa-attendant/real2-reserva8/` and `real3-reserva5/`.
+
 ## Words of the customers
 
 `npm run conversas`, from `app`, lists the words customers use that the agent does not know (owner request, 2026-12-28). Export chats on the phone without media, extract the `.txt` files into `app/data/conversas`, and read `resultado/palavras.txt` and `resultado/mensagens.txt` there. It uses no network, database or model. Phones, addresses, names of the chats, links and e-mails are removed, and any other word is shown only when at least three customers used it. No filter is perfect: check the result before showing it to anyone, and delete the chats afterwards. Git ignores the folder.

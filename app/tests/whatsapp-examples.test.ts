@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { MenuItem } from "../src/catalog.ts"
+import { fixedList } from "../src/whatsapp/fixedList.ts"
 import type { Example, NamedForm } from "../src/whatsapp/examples.ts"
 import { cameBack, causeOf, culprit, doneIn, merged, personalIn, readLearned, report } from "../scripts/learnedFile.ts"
 
@@ -61,7 +62,7 @@ test("new examples join the old ones, never with somebody in them", () => {
 })
 test("one already fixed is known by its number, and the same mistake in another one is pointed at", () => {
   const old = example({ id: 2, at: "2027-01-01T12:00:00.000Z" }), here = example({ id: 50, fixed: true })
-  assert.deepEqual([doneIn(old), doneIn(example({ id: 2 })), doneIn(here), doneIn(example({ id: 51 }))], ["0.9.49", undefined, "neste computador", undefined])
+  assert.deepEqual([doneIn(old), doneIn(example({ id: 2 })), doneIn(here), doneIn(example({ id: 51 }))], [fixedList[2][0], undefined, "neste computador", undefined])
   assert.equal(cameBack(example({ id: 51 }), [here])?.id, 50); assert.equal(cameBack(here, [here]), undefined)
   for (const other of [example({ id: 52, order: order(3) }), example({ id: 53, kind: "method", was: order(1, { method: "Pix" }), order: order(1, { method: null }) }), example({ id: 54, marked: true })]) assert.equal(cameBack(other, [here]), undefined)
   assert.match(report({ menu, examples: [example({ id: 51 })] }, [], [here]), /VOLTOU: é o mesmo erro do #50/)

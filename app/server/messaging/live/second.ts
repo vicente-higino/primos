@@ -4,7 +4,7 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { halfKeys, usesHalves } from "../../../src/recipes.ts"
 import type { LiveLine } from "./cart.ts"
 import type { Turn } from "./history.ts"
-import { counted, flat, like, meatsSaid, pizzaOf, wordsOf } from "./listing.ts"
+import { saysOnTop, counted, flat, like, meatsSaid, pizzaOf, wordsOf } from "./listing.ts"
 import { cachedInput, promptMenu, type Decision } from "./model.ts"
 import { spoken } from "./prices.ts"
 
@@ -34,6 +34,7 @@ const instructions = [
   "without usa somente nomes exatos de remove, só o que o cliente mandou tirar. extras é só o que ele pediu a mais: o que está em remove já vem no lanche, e só entra em extras se ele pedir extra, a mais ou em dobro. \"X-tudo com bacon\" não tem extra.",
   "choices usa somente opções enviadas. A quantidade de cada carne é por lanche, e não pelo total de lanches. Pizza de um sabor só: half both. Dois sabores: um first e outro second. Fora de pizza use sempre both.",
   "O que ele não disse, como a carne ou o refrigerante, vem como de costume: deixe choices sem aquele grupo. Só escreva em choices o que ele escolheu.",
+  "\"+1 carne de picanha\", \"mais uma carne\" e \"carne extra\" somam à que já vem no lanche: escreva também a normal. Um lanche de uma carne com \"+1 de frango\" tem uma normal e uma de frango. Sem \"mais\" nem \"extra\", \"de frango\" troca a normal.",
   "A última mudança vale mesmo quando é curta, como \"esqueci o cheddar, coloca\": é um cheddar a mais.",
 ].join("\n")
 
@@ -201,6 +202,19 @@ export function disputed(lines: LiveLine[], form: Reading2["items"], choice: Rea
   // Both readings the same, and the server made something else of the words. Its own is shown beside it.
   if ([then, read(choice.items, true)].some(two => two && says(two) === says(first))) return doubt && says(first) !== says(lines) ? [lines, first] : null
   return doubt ? [first, then] : [lines, first]
+}
+
+/**
+ * Whether the other order leaves out a meat the customer asked for on top of the usual one. Both readings of the real model
+ * took "+1 carne de picanha" for the only one (paid run, 2027-01-02), so their agreement does not settle it: it is asked.
+ */
+export function losesOnTop(lines: LiveLine[], other: LiveLine[], products: MenuItem[], conversation: Turn[]): boolean {
+  const said = conversation.filter(t => t.from === "customer").map(t => t.text)
+  return products.some(p => p.groups.some(g => {
+    if (!lines.some(l => l.productId === p.id) || !said.some(text => saysOnTop(g, text))) return false
+    const units = (all: LiveLine[]) => all.filter(l => l.productId === p.id).reduce((n, l) => { const changes = whole(p, l.changes); return n + l.quantity * g.options.reduce((sum, o) => sum + Number(changes["#" + o.id] ?? 0), 0) }, 0)
+    return units(other) < units(lines)
+  }))
 }
 
 /** A line in a few words, without its price: "2× X-tudo · frango · sem cebola · com cheddar". */
