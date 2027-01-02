@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.48
+
+Prepared on 2027-01-01 (owner request) with the change below. No migration and no new setting. The full set was skipped (owner decision). The suites that the change could affect had passed.
+
+Next: update the restaurant's computer and export the first real examples. What 0.9.46 left open still applies.
+
 ## WhatsApp · examples for the tests
 
-2027-01-01, owner request, unreleased. **Usar a conversa** fills an example with the whole order so far, already without most personal data, for the manager to check. **Baixar exemplos** now has every kind of mistake, the payment method, options by name and the menu of that moment, so the tests replay it on the restaurant's own menu and do not fall behind when it changes. No migration.
+2027-01-01, owner request. **Usar a conversa** fills an example with the whole order so far, already without most personal data, for the manager to check. **Baixar exemplos** now has every kind of mistake, the payment method, options by name and the menu of that moment, so the tests replay it on the restaurant's own menu and do not fall behind when it changes. No migration.
 
 My defaults, not the owner's: only what the mistake was about is checked, the conversation goes back to the previous order or 12 hours, and an example has up to 1500 letters.
 
