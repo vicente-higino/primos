@@ -4,6 +4,9 @@ import test from "node:test"
 import { publishAreas } from "../server/areas.ts"
 import { db } from "../server/db.ts"
 import { cost, worstCost, type Decision } from "../server/messaging/live/model.ts"
+import { currentMenu, identifyAll, resolveIngredients } from "../server/menu.ts"
+import { menuItems } from "../src/catalog.ts"
+import { publicMenu, type Example, type ExampleFile } from "../src/whatsapp/examples.ts"
 import { audit, isolated } from "./operations.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { challenges } from "./whatsapp-challenges.ts"
@@ -53,11 +56,9 @@ test("conversations replayed", { skip: !isolated }, async t => {
     return response
   } : undefined
   const wanted = process.env.WA_QUALITY?.split(","), failures: Result[] = [], report: Record<string, ReturnType<typeof summary>> = {}, all: Result[] = []
-  // What managers called a mistake of the agent, downloaded from WhatsApp → Desempenho.
-  const learned = learnedTalks(JSON.parse(await readFile("tests/whatsapp-learned.json", "utf8")))
-  for (const [name, set] of [["base", talks], ["novas", challenges], ["aprendidas", learned]] as const) {
+  const run = async (name: string, set: Conversation[]) => {
     const results: Result[] = [], waiting = set.filter(talk => !wanted || wanted.some(id => talk.id === id || talk.group === id || name === id))
-    if (!waiting.length) continue
+    if (!waiting.length) return results
     queries.count = 0
     await Promise.all(Array.from({ length: 4 }, async () => { for (let talk = waiting.shift(); talk; talk = waiting.shift()) results.push(await converse(w, talk, ask, undefined, undefined, measure ? ask : undefined)) }))
     report[name] = summary(results, queries.count)
@@ -67,7 +68,30 @@ test("conversations replayed", { skip: !isolated }, async t => {
     if (unread.length) t.diagnostic("Só o modelo real responde: " + unread.map(r => r.id).join(", "))
     failures.push(...results.filter(r => r.wrong.length && !unread.includes(r)))
     all.push(...results)
+    return results
   }
+  await run("base", talks); await run("novas", challenges)
+  // What managers called a mistake of the agent, downloaded from WhatsApp → Desempenho, on the menu that came with them. Without any, on the restaurant's of src/catalog.ts.
+  const file = JSON.parse(await readFile("tests/whatsapp-learned.json", "utf8")) as ExampleFile
+  await db.$transaction(async tx => { const { version } = await currentMenu(tx); await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, file.menu.length ? file.menu : identifyAll(menuItems)) } }) })
+  const { items } = await currentMenu(), methods = await db.paymentMethod.findMany({ select: { id: true, name: true } }), learned = learnedTalks(file.examples, items, methods)
+  await run("aprendidas", learned.talks)
+  if (learned.outside.length) t.diagnostic("Fora do cardápio dos testes: " + learned.outside.join(", "))
+  if (learned.toRead.length) t.diagnostic("Só para ler: " + learned.toRead.join(", "))
+  if (!key && !wanted) await t.test("an example is replayed, and fails while the agent still makes the mistake", async () => {
+    const order = (quantity: number, name = "X-tudo", changes: Record<string, string> = {}): Example["order"] => ({ lines: [{ name, quantity, changes }], type: "Pickup", method: "Pix" })
+    const example = (id: number, say: string[], after: Example["order"], more: Partial<Example> = {}): Example => ({ id, kind: "quantity", marked: false, say, order: after, was: order(1), ...more })
+    const meat = { "#Carne: Hambúrguer": "1" }
+    // As the file would bring it, after the menu loses what nobody outside may see.
+    const shown = publicMenu(items); assert.doesNotMatch(JSON.stringify(shown), /ingredientId|packaging|stockOut|iFood/)
+    await db.$transaction(async tx => { const { version } = await currentMenu(tx); await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, shown) } }) })
+    const sample = learnedTalks([example(1, ["dois x-tudo", "retirada"], order(2)), example(2, ["dois x-tudo"], order(3)), example(3, ["dois x-tudo"], order(2, "X-tudo", meat)), example(4, ["dois x-tudo"], order(2, "Produto que não existe")), example(5, ["dois x-tudo"], order(2, "X-tudo", { "#Carne: Carne que não existe": "1" })),
+      example(6, ["um x-tudo", "[Retirada]"], order(1), { kind: "type" }), example(7, ["um x-tudo", "retirada", "pix"], order(1), { kind: "method" }), example(8, ["um x-tudo"], order(1), { kind: "question", marked: true }), example(9, ["um x-tudo"], order(1), { kind: "handoff", marked: true })], items, methods)
+    assert.deepEqual([sample.outside, sample.toRead], [["apr-4", "apr-5"], ["apr-8"]])
+    const results = []
+    for (const talk of sample.talks) results.push(await converse(w, talk))
+    assert.deepEqual(results.filter(r => r.wrong.length).map(r => r.id), ["apr-2"], JSON.stringify(results.flatMap(r => r.wrong)))
+  })
   await mkdir("node_modules/.tmp", { recursive: true })
   if (key) t.diagnostic("OpenAI " + JSON.stringify(usage))
   await writeFile(process.env.WA_QUALITY_OUT ?? "node_modules/.tmp/whatsapp-quality.json", JSON.stringify({ report, results: all, usage: key ? usage : undefined }, null, 1))

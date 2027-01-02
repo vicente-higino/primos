@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { chatFilters, mistakeKinds, type ChatFilter, type MistakeKind, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
+import { chatFilters, exampleLimit, mistakeKinds, type ChatFilter, type MistakeKind, type WhatsappCommand, type WhatsappOrder } from "../../src/whatsapp/model.ts"
 import { limits, type AnswerCommand } from "../../src/whatsapp/answers.ts"
 import { textKeys } from "../../src/whatsapp/messages.ts"
 import { ordersChanged } from "../live.ts"
@@ -39,6 +39,8 @@ const written = (max: number) => z.string().max(max).refine(s => Buffer.from(s).
 /** Loose here: what is wrong with an answer is said by its own rules. */
 const answer: z.ZodType<AnswerCommand> = z.strictObject({ id: z.uuid(), title: written(200), phrases: z.array(written(200)).max(limits.phrases * 2), text: written(2000), active: z.boolean(), seen: z.number().int().min(0).max(2_147_483_647) })
 
+/** One message of the customer in each line. */
+const example = z.string().trim().max(exampleLimit).refine(s => !/[\p{Cc}]/u.test(s.replaceAll("\n", "")))
 const mistake = z.enum(Object.keys(mistakeKinds) as [MistakeKind, ...MistakeKind[]])
 const filter = z.enum(Object.keys(chatFilters) as [ChatFilter, ...ChatFilter[]]).default("all")
 /** Where a page ended, as `next` says it: a moment and a chat. */
@@ -80,14 +82,14 @@ export function registerWhatsapp(app: Api, demo: boolean) {
   app.post("/api/whatsapp/correction", async c => {
     const { actor, access } = inboxAccess(c)
     if (demo || !access["messaging.automate"]) forbidden()
-    await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), kind: mistake.optional(), example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), kind: mistake.optional(), example }), await readJson(c), "Confira o exemplo."), actor)
     return c.json({ ok: true })
   })
   // Only whoever controls the agent says that something was its mistake.
   app.post("/api/whatsapp/mistake", async c => {
     const { actor, access } = inboxAccess(c)
     if (demo || !access["messaging.automate"]) forbidden()
-    await markMistake(parse(z.strictObject({ ...chat, kind: mistake, example: words(400) }), await readJson(c), "Confira o exemplo."), actor)
+    await markMistake(parse(z.strictObject({ ...chat, kind: mistake, example }), await readJson(c), "Confira o exemplo."), actor)
     ordersChanged()
     return c.json({ ok: true })
   })

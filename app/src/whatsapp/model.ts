@@ -175,7 +175,9 @@ export type Snapshot = { lines: { name: string; quantity: number; changes: Recor
 export const verdicts = { agent: "Erro do atendente", customer: "Cliente mudou", other: "Outro motivo" } as const
 export type Verdict = keyof typeof verdicts
 /** What the customer wrote before a correction. `sure`: the agent wrote what was corrected on reading it. Otherwise it is only what came before. */
-export type CorrectionSource = { sure: boolean; said: { at: string; text: string }[]; reply: string | null }
+export type CorrectionSource = { sure: boolean; said: { at: string; text: string }[]; reply: string | null; /** The order so far as an example, one message in each line, for the manager to check. */ talk: string }
+/** Letters of an example. */
+export const exampleLimit = 1500
 export type Correction = { id: number; /** Null once the conversation was erased. */ source: CorrectionSource | null; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Shown; after: Shown; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
 export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
 export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }

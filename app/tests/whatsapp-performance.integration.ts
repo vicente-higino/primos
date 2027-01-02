@@ -4,8 +4,9 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { correct } from "../server/messaging/live/correct.ts"
 import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
-import { closeDays, examples, performance, personal } from "../server/messaging/live/performance.ts"
+import { closeDays, examples, performance, personal, reviewCorrection } from "../server/messaging/live/performance.ts"
 import { conversation } from "../server/messaging/live/view.ts"
+import type { ExampleFile } from "../src/whatsapp/examples.ts"
 import { differences } from "../src/whatsapp/corrections.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { initialChoices } from "../src/recipes.ts"
@@ -101,6 +102,18 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     await take(ana); await edited(ana, "customer", o => { o.lines[0].changes = { ["#" + option.id]: usual[key] } })
     // The strip of the open chat names it too.
     assert.deepEqual((await conversation((await w.chat()).id, false))!.cart, ["1× X-tudo · " + option.label])
+    // The whole order as an example, one message in each line, and the meats by name in the file.
+    assert.equal((await last()).source?.talk, "me ve um x-tudo\nretirada\npix")
+    await reviewCorrection({ id: (await last()).id, verdict: "agent", example: "me ve um x-tudo" }, "gerente")
+    assert.deepEqual((await examples()).examples.find(e => e.say[0] === "me ve um x-tudo")?.order.lines[0].changes, { ["#Carne: " + option.label]: usual[key] })
+    const chatId = (await w.chat()).id, told = async (...bodies: [string, object?][]) => { await db.waMessage.deleteMany({ where: { chatId, createdAt: { gte: started } } }); for (const [body, more] of bodies) await db.waMessage.create({ data: { chatId, key: crypto.randomUUID(), origin: "customer", body, at: new Date(), createdAt: started, ...more } }); return (await last()).source!.talk }
+    await db.waCorrection.update({ where: { id: (await last()).id }, data: { causes: [] } })
+    const quotes = await db.waQuote.count({ where: { chatId } }); assert.ok(quotes)
+    await db.waChat.update({ where: { id: chatId }, data: { cart: { lines: [], name: "Joana", address: { street: "Rua das Acácias", number: "9", complement: "", district: "", reference: "", city: "" } } } })
+    const talk = await told(["um x-tudo, sou a Joana"], ["entrega na rua das palmeiras, 30"], ["acácias 9", { draft: { lines: [], type: null, method: null, changed: ["address"] } }], ["meu numero é 11 90000-0201 ou a@b.com"], ["Pix", { choice: "pay:pix" }], ["Sim, pode anotar", { choice: "ai:yes" }], ["Localização", { kind: "location" }])
+    assert.deepEqual(talk.split("\n"), ["um x-tudo, sou a Teste", "entrega na Rua Teste , 30", "Rua Teste 12, Centro", "meu numero é ou", "[Pix]"]); assert.equal(personal(talk, null), false)
+    await told(["me ve um x-tudo", { handledAt: new Date() }])
+    const first = await db.waMessage.findFirstOrThrow({ where: { chatId, createdAt: started } }); await db.waCorrection.update({ where: { id: (await last()).id }, data: { causes: [first.id] } })
     const row = await last(), [change] = differences(row.before, row.after)
     assert.ok(change.now.includes(option.label), "counted options are named: " + change.now); assert.doesNotMatch(JSON.stringify([row.before, row.after]), /#/)
     assert.deepEqual([row.source?.sure, row.source?.said.map(m => m.text)], [true, ["me ve um x-tudo"]])
@@ -131,21 +144,22 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     for (const example of ["sou o Rui, quero dois x-tudo", "dois x-tudo, me liga 11 90000-0202", "dois x-tudo na rua das palmeiras 3", "entrega nas acacias", "manda em rui@exemplo.com"]) assert.match((await (await review({ id, verdict: "agent", example })).json()).error, /Tire nome, telefone/, example)
     assert.equal(personal("dois x-tudo sem cebola pra entregar na Rua Teste 12 Centro, troco pra 100", null), false)
     assert.equal((await review({ id, verdict: "agent", example: "dois x-tudo sem cebola" })).status, 200)
-    assert.deepEqual(await (await get("examples", boss)).json(), [{ id, say: "dois x-tudo sem cebola", items: ["2 X-tudo -Cebola crua"], type: "Pickup", was: ["1 X-tudo"] }])
+    assert.deepEqual(((await (await get("examples", boss)).json()) as ExampleFile).examples, [{ id, kind: "quantity", marked: false, say: ["dois x-tudo sem cebola"], order: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, was: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" } }])
     // Another answer takes the example away.
     assert.equal((await review({ id, verdict: "customer", example: "dois x-tudo" })).status, 200)
-    assert.deepEqual(await examples(), [])
+    assert.deepEqual(await examples(), { menu: [], examples: [] })
     // A kind the manager chose, and otherwise the first guess. A question for nothing leaves no order to test.
     const kinds = async () => (await performance(7)).corrections.map(c => [c.sent, c.verdict, c.kind])
     assert.equal((await review({ id, verdict: "agent", kind: "removal", example: "dois x-tudo sem cebola" })).status, 200); assert.deepEqual(await kinds(), [["customer", "agent", "removal"]])
-    assert.equal((await review({ id, verdict: "agent", kind: "question", example: "dois x-tudo sem cebola" })).status, 200); assert.deepEqual(await examples(), [])
+    assert.equal((await review({ id, verdict: "agent", kind: "question", example: "dois x-tudo\nsem cebola" })).status, 200); assert.deepEqual((await examples()).examples.map(e => [e.kind, e.say]), [["question", ["dois x-tudo", "sem cebola"]]])
+    assert.equal((await review({ id, verdict: "agent", example: "dois x-tudo\nsou o Rui" })).status, 409); assert.equal((await review({ id, verdict: "agent", example: "dois\u0007" })).status, 400)
     assert.equal((await review({ id, verdict: "agent", kind: "inventado", example: "" })).status, 400)
     assert.equal((await review({ id, verdict: "customer", example: "" })).status, 200); assert.deepEqual(await kinds(), [["customer", "customer", "quantity"]])
     const mark = (body: object, headers: Record<string, string> = boss) => app.request("/api/whatsapp/mistake", { method: "POST", headers, body: JSON.stringify(body) }), corrected = (await totals()).corrected
     assert.equal((await mark({ chatId, kind: "handoff", example: "" }, other)).status, 403)
     assert.equal((await mark({ chatId, kind: "handoff", example: "sou o Rui" })).status, 409)
     assert.equal((await mark({ chatId, kind: "handoff", example: "" })).status, 200); assert.equal((await mark({ chatId, kind: "handoff", example: "" })).status, 409, "said twice is one")
-    assert.deepEqual((await kinds())[0], ["marked", "agent", "handoff"]); assert.equal((await totals()).corrected, corrected, "nobody changed an order"); assert.deepEqual(await examples(), [])
+    assert.deepEqual((await kinds())[0], ["marked", "agent", "handoff"]); assert.equal((await totals()).corrected, corrected, "nobody changed an order"); assert.deepEqual(await examples(), { menu: [], examples: [] })
     await db.waCorrection.deleteMany({ where: { sent: "marked" } })
     assert.equal((await review({ id: 999_999, verdict: "other", example: "" })).status, 409)
   })

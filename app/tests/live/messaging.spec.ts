@@ -136,7 +136,7 @@ test("WhatsApp approvals show what changed and wait for the newer message, and m
   const health = { mode: "review", demo: false, everyone: false, problem: null, stopped: null, link: { phase: "ready", problem: "" }, heardAt: now, sendProblem: "", aiProblem: "", account: "", quality: "", spentMicroUsd: 0, budgetMicroUsd: 1e7, sends: 1, sendLimit: 500 }
   const day = (day: string, more?: object) => ({ day, chats: 12, orders: 8, alone: 6, canceled: 0, handoffs: { "Alergia ou restrição alimentar": 1, "Reclamação": 2 }, corrected: 2, replies: [20, 11, 3, 1, 0, 0], calls: 30, microUsd: 3200, ...(more ? { more } : {}) })
   const order = (quantity: number) => ({ lines: [{ name, quantity, parts: [] }], type: "Pickup", method: "Pix" })
-  const correction = (id: number, more = {}) => ({ id, chatId: 4, source: { sure: true, said: [{ at, text: "dois por favor" }], reply: null }, at, actor: "ana", sent: "customer", before: order(1), after: order(2), changed: ["items"], verdict: null, kind: "quantity", example: "", ...more })
+  const correction = (id: number, more = {}) => ({ id, chatId: 4, source: { sure: true, said: [{ at, text: "dois por favor" }], reply: null, talk: "" }, at, actor: "ana", sent: "customer", before: order(1), after: order(2), changed: ["items"], verdict: null, kind: "quantity", example: "", ...more })
   await page.route("**/api/health", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), demo: false } }) })
   await page.route("**/api/queue", async route => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), whatsapp: { on: true } } }) })
   await page.route("**/api/whatsapp**", async route => {

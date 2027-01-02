@@ -28,7 +28,7 @@ function identify(product: SeedProduct, id: (option: Option, linkId?: string) =>
 }
 
 /** Options of a linked list have the same id in every product, as publishing leaves them. */
-function identifyAll(products: SeedProduct[]) {
+export function identifyAll(products: SeedProduct[]) {
   const shared = new Map<string, string>()
   return products.map(product => identify(product, ({ label }, linkId) => {
     if (!linkId) return randomUUID()

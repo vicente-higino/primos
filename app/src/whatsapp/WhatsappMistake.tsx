@@ -3,7 +3,7 @@ import { ApiError, request } from "../api"
 import { Dialog, Submit } from "../financial/parts"
 import { useLive } from "../live"
 import { ChoiceGroup, Field } from "../ui"
-import { mistakeKinds, type MistakeKind } from "./model"
+import { exampleLimit, mistakeKinds, type MistakeKind } from "./model"
 
 /** What a manager says the agent did wrong here, also when it left no correction behind, such as a question for nothing. */
 export default function WhatsappMistake({ chatId, close, done }: { chatId: number; close: () => void; done: () => void }) {
@@ -21,7 +21,7 @@ export default function WhatsappMistake({ chatId, close, done }: { chatId: numbe
   return <Dialog title="O que o atendente errou?" busy={busy} close={close}>
     <form onSubmit={save} className="grid gap-3">
       <ChoiceGroup label="Tipo de erro" options={Object.entries(mistakeKinds) as [MistakeKind, string][]} value={kind} change={setKind} />
-      <Field label="O que o cliente escreveu (opcional)" hint="Reescreva sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />
+      <Field label="O que o cliente escreveu (opcional)" hint="Uma mensagem por linha, sem nome, telefone ou endereço." value={example} multiline maxRows={12} input={{ maxLength: exampleLimit }} onChange={event => setExample(event.target.value)} />
       <Submit busy={busy} disabled={!online || !kind} error={error} back={close}>Anotar erro</Submit>
     </form>
   </Dialog>

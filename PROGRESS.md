@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp · examples for the tests
+
+2027-01-01, owner request, unreleased. **Usar a conversa** fills an example with the whole order so far, already without most personal data, for the manager to check. **Baixar exemplos** now has every kind of mistake, the payment method, options by name and the menu of that moment, so the tests replay it on the restaurant's own menu and do not fall behind when it changes. No migration.
+
+My defaults, not the owner's: only what the mistake was about is checked, the conversation goes back to the previous order or 12 hours, and an example has up to 1500 letters.
+
+Checked with fictional data. No real example was exported yet, and the free run only proves orders the server reads without the model.
+
+Next: export the first real examples, read them and run `npm run eval:quality`.
+
 ## Release 0.9.47
 
 Prepared on 2027-01-01 (owner request) with the fix below. No migration and no new setting. The full set was skipped (owner decision).

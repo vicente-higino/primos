@@ -8,7 +8,7 @@ import { summaryClass } from "../styles"
 import { ChoiceGroup, Empty, Field, FilterButton, FilterGroup } from "../ui"
 import { useReport } from "../useReport"
 import { differences, ranking, shownText, type Improvement, type Shown } from "./corrections"
-import { changedText, middle, mistakeKinds, orderKinds, replyLimits, sumFigures, sumMore, teamLimits, verdicts, type MistakeKind, type Correction, type DayFigures, type Performance, type Verdict } from "./model"
+import { changedText, exampleLimit, middle, mistakeKinds, replyLimits, sumFigures, sumMore, teamLimits, verdicts, type MistakeKind, type Correction, type DayFigures, type Performance, type Verdict } from "./model"
 
 const periods = [["7", "7 dias"], ["30", "30 dias"], ["90", "90 dias"]] as const
 const count = new Intl.NumberFormat("pt-BR"), share = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 })
@@ -76,7 +76,6 @@ function Changes({ row }: { row: Correction }) {
 function Review({ row, open, done }: { row: Correction; open: (chatId: number) => void; done: () => void }) {
   const { online } = useLive(), [verdict, setVerdict] = useState<Verdict | "">(row.verdict ?? ""), [kind, setKind] = useState<MistakeKind>(row.kind), [example, setExample] = useState(row.example), [busy, setBusy] = useState(false), [error, setError] = useState("")
   const saved = verdict === (row.verdict ?? "") && (verdict !== "agent" || (example.trim() === row.example && kind === row.kind))
-  const asks = verdict === "agent" && row.sent !== "marked" && orderKinds.includes(kind)
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!verdict || busy) return
@@ -99,8 +98,8 @@ function Review({ row, open, done }: { row: Correction; open: (chatId: number) =
     <form onSubmit={save} className="grid gap-3">
       <ChoiceGroup label="O que houve" options={Object.entries(verdicts) as [Verdict, string][]} value={verdict} change={setVerdict} />
       {verdict === "agent" && <ChoiceGroup label="Tipo de erro" options={Object.entries(mistakeKinds) as [MistakeKind, string][]} value={kind} change={setKind} />}
-      {asks && <Field label="Exemplo para os testes (opcional)" hint="Reescreva o pedido do cliente sem nome, telefone ou endereço." value={example} multiline maxRows={4} input={{ maxLength: 400 }} onChange={event => setExample(event.target.value.replace(/\n/g, " "))} />}
-      {asks && row.source && !example && <Button variant="outlined" className="justify-self-start" onClick={() => setExample(row.source!.said.map(m => m.text).join(" ").replace(/\s+/g, " ").slice(0, 400))}>Usar a mensagem do cliente</Button>}
+      {verdict === "agent" && <Field label="Exemplo para os testes (opcional)" hint="Uma mensagem por linha, sem nome, telefone ou endereço." value={example} multiline maxRows={12} input={{ maxLength: exampleLimit }} onChange={event => setExample(event.target.value)} />}
+      {verdict === "agent" && row.source?.talk && !example && <Button variant="outlined" className="justify-self-start" onClick={() => setExample(row.source!.talk)}>Usar a conversa</Button>}
       {error && <p role="alert" className="m-0 text-danger!">{error}</p>}
       {verdict && !saved && <Button type="submit" variant="contained" color="primary" className="justify-self-start" disabled={busy || !online}>{busy ? "Salvando…" : "Salvar revisão"}</Button>}
     </form>

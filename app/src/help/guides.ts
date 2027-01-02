@@ -167,7 +167,7 @@ const list = [
     "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho, e **Por que passou à equipe** os motivos. **Como cada número é contado** explica cada um.",
     "Em **Correções da equipe**, leia **Mensagem que levou a isso** e **O que mudou**. **Cliente escreveu antes** aparece quando não dá para saber qual mensagem foi. Na dúvida, toque em **Abrir conversa**.",
     "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro, e entra em **O que melhorar primeiro**, do mais frequente ao menos.",
-    "Se foi erro, toque em **Usar a mensagem do cliente** ou reescreva o pedido em **Exemplo para os testes (opcional)**. Tire nome, telefone e endereço.",
+    "Se foi erro, toque em **Usar a conversa**. Leia cada linha de **Exemplo para os testes (opcional)** e tire o que sobrou de nome, telefone ou endereço. Entre colchetes fica o botão que o cliente tocou.",
     "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
   { id: "whatsapp-mistake", title: "Apontar um erro do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "pergunta à toa chamou equipe endereço errado reclamar robô falha", steps: [

@@ -3,10 +3,14 @@ import pg from "pg"
 import { db } from "../server/db.ts"
 import { currentMenu } from "../server/menu.ts"
 import { turn, type Deps } from "../server/messaging/live/agent.ts"
-import type { LiveCart } from "../server/messaging/live/cart.ts"
+import type { LiveCart, LiveLine } from "../server/messaging/live/cart.ts"
 import { cost, sellable, type Decision } from "../server/messaging/live/model.ts"
+import { signature } from "../server/messaging/live/second.ts"
 import { sendDue } from "../server/messaging/live/send.ts"
 import type { MenuItem } from "../src/catalog.ts"
+import { previewLine } from "../src/recipes.ts"
+import { renamed, type Example } from "../src/whatsapp/examples.ts"
+import { orderKinds } from "../src/whatsapp/model.ts"
 import type { world } from "./whatsapp-live-tools.ts"
 
 /** What the model would answer, by names instead of positions. Fields left out are empty. */
@@ -34,14 +38,36 @@ export type Step = {
 export type End = {
   /** Every line of the order or draft, such as "2 X-tudo -Cebola crua +Bacon=1". */
   items?: string[]; type?: "Delivery" | "Pickup"; pay?: string; tender?: number; /** Of what the customer pays, in cents. */ total?: number; address?: RegExp; name?: string
+  /** The same, whether or not the usual options are written out. */ lines?: LiveLine[]
   /** Made, only written down, or neither. */
   made: boolean; /** More than one, for who comes back for another. */ orders?: number; /** Why the team has it, or that it must not have it. */ hand?: RegExp | false; notes?: RegExp
 }
-export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true }
+export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true; /** From a real conversation: a button the agent no longer shows is written instead. */ loose?: true }
 
-/** The file of WhatsApp → Desempenho → Baixar exemplos: what a customer says, and the order the team left. */
-export type Learned = { id: number; say: string; items: string[]; type: "Delivery" | "Pickup" | null; was: string[] }
-export const learnedTalks = (rows: Learned[]): Conversation[] => rows.map(({ id, say, items }) => ({ id: "apr-" + id, group: "Aprendidas", steps: [{ say }], end: { made: false, items } }))
+/**
+ * The file of WhatsApp → Desempenho → Baixar exemplos, as conversations. Only what the mistake was about is checked, since
+ * whoever wrote the example may have left the rest out. `outside` needs something this menu lacks, and `toRead` has nothing
+ * a test could compare.
+ */
+export function learnedTalks(rows: Example[], items: MenuItem[], methods: { id: string; name: string }[]) {
+  const talks: Conversation[] = [], outside: string[] = [], toRead: string[] = []
+  for (const { id, kind, marked, say, order } of rows) {
+    const name = "apr-" + id, talk = (end: End) => talks.push({ id: name, group: "Aprendidas", loose: true, steps: say.map(text => ({ say: text })), end })
+    if (kind === "handoff") { talk({ made: false, hand: false }); continue }
+    if (marked || !orderKinds.includes(kind)) { toRead.push(name); continue }
+    if (kind === "type" && order.type) { talk({ made: false, type: order.type }); continue }
+    if (kind === "method" && order.method) { const pay = methods.find(m => m.name === order.method)?.id; if (pay) talk({ made: false, pay }); else outside.push(name); continue }
+    if (kind === "type" || kind === "method") { toRead.push(name); continue }
+    const lines = order.lines.flatMap(l => {
+      const product = items.find(p => p.name === l.name)
+      if (!product) return []
+      const line = { id: "l", productId: product.id, name: l.name, quantity: l.quantity, changes: renamed(l.changes, product, items, true) }
+      try { previewLine(line, items); return [line] } catch { return [] }
+    })
+    if (lines.length === order.lines.length) talk({ made: false, lines }); else outside.push(name)
+  }
+  return { talks, outside, toRead }
+}
 export const show = (l: { name: string; quantity: number; changes: Record<string, string> }) => [l.quantity + " " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v).sort()].join(" ")
 const full = (edit: Partial<Decision["edits"][number]>): Decision["edits"][number] => ({ op: "add", line: null, product: null, quantity: null, without: [], choices: [], extras: [], note: null, ...edit })
 const empty: Decision = { intent: "order", team: null, edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
@@ -131,7 +157,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     for (const say of step.say.split("+++").map(s => s.trim())) {
       const title = /^\[(.+)\]$/.exec(say)?.[1]
       if (say === "@confirm" || say === "@late") { const id = seen.at(-1); if (id) confirms.push(id) }
-      const event = title ? tap(title) : say === "@confirm" || say === "@late" ? tap(/^Confirmar/, follow ? last : all) : say === "@edit" ? tap("Mudar pedido", all) : say === "@human" ? tap("Falar com atendente", all) : say === "@consent" ? tap("Sim, pode anotar", all)
+      const event = title && talk.loose && !buttons(last).some(b => b.title === title) ? w.message(title, phone) : title ? tap(title) : say === "@confirm" || say === "@late" ? tap(/^Confirmar/, follow ? last : all) : say === "@edit" ? tap("Mudar pedido", all) : say === "@human" ? tap("Falar com atendente", all) : say === "@consent" ? tap("Sim, pode anotar", all)
         : say === "@old" ? w.tap(seen.length > 1 ? seen.at(-2)! : seen[0] ?? "ok:none", phone, "Confirmar pedido") : say === "@again" ? w.tap(confirms.at(-1) ?? "ok:none", phone, "Confirmar pedido")
         : say === "@audio" || say === "@photo" || say === "@sticker" ? { ...w.message("", phone), data: { account_id: "account-1", from: phone, message_id: "m" + Math.random().toString(36).slice(2), type: media[say], contact: { name: "Rui", phone }, message: { from: phone.slice(1), type: media[say] } } }
         : w.message(say, phone)
@@ -167,6 +193,8 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
   if (orders.length !== (end.orders ?? (end.made ? 1 : 0))) wrong.push(`${orders.length} pedidos feitos, esperado ${end.orders ?? (end.made ? 1 : 0)}`)
   const got = end.made ? orders.at(-1) : cart && { items: draft, type: cart.type, total: undefined, pay: cart.method ?? "", tender: cart.tender, name: cart.name, address: [cart.address?.street, cart.address?.number, cart.address?.complement].filter(Boolean).join(", "), notes: cart.lines.map(l => l.notes ?? "").join("|") }
   if (end.items && !same(end.items, got?.items ?? [])) wrong.push(`itens ${JSON.stringify(got?.items ?? [])}, esperado ${JSON.stringify(end.items)}`)
+  if (end.lines && signature(end.lines, items) !== signature(cart?.lines ?? [], items)) wrong.push(`itens ${JSON.stringify(draft)}, esperado ${JSON.stringify(end.lines.map(show))}`)
+  if (!got && (end.type || end.pay)) wrong.push("nenhum pedido")
   if (got) for (const key of ["type", "pay", "tender", "name"] as const) if (end[key] !== undefined && got[key] !== end[key]) wrong.push(`${key} ${got[key]}, esperado ${end[key]}`)
   if (end.made && end.total !== undefined && orders.at(-1) && orders.at(-1)!.total !== end.total) wrong.push(`total ${orders.at(-1)!.total}, esperado ${end.total}`)
   if (end.address && !end.address.test(got?.address ?? "")) wrong.push(`endereço ${got?.address}, esperado ${end.address}`)

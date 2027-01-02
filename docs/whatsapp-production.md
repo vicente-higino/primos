@@ -705,9 +705,14 @@ Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 cu
 - **O que melhorar primeiro** groups the confirmed mistakes by type and item (`ranking` in `src/whatsapp/corrections.ts`), the most frequent first. On a tie, those of the order come before questions and handoffs, then the latest.
 - Primos cannot know whose mistake it was, so a manager says it: **Erro do atendente**, **Cliente mudou** or **Outro motivo**. Only the first counts as a mistake, and it has a type (`mistakeKinds`). Primos suggests one from what changed.
 - **Mais opções → Apontar erro do atendente**, in a conversation, records a mistake that left no correction, such as a question or a handoff for nothing.
-- For a mistake, the manager can write the request again without anybody's data. The server refuses a phone, an e-mail, a street other than Rua Teste, and the customer's name or street. **No filter is perfect: read each example before it goes to Git.**
+- For a mistake, **Usar a conversa** fills the example with the order so far, one message in each line and tapped buttons in brackets (owner request, 2027-01-01). Phones, e-mails, links, streets, and the customer's name and street as known from the draft and summaries are taken out first, and nothing is kept until the manager saves. The server refuses an example that still has any of them, or a street other than Rua Teste. **No filter is perfect: read each example before it goes to Git.**
 
-**Baixar exemplos** gives `whatsapp-learned.json`. Read it, put it in `app/tests/` and run `npm run eval:quality`: the server has to reach the order the team left. The ones only the model can read are listed apart, and count only in a paid run.
+**Baixar exemplos** gives `whatsapp-learned.json`, every kind of mistake with an example: what the customer wrote, the order as the agent had it and as the team left it, with options by name. Read it, put it in `app/tests/` and run `npm run eval:quality`.
+
+- **The menu goes with it**, as it is at the download, so the tests never fall behind the restaurant's. `publicMenu` in `src/whatsapp/examples.ts` leaves out weights, ingredient links, packaging, stock and the prices of other channels, since the repository is public. Download again after changing the menu: an example that needs something no longer sold is listed under **Fora do cardápio dos testes**, and never fails.
+- **Only what the mistake was about is checked:** the items, delivery or pickup, or the payment method. For a handoff for nothing, that nobody is called. Addresses, questions, other mistakes, and mistakes of the order pointed at without a correction are listed under **Só para ler**.
+- The ones only the model can read are listed apart, and count only in a paid run.
+- Nothing here teaches the agent by itself. An example shows a mistake until somebody fixes it, and keeps it from coming back.
 
 ## Words of the customers
 
