@@ -3,9 +3,15 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.47
+
+Prepared on 2027-01-01 (owner request) with the fix below. No migration and no new setting. The full set was skipped (owner decision).
+
+Next: what 0.9.46 left open still applies.
+
 ## WhatsApp · options in the open chat
 
-2027-01-01, owner request, unreleased. The order under an open conversation, and the items that come back from the store, name the options counted by unit, such as the meats of a burger. They were left out before.
+2027-01-01, owner request. The order under an open conversation, and the items that come back from the store, name the options counted by unit, such as the meats of a burger. They were left out before.
 
 The suites of `npm test -- changed` passed, with fictional data.
 
