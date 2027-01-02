@@ -168,7 +168,7 @@ const list = [
     "Em **Para revisar**, leia **O que mudou**. Use **Comparar pedidos completos** e **Ver conversa** para conferir sem sair da revisão.",
     "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo**. Se foi erro, confira **Tipo de erro**.",
     "Para incluir um teste, abra **Exemplo para os testes (opcional)** e toque em **Usar a conversa**. Tire nomes, telefones e endereços. Toque em **Salvar revisão**, mesmo sem exemplo.",
-    "Em **Revisadas**, abra um grupo em **O que melhorar primeiro**. **Baixar exemplos** inclui os exemplos de todos os períodos.",
+    "Em **Revisadas**, abra um grupo em **O que melhorar primeiro**. O que já foi corrigido fica em **Já corrigidos**. **Baixar novos** traz só os exemplos que você ainda não baixou.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
   { id: "whatsapp-mistake", title: "Apontar um erro do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "pergunta à toa chamou equipe endereço errado reclamar robô falha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Mais opções**.",

@@ -2,6 +2,14 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## WhatsApp · only new mistakes
+
+2027-01-02, owner request. **Baixar novos** brings only the examples not downloaded since their last review, and **Baixar todos** the rest. Corrections fixed by a version leave **O que melhorar primeiro** and new downloads, and stay under **Já corrigidos**. The same mistake in a later conversation is counted again and says which version had fixed it. `npm run exemplos` leaves out what is fixed and points at what came back. Migration `202701020010_whatsapp_example_taken` only adds a column.
+
+Corrections 1 and 2 are marked as fixed in 0.9.49. They passed with a simulated model only, and still need the paid run.
+
+Known limit: what the restaurant sees as fixed follows the version installed there.
+
 ## WhatsApp · Desempenho and correction reviews
 
 2027-01-02, owner request. The report counts every sent correction and marked mistake for the 7, 30 or 90 selected restaurant days, including cases beyond the former 200 limit. The initial report carries a short index. Opening a case fetches its evidence separately. A failed change of period offers a retry and hides the figures of the previous period.

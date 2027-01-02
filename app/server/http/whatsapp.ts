@@ -9,7 +9,7 @@ import { correct } from "../messaging/live/correct.ts"
 import { answersView, readyAnswers, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
 import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
-import { correction, examples, markMistake, performance, reviewCorrection } from "../messaging/live/performance.ts"
+import { correction, examples, takeExamples, markMistake, performance, reviewCorrection } from "../messaging/live/performance.ts"
 import { loadTexts, saveText } from "../messaging/live/texts.ts"
 import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
@@ -77,7 +77,13 @@ export function registerWhatsapp(app: Api, demo: boolean) {
   })
   app.get("/api/whatsapp/examples", async c => {
     if (!inboxAccess(c).access["messaging.automate"]) forbidden()
-    return c.json(await examples(), 200, { "Content-Disposition": 'attachment; filename="whatsapp-learned.json"' })
+    const { only } = parse(z.strictObject({ only: z.literal("new").optional() }), c.req.query())
+    return c.json(await examples(!only), 200, { "Content-Disposition": 'attachment; filename="whatsapp-learned.json"' })
+  })
+  app.post("/api/whatsapp/examples", async c => {
+    if (demo || !inboxAccess(c).access["messaging.automate"]) forbidden()
+    await takeExamples(parse(z.strictObject({ taken: z.array(key).min(1).max(5_000) }), await readJson(c)).taken)
+    return c.json({ ok: true })
   })
   app.get("/api/whatsapp/correction", async c => {
     if (!inboxAccess(c).access["messaging.automate"]) forbidden()

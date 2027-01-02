@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import { shiftDay } from "../analysis"
-import { download } from "../api"
+import { request, saveFile } from "../api"
 import { DataTable, Line } from "../financial/parts"
 import { useLive } from "../live"
 import { Notice } from "../Shell"
 import { summaryClass } from "../styles"
 import { ChoiceGroup, Empty, Loading } from "../ui"
 import { useReport } from "../useReport"
+import type { ExampleFile } from "./examples"
 import { middle, replyLimits, sumFigures, sumMore, teamLimits, type DayFigures, type Performance } from "./model"
 import WhatsappReview, { type ReviewDrafts } from "./WhatsappReview"
 
@@ -104,17 +105,23 @@ function Statistics({ days, sum }: { days: Performance["days"]; sum: DayFigures 
   </section>
 }
 
-function Examples({ total }: { total: number }) {
+function Examples({ total, fresh, done }: { total: number; fresh: number; done: () => void }) {
   const [failed, setFailed] = useState(false), [busy, setBusy] = useState(false)
-  async function save() {
+  async function save(only = "") {
     setFailed(false); setBusy(true)
-    try { await download("/api/whatsapp/examples", "whatsapp-learned.json") }
+    try {
+      const file = await request<ExampleFile>("/api/whatsapp/examples" + only), taken = file.examples.map(e => e.id)
+      saveFile(URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" })), `whatsapp-learned-${new Date().toLocaleDateString("sv")}.json`)
+      // Without this answer they only come again next time.
+      if (taken.length) await request("/api/whatsapp/examples", { method: "POST", body: JSON.stringify({ taken }) }).then(done, () => {})
+    }
     catch { setFailed(true) }
     finally { setBusy(false) }
   }
   return <div className="flex flex-wrap items-center gap-3">
-    <Button disabled={busy} onClick={save}>{busy ? "Baixando…" : "Baixar exemplos"}</Button>
-    <span className="text-sm text-muted">Todos os períodos · {count.format(total)} {total === 1 ? "exemplo" : "exemplos"}</span>
+    {fresh > 0 && <Button variant="outlined" disabled={busy} onClick={() => save("?only=new")}>{busy ? "Baixando…" : "Baixar novos"}</Button>}
+    <Button disabled={busy} onClick={() => save()}>Baixar todos</Button>
+    <span className="text-sm text-muted">Exemplos de todos os períodos · {fresh ? count.format(fresh) + (fresh === 1 ? " novo" : " novos") : "nenhum novo"} de {count.format(total)}</span>
     {failed && <Notice severity="error">Não foi possível baixar os exemplos. Tente de novo.</Notice>}
   </div>
 }
@@ -145,7 +152,7 @@ export default function WhatsappPerformance({ open }: { open: (chatId: number) =
         <WhatsappReview rows={report.corrections} drafts={drafts} open={open} done={retry} />
         <Statistics days={report.days} sum={sum} />
       </>}
-      {report.examples > 0 && <Examples total={report.examples} />}
+      {report.examples > 0 && <Examples total={report.examples} fresh={report.fresh} done={retry} />}
     </>}
   </div>
 }

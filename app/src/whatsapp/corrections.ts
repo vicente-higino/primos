@@ -39,17 +39,18 @@ function subjectOf({ kind, sent, before, after }: Pick<Correction, "kind" | "sen
 }
 
 export function summaryOf(row: Omit<Correction, "actor" | "chatId" | "source" | "example">): CorrectionSummary {
-  const { id, at, sent, verdict, kind } = row
-  return { id, at, sent, verdict, kind, subject: verdict === "agent" ? subjectOf(row) : "" }
+  const { id, at, sent, verdict, kind, fixed } = row
+  return { id, at, sent, verdict, kind, ...(fixed ? { fixed } : {}), subject: verdict === "agent" ? subjectOf(row) : "" }
 }
 
-export type Improvement = { kind: MistakeKind; subject: string; rows: CorrectionSummary[] }
-/** What to improve first: the mistakes said to be of the agent, by how often each happened. On a tie, those of the order itself, then the latest. */
+export type Improvement = { kind: MistakeKind; subject: string; rows: CorrectionSummary[]; /** The version that fixed the same mistake before, and it came back. */ back?: string }
+/** What to improve first: the mistakes said to be of the agent, by how often each happened and without those already fixed. On a tie, those of the order itself, then the latest. */
 export function ranking(corrections: CorrectionSummary[]): Improvement[] {
   const groups = new Map<string, Improvement>()
+  const before = new Map(corrections.filter(r => r.verdict === "agent" && r.fixed).map(r => [r.kind + "|" + r.subject, r.fixed!]))
   for (const row of corrections) {
-    if (row.verdict !== "agent") continue
-    const { kind, subject } = row, key = kind + "|" + subject, group = groups.get(key) ?? { kind, subject, rows: [] }
+    if (row.verdict !== "agent" || row.fixed) continue
+    const { kind, subject } = row, key = kind + "|" + subject, back = before.get(key), group = groups.get(key) ?? { kind, subject, rows: [], ...(back ? { back } : {}) }
     group.rows.push(row); groups.set(key, group)
   }
   const last = (g: Improvement) => g.rows.reduce((at, r) => r.at > at ? r.at : at, ""), order = (g: Improvement) => Number(g.kind === "address" || orderKinds.includes(g.kind))

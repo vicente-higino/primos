@@ -10,6 +10,7 @@ import { causeOf, culprit, personalIn, readLearned } from "../scripts/learnedFil
 import { converse, learnedTalks } from "./whatsapp-quality-tools.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import type { ExampleFile } from "../src/whatsapp/examples.ts"
+import { fixedList } from "../src/whatsapp/fixedList.ts"
 import { differences, ranking } from "../src/whatsapp/corrections.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { initialChoices } from "../src/recipes.ts"
@@ -194,7 +195,20 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     for (const example of ["sou o Rui, quero dois x-tudo", "dois x-tudo, me liga 11 90000-0202", "dois x-tudo na rua das palmeiras 3", "entrega nas acacias", "manda em rui@exemplo.com"]) assert.match((await (await review({ id, verdict: "agent", example })).json()).error, /Tire nome, telefone/, example)
     assert.equal(personal("dois x-tudo sem cebola pra entregar na Rua Teste 12 Centro, troco pra 100", null), false)
     assert.equal((await review({ id, verdict: "agent", example: "dois x-tudo sem cebola" })).status, 200)
-    assert.deepEqual(((await (await get("examples", boss)).json()) as ExampleFile).examples, [{ id, kind: "quantity", marked: false, say: ["dois x-tudo sem cebola"], order: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, was: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" } }])
+    assert.deepEqual(((await (await get("examples", boss)).json()) as ExampleFile).examples.map(e => ({ ...e, at: !!e.at })), [{ id, at: true, kind: "quantity", marked: false, say: ["dois x-tudo sem cebola"], order: { lines: [{ name: "X-tudo", quantity: 2, changes: { "-Cebola crua": "remove" } }], type: "Pickup", method: "Pix" }, was: { lines: [{ name: "X-tudo", quantity: 1, changes: {} }], type: "Pickup", method: "Pix" } }])
+    // Downloaded once, it is no longer new until its review changes. Reading the file alone marks nothing.
+    const post = (path: string, body: object, headers = boss) => app.request("/api/whatsapp/" + path, { method: "POST", headers, body: JSON.stringify(body) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } }), fresh = async () => ((await (await get("examples?only=new", boss)).json()) as ExampleFile).examples.map(e => e.id)
+    assert.deepEqual([await fresh(), (await performance(7)).fresh], [[id], 1])
+    assert.equal((await post("examples", { taken: [id] }, other)).status, 403); assert.equal((await post("examples", { taken: [] })).status, 400); assert.equal((await get("examples?only=old", boss)).status, 400)
+    assert.deepEqual(await fresh(), [id]); assert.equal((await post("examples", { taken: [id] })).status, 200)
+    assert.deepEqual([await fresh(), (await performance(7)).fresh, (await performance(7)).examples, (await examples()).examples.length], [[], 0, 1, 1])
+    assert.equal((await review({ id, verdict: "agent", kind: "quantity", example: "dois x-tudo sem cebola" })).status, 200); assert.deepEqual(await fresh(), [], "the same review again")
+    assert.equal((await review({ id, verdict: "agent", kind: "quantity", example: "dois x-tudo sem cebola crua" })).status, 200); assert.deepEqual(await fresh(), [id])
+    // Fixed by this version, unless it was made after that.
+    const { sentAt } = await db.waCorrection.findUniqueOrThrow({ where: { id } }), was = fixedList[id]; fixedList[id] = ["9.9.9", new Date(+sentAt! + 1).toISOString()]
+    assert.deepEqual([await fresh(), (await performance(7)).corrections.find(c => c.id === id)?.fixed, (await examples()).examples.length], [[], "9.9.9", 1])
+    fixedList[id] = ["9.9.9", sentAt!.toISOString()]; assert.deepEqual([await fresh(), (await performance(7)).corrections.find(c => c.id === id)?.fixed], [[id], undefined])
+    if (was) fixedList[id] = was; else delete fixedList[id]
     // Another answer takes the example away.
     assert.equal((await review({ id, verdict: "customer", example: "dois x-tudo" })).status, 200)
     assert.deepEqual(await examples(), { menu: [], examples: [] })

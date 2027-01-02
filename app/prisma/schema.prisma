@@ -3258,6 +3258,8 @@ model WaCorrection {
   causes     Int[]     @default([])
   /// The turns behind the example, with what the model answered. Only what the manager read or is on the menu.
   replay     Json?
+  /// When the example was last downloaded. Empty again once its review changes.
+  takenAt    DateTime? @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([chatId])

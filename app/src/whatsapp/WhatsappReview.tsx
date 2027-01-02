@@ -143,13 +143,13 @@ function Cases({ rows, actions }: { rows: CorrectionSummary[]; actions: Actions 
 
 /** One list of reviewed cases. Selecting a reason opens the same review as a pending correction. */
 function Reviewed({ rows, actions }: { rows: CorrectionSummary[]; actions: Actions }) {
-  const [expanded, expand] = useState(""), groups = ranking(rows), mistakes = rows.filter(r => r.verdict === "agent").length
-  function group(key: string, title: string, cases: CorrectionSummary[]) {
+  const [expanded, expand] = useState(""), groups = ranking(rows), mistakes = rows.filter(r => r.verdict === "agent" && !r.fixed).length, versions = [...new Set(rows.flatMap(r => r.fixed ?? []))], others = rows.filter(r => r.verdict !== "agent").length
+  function group(key: string, title: string, cases: CorrectionSummary[], back?: string) {
     if (!cases.length) return null
     const open = expanded === key
     return <li key={key} className="min-w-0 border-0 border-b border-solid border-rule py-1 [overflow-wrap:anywhere]">
       <Button variant="text" className="w-full justify-between! gap-3 text-left text-ok!" aria-expanded={open} onClick={() => expand(open ? "" : key)}>
-        <span>{title}<span className="block text-sm font-normal text-muted">Última em {at(cases[0].at)}</span></span>
+        <span>{title}{back && <span className="block text-sm font-semibold text-danger">Corrigido na versão {back}, e voltou</span>}<span className="block text-sm font-normal text-muted">Última em {at(cases[0].at)}</span></span>
         <span className="shrink-0 tabular-nums">{cases.length} <span aria-hidden>{open ? "▴" : "▾"}</span></span>
       </Button>
       {open && <div className="pb-3"><Cases rows={cases} actions={actions} /></div>}
@@ -161,10 +161,14 @@ function Reviewed({ rows, actions }: { rows: CorrectionSummary[]; actions: Actio
         <h3 className="m-0 text-lg">O que melhorar primeiro</h3>
         <strong className={mistakes ? "text-danger" : ""}>Erros do atendente · {mistakes}</strong>
       </div>
-      {groups.length > 0 && <ol className="m-0 list-none p-0">{groups.map(({ kind, subject, rows }, i) =>
-        group(kind + "|" + subject, (i + 1) + ". " + mistakeKinds[kind] + (subject && " · " + subject), rows))}</ol>}
+      {groups.length > 0 && <ol className="m-0 list-none p-0">{groups.map(({ kind, subject, rows, back }, i) =>
+        group(kind + "|" + subject, (i + 1) + ". " + mistakeKinds[kind] + (subject && " · " + subject), rows, back))}</ol>}
     </section>
-    {rows.length > mistakes && <section aria-label="Outras revisões">
+    {versions.length > 0 && <section aria-label="Já corrigidos">
+      <h3 className="m-0 text-lg">Já corrigidos</h3>
+      <ul className="m-0 list-none p-0">{versions.map(v => group("fixed|" + v, "Corrigido na versão " + v, rows.filter(r => r.fixed === v)))}</ul>
+    </section>}
+    {others > 0 && <section aria-label="Outras revisões">
       <h3 className="m-0 text-lg">Outras revisões</h3>
       <ul className="m-0 list-none p-0">{(["customer", "other"] as const).map(v => group(v, verdicts[v], rows.filter(r => r.verdict === v)))}</ul>
     </section>}

@@ -149,7 +149,10 @@ export const fileAddress = async (path: string) => {
 
 /** Saves a protected file. A plain link cannot carry the device and staff credentials. */
 export async function download(path: string, name: string) {
-  const url = await fileAddress(path)
+  saveFile(await fileAddress(path), name)
+}
+/** Saves what is already in the page. */
+export function saveFile(url: string, name: string) {
   Object.assign(document.createElement("a"), { href: url, download: name }).click()
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

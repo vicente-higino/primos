@@ -9,7 +9,7 @@ export function looksPersonal(text: string) {
 }
 /** One mistake a manager confirmed and wrote without anybody's data, in the file of Baixar exemplos. Options are named, since their ids mean nothing on another menu. */
 export type Example = {
-  id: number; kind: MistakeKind; /** Checked by whoever fixed it, only in the copy kept beside the code: from then on it may not come back. */ fixed?: true; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
+  id: number; /** When the team corrected it. */ at?: string; kind: MistakeKind; /** Checked by whoever fixed it, only in the copy kept beside the code: from then on it may not come back. */ fixed?: true; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
   /** One message of the customer each. [Retirada] is a button they tapped. */ say: string[]
   /** As the team left it, and as the agent had written it. */ order: Snapshot; was: Snapshot
 } & Partial<Replay>

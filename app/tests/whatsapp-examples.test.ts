@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import type { MenuItem } from "../src/catalog.ts"
 import type { Example, NamedForm } from "../src/whatsapp/examples.ts"
-import { causeOf, culprit, merged, personalIn, readLearned, report } from "../scripts/learnedFile.ts"
+import { cameBack, causeOf, culprit, doneIn, merged, personalIn, readLearned, report } from "../scripts/learnedFile.ts"
 
 process.env.DATABASE_URL ??= "postgresql://none@127.0.0.1:1/none"
 const { formOf, replayOf, talkOf, turnsOf } = await import("../server/messaging/live/replay.ts")
@@ -12,7 +12,7 @@ const { menuItems } = await import("../src/catalog.ts")
 const menu = menuItems.map((p, i): MenuItem => ({ ...p, id: "p" + i, groups: p.groups.map(g => ({ ...g, options: g.options.map((o, n) => ({ ...o, id: o.id ?? "o" + i + n })) })) })), burger = menu.find(p => p.name === "X-tudo")!, at = menu.indexOf(burger) + 1, sale = { products: menu, categories: [...new Set(menu.map(p => p.category))] }, pay = ["Dinheiro", "Pix", "Crédito"]
 const order = (quantity: number, more: Partial<Example["order"]> = {}): Example["order"] => ({ lines: [{ name: "X-tudo", quantity, changes: {} }], type: "Pickup", method: "Pix", ...more })
 const form = (quantity: number, more: Partial<NamedForm> = {}): NamedForm => ({ intent: "order", team: null, type: null, payment: null, change: null, name: null, category: null, address: null, doubt: null, edits: [{ op: "add", line: null, product: "X-tudo", quantity, without: [], note: null, choices: [], extras: [] }], ...more })
-const example = (more: Partial<Example> = {}): Example => ({ id: 1, kind: "quantity", marked: false, say: ["dois x-tudo"], order: order(2), was: order(1), from: { version: "1.0.0", menu: 3, pay }, steps: [{ say: ["dois x-tudo"], model: [form(1)], order: order(1) }], ...more })
+const example = (more: Partial<Example> = {}): Example => ({ id: 1, at: "2030-01-01T12:00:00.000Z", kind: "quantity", marked: false, say: ["dois x-tudo"], order: order(2), was: order(1), from: { version: "1.0.0", menu: 3, pay }, steps: [{ say: ["dois x-tudo"], model: [form(1)], order: order(1) }], ...more })
 
 test("the model's form goes to names and back, without a name or an address", () => {
   const given = { intent: "order", team: null, type: "Delivery", payment: 2, change: null, name: "Joana", category: null, doubt: { about: "product", products: [at], text: "x" }, address: { street: "Rua das Acácias", number: "9", complement: null, district: null, reference: null },
@@ -58,4 +58,14 @@ test("new examples join the old ones, never with somebody in them", () => {
   const { file, added, changed, refused } = merged(old, { revision: 4, menu, examples: [example(), example({ id: 2, say: ["outra"] }), example({ id: 3 }), risky] })
   assert.deepEqual([added, changed, refused, file.revision, file.examples.map(e => [e.id, !!e.fixed])], [1, 1, [9], 4, [[1, true], [2, false], [3, false]]])
   assert.equal(merged({ ...old, menu }, { revision: 2, menu, examples: [] }).file.revision, 3, "an older menu does not replace a newer one")
+})
+test("one already fixed is known by its number, and the same mistake in another one is pointed at", () => {
+  const old = example({ id: 2, at: "2027-01-01T12:00:00.000Z" }), here = example({ id: 50, fixed: true })
+  assert.deepEqual([doneIn(old), doneIn(example({ id: 2 })), doneIn(here), doneIn(example({ id: 51 }))], ["0.9.49", undefined, "neste computador", undefined])
+  assert.equal(cameBack(example({ id: 51 }), [here])?.id, 50); assert.equal(cameBack(here, [here]), undefined)
+  for (const other of [example({ id: 52, order: order(3) }), example({ id: 53, kind: "method", was: order(1, { method: "Pix" }), order: order(1, { method: null }) }), example({ id: 54, marked: true })]) assert.equal(cameBack(other, [here]), undefined)
+  assert.match(report({ menu, examples: [example({ id: 51 })] }, [], [here]), /VOLTOU: é o mesmo erro do #50/)
+  // Whoever split or cleaned the words of a fixed one keeps them.
+  const { file, added, changed } = merged({ menu: [], examples: [{ ...here, say: ["dois", "x-tudo"] }] }, { menu: [], examples: [example({ id: 50 })] })
+  assert.deepEqual([added, changed, file.examples[0].say, file.examples[0].fixed], [0, 0, ["dois", "x-tudo"], true])
 })

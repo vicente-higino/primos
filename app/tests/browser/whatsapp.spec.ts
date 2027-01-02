@@ -16,7 +16,7 @@ const entries: Record<number, Entry[]> = {
 }
 
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
-const figures: Omit<Performance, "corrections"> & { corrections: Correction[] } = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
+const figures: Omit<Performance, "corrections"> & { corrections: Correction[] } = { examples: 3, fresh: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
   corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", source: { sure: true, said: [{ at: at(-95), text: "dois x-tudo sem cebola" }], reply: "Confira o seu pedido: 1× X-tudo", talk: "dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]" }, before: { lines: [{ name: "X-tudo", quantity: 1, parts: [] }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, parts: ["sem cebola crua"] }], type: "Pickup", method: "Pix" }, changed: ["items"], kind: "quantity", verdict: null, example: "" },
     { id: 6, chatId: null, at: at(-200), actor: "gerente", sent: "kitchen", source: null, before: { lines: [], type: "Pickup", method: "Pix" }, after: { lines: [], type: "Delivery", method: "Pix" }, changed: ["type"], kind: "type", verdict: "agent", example: "" }] }
 const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"].map((label, i) => ({ label, address: `Rua Fictícia, ${i + 1}, Centro · Nova Iguaçu`, point: { lat: -22.75, lng: -43.45 }, area: null,
@@ -59,6 +59,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       if ("stopped" in body) state.stopped = body.stopped ? { by: "gerente", at: at(0) } : null
       return route.fulfill({ json: { ok: true } })
     }
+    if (url.pathname.endsWith("/examples")) return route.fulfill({ json: { menu: [], examples: (url.searchParams.get("only") ? [7] : [5, 6, 7]).map(id => ({ id })) } })
     if (url.pathname.endsWith("/ready")) return route.fulfill({ json: state.ready })
     if (url.pathname.endsWith("/performance")) return state.broken ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { ...state.report, corrections: state.report.corrections.map(summaryOf) } })
     if (url.pathname.endsWith("/correction")) return route.fulfill({ json: state.report.corrections.find(c => c.id === Number(url.searchParams.get("id"))) })
@@ -427,7 +428,7 @@ test("one case at a time, inline or back from the inbox, with the period and dra
   await expect(page.getByText("Cliente pediu atendimento humano", { exact: true })).toBeVisible()
   await tap(page.getByText("OpenAI", { exact: true }).first())
   await expect(page.getByText("Custo por pedido")).toBeVisible()
-  await expect(page.getByText(/Todos os períodos/)).toBeVisible()
+  await expect(page.getByText("Exemplos de todos os períodos · 1 novo de 3")).toBeVisible()
   await fits(page)
 })
 
@@ -447,8 +448,8 @@ test("a failed period never shows the previous figures, and an empty period has 
   await tap(button("Tentar de novo"))
   await expect(page.getByText("Sem movimento neste período.")).toBeVisible()
   await expect(page.getByRole("term")).toHaveCount(0)
-  await expect(button("Baixar exemplos")).toBeVisible()
-  await expect(page.getByText("Todos os períodos · 1 exemplo")).toBeVisible()
+  await expect(button("Baixar todos")).toBeVisible()
+  await expect(page.getByText("Exemplos de todos os períodos · 1 novo de 3")).toBeVisible()
   state.report.days = [{ ...figures.days[1], canceled: 1 }]
   await tap(button("30 dias"))
   await tap(page.getByText("Qualidade e correções", { exact: true }))
@@ -724,4 +725,30 @@ test("a warning stays after taking the chat, in the order and in its review", as
   await expect(row).toContainText("Aguardando há 3 min"); await expect(row).toContainText("Alergia ou restrição alimentar")
   await tap(row); await tap(page.getByText("Mais opções")); await tap(button("Não precisa responder"))
   await expect.poll(() => calls.at(-1)?.body).toEqual({ action: "settle", chatId: 2, version: 4 })
+})
+
+test("only what is new is downloaded, and what a version fixed leaves the list of mistakes", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { calls, state } = await open(page), [first, other] = state.report.corrections
+  // The same mistake twice, one of them fixed before, and another only fixed.
+  state.report.corrections = [{ ...first, verdict: "agent" }, { ...first, id: 5, at: at(-900), verdict: "agent", fixed: "0.9.49" }, { ...other, fixed: "0.9.49" }]
+  await tap(button("Desempenho")); await tap(button(/^Revisadas/))
+  const ranked = page.getByRole("region", { name: "O que melhorar primeiro" }), fixed = page.getByRole("region", { name: "Já corrigidos" })
+  await expect(ranked).toContainText("Erros do atendente · 1")
+  await expect(ranked.getByRole("listitem")).toHaveCount(1); await expect(ranked).toContainText("Corrigido na versão 0.9.49, e voltou")
+  await expect(fixed.getByRole("button")).toHaveText(/Corrigido na versão 0\.9\.49.*2/)
+  await fits(page)
+  await page.screenshot({ path: info.outputPath("corrigidos.png"), fullPage: true })
+  const saving = page.waitForEvent("download"), before = calls.length
+  await tap(button("Baixar novos"))
+  expect((await saving).suggestedFilename()).toMatch(/^whatsapp-learned-\d{4}-\d\d-\d\d\.json$/)
+  await expect.poll(() => calls.slice(before)).toEqual([{ path: "/api/whatsapp/examples", body: { taken: [7] } }])
+  state.report.fresh = 0
+  await tap(button("30 dias"))
+  await expect(page.getByText("nenhum novo de 3")).toBeVisible(); await expect(button("Baixar novos")).toHaveCount(0)
+  // One that cannot be marked only comes again, and the file is there all the same.
+  state.refuse = "Sem permissão."
+  const again = page.waitForEvent("download")
+  await tap(button("Baixar todos")); await again
+  await expect(page.getByText("Não foi possível baixar os exemplos.")).toHaveCount(0)
 })

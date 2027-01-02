@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { MenuItem } from "../src/catalog.ts"
+import { fixedIn } from "../src/whatsapp/fixed.ts"
 import { looksPersonal, type Answered, type CartState, type Example, type ExampleFile, type ExampleStep, type NamedForm } from "../src/whatsapp/examples.ts"
 import { mistakeKinds, type MistakeKind, type Snapshot } from "../src/whatsapp/model.ts"
 
@@ -11,7 +12,7 @@ const form = z.looseObject({ intent: z.string(), team: text.optional(), type: z.
   edits: z.array(z.looseObject({ op: z.enum(["add", "set", "remove"]), line: count.nullable(), product: text, quantity: count.nullable(), without: z.array(z.string()), note: text, choices: z.array(z.looseObject({ group: z.string(), option: z.string(), quantity: count, half })), extras: z.array(z.looseObject({ extra: z.string(), quantity: count, half })) })) })
 const reading = z.looseObject({ items: z.array(z.looseObject({ product: z.string(), quantity: count, without: z.array(z.string()), choices: z.array(z.looseObject({ group: z.string(), option: z.string(), quantity: count, half })), extras: z.array(z.looseObject({ extra: z.string(), half })) })) })
 const step = z.looseObject({ say: z.array(z.string()).min(1), reply: z.string().optional(), model: z.array(z.union([z.strictObject({ failed: z.literal(true) }), form])).optional(), second: z.array(reading.nullable()).optional(), ended: z.string().optional(), order: snapshot.optional() })
-const example = z.looseObject({ id: z.int(), kind: z.string(), marked: z.boolean().default(false), fixed: z.literal(true).optional(), say: z.union([z.string().transform(s => s.split("\n")), z.array(z.string())]).transform(all => all.map(s => s.trim()).filter(Boolean)).refine(all => all.length > 0), order: snapshot, was: snapshot })
+const example = z.looseObject({ id: z.int(), at: z.iso.datetime().optional(), kind: z.string(), marked: z.boolean().default(false), fixed: z.literal(true).optional(), say: z.union([z.string().transform(s => s.split("\n")), z.array(z.string())]).transform(all => all.map(s => s.trim()).filter(Boolean)).refine(all => all.length > 0), order: snapshot, was: snapshot })
 const turns = z.looseObject({ from: z.looseObject({ version: z.string(), menu: z.int(), pay: z.array(z.string()) }), start: snapshot.optional(), steps: z.array(step).min(1) })
 const product = z.looseObject({ id: z.string(), name: z.string(), parts: z.array(z.unknown()), groups: z.array(z.looseObject({ label: z.string(), options: z.array(z.looseObject({ id: z.string(), label: z.string() })) })), extras: z.array(z.looseObject({ label: z.string() })), removable: z.array(z.string()) })
 
@@ -76,6 +77,18 @@ export function causeOf(one: Example, menu: MenuItem[]): Cause {
   return is(fits(order), fits(was))
 }
 
+/** The version that fixed it, when the list or this computer says so. */
+export const doneIn = (one: Example) => fixedIn(one.id, one.at) ?? (one.fixed ? "neste computador" : undefined)
+/** What a mistake was about, to find the same one in another conversation. */
+function shape({ kind, marked, was, order }: Example): string | null {
+  if (marked) return null
+  if (kind === "type" || kind === "method") return kind + "|" + was[kind] + "→" + order[kind]
+  const parts = (s: Snapshot) => new Set(s.lines.flatMap(l => [l.name + "|×" + l.quantity, ...Object.entries(l.changes).map(([k, v]) => l.name + "|" + k + "=" + v)])), a = parts(was), b = parts(order), gone = [...a].filter(x => !b.has(x)), come = [...b].filter(x => !a.has(x))
+  return gone.length || come.length ? kind + "|" + sorted(gone) + "→" + sorted(come) : null
+}
+/** One already fixed with the very same mistake: the fix may not have been enough. */
+export const cameBack = (one: Example, fixed: Example[]) => { const own = shape(one); return own === null ? undefined : fixed.find(f => f.id !== one.id && shape(f) === own) }
+
 const order = (s: Snapshot | undefined) => s?.lines.length ? [...s.lines.map(l => l.quantity + "× " + [l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1) : k.startsWith("+") ? k + (v === "1" ? "" : " ×" + v) : k.startsWith("#") ? k.slice(1) + (v === "1" ? "" : " ×" + v) : k + ": " + v)].join(", ")), [s.type && { Delivery: "Entrega", Pickup: "Retirada" }[s.type], s.method].filter(Boolean).join(" · ")].filter(Boolean).join(" | ") : "vazio"
 function answered(form: Answered): string {
   if ("failed" in form) return "não respondeu"
@@ -87,12 +100,14 @@ const written = ({ say, steps }: Example) => [...say, ...(steps ?? []).flatMap(s
 export const personalIn = (one: Example) => [...new Set(written(one).filter(looksPersonal))]
 
 /** What somebody needs to start fixing it, in plain text. */
-export function report({ menu, examples, revision }: ExampleFile, problems: string[] = []): string {
+export function report({ menu, examples, revision }: ExampleFile, problems: string[] = [], /** Already fixed, to tell what came back. */ fixed: Example[] = []): string {
   const lines: string[] = [], groups = new Map<string, number[]>()
   for (const one of examples) {
     const found = culprit(one), cause = causeOf(one, menu), gone = [...new Set(one.order.lines.filter(l => menu.length && !menu.some(p => p.name === l.name)).map(l => l.name))], risky = personalIn(one), key = mistakeKinds[one.kind] + " · " + causes[cause]
     groups.set(key, [...groups.get(key) ?? [], one.id])
-    lines.push("", `#${one.id} ${mistakeKinds[one.kind]}${one.marked ? " (apontado na conversa)" : ""}${one.fixed ? " · já corrigido" : ""}`, `  Causa provável: ${causes[cause]}`)
+    lines.push("", `#${one.id} ${mistakeKinds[one.kind]}${one.marked ? " (apontado na conversa)" : ""}${doneIn(one) ? " · já corrigido: " + doneIn(one) : ""}`, `  Causa provável: ${causes[cause]}`)
+    const again = doneIn(one) ? undefined : cameBack(one, fixed)
+    if (again) lines.push(`  VOLTOU: é o mesmo erro do #${again.id}, já corrigido (${doneIn(again)}). A correção pode não ter bastado.`)
     if (one.from) lines.push(`  Primos ${one.from.version}, cardápio ${one.from.menu}${revision && revision !== one.from.menu ? " (o do arquivo é o " + revision + ")" : ""}${one.from.pay.length ? ", pagamentos: " + one.from.pay.join(", ") : ""}`)
     if (one.start) lines.push("  Antes: " + order(one.start) + (one.start.asked ? " (perguntou: " + one.start.asked + ")" : ""))
     for (const [i, s] of (one.steps ?? [{ say: one.say } as ExampleStep]).entries()) {
@@ -112,15 +127,16 @@ export function report({ menu, examples, revision }: ExampleFile, problems: stri
   return [examples.length === 1 ? "1 exemplo" : examples.length + " exemplos", ...top, ...problems.map(p => "! " + p), ...lines].join("\n")
 }
 
-/** Puts the new ones with those of the tests. The same id is the same correction, so the newer file wins, and only its words say whether it is still the one already fixed. */
+/** Puts the new ones with those of the tests. The same id is the same correction, so the newer file wins, unless it was already fixed here. */
 export function merged(old: ExampleFile, next: ExampleFile): { file: ExampleFile; added: number; changed: number; refused: number[] } {
   const clean = next.examples.filter(e => !personalIn(e).length), refused = next.examples.filter(e => !clean.includes(e)).map(e => e.id), all = new Map(old.examples.map(e => [e.id, e]))
   let added = 0, changed = 0
   for (const one of clean) {
     const known = all.get(one.id)
+    if (known?.fixed) continue
     if (!known) added++
-    else if (JSON.stringify({ ...known, fixed: 0 }) !== JSON.stringify({ ...one, fixed: 0 })) changed++
-    all.set(one.id, { ...one, ...(known?.fixed && JSON.stringify(known.say) === JSON.stringify(one.say) ? { fixed: true as const } : {}) })
+    else if (JSON.stringify(known) !== JSON.stringify(one)) changed++
+    all.set(one.id, one)
   }
   const newer = next.menu.length > 0 && (next.revision ?? Infinity) >= (old.revision ?? 0), { menu, revision } = newer ? next : old
   return { file: { ...(revision === undefined ? {} : { revision }), menu, examples: [...all.values()].sort((a, b) => a.id - b.id) }, added, changed, refused }

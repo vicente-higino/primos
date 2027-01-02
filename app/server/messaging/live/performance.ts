@@ -5,6 +5,7 @@ import { componentChoices } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
 import { agentLine, publicMenu, renamed, type ExampleFile, type Replay } from "../../../src/whatsapp/examples.ts"
 import { type CorrectionSource, kindOf, mistakeKinds, noFigures, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
+import { fixedIn } from "../../../src/whatsapp/fixed.ts"
 import { differences, shownText, summaryOf, type Shown } from "../../../src/whatsapp/corrections.ts"
 import { db } from "../../db.ts"
 import { currentMenu } from "../../menu.ts"
@@ -105,7 +106,8 @@ export async function closeDays(now = Date.now()) {
 const reviewFields = { id: true, sentAt: true, sent: true, before: true, after: true, changed: true, verdict: true, kind: true } satisfies Prisma.WaCorrectionSelect
 function compared(r: Prisma.WaCorrectionGetPayload<{ select: typeof reviewFields }>, items: MenuItem[]): Omit<Correction, "actor" | "chatId" | "source" | "example"> {
   const [before, after] = [r.before, r.after].map(s => filled(s as Snapshot, items)), changed = itemsOf(before) === itemsOf(after) ? r.changed.filter(c => c !== "items") : r.changed
-  return { id: r.id, at: r.sentAt!.toISOString(), sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: shown(before, items), after: shown(after, items), changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(before, after, changed) }
+  const at = r.sentAt!.toISOString(), fixed = r.verdict === "agent" ? fixedIn(r.id, at) : undefined
+  return { id: r.id, at, ...(fixed ? { fixed } : {}), sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: shown(before, items), after: shown(after, items), changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(before, after, changed) }
 }
 
 /** Never open a draft or a case outside the longest report, even by id. */
@@ -126,10 +128,16 @@ export async function performance(days: number, now = Date.now()): Promise<Perfo
   const items = rows.length ? (await currentMenu()).items : []
   return { days: [...saved.map(d => ({ day: d.day, ...noFigures, ...d.figures as Partial<DayFigures> })), { day: today, ...await figuresOf(today) }],
     corrections: rows.map(r => summaryOf(compared(r, items))),
-    examples: await db.waCorrection.count({ where: usable }) }
+    examples: await db.waCorrection.count({ where: usable }), fresh: (await freshIds()).length }
 }
 /** A mistake with the conversation somebody read and cleaned. */
 const usable = { verdict: "agent", example: { not: "" }, sentAt: { not: null } } satisfies Prisma.WaCorrectionWhereInput
+/** Those nobody downloaded since their last review, without the ones this version already fixed. */
+const freshIds = async () => (await db.waCorrection.findMany({ where: { ...usable, takenAt: null }, select: { id: true, sentAt: true } })).filter(r => !fixedIn(r.id, r.sentAt!.toISOString())).map(r => r.id)
+/** Said by the screen once it has the file, so a download that failed comes again. */
+export async function takeExamples(ids: number[], now = Date.now()) {
+  await db.waCorrection.updateMany({ where: { ...usable, id: { in: ids } }, data: { takenAt: new Date(now) } })
+}
 
 /** With the options that come by themselves written out. The agent leaves them unsaid and the editor of the team does not, and it is the same order. */
 function filled(s: Snapshot, items: MenuItem[]): Snapshot {
@@ -296,7 +304,7 @@ export async function reviewCorrection({ id, verdict, kind, example }: { id: num
   const text = verdict === "agent" ? example.trim() : ""
   if (text && personal(text, await knownOf(db, row.chat))) throw new InputError("Tire nome, telefone e endereço do exemplo. Se precisar de um endereço, use Rua Teste.", 409)
   const said = verdict === "agent" ? kind ?? kindOf(row.before as Snapshot, row.after as Snapshot, row.changed) : ""
-  await db.waCorrection.update({ where: { id }, data: { verdict, kind: said, example: text, replay: await withReplay(id, text, row), reviewedBy: actor } })
+  await db.waCorrection.update({ where: { id }, data: { verdict, kind: said, example: text, replay: await withReplay(id, text, row), reviewedBy: actor, ...(verdict === row.verdict && said === row.kind && text === row.example ? {} : { takenAt: null }) } })
 }
 
 /** A mistake that left no correction behind, such as a question for nothing or a person called for nothing. Said by a manager, looking at the conversation. */
@@ -315,12 +323,12 @@ export async function markMistake({ chatId, kind, example }: { chatId: number; k
 }
 
 /** For whoever looks into the mistakes. Only what a manager called a mistake of the agent and cleaned of anybody's data. */
-export async function examples(): Promise<ExampleFile> {
-  const rows = await db.waCorrection.findMany({ where: usable, orderBy: { id: "asc" } }), { items, version } = await currentMenu()
+export async function examples(all = true): Promise<ExampleFile> {
+  const rows = await db.waCorrection.findMany({ where: { ...usable, ...(all ? {} : { id: { in: await freshIds() } }) }, orderBy: { id: "asc" } }), { items, version } = await currentMenu()
   const named = (s: Snapshot): Snapshot => ({ ...s, lines: s.lines.map(l => ({ ...l, changes: renamed(l.changes, items.find(p => p.name === l.name), items) })) })
   const found = rows.map(r => {
     const before = r.before as Snapshot, after = r.after as Snapshot
-    return { id: r.id, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(filled(before, items), filled(after, items), r.changed), marked: r.sent === "marked", say: r.example.split("\n").map(l => l.trim()).filter(l => l && !agentLine.test(l)), order: named(after), was: named(before), ...(r.replay ? replayNamed(r.replay as unknown as Replay, items) : {}) }
+    return { id: r.id, at: r.sentAt!.toISOString(), kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(filled(before, items), filled(after, items), r.changed), marked: r.sent === "marked", say: r.example.split("\n").map(l => l.trim()).filter(l => l && !agentLine.test(l)), order: named(after), was: named(before), ...(r.replay ? replayNamed(r.replay as unknown as Replay, items) : {}) }
   })
   return { ...(found.length ? { revision: version } : {}), menu: found.length ? publicMenu(items) : [], examples: found }
 }

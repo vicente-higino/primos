@@ -148,7 +148,7 @@ test("WhatsApp approvals show what changed and wait for the newer message, and m
     if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Caio Fictício", since: null, shared: false, completed: 0, total: 0, orders: [], more: false, places: [], lastDelivery: null } })
     const cases = [correction(1), correction(2, { verdict: "agent", kind: "removal" }), correction(3, { verdict: "customer" }), correction(4, { sent: "marked", verdict: "agent", kind: "question", changed: [] })] as Correction[]
     if (path.endsWith("/correction")) return route.fulfill({ json: cases.find(r => r.id === Number(url.searchParams.get("id"))) })
-    if (path.endsWith("/performance")) return route.fulfill({ json: { examples: 0, corrections: cases.map(summaryOf),
+    if (path.endsWith("/performance")) return route.fulfill({ json: { examples: 0, fresh: 0, corrections: cases.map(summaryOf),
       days: [day("2026-12-30"), day("2026-12-31", { replySeconds: 210, teamWaits: [1, 1, 0, 0, 0], teamSeconds: 200, untouched: 1, questions: 18, repeated: 1, unconfirmed: 2, unsure: 1 })] } })
     if (path.endsWith("/chat")) return route.fulfill({ json: { ...chats.find(c => c.id === Number(url.searchParams.get("id"))), alerts: [], audit: [], methods: [], quote: null, paying: null, order: null, more: false, openUntil: new Date(Date.now() + 3_600_000).toISOString(), cart: ["1× " + name + " · sem cebola", "2× Guaravita"],
       reading: { added: ["1× " + name + " · sem cebola"], gone: ["1× " + name], missing: ["endereço", "pagamento"], doubt: null, pair: null, alone: true },
