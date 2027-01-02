@@ -2,6 +2,12 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## Release 0.9.50
+
+Prepared on 2027-01-02 (owner request) with the two changes below. One migration, `202701020010_whatsapp_example_taken`, which only adds a column. No new setting. The full set was stopped and skipped (owner decision). The suites that the changes could affect had passed.
+
+Next: update the restaurant's computer and review corrections on its own screens. The first two real examples still need the paid run.
+
 ## WhatsApp · only new mistakes
 
 2027-01-02, owner request. **Baixar novos** brings only the examples not downloaded since their last review, and **Baixar todos** the rest. Corrections fixed by a version leave **O que melhorar primeiro** and new downloads, and stay under **Já corrigidos**. The same mistake in a later conversation is counted again and says which version had fixed it. `npm run exemplos` leaves out what is fixed and points at what came back. Migration `202701020010_whatsapp_example_taken` only adds a column.
