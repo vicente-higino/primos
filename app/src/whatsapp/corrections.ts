@@ -1,4 +1,4 @@
-import { orderKinds, type Correction, type MistakeKind } from "./model.ts"
+import { orderKinds, type Correction, type CorrectionSummary, type MistakeKind } from "./model.ts"
 
 /** An item as the team reads it, with the options that come by themselves and the names of those counted by unit. */
 export type ShownLine = { name: string; quantity: number; parts: string[] }
@@ -30,7 +30,7 @@ export function differences(before: Shown, after: Shown): Difference[] {
 
 const aspects: Partial<Record<MistakeKind, Difference["aspect"]>> = { product: "product", quantity: "quantity", detail: "parts", removal: "parts", pizza: "parts", type: "type", method: "method" }
 /** What a mistake was about: the item, or what one thing was taken for. */
-function subjectOf({ kind, sent, before, after }: Correction) {
+function subjectOf({ kind, sent, before, after }: Pick<Correction, "kind" | "sent" | "before" | "after">) {
   if (sent === "marked" || !aspects[kind]) return ""
   const all = differences(before, after).filter(d => d.aspect === aspects[kind]), [first] = all
   if (!first) return ""
@@ -38,13 +38,18 @@ function subjectOf({ kind, sent, before, after }: Correction) {
   return kind === "type" || kind === "method" ? (first.was || "Nada") + " → " + (first.now || "nada") : all.map(d => d.subject).join(", ")
 }
 
-export type Improvement = { kind: MistakeKind; subject: string; rows: Correction[] }
+export function summaryOf(row: Omit<Correction, "actor" | "chatId" | "source" | "example">): CorrectionSummary {
+  const { id, at, sent, verdict, kind } = row
+  return { id, at, sent, verdict, kind, subject: verdict === "agent" ? subjectOf(row) : "" }
+}
+
+export type Improvement = { kind: MistakeKind; subject: string; rows: CorrectionSummary[] }
 /** What to improve first: the mistakes said to be of the agent, by how often each happened. On a tie, those of the order itself, then the latest. */
-export function ranking(corrections: Correction[]): Improvement[] {
+export function ranking(corrections: CorrectionSummary[]): Improvement[] {
   const groups = new Map<string, Improvement>()
   for (const row of corrections) {
     if (row.verdict !== "agent") continue
-    const subject = subjectOf(row), key = row.kind + "|" + subject, group = groups.get(key) ?? { kind: row.kind, subject, rows: [] }
+    const { kind, subject } = row, key = kind + "|" + subject, group = groups.get(key) ?? { kind, subject, rows: [] }
     group.rows.push(row); groups.set(key, group)
   }
   const last = (g: Improvement) => g.rows.reduce((at, r) => r.at > at ? r.at : at, ""), order = (g: Improvement) => Number(g.kind === "address" || orderKinds.includes(g.kind))

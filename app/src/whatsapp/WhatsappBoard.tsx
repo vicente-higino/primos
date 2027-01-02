@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
+import { Activity, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import Button from "@mui/material/Button"
 import { ApiError, request } from "../api"
 import type { RestaurantOrder } from "../domain"
@@ -379,7 +379,10 @@ export default function WhatsappBoard({ access, openCash, order }: { access: Acc
     {!data && !failed && <Loading page>Carregando conversas…</Loading>}
     {data && <>
       {data.health.mode !== "off" && !data.health.stopped && <AgentClosed openCash={openCash} />}
-      {tab === "texts" ? <WhatsappTexts /> : tab === "performance" ? <WhatsappPerformance open={id => { show(id); setTab("chats") }} /> : <>
+      {access["messaging.automate"] && <Activity mode={tab === "performance" ? "visible" : "hidden"}>
+        <WhatsappPerformance open={id => { show(id); setTab("chats") }} />
+      </Activity>}
+      {tab === "texts" ? <WhatsappTexts /> : tab === "chats" && <>
       {call.error && selected === undefined && <Notice severity="error">{call.error}</Notice>}
       <Filters className={away} filter={filter} counts={data.counts} text={text} search={setText} choose={next => { setText(""); setQuery(""); setTrail([]); setFilter(next) }} />
       {/* The panes end with the screen, so the field to answer is always there and only the messages scroll. */}

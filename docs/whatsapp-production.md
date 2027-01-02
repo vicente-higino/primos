@@ -683,7 +683,8 @@ Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 cu
 
 **WhatsApp → Desempenho**, for whoever has **Controlar o atendente virtual** (owner request, 2026-12-29): orders, those made without the team, handoffs by reason, answers within 10 seconds, corrections, cancellations and the cost of OpenAI, for 7, 30 or 90 days.
 
-- **How each figure is counted** is on the screen too, under **Como cada número é contado**:
+- **Pedidos**, **Sem a equipe** and **Passagens à equipe** lead into **Correções da equipe**. The figures under **Qualidade e correções**, **Conversa e equipe**, **Por que passou à equipe**, **OpenAI** and **Por dia** expand separately. **Como cada número é contado** explains them.
+- The report uses an index of every sent correction and marked mistake in the selected São Paulo calendar days. It fetches one case at a time. **Para revisar** shows the change first. **Comparar pedidos completos** opens both orders and **Ver conversa** reads the chat in place. **Abrir conversa** goes to the inbox. Returning to the report keeps the period and unfinished reviews in memory while the WhatsApp screen remains mounted.
 
 | Figure | Counted as |
 | --- | --- |
@@ -698,16 +699,16 @@ Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 cu
 
   Those added on 2026-12-31 start on that day, and earlier days show none. There is no accuracy figure: nobody knows which orders were right without somebody checking them.
 - Each day is counted once, when it ends, into `WaDay`. It stays when the conversations are erased, and holds only counts.
-- "Feitos sem a equipe" leaves out an order when somebody took over, wrote or corrected in the three hours before it. Approving a reply does not count as help.
+- **Sem a equipe** leaves out an order when somebody took over, wrote or corrected between three hours before and one minute after it. Approving a reply does not count as help.
 - When the team changes what the agent took down and sends or registers it, `WaCorrection` keeps both versions: items, delivery or pickup, and the payment method. Of the name, address and notes it only says that they changed. It is kept for a year.
 - **Where it came from (owner request, 2027-01-01):** `WaMessage.draft` keeps the items, type and method after each reading that changed the order, and goes with the message. `causesOf` in `live/performance.ts` finds the message where each corrected thing became what it was, and `WaCorrection.causes` keeps only its id. The words are read from the conversation every time. Without a cause, as in older corrections, the screen shows what the customer wrote in the three hours before, and says so.
 - The usual options written out by the editor are the same order, and options counted by unit are shown by name.
-- **O que melhorar primeiro** groups the confirmed mistakes by type and item (`ranking` in `src/whatsapp/corrections.ts`), the most frequent first. On a tie, those of the order come before questions and handoffs, then the latest.
+- **Revisadas → O que melhorar primeiro** counts confirmed mistakes and groups them by type and item (`ranking` in `src/whatsapp/corrections.ts`), the most frequent first. On a tie, those of the order come before questions and handoffs, then the latest. **Outras revisões** lists customer changes and other reasons separately. Every group opens the same review, with **Anterior** and **Próxima** for multiple cases.
 - Primos cannot know whose mistake it was, so a manager says it: **Erro do atendente**, **Cliente mudou** or **Outro motivo**. Only the first counts as a mistake, and it has a type (`mistakeKinds`). Primos suggests one from what changed.
 - **Mais opções → Apontar erro do atendente**, in a conversation, records a mistake that left no correction, such as a question or a handoff for nothing.
 - For a mistake, **Usar a conversa** fills the example with the order so far, one message in each line and tapped buttons in brackets (owner request, 2027-01-01). Phones, e-mails, links, streets, and the customer's name and street as known from the draft and summaries are taken out first, and nothing is kept until the manager saves. The server refuses an example that still has any of them, or a street other than Rua Teste. **No filter is perfect: read each example before saving.**
 
-**Baixar exemplos** gives `whatsapp-learned.json`, every kind of mistake with an example: what the customer wrote, the order as the agent had it and as the team left it, with options by name. To look into it, from `app`:
+**Baixar exemplos** gives `whatsapp-learned.json` with all retained examples across all periods, even when the selected period is empty. The file includes what the customer wrote, the order as the agent had it and as the team left it, with options by name. To look into it, from `app`:
 
 | Command | What it does |
 |---|---|

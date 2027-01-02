@@ -9,7 +9,7 @@ import { correct } from "../messaging/live/correct.ts"
 import { answersView, readyAnswers, saveAnswer, tryQuestion } from "../messaging/live/answers.ts"
 import { textsView } from "../messaging/live/catalog.ts"
 import { command, setStopped } from "../messaging/live/inbox.ts"
-import { examples, markMistake, performance, reviewCorrection } from "../messaging/live/performance.ts"
+import { correction, examples, markMistake, performance, reviewCorrection } from "../messaging/live/performance.ts"
 import { loadTexts, saveText } from "../messaging/live/texts.ts"
 import { chatProfile, conversation, inbox } from "../messaging/live/view.ts"
 import { key, version } from "./common.ts"
@@ -79,10 +79,17 @@ export function registerWhatsapp(app: Api, demo: boolean) {
     if (!inboxAccess(c).access["messaging.automate"]) forbidden()
     return c.json(await examples(), 200, { "Content-Disposition": 'attachment; filename="whatsapp-learned.json"' })
   })
+  app.get("/api/whatsapp/correction", async c => {
+    if (!inboxAccess(c).access["messaging.automate"]) forbidden()
+    const { id } = parse(z.strictObject({ id: z.string().regex(/^\d+$/).transform(Number).pipe(key) }), c.req.query())
+    const found = await correction(id)
+    return found ? c.json(found) : c.json({ error: "Esta correção não existe mais." }, 404)
+  })
   app.post("/api/whatsapp/correction", async c => {
     const { actor, access } = inboxAccess(c)
     if (demo || !access["messaging.automate"]) forbidden()
     await reviewCorrection(parse(z.strictObject({ id: key, verdict: z.enum(["agent", "customer", "other"]), kind: mistake.optional(), example }), await readJson(c), "Confira o exemplo."), actor)
+    ordersChanged()
     return c.json({ ok: true })
   })
   // Only whoever controls the agent says that something was its mistake.

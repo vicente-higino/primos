@@ -1,6 +1,8 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { session, signIn } from "./session"
 import { openView } from "../management"
+import { summaryOf } from "../../src/whatsapp/corrections"
+import type { Correction } from "../../src/whatsapp/model"
 
 test("the bar counts pending orders and distinct conversations, including the channels inside Mais", async ({ page, hasTouch }) => {
   const press = (target: Locator) => hasTouch ? target.tap() : target.click()
@@ -144,7 +146,9 @@ test("WhatsApp approvals show what changed and wait for the newer message, and m
     if (request.method() === "POST") { posts.push({ path, body: request.postDataJSON() }); return route.fulfill({ json: { ok: true } }) }
     if (path.endsWith("/ready")) return route.fulfill({ json: [] })
     if (path.endsWith("/profile")) return route.fulfill({ json: { name: "Caio Fictício", since: null, shared: false, completed: 0, total: 0, orders: [], more: false, places: [], lastDelivery: null } })
-    if (path.endsWith("/performance")) return route.fulfill({ json: { examples: 0, corrections: [correction(1), correction(2, { verdict: "agent", kind: "removal" }), correction(3, { verdict: "customer" }), correction(4, { sent: "marked", verdict: "agent", kind: "question", changed: [] })],
+    const cases = [correction(1), correction(2, { verdict: "agent", kind: "removal" }), correction(3, { verdict: "customer" }), correction(4, { sent: "marked", verdict: "agent", kind: "question", changed: [] })] as Correction[]
+    if (path.endsWith("/correction")) return route.fulfill({ json: cases.find(r => r.id === Number(url.searchParams.get("id"))) })
+    if (path.endsWith("/performance")) return route.fulfill({ json: { examples: 0, corrections: cases.map(summaryOf),
       days: [day("2026-12-30"), day("2026-12-31", { replySeconds: 210, teamWaits: [1, 1, 0, 0, 0], teamSeconds: 200, untouched: 1, questions: 18, repeated: 1, unconfirmed: 2, unsure: 1 })] } })
     if (path.endsWith("/chat")) return route.fulfill({ json: { ...chats.find(c => c.id === Number(url.searchParams.get("id"))), alerts: [], audit: [], methods: [], quote: null, paying: null, order: null, more: false, openUntil: new Date(Date.now() + 3_600_000).toISOString(), cart: ["1× " + name + " · sem cebola", "2× Guaravita"],
       reading: { added: ["1× " + name + " · sem cebola"], gone: ["1× " + name], missing: ["endereço", "pagamento"], doubt: null, pair: null, alone: true },
@@ -175,12 +179,16 @@ test("WhatsApp approvals show what changed and wait for the newer message, and m
   await expect(page.getByText("Erro anotado em Desempenho.")).toBeVisible()
   if (await page.getByRole("button", { name: "Voltar", exact: true }).first().isVisible()) await tap(page.getByRole("button", { name: "Voltar", exact: true }).first())
   await tap(page.getByRole("button", { name: "Desempenho" }))
-  const conversation = page.getByRole("region", { name: "Conversa e equipe" })
-  await expect(conversation).toContainText("Metade em até 5 s"); await expect(conversation).toContainText("1 sem resposta da equipe"); await expect(page.getByText("Desde 31/12").first()).toBeVisible()
+  await tap(page.getByText("Conversa e equipe", { exact: true }))
+  const conversation = page.getByRole("group", { name: "Conversa e equipe" })
+  await expect(conversation).toContainText("Em até 5 s"); await expect(conversation).toContainText("Sem resposta da equipe1"); await expect(conversation.getByText("Desde 31/12")).toBeVisible()
+  await tap(page.getByRole("button", { name: /^Revisadas/ }))
   await expect(page.getByRole("region", { name: "O que melhorar primeiro" }).getByRole("listitem")).toHaveCount(2)
+  await tap(page.getByRole("button", { name: /^Para revisar/ }))
   await expect(page.getByRole("region", { name: "Correções da equipe" })).toContainText("“dois por favor”")
   await page.screenshot({ path: info.outputPath("whatsapp-performance.png"), fullPage: true })
   await tap(page.getByRole("button", { name: "Erro do atendente" }))
+  await tap(page.getByText("Tipo de erro · Quantidade", { exact: true }))
   await expect(page.getByRole("group", { name: "Tipo de erro" }).getByRole("button", { name: "Quantidade" })).toHaveAttribute("aria-pressed", "true")
   await tap(page.getByRole("button", { name: "Salvar revisão" }))
   await expect.poll(() => posts.at(-1)?.body).toMatchObject({ id: 1, verdict: "agent", kind: "quantity" })

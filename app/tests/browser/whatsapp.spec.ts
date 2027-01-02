@@ -1,3 +1,5 @@
+import { summaryOf } from "../../src/whatsapp/corrections"
+import type { Correction } from "../../src/whatsapp/model"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { ProfileInput } from "../../src/customers"
 import type { Ready } from "../../src/whatsapp/answers"
@@ -14,7 +16,7 @@ const entries: Record<number, Entry[]> = {
 }
 
 const draft: OrderDraft = { lines: [{ id: "l1", productId: "X-tudo", name: "X-tudo", quantity: 1, changes: { "+Bacon": "1" } }, { id: "l2", productId: "Guaravita", name: "Guaravita", quantity: 1, changes: {} }], type: null, address: null, point: null, area: null, method: null, tender: "", name: "" }
-const figures: Performance = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
+const figures: Omit<Performance, "corrections"> & { corrections: Correction[] } = { examples: 1, days: [{ day: "2026-12-28", chats: 9, orders: 4, alone: 3, canceled: 1, handoffs: { "Alergia ou restrição alimentar": 1, "Cliente pediu atendimento humano": 2 }, corrected: 1, replies: [6, 2, 1, 1, 0, 0], calls: 5, microUsd: 1900 }, { day: "2026-12-29", chats: 0, orders: 0, alone: 0, canceled: 0, handoffs: {}, corrected: 0, replies: [0, 0, 0, 0, 0, 0], calls: 0, microUsd: 0 }],
   corrections: [{ id: 7, chatId: 1, at: at(-90), actor: "gerente", sent: "customer", source: { sure: true, said: [{ at: at(-95), text: "dois x-tudo sem cebola" }], reply: "Confira o seu pedido: 1× X-tudo", talk: "dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]" }, before: { lines: [{ name: "X-tudo", quantity: 1, parts: [] }], type: "Pickup", method: "Pix" }, after: { lines: [{ name: "X-tudo", quantity: 2, parts: ["sem cebola crua"] }], type: "Pickup", method: "Pix" }, changed: ["items"], kind: "quantity", verdict: null, example: "" },
     { id: 6, chatId: null, at: at(-200), actor: "gerente", sent: "kitchen", source: null, before: { lines: [], type: "Pickup", method: "Pix" }, after: { lines: [], type: "Delivery", method: "Pix" }, changed: ["type"], kind: "type", verdict: "agent", example: "" }] }
 const places: ChatPlace[] = ["Casa", "Trabalho", "Mãe", "Entrega · 02/12/2026"].map((label, i) => ({ label, address: `Rua Fictícia, ${i + 1}, Centro · Nova Iguaçu`, point: { lat: -22.75, lng: -43.45 }, area: null,
@@ -28,7 +30,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
   // The fictional waits start relative to the time the worker loaded this file, even on a slow run.
   await page.clock.setFixedTime(now)
   const chats = structuredClone(rows)
-  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats, searches: [] as string[], ready: [] as Ready[], slow: 0, broken: false }
+  const calls: { path: string; body: WhatsappCommand | WhatsappOrder | { stopped: boolean } }[] = [], state = { report: structuredClone(figures), stopped: null as WhatsappHealth["stopped"], refuse: "", more: [] as Entry[], chats, searches: [] as string[], ready: [] as Ready[], slow: 0, broken: false }
   await page.route("**/api/whatsapp**", async route => {
     const url = new URL(route.request().url())
     /** The last chat of a page says where the next one starts. */
@@ -48,6 +50,7 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       if (state.refuse) return route.fulfill({ status: 409, json: { error: state.refuse } })
       const body = route.request().postDataJSON()
       calls.push({ path: url.pathname, body })
+      if (url.pathname.endsWith("/correction")) Object.assign(state.report.corrections.find(c => c.id === body.id)!, body)
       if (body.action === "take") {
         const chat = chats.find(c => c.id === body.chatId)!
         chat.assignee = "gerente"; chat.state = "human"; chat.version++
@@ -57,7 +60,8 @@ async function open(page: Page, health: Partial<WhatsappHealth> = {}, only = "",
       return route.fulfill({ json: { ok: true } })
     }
     if (url.pathname.endsWith("/ready")) return route.fulfill({ json: state.ready })
-    if (url.pathname.endsWith("/performance")) return route.fulfill({ json: figures })
+    if (url.pathname.endsWith("/performance")) return state.broken ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { ...state.report, corrections: state.report.corrections.map(summaryOf) } })
+    if (url.pathname.endsWith("/correction")) return route.fulfill({ json: state.report.corrections.find(c => c.id === Number(url.searchParams.get("id"))) })
     if (url.pathname.endsWith("/profile")) return route.fulfill({ json: { name: "", since: null, lastDelivery: null, completed: 0, total: null, orders: [], places, more: false, shared: false } })
     if (url.pathname.endsWith("/chat")) {
       const chat = state.chats.find(r => r.id === Number(url.searchParams.get("id")))
@@ -366,37 +370,106 @@ test("works by keyboard alone", async ({ page, hasTouch }) => {
   await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeFocused()
 })
 
-test("whoever controls the agent sees its figures and says what a correction was", async ({ page, hasTouch }, info) => {
-  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string) => page.getByRole("button", { name, exact: true })
+test("one case at a time, inline or back from the inbox, with the period and draft intact", async ({ page, hasTouch }, info) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
   const { calls, state } = await open(page)
-  await tap(button("Desempenho"))
-  await expect(page.getByRole("definition").filter({ hasText: "75%" })).toContainText("3 de 4")
-  await expect(page.getByRole("definition").filter({ hasText: "80%" })).toContainText("10 respostas")
-  await expect(page.getByRole("region", { name: "Por que passou à equipe" })).toContainText("Cliente pediu atendimento humano")
+  await tap(button("Desempenho")); await tap(button("30 dias"))
+  await expect(page.getByRole("definition").filter({ hasText: "75%" })).toBeVisible()
+  await expect(page.getByText("3 de 4", { exact: true })).toBeVisible()
   const card = page.getByRole("region", { name: "Correções da equipe" })
-  await expect(card).toContainText("2× X-tudo · sem cebola crua")
   await expect(card).toContainText("Mensagem que levou a isso“dois x-tudo sem cebola”")
   await expect(card).toContainText("X-tudo: 1× → 2×")
+  await expect(card.getByText("Atendente anotou")).toBeHidden()
+  expect((await button("Erro do atendente").boundingBox())!.y - (await button("30 dias").boundingBox())!.y).toBeLessThan(720)
+  await fits(page)
+  await page.screenshot({ path: info.outputPath("desempenho.png"), fullPage: true })
+  await tap(card.getByText("Comparar pedidos completos"))
+  await expect(card.getByText("2× X-tudo · sem cebola crua")).toBeVisible()
+  await tap(button(/^Revisadas/))
   const ranked = page.getByRole("region", { name: "O que melhorar primeiro" })
   await tap(ranked.getByText("1. Entrega ou retirada · Retirada → Entrega"))
   await expect(ranked).toContainText("A conversa já foi apagada.")
   await expect(button("Salvar revisão")).toHaveCount(0)
-  await tap(button("Erro do atendente"))
+  await tap(button(/^Para revisar/)); await tap(button("Erro do atendente"))
+  await tap(page.getByText("Exemplo para os testes (opcional)", { exact: true }))
   await tap(button("Usar a conversa"))
-  await expect(page.getByLabel("Exemplo para os testes (opcional)")).toHaveValue("dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]")
-  for (const name of ["Erro do atendente", "Salvar revisão", "Abrir conversa"]) expect((await button(name).boundingBox())!.height).toBeGreaterThanOrEqual(48)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: info.outputPath("desempenho.png"), fullPage: true })
-  // A refusal keeps what was written.
+  const example = page.getByLabel("Mensagens do exemplo")
+  await expect(example).toHaveValue("dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]")
+  await example.fill("dois por favor")
+  await tap(button("Ver conversa"))
+  await expect(card.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+  await expect(button("Enviar")).toHaveCount(0)
+  await tap(button("Fechar conversa")); await expect(example).toHaveValue("dois por favor")
+  await tap(button("Ver conversa")); await tap(button("Abrir conversa"))
+  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+  if (!wide(page)) await tap(button("Voltar"))
+  await tap(button("Desempenho"))
+  await expect(button("30 dias")).toHaveAttribute("aria-pressed", "true")
+  await expect(example).toHaveValue("dois por favor")
+  await tap(button("Fechar conversa"))
+  await fits(page)
   state.refuse = "Tire nome, telefone e endereço do exemplo."
   await tap(button("Salvar revisão"))
   await expect(page.getByRole("alert").filter({ hasText: "Tire nome" })).toBeVisible()
-  await expect(page.getByLabel("Exemplo para os testes (opcional)")).toHaveValue("dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]")
+  await expect(example).toHaveValue("dois por favor")
   state.refuse = ""
   await tap(button("Salvar revisão"))
-  await expect.poll(() => calls.at(-1)).toEqual({ path: "/api/whatsapp/correction", body: { id: 7, verdict: "agent", kind: "quantity", example: "dois x-tudo sem cebola\nAtendente: É para entrega ou retirada?\n[Retirada]" } })
-  await tap(button("Abrir conversa"))
-  await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+  await expect.poll(() => calls.at(-1)).toEqual({ path: "/api/whatsapp/correction", body: { id: 7, verdict: "agent", kind: "quantity", example: "dois por favor" } })
+  await expect(button(/^Para revisar/)).toHaveText("Para revisar0")
+  await tap(button(/^Revisadas/))
+  await expect(ranked).toContainText("Erros do atendente · 2")
+  await tap(ranked.getByText(/Quantidade · X-tudo/))
+  await expect(example).toHaveValue("dois por favor")
+  await tap(page.getByText("Conversa e equipe", { exact: true }))
+  await expect(page.getByText("80% em até 10 s")).toBeVisible()
+  await expect(page.getByText("10 respostas")).toBeVisible()
+  await tap(page.getByText("Por que passou à equipe", { exact: true }))
+  await expect(page.getByText("Cliente pediu atendimento humano", { exact: true })).toBeVisible()
+  await tap(page.getByText("OpenAI", { exact: true }).first())
+  await expect(page.getByText("Custo por pedido")).toBeVisible()
+  await expect(page.getByText(/Todos os períodos/)).toBeVisible()
+  await fits(page)
+})
+
+test("a failed period never shows the previous figures, and an empty period has just one message", async ({ page, hasTouch }) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string) => page.getByRole("button", { name, exact: true })
+  const { state } = await open(page)
+  await tap(button("Desempenho"))
+  await expect(button("Ver conversa")).toBeVisible()
+  state.broken = true
+  await tap(button("90 dias"))
+  await expect(page.getByText("Não foi possível consultar o período escolhido.")).toBeVisible()
+  await expect(page.getByRole("term")).toHaveCount(0)
+  await expect(button("Ver conversa")).toHaveCount(0)
+  state.broken = false
+  state.report.corrections = []
+  state.report.days = [figures.days[1]]
+  await tap(button("Tentar de novo"))
+  await expect(page.getByText("Sem movimento neste período.")).toBeVisible()
+  await expect(page.getByRole("term")).toHaveCount(0)
+  await expect(button("Baixar exemplos")).toBeVisible()
+  await expect(page.getByText("Todos os períodos · 1 exemplo")).toBeVisible()
+  state.report.days = [{ ...figures.days[1], canceled: 1 }]
+  await tap(button("30 dias"))
+  await tap(page.getByText("Qualidade e correções", { exact: true }))
+  await expect(page.getByText("Cancelados depois", { exact: true }).first()).toBeVisible()
+  await tap(page.getByText("Por dia", { exact: true }))
+  await expect(page.getByRole("table")).toContainText("29/12")
+})
+
+test("every pending case and every occurrence of a ranked mistake can be reached", async ({ page, hasTouch }) => {
+  const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" })
+  const { state } = await open(page)
+  const [pending, reviewed] = state.report.corrections
+  state.report.corrections = [pending, { ...pending, id: 8, actor: "ana" }, ...Array.from({ length: 201 }, (_, i) => ({ ...reviewed, id: 10 + i, actor: "equipe" + i }))]
+  await tap(button("Desempenho")); await tap(button("Cliente mudou"))
+  await tap(button("Próxima")); await expect(page.getByText(/· ana$/)).toBeVisible()
+  await expect(button("Cliente mudou")).toHaveAttribute("aria-pressed", "false")
+  await tap(button("Anterior")); await expect(button("Cliente mudou")).toHaveAttribute("aria-pressed", "true")
+  await tap(button(/^Revisadas/))
+  await tap(button(/Entrega ou retirada · Retirada → Entrega/))
+  await expect(page.getByText("1 de 201", { exact: true })).toBeVisible()
+  await tap(button("Próxima")); await expect(page.getByText(/· equipe1 ·/)).toBeVisible()
 })
 
 test("the figures are only for whoever controls the agent", async ({ page }) => {
@@ -485,7 +558,7 @@ test("reading further up is not interrupted by a new message", async ({ page, ha
 test("a review opens a conversation that is in no list, and one that was erased says so", async ({ page, hasTouch }, info) => {
   const tap = (target: Locator) => hasTouch ? target.tap() : target.click(), { state } = await open(page), button = (name: string) => page.getByRole("button", { name, exact: true })
   // Ana, of the correction, is not among those who need the team.
-  await tap(button("Desempenho")); await tap(button("Abrir conversa")); await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
+  await tap(button("Desempenho")); await tap(button("Ver conversa")); await tap(button("Abrir conversa")); await expect(page.getByRole("log", { name: "Mensagens" })).toContainText("Um x-tudo pra retirar")
   if (wide(page)) await expect(page.getByRole("list", { name: "Lista de conversas" }).getByRole("button", { name: /Ana Fictícia/ })).toHaveAttribute("aria-pressed", "true")
   // Erased on another screen meanwhile.
   state.chats.splice(0, 1); await reload(page)

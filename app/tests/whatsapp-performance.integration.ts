@@ -4,13 +4,13 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { correct } from "../server/messaging/live/correct.ts"
 import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
-import { closeDays, examples, performance, reviewCorrection } from "../server/messaging/live/performance.ts"
+import { closeDays, correction, examples, performance, reviewCorrection } from "../server/messaging/live/performance.ts"
 import { personal } from "../server/messaging/live/replay.ts"
 import { causeOf, culprit, personalIn, readLearned } from "../scripts/learnedFile.ts"
 import { converse, learnedTalks } from "./whatsapp-quality-tools.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import type { ExampleFile } from "../src/whatsapp/examples.ts"
-import { differences } from "../src/whatsapp/corrections.ts"
+import { differences, ranking } from "../src/whatsapp/corrections.ts"
 import { currentMenu, resolveIngredients } from "../server/menu.ts"
 import { initialChoices } from "../src/recipes.ts"
 import { kindOf, middle, sumFigures, sumMore, type Performance, type WhatsappOrder } from "../src/whatsapp/model.ts"
@@ -22,6 +22,7 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
   const w = await world({ WA_LIVE_PHONES: "todos" }), app = createApp({ demo: false, tls: true, checkDatabase: async () => {} }), by = { ...audit, assign: true }
   const totals = async () => sumFigures((await performance(7)).days)
   const saved = () => db.waCorrection.findMany({ orderBy: { id: "asc" } })
+  const last = async () => (await correction((await performance(7)).corrections[0].id))!
   /** What the editor sends back, changed by the team. */
   const edited = async (phone: string, send: WhatsappOrder["send"], change: (order: WhatsappOrder) => void = () => {}) => {
     const { id } = await w.chat(phone), view = (await conversation(id))!, body: WhatsappOrder = { ...structuredClone(view.draft), chatId: id, version: view.version, send }
@@ -49,10 +50,11 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     await take(rui)
     await edited(rui, "draft", o => { o.lines[0].quantity = 2 })
     assert.equal((await performance(7)).corrections.length, 0, "a draft is not one yet")
+    assert.equal(await correction((await saved())[0].id), null)
     await edited(rui, "draft", o => { o.lines[0].changes = { "-Cebola crua": "remove" }; o.name = "Rui Fictício" })
     await edited(rui, "customer")
-    const [row, ...rest] = (await performance(7)).corrections
-    assert.equal(rest.length, 0)
+    const row = await last()
+    assert.equal((await performance(7)).corrections.length, 1)
     assert.deepEqual([row.before.type, row.before.method, row.before.lines.map(l => [l.name, l.quantity])], ["Pickup", "Pix", [["X-tudo", 1]]])
     assert.deepEqual(differences(row.before, row.after), [{ aspect: "quantity", subject: "X-tudo", was: "1×", now: "2×" }, { aspect: "parts", subject: "X-tudo", was: "", now: "sem cebola crua" }])
     // Where it came from, read from the conversation and never kept with the correction.
@@ -84,7 +86,7 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
 
   await t.test("the message that led to each mistake, and the usual options written out are no correction", async () => {
     await db.waCorrection.updateMany({ data: { createdAt: new Date(Date.now() - 1000) } })
-    const started = new Date(), script = w.state.script, last = async () => (await performance(7)).corrections[0], before = (await saved()).length
+    const started = new Date(), script = w.state.script, before = (await saved()).length
     // As on the restaurant's menu: a meat counted by burger, with one that comes when nobody asks.
     await db.$transaction(async tx => {
       const { items, version } = await currentMenu(tx), { linkId: _, ...plain } = items.find(i => i.name === "Cachorro quente (20cm)")!.groups[0], meat = (id: string, label: string) => ({ ...plain.options[0], id, label, price: 0, parts: [] })
@@ -141,7 +143,7 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))], address: { street: "Rua das Acácias", number: "9", complement: null, district: null, reference: null }, name: "Joana" })
     await w.say("opa bora naquele x-tudo hoje"); await w.say("retirada"); await w.say("pix")
     await take(ana); await edited(ana, "customer", o => { o.lines[0].quantity = 2 })
-    const row = (await performance(7)).corrections[0], talk = row.source!.talk, first = await db.waMessage.findFirstOrThrow({ where: { chatId: (await w.chat()).id, createdAt: { gte: started } }, orderBy: { id: "asc" } })
+    const row = await last(), talk = row.source!.talk, first = await db.waMessage.findFirstOrThrow({ where: { chatId: (await w.chat()).id, createdAt: { gte: started } }, orderBy: { id: "asc" } })
     // Neither is kept, whatever the model wrote.
     assert.ok(first.trace); assert.doesNotMatch(JSON.stringify(first.trace), /Ac[áa]cias|Joana/); assert.match(JSON.stringify(first.trace), /X-tudo/)
     await reviewCorrection({ id: row.id, verdict: "agent", kind: "quantity", example: talk }, "gerente")
@@ -181,7 +183,10 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     const phone = await enroll(), other = { ...phone, "x-staff-session": (await (await app.request("/api/session", { method: "POST", headers: phone, body: JSON.stringify({ login: "responde", secret }) })).json()).token as string }
     const get = (path: string, headers: Record<string, string>) => app.request("/api/whatsapp/" + path, { headers }), review = (body: object, headers: Record<string, string> = boss) => app.request("/api/whatsapp/correction", { method: "POST", headers, body: JSON.stringify(body) })
     const [{ id, chatId }] = await saved()
-    for (const path of ["performance?days=7", "examples"]) assert.equal((await get(path, other)).status, 403)
+    for (const path of ["performance?days=7", "correction?id=" + id, "examples"]) assert.equal((await get(path, other)).status, 403)
+    for (const query of ["", "id=0", "id=1.1", "id=" + id + "&chatId=1"]) assert.equal((await get("correction?" + query, boss)).status, 400)
+    assert.equal((await get("correction?id=999999", boss)).status, 404)
+    assert.deepEqual(await (await get("correction?id=" + id, boss)).json(), await correction(id))
     assert.equal((await review({ id, verdict: "agent", example: "" }, other)).status, 403)
     assert.equal((await get("performance?days=5000", boss)).status, 400)
     assert.equal(((await (await get("performance?days=30", boss)).json()) as Performance).days.length >= 1, true)
@@ -207,6 +212,31 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     assert.deepEqual((await kinds())[0], ["marked", "agent", "handoff"]); assert.equal((await totals()).corrected, corrected, "nobody changed an order"); assert.deepEqual(await examples(), { menu: [], examples: [] })
     await db.waCorrection.deleteMany({ where: { sent: "marked" } })
     assert.equal((await review({ id: 999_999, verdict: "other", example: "" })).status, 409)
+  })
+
+  await t.test("the whole period counts, even beyond 200 and at São Paulo midnight", async () => {
+    const day = 86_400_000, report = await performance(7), start = Date.parse(report.days.at(-1)!.day + "T03:00:00Z") - 6 * day
+    const order = { lines: [], type: null, method: null }, base = { actor: "teste-periodo", sent: "customer", changed: ["type"], before: order, after: { ...order, type: "Pickup" } }
+    const old = await db.waCorrection.create({ data: { ...base, sentAt: new Date(start - 84 * day) } })
+    await db.waCorrection.createMany({ data: [
+      { ...base, sentAt: new Date(start - 1), verdict: "agent", kind: "type", example: "para retirar" },
+      { ...base, sentAt: new Date(start) },
+      ...Array.from({ length: 205 }, () => ({ ...base, sentAt: new Date(start + 1), verdict: "agent", kind: "type" })),
+    ] })
+    try {
+      const week = await performance(7), month = await performance(30)
+      assert.equal(await correction(old.id), null)
+      assert.equal((await performance(90)).corrections.length, month.corrections.length)
+      assert.equal(week.corrections.length, report.corrections.length + 206)
+      assert.equal(week.corrections.filter(r => r.verdict === "customer").length, 1)
+      const pending = week.corrections.filter(r => !r.verdict)
+      assert.equal(pending.length, 1)
+      assert.equal((await correction(pending[0].id))!.at, new Date(start).toISOString())
+      assert.deepEqual(ranking(week.corrections).map(r => [r.subject, r.rows.length]), [["Nada → Retirada", 205]])
+      assert.equal(ranking(month.corrections)[0].rows.length, 206)
+      assert.equal(week.examples, 1, "the download includes all periods")
+      assert.doesNotMatch(JSON.stringify(month.corrections), /source|before|after|example|chatId|actor|para retirar/)
+    } finally { await db.waCorrection.deleteMany({ where: { actor: base.actor } }) }
   })
 
   await t.test("questions, waits and unconfirmed summaries are counted from what happened", async () => {
@@ -243,7 +273,8 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     assert.equal(await db.waMessage.count(), 0)
     assert.deepEqual(await totals(), before)
     const { corrections, days } = await performance(7)
-    assert.equal(corrections[0].chatId, null); assert.equal(corrections[0].source, null, "its words went with the conversation"); assert.equal(days.at(-1)!.chats, 0)
+    const detail = (await correction(corrections[0].id))!
+    assert.equal(detail.chatId, null); assert.equal(detail.source, null, "its words went with the conversation"); assert.equal(days.at(-1)!.chats, 0)
     // A year later it teaches nothing.
     await closeDays(Date.now() + 370 * day)
     assert.equal(await db.waCorrection.count(), 0)

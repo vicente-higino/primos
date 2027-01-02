@@ -164,17 +164,17 @@ const list = [
   ] },
   { id: "whatsapp-performance", title: "Ver o desempenho do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "relatório números erros custo ia tempo resposta correção revisar", steps: [
     "Em **WhatsApp**, toque em **Desempenho** e escolha o período.",
-    "**Feitos sem a equipe** mostra os pedidos que o atendente fechou sozinho, e **Por que passou à equipe** os motivos. **Como cada número é contado** explica cada um.",
-    "Em **Correções da equipe**, leia **Mensagem que levou a isso** e **O que mudou**. **Cliente escreveu antes** aparece quando não dá para saber qual mensagem foi. Na dúvida, toque em **Abrir conversa**.",
-    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo** e toque em **Salvar revisão**. Só o primeiro conta como erro, e entra em **O que melhorar primeiro**, do mais frequente ao menos.",
-    "Se foi erro, toque em **Usar a conversa**. Leia tudo e tire o que sobrou de nome, telefone ou endereço. Entre colchetes fica o botão tocado, e **Atendente:** marca cada resposta.",
-    "Toque em **Baixar exemplos** e mande o arquivo para quem cuida do Primos.",
+    "Veja **Sem a equipe** e **Passagens à equipe**. Abaixo das correções, abra **Qualidade e correções**, **Conversa e equipe**, **Por que passou à equipe**, **OpenAI** ou **Por dia**.",
+    "Em **Para revisar**, leia **O que mudou**. Use **Comparar pedidos completos** e **Ver conversa** para conferir sem sair da revisão.",
+    "Escolha **Erro do atendente**, **Cliente mudou** ou **Outro motivo**. Se foi erro, confira **Tipo de erro**.",
+    "Para incluir um teste, abra **Exemplo para os testes (opcional)** e toque em **Usar a conversa**. Tire nomes, telefones e endereços. Toque em **Salvar revisão**, mesmo sem exemplo.",
+    "Em **Revisadas**, abra um grupo em **O que melhorar primeiro**. **Baixar exemplos** inclui os exemplos de todos os períodos.",
   ], wrong: "Os números de cada dia ficam guardados quando as conversas são apagadas, mas não dá para abrir uma conversa que já saiu." },
   { id: "whatsapp-mistake", title: "Apontar um erro do atendente do WhatsApp", at: ["messaging"], any: ["messaging.automate"], words: "pergunta à toa chamou equipe endereço errado reclamar robô falha", steps: [
     "Em **WhatsApp**, abra a conversa e toque em **Mais opções**.",
     "Toque em **Apontar erro do atendente** e escolha o tipo.",
     "Se quiser, escreva o que o cliente disse, sem nome, telefone ou endereço.",
-    "Toque em **Anotar erro**. Ele entra em **Desempenho → O que melhorar primeiro**.",
+    "Toque em **Anotar erro**. Ele entra em **Desempenho → Revisadas → O que melhorar primeiro**.",
   ], wrong: "Se você corrigiu o pedido, não precisa apontar: a correção já aparece em Desempenho para revisar." },
   { id: "whatsapp-texts", title: "Mudar o que o atendente do WhatsApp escreve", at: ["messaging"], any: ["messaging.automate"], words: "mensagem texto frase saudação nome robô editar personalizar aviso", steps: [
     "Em **WhatsApp**, toque em **Mensagens** e escolha o momento da conversa.",

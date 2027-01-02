@@ -5,7 +5,7 @@ import { componentChoices } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
 import { agentLine, publicMenu, renamed, type ExampleFile, type Replay } from "../../../src/whatsapp/examples.ts"
 import { type CorrectionSource, kindOf, mistakeKinds, noFigures, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
-import { differences, shownText, type Shown } from "../../../src/whatsapp/corrections.ts"
+import { differences, shownText, summaryOf, type Shown } from "../../../src/whatsapp/corrections.ts"
 import { db } from "../../db.ts"
 import { currentMenu } from "../../menu.ts"
 import { InputError } from "../../http/context.ts"
@@ -102,17 +102,30 @@ export async function closeDays(now = Date.now()) {
   await db.waCorrection.deleteMany({ where: { OR: [{ sentAt: null, createdAt: { lt: new Date(now - 2 * 86_400_000) } }, { sentAt: { lt: new Date(now - 365 * 86_400_000) } }] } })
 }
 
+const reviewFields = { id: true, sentAt: true, sent: true, before: true, after: true, changed: true, verdict: true, kind: true } satisfies Prisma.WaCorrectionSelect
+function compared(r: Prisma.WaCorrectionGetPayload<{ select: typeof reviewFields }>, items: MenuItem[]): Omit<Correction, "actor" | "chatId" | "source" | "example"> {
+  const [before, after] = [r.before, r.after].map(s => filled(s as Snapshot, items)), changed = itemsOf(before) === itemsOf(after) ? r.changed.filter(c => c !== "items") : r.changed
+  return { id: r.id, at: r.sentAt!.toISOString(), sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: shown(before, items), after: shown(after, items), changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(before, after, changed) }
+}
+
+/** Never open a draft or a case outside the longest report, even by id. */
+export async function correction(id: number): Promise<Correction | null> {
+  const today = financialDate(Date.now())
+  const row = await db.waCorrection.findFirst({ where: { id, sentAt: { gte: range(shiftDay(today, -89)).from, lt: range(today).to } }, select: { ...reviewFields, chatId: true, actor: true, example: true } })
+  if (!row) return null
+  const { chatId, actor, example } = row, { items } = await currentMenu()
+  return { ...compared(row, items), chatId, actor, example, source: chatId === null ? null : (await sourcesOf([id])).get(id) ?? null }
+}
+
 export async function performance(days: number, now = Date.now()): Promise<Performance> {
   await closeDays(now)
   const today = financialDate(now), from = shiftDay(today, 1 - days), since = range(from).from
   const saved = await db.waDay.findMany({ where: { day: { gte: from, lt: today } }, orderBy: { day: "asc" } })
-  const rows = await db.waCorrection.findMany({ where: { sentAt: { gte: since } }, orderBy: { sentAt: "desc" }, take: 200 })
-  const { items } = await currentMenu(), sources = await sourcesOf(rows.map(r => r.id))
+  // Count and rank the whole period. Never load a transcript, example or replay to build the list.
+  const rows = await db.waCorrection.findMany({ where: { sentAt: { gte: since, lt: range(today).to } }, orderBy: [{ sentAt: "desc" }, { id: "desc" }], select: reviewFields })
+  const items = rows.length ? (await currentMenu()).items : []
   return { days: [...saved.map(d => ({ day: d.day, ...noFigures, ...d.figures as Partial<DayFigures> })), { day: today, ...await figuresOf(today) }],
-    corrections: rows.map((r): Correction => {
-      const [before, after] = [r.before, r.after].map(s => filled(s as Snapshot, items)), changed = itemsOf(before) === itemsOf(after) ? r.changed.filter(c => c !== "items") : r.changed
-      return { id: r.id, chatId: r.chatId, source: sources.get(r.id) ?? null, at: r.sentAt!.toISOString(), actor: r.actor, sent: r.sent === "kitchen" || r.sent === "marked" ? r.sent : "customer", before: shown(before, items), after: shown(after, items), changed, verdict: (r.verdict || null) as Verdict | null, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(before, after, changed), example: r.example }
-    }),
+    corrections: rows.map(r => summaryOf(compared(r, items))),
     examples: await db.waCorrection.count({ where: usable }) }
 }
 /** A mistake with the conversation somebody read and cleaned. */

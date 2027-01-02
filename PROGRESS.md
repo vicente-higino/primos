@@ -2,6 +2,17 @@
 
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
+## WhatsApp · Desempenho and correction reviews
+
+2027-01-02, owner request. The report counts every sent correction and marked mistake for the 7, 30 or 90 selected restaurant days, including cases beyond the former 200 limit. The initial report carries a short index. Opening a case fetches its evidence separately. A failed change of period offers a retry and hides the figures of the previous period.
+
+Three figures lead to **Para revisar**. **Ver conversa** and **Comparar pedidos completos** expand in place. **Revisadas** groups confirmed mistakes under **O que melhorar primeiro** and keeps the other verdicts apart. The daily table, reasons, costs and definitions expand below. **Baixar exemplos** still covers all periods. No migration or new setting.
+
+Review drafts survive visits to the inbox in memory only. Leaving WhatsApp or reloading the page clears unsaved edits.
+
+The 42 affected suites passed after retries, including the report across São Paulo midnight and more than 200 cases. The Windows backup permission check needed a run outside the sandbox. The PostgreSQL day-boundary check passed too. Browser checks used fictional data, desktop mouse and emulated touch.
+
+Next step is an on-site check of the review flow on the restaurant's own screens.
 
 ## Release 0.9.49
 

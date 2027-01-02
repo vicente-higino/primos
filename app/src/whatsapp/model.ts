@@ -179,7 +179,9 @@ export type CorrectionSource = { sure: boolean; said: { at: string; text: string
 /** Letters of an example, with the answers of the agent. */
 export const exampleLimit = 6000
 export type Correction = { id: number; /** Null once the conversation was erased. */ source: CorrectionSource | null; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Shown; after: Shown; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
-export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
+/** Every case in the period. Only opening a case brings its messages, example and orders. */
+export type CorrectionSummary = Pick<Correction, "id" | "at" | "verdict" | "kind" | "sent"> & { subject: string }
+export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: CorrectionSummary[]; /** Ready to download across all periods. */ examples: number }
 export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }
 /** The days together. */
 export const sumFigures = (days: DayFigures[]): DayFigures => days.reduce((sum, d) => ({ chats: sum.chats + d.chats, orders: sum.orders + d.orders, alone: sum.alone + d.alone, canceled: sum.canceled + d.canceled, corrected: sum.corrected + d.corrected, calls: sum.calls + d.calls, microUsd: sum.microUsd + d.microUsd,

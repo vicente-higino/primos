@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { differences, ranking, type Shown } from "../src/whatsapp/corrections.ts"
+import { differences, ranking, summaryOf, type Shown } from "../src/whatsapp/corrections.ts"
 import type { Correction, MistakeKind } from "../src/whatsapp/model.ts"
 
 const line = (name: string, quantity = 1, ...parts: string[]) => ({ name, quantity, parts }), order = (...lines: Shown["lines"]): Shown => ({ lines, type: "Pickup", method: "Pix" })
@@ -17,6 +17,6 @@ test("only what is different is shown, whatever the order of the lines", () => {
 
 test("the most frequent mistake comes first, and only those a manager confirmed", () => {
   const a = order(line("A", 1, "Carne")), b = order(line("A", 1, "Frango")), marked = { sent: "marked" as const }
-  const list = ranking([row(1, "detail", a, b), row(2, "question", a, a, marked), row(3, "detail", a, b), row(4, "product", a, order(line("B"))), row(5, "handoff", a, a, marked), row(6, "method", a, { ...a, method: "Crédito" }, { verdict: "customer" }), row(7, "detail", a, b, { verdict: null })])
+  const list = ranking([row(1, "detail", a, b), row(2, "question", a, a, marked), row(3, "detail", a, b), row(4, "product", a, order(line("B"))), row(5, "handoff", a, a, marked), row(6, "method", a, { ...a, method: "Crédito" }, { verdict: "customer" }), row(7, "detail", a, b, { verdict: null })].map(summaryOf))
   assert.deepEqual(list.map(g => [g.kind, g.subject, g.rows.length]), [["detail", "A", 2], ["product", "A → B", 1], ["handoff", "", 1], ["question", "", 1]])
 })
