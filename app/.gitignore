@@ -31,3 +31,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Exported WhatsApp examples stay on this computer (owner decision, 2027-01-01).
+whatsapp-learned*.json*

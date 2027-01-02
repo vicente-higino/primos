@@ -184,7 +184,7 @@ const shared: typeof areas = [
   { files: /^app\/(server\/ifood\/|src\/marketplace\.ts$)/, suites: need(["core"], "couriers ifood profit store-pix live:ifood") },
   // Real customers. The simulation and the pilot do not use these, and orders are created by the shared code.
   { files: /^app\/(server\/messaging\/live\/|server\/http\/whatsapp\.ts$|src\/whatsapp\/|tests\/whatsapp-(live-tools|menu)\.ts$)/, suites: need(["core"], "fixtures relay whatsapp-access whatsapp-answers whatsapp-attendant whatsapp-connect whatsapp-inbox whatsapp-live whatsapp-options whatsapp-payments whatsapp-performance whatsapp-quality whatsapp-reliability whatsapp-second whatsapp-stock whatsapp-store-session store-whatsapp whatsapp-texts whatsapp-tunnel data crm-people health settings live:messaging live:settings live:loading") },
-  { files: /^app\/tests\/whatsapp-((baseline|learned)\.json|challenges\.ts)$/, suites: /^whatsapp-quality$/ },
+  { files: /^app\/tests\/whatsapp-(baseline\.json|challenges\.ts)$/, suites: /^whatsapp-quality$/ },
   { files: /^app\/tests\/whatsapp-(attendant(-cases|-holdout(-[2345678])?)?|notation|quality-tools)\.ts$/, suites: /^whatsapp-(attendant|quality)$/ },
   { files: /^app\/server\/messaging\/ai\/(interpret|pilot)\.ts$/, suites: need(["core", "messaging"], "live:settings") },
   { files: /^app\/(server\/messaging\/|server\/http\/(guide|actionConnect)\.ts$|src\/(GuidedOrder|Messaging|OrderNotices)\.tsx$|src\/(guide|messageSuggestions)\.ts$)/, suites: need(["core", "messaging"], "live:loading live:settings") },

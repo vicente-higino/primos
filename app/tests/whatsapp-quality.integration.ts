@@ -77,9 +77,9 @@ test("conversations replayed", { skip: !isolated }, async t => {
   }
   await run("base", talks); await run("novas", challenges)
   // What managers called a mistake of the agent, downloaded from WhatsApp → Desempenho, on the menu that came with them. Without any, on the restaurant's of src/catalog.ts.
-  const { file, problems } = readLearned(JSON.parse((await readFile(process.env.WA_LEARNED_FILE ?? "tests/whatsapp-learned.json", "utf8")).replace(/^\uFEFF/, "")))
+  // They stay on this computer and out of Git (owner decision, 2027-01-01), so most runs have none.
+  const { file, problems } = readLearned(JSON.parse((await readFile(process.env.WA_LEARNED_FILE ?? "data/whatsapp-learned.json", "utf8").catch(error => { if (process.env.WA_LEARNED_FILE || error.code !== "ENOENT") throw error; return '{"examples":[]}' })).replace(/^\uFEFF/, "")))
   for (const problem of problems) t.diagnostic(problem)
-  if (!process.env.WA_LEARNED_FILE) assert.deepEqual(problems, [])
   for (const e of file.examples) if (e.fixed) fixed.add("apr-" + e.id)
   await db.$transaction(async tx => { const { version } = await currentMenu(tx); await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, file.menu.length ? file.menu : identifyAll(menuItems)) } }) })
   const { items } = await currentMenu(), methods = await db.paymentMethod.findMany({ select: { id: true, name: true } }), learned = learnedTalks(file.examples, items, methods)

@@ -301,7 +301,7 @@ export async function markMistake({ chatId, kind, example }: { chatId: number; k
   })
 }
 
-/** For tests/whatsapp-learned.json. Only what a manager called a mistake of the agent and cleaned of anybody's data. */
+/** For whoever looks into the mistakes. Only what a manager called a mistake of the agent and cleaned of anybody's data. */
 export async function examples(): Promise<ExampleFile> {
   const rows = await db.waCorrection.findMany({ where: usable, orderBy: { id: "asc" } }), { items, version } = await currentMenu()
   const named = (s: Snapshot): Snapshot => ({ ...s, lines: s.lines.map(l => ({ ...l, changes: renamed(l.changes, items.find(p => p.name === l.name), items) })) })

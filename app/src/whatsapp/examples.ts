@@ -9,7 +9,7 @@ export function looksPersonal(text: string) {
 }
 /** One mistake a manager confirmed and wrote without anybody's data, in the file of Baixar exemplos. Options are named, since their ids mean nothing on another menu. */
 export type Example = {
-  id: number; kind: MistakeKind; /** Checked by whoever fixed it, in the tests only: from then on it may not come back. */ fixed?: true; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
+  id: number; kind: MistakeKind; /** Checked by whoever fixed it, only in the copy kept beside the code: from then on it may not come back. */ fixed?: true; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
   /** One message of the customer each. [Retirada] is a button they tapped. */ say: string[]
   /** As the team left it, and as the agent had written it. */ order: Snapshot; was: Snapshot
 } & Partial<Replay>
@@ -34,7 +34,7 @@ export type Replay = { /** Primos, revision of the menu and ways to pay at that 
 
 /** The file of Baixar exemplos. The menu goes with them, as it is then, so the tests never fall behind it. */
 export type ExampleFile = { /** Revision of this menu. Another one in an example means that it changed since. */ revision?: number; menu: MenuItem[]; examples: Example[] }
-/** The menu without what customers cannot see: weights, ingredient links, packaging, stock and the prices of other channels. The file goes to a public repository. */
+/** The menu without what customers cannot see: weights, ingredient links, packaging, stock and the prices of other channels. The file leaves the restaurant. */
 export function publicMenu(items: MenuItem[]): MenuItem[] {
   const parts = (list: Portion[]) => list.map(({ name, amount, unit, station, removable }) => ({ name, amount: unit === "un" ? amount : 1, unit, station, ...(removable ? { removable } : {}) }))
   const prices = <T extends { prices?: MenuItem["prices"] }>({ prices: p }: T) => p?.WhatsApp === undefined ? {} : { WhatsApp: p.WhatsApp }
