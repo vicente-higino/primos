@@ -2,6 +2,8 @@ import { normalize } from "../../../src/search.ts"
 
 /** Written wrong often enough to be sure of, in Portuguese and in this trade. What two foods could mean is not here. */
 const spelling: [RegExp, string][] = [
+  // "+1 carne de picanha" is one more, and a plus is lost with the commas.
+  [/(?<!\+)\+ *(?=(?:(?:\d|um|uma|dois|duas|tres|quatro) +)?(?:carne|disco|bife|blend)s?\b)/g, " mais "],
   // "N bota ervilha", before the rules about "não".
   [/\bn (?=(?:bot|coloc|quero|precis|pod|vem|tem|poe|ponh|gost)[a-z]*)/g, "nao "],
   [/\b(?:xis|chis|xiz|cheese|x)[ -]+(?=tud[ou]|bac|beic|beyc|eg|burg|dupl|frang|salad)/g, "x "], [/\bx ?tudu\b/g, "x tudo"], [/\bx ?tud(?:ao|inho)\b/g, "x tudo"], [/\bco(?:c|qu)inha\b/g, "coca"], [/\b(?:daquele jeito|no capricho|no grau|bem rechead[oa]s?)\b/g, ""], [/\bx ?eg\b/g, "x egg"],

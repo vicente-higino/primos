@@ -442,10 +442,25 @@ export function without(changes: Record<string, string>, { group, option, swap }
   if (!swap) return { ...changes, [group]: option }
   return { ...Object.fromEntries(Object.entries(changes).filter(([key]) => !swap.drop.includes(key))), ...(swap.add ? { [swap.add[0]]: swap.add[1] } : {}) }
 }
+/** "Tira a carne de picanha" of a burger that has it on top of its own: that one goes and the others stay. What a burger has alone is changed, not taken off. */
+function addedOff(product: MenuItem, group: Group, changes: Record<string, string>, text: string, gone: string[]): Off | null {
+  const normal = usual(group), min = group.min ?? 1, there = group.options.filter(o => changes["#" + o.id]), total = there.reduce((n, o) => n + Number(changes["#" + o.id]), 0)
+  if (!counted(group) || !normal || /^sem /i.test(normal.label) || total <= min) return null
+  const named = asks(group, wordsOf(text)), [one] = named, n = Number(one && changes["#" + one.id])
+  // Another one named comes in its place, and "tira uma" of two leaves one: both are for the form to say.
+  if (named.length !== 1 || !n || (n > 1 && gone.some(w => w in numbers || /^\d+$/.test(w)))) return null
+  const own = [...tells(group, one.label), ...wordsOf(group.label), ...wordsOf(normal.label)], words = gone.filter(w => own.some(o => like(w, o)))
+  // "Tira o de picanha" and "tira o x-tudo de picanha" are the whole sandwich.
+  if (!words.some(w => tells(group, one.label).some(t => like(w, t))) || /\b(?:os?|aqueles?) de\b/.test(flat(text)) || gone.some(w => !own.some(o => like(w, o)) && wordsOf(product.name).includes(w))) return null
+  const left = total - n, usually = Number(changes["#" + normal.id] ?? 0)
+  return { group: group.label, option: normal.label, words, swap: { drop: ["#" + one.id], ...(left < min ? { add: ["#" + normal.id, String(usually + min - left)] as [string, string] } : {}) } }
+}
 export function choicesOff(product: MenuItem, changes: Record<string, string>, text: string): Off[] {
   const gone = takenOff(text)
   if (!gone.length) return []
   return product.groups.flatMap((group): Off[] => {
+    const added = addedOff(product, group, changes, text, gone)
+    if (added) return [added]
     if (counted(group) && (!group.defaultLabel || /^sem /i.test(group.defaultLabel))) {
       const normal = usual(group), there = group.options.filter(o => o !== normal && changes["#" + o.id]), names = [...wordsOf(normal?.label ?? "").slice(1), ...wordsOf(group.label), ...(there.length ? there : group.options).flatMap(o => tells(group, o.label))], words = gone.filter(w => names.some(n => like(w, n)))
       return words.length ? [{ group: group.label, option: normal?.label ?? "", words, swap: { drop: there.map(o => "#" + o.id), ...(normal ? { add: ["#" + normal.id, String(group.min ?? 1)] as [string, string] } : {}) } }] : []

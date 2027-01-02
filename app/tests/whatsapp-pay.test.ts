@@ -15,6 +15,9 @@ test("what is written plainly about the payment", () => {
   assert.deepEqual(read("pix"), ["pix", undefined])
   // Now or at the door is for the customer to say.
   assert.equal(read("no pix", both), null)
+  // Said to be at the door, it is no longer in doubt, whatever the form says.
+  for (const [text, id] of [["credito na entrega", "credit"], ["pode entregar aqui, crédito na entrega", "credit"], ["débito quando chegar", "debit"], ["pix na retirada", "pix"]] as const) assert.deepEqual(read(text, both), [id, undefined], text)
+  for (const text of ["no crédito", "crédito online", "cartão na entrega"]) assert.equal(read(text, both), null, text)
   for (const text of ["um x-tudo", "dinheiro ou pix", "metade no pix e metade em dinheiro", "não tenho dinheiro", "sem dinheiro", "no cartão", "crédito ou débito?"]) assert.equal(read(text), null, text)
 })
 test("what only exists on the provider's page is not offered at the door", () => {

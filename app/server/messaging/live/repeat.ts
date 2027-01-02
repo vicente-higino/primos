@@ -46,7 +46,7 @@ export async function lastOrder(chat: Pick<WaChat, "id" | "phone">): Promise<Rep
       ...(type === "Delivery" && old?.address ? { address: old.address, ...(old.point ? { point: old.point, pin: "sure" as const } : {}), ...(old.area ? { area: old.area } : {}) } : {}) } }
 }
 
-const before = "(?:mesm[oa]s?|msm[oa]?|ultim[oa]|anterior|passad[oa])", spot = "(?:endereco|end|local|lugar)", lead = "(?:(?:entreg\\w*|manda\\w*|leva\\w*|e|eh|pode ser|quero|seria)\\s+)*(?:(?:n[oa]|a?o|pr[oa]|par?a o|para|pra|em|de|d[oa]|meu|nesse)\\s+)*"
+const before = "(?:mesm[oa]s?|msm[oa]?|msg(?= +end)|ultim[oa]|anterior|passad[oa])", spot = "(?:endereco|enderco|endreco|enderec|enderess?o|end|local|lugar)", lead = "(?:(?:entreg\\w*|manda\\w*|leva\\w*|e|eh|pode ser|quero|seria)\\s+)*(?:(?:n[oa]|a?o|pr[oa]|par?a o|para|pra|em|de|d[oa]|meu|nesse)\\s+)*"
 const place = new RegExp(`(?<![a-z0-9])${lead}(?:${before}\\s+${spot}(?:\\s+de\\s+(?:sempre|antes|ontem))?|${spot}\\s+(?:(?:e|eh)\\s+)?(?:o\\s+)?(?:${before}|de sempre|de antes|de ontem|d[ao] (?:ultim[oa](?:\\s+(?:vez|pedido|compra))?|outr[oa]\\s+(?:vez|pedido|compra))))(?:\\s+(?:de sempre|d[ao] ultim[oa] (?:vez|pedido)|d[ao] pedido anterior))?(?![a-z0-9])`)
 /** "Mesmo endereço" and "último endereço": the one of the last order. What else was written comes back in `rest`. */
 export function samePlace(text: string): { rest: string } | null {

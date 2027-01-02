@@ -52,6 +52,15 @@ talk([["um x-tudo de frango e um x-egg", { edits: [add("X-tudo"), add("X-egg", 1
 talk([["um x-tudo de picanha", one("X-tudo", 1, meat(P))], ["tira a cebola e capricha", { edits: [set(1, "X-tudo", 1, { without: ["Cebola crua"] })] }]], [`1 X-tudo {${P}} -Cebola crua`], 2600)
 talk([["um x-tudo sem cebola", {}], ["troca a carne por frango", { edits: [set(1, "X-tudo", 1, meat(F))] }]], [`1 X-tudo {${F}} -Cebola crua`], 2100)
 talk([["um x-tudo", {}], ["mais um hambúrguer", {}]], [`1 X-tudo {${H}}`, `1 Hambúrguer {${H}}`], 3600)
+// "+1 carne" is on top of the one that comes, also right after what goes out (2027-01-01).
+talk([["boa noite, me vê 1 x-tudo sem milho, tomate e pimentão, +1 carne de picanha", one("X-tudo", 1, { ...meat(P), without: ["Milho", "Tomate cru", "Pimentão cru"] })]], [`1 X-tudo {${H}} {${P}} -Milho -Tomate cru -Pimentão cru`], 3200)
+talk([["um x-tudo + 1 carne de picanha", one("X-tudo", 1, meat(P))]], [`1 X-tudo {${H}} {${P}}`], 3200)
+talk([["um x-tudo +1 carne", one("X-tudo", 1, meat(H))]], [`1 X-tudo {${H}×2}`], 2700)
+// Taken off again, whether or not the form says so.
+for (const form of [{}, { edits: [set(1, "X-tudo", 1, meat(H))] }, { edits: [set(1, "X-tudo")] }, { edits: [set(1, "X-tudo", 1, { without: [P] })] }] as Form[])
+  talk([["um x-tudo sem milho mais 1 carne de picanha", one("X-tudo", 1, { ...meat(P), without: ["Milho"] })], ["tira carne de picanha", form]], [`1 X-tudo {${H}} -Milho`], 2100)
+talk([["um x-tudo de picanha", one("X-tudo", 1, meat(P))], ["tira a picanha e bota frango", { edits: [set(1, "X-tudo", 1, meat(F))] }]], [`1 X-tudo {${F}}`], 2100)
+talk([["um x-tudo com uma carne de frango e uma de picanha", one("X-tudo", 1, meat(P))], ["tira a carne de picanha", { edits: [set(1, "X-tudo", 1, meat(F))] }]], [`1 X-tudo {${F}}`], 2100)
 // The drink of a pizza.
 talk([["uma pizza média de calabresa com guaraná", one("Pizza Média 30cm", 1, { choices: { ...calabresa, Refrigerante: G } })]], [`${pie} {${G}}`], 5300)
 talk([["uma pizza média de calabresa com guaraná", one("Pizza Média 30cm", 1, { choices: { ...calabresa, Refrigerante: G } })], ["tira o refri", {}]], [`${pie} {${none}}`], 3850)

@@ -3,6 +3,19 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp · first mistakes learned
+
+2027-01-01, owner request, from the first two real examples. No migration and no new setting.
+
+- "+1 carne de picanha" adds a meat. The plus was lost, so it took the place of the one that comes.
+- "Tira carne de picanha" takes off the one on top, also when the model's form changes nothing. The other meats stay.
+- "Crédito na entrega" is settled by the words while the online card is on. The form's Débito was believed before.
+- "Msg endereco" and "ultimo enderco" mean the address of the last order.
+
+The examples themselves stay out of Git (owner decision, 2027-01-01). `whatsapp-options`, `whatsapp-pay` and `whatsapp-repeat` have made-up messages with the same mistakes and a simulated form.
+
+Next: a paid run on the real ones, with the owner's approval.
+
 ## Release 0.9.48
 
 Prepared on 2027-01-01 (owner request) with the change below. No migration and no new setting. The full set was skipped (owner decision). The suites that the change could affect had passed.

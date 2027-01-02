@@ -167,6 +167,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
       if (at > 0 && removable.has(name) && !/^(com|mais|extra|adicional)$/.test(said[at - 1]) && !wordsOf(product.name).includes(said[at])) unsure.push({ kind: "ingredient", label: name })
       continue
     }
+    // "Tira a carne de picanha" is a choice of the burger, changed below.
+    if (!removable.has(name) && product.groups.some(g => counted(g) && asksOption(g, name).length && asksOption(g, takenOff(own || heard).join(" ")).length)) continue
     // The model lists the ham of a burger that has none. Only what the customer named is a request nobody can honour.
     if (!removable.has(name) && !takenOff(own || heard).some(w => w.length > 2 && wordsOf(name).some(n => like(w, n)))) continue
     // It never has it, so there is nothing to take off and nothing to ask.
@@ -226,7 +228,8 @@ function describe(edit: Decision["edits"][number], product: MenuItem, text: stri
   for (const group of product.groups.filter(counted)) {
     // Without knowing which words are about this item, the form tells which, and the words that it was asked for at all.
     const picks = edit.choices.flatMap(c => product.groups[c.group - 1] === group ? group.options[c.option - 1] ?? [] : []), known = own ? null : picks.filter(o => asksOption(group, text).includes(o))
-    const answer = latest && asksOption(group, latest).length ? latest : own, counts = answer ? countedIn(product, group, answer) : known!.length === 1 ? { [known![0].id!]: group.min ?? 1 } : null
+    const answer = latest && asksOption(group, latest).length ? latest : own, less = answer ? choicesOff(product, kept, answer).find(o => o.group === group.label && o.swap && !/^sem /i.test(o.option)) : undefined, left = less && without(kept, less)
+    const counts = left ? Object.fromEntries(group.options.flatMap(o => left["#" + o.id] ? [[o.id!, Number(left["#" + o.id])]] : [])) : answer ? countedIn(product, group, answer) : known!.length === 1 ? { [known![0].id!]: group.min ?? 1 } : null
     // A drink nobody has to choose is never a question.
     if (counts === "ask" && group.min === 0) continue
     if (counts === "ask") return { body: words.choose(product.name, group.label, group.options.filter(o => !o.stockOut).map(o => o.label)), asked: "choice" }
@@ -1182,7 +1185,9 @@ export function said<T extends Pick<PayOption, "category" | "ahead"> & { base?: 
     const given = /\b(sem troco|nao precisa de troco|trocado|certinho)\b/.test(words) ? "exact" as const : note ? tenderOf(note[1]) : null
     return { method, ...(given === null ? {} : { tender: given }) }
   }
-  const some = askedAbout(text, options)
+  // "Crédito na entrega" leaves out paying by card now, and the form is not asked which.
+  const door = /\b(na (entrega|retirada|hora)|no (local|balcao)|ao receber|quando (cheg|receb|retir|busc|entreg)\w*)\b/.test(words) && !/\b(agora|ja|adiantado|antes|online|link)\b/.test(words)
+  const some = askedAbout(text, options).filter(m => !door || !m.ahead)
   return some.length === 1 && !whenUnsaid(text, options).length ? { method: some[0] } : null
 }
 
