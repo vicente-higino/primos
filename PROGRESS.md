@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp · options in the open chat
+
+2027-01-01, owner request, unreleased. The order under an open conversation, and the items that come back from the store, name the options counted by unit, such as the meats of a burger. They were left out before.
+
+The suites of `npm test -- changed` passed, with fictional data.
+
 ## Release 0.9.46
 
 Prepared on 2027-01-01 (owner request) with the change below: the message behind each WhatsApp correction and the ranked mistakes. One migration, which only adds columns.

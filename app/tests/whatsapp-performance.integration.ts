@@ -99,6 +99,8 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     await db.waCorrection.deleteMany({ where: { id: (await last()).id } })
     const key = Object.keys(usual).find(k => k.startsWith("#"))!, option = product.groups.flatMap(g => g.options).find(o => "#" + o.id !== key && product.groups.some(g => g.options.includes(o) && g.options.some(x => "#" + x.id === key)))!
     await take(ana); await edited(ana, "customer", o => { o.lines[0].changes = { ["#" + option.id]: usual[key] } })
+    // The strip of the open chat names it too.
+    assert.deepEqual((await conversation((await w.chat()).id, false))!.cart, ["1× X-tudo · " + option.label])
     const row = await last(), [change] = differences(row.before, row.after)
     assert.ok(change.now.includes(option.label), "counted options are named: " + change.now); assert.doesNotMatch(JSON.stringify([row.before, row.after]), /#/)
     assert.deepEqual([row.source?.sure, row.source?.said.map(m => m.text)], [true, ["me ve um x-tudo"]])

@@ -4,13 +4,13 @@ import type { MenuItem } from "../../../src/catalog.ts"
 import { componentChoices } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
 import { type CorrectionSource, kindOf, mistakeKinds, noFigures, orderKinds, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
-import { differences, type Shown } from "../../../src/whatsapp/corrections.ts"
+import { differences, shownText, type Shown } from "../../../src/whatsapp/corrections.ts"
 import { db } from "../../db.ts"
 import { currentMenu } from "../../menu.ts"
 import { InputError } from "../../http/context.ts"
 import { financialDate } from "../../../src/finance.ts"
 import type { Tx } from "../../stock.ts"
-import { cartOf, type LiveCart } from "./cart.ts"
+import { cartOf, type LiveCart, type LiveLine } from "./cart.ts"
 import { conflict, corrected, left, lockChat, note, reasons } from "./inbox.ts"
 import { agentActor } from "./payments.ts"
 import { whole } from "./second.ts"
@@ -140,6 +140,12 @@ function partsOf(changes: Record<string, string>, product: MenuItem | undefined,
   const parts = own.map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + times(v) + k.slice(1)
     : k.startsWith("#") ? times(v) + (product?.groups.flatMap(g => g.options).find(o => o.id === k.slice(1))?.label ?? "opção fora do cardápio") : v)
   return [...new Set(parts), ...(product?.components ?? []).flatMap(({ productId }) => { const child = items.find(p => p.id === productId); return partsOf(componentChoices(changes, productId), child, items).map(p => (child?.name ?? "Item") + ": " + p) })]
+}
+/** The lines of a draft as the team reads them, with every choice by its name. */
+export async function lineTexts(lines: LiveLine[]): Promise<string[]> {
+  if (!lines.length) return []
+  const { items } = await currentMenu()
+  return lines.map(l => shownText({ name: l.name, quantity: l.quantity, parts: [...partsOf(l.changes, items.find(p => p.id === l.productId), items), ...(l.notes ? [l.notes] : [])] }))
 }
 const shown = (s: Snapshot, items: MenuItem[]): Shown => ({ ...s, lines: s.lines.map(({ name, quantity, changes }) => ({ name, quantity, parts: partsOf(changes, items.find(p => p.name === name), items) })) })
 const sorted = (changes: Record<string, string>) => JSON.stringify(Object.entries(changes).sort(([a], [b]) => a.localeCompare(b)))

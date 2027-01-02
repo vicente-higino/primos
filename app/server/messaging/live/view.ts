@@ -6,7 +6,7 @@ import { listed } from "../../customers.ts"
 import { addressParts } from "../../entrances.ts"
 import { recentOrdersFor } from "../../orders.ts"
 import { settingField } from "../../../src/settings.ts"
-import { lineText, outboundOf, whatsappWarnings, type AgentHours, type ChatFilter, type ChatView, type OrderDraft, type OrderMethod, type Reading, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
+import { outboundOf, whatsappWarnings, type AgentHours, type ChatFilter, type ChatView, type OrderDraft, type OrderMethod, type Reading, type Entry, type Mode, type WhatsappHealth, type WhatsappSummary, type WhatsappView } from "../../../src/whatsapp/model.ts"
 import { db } from "../../db.ts"
 import { settingValues } from "../../settings.ts"
 import { localMonth } from "../ai/provider.ts"
@@ -20,6 +20,7 @@ import { stockMenu } from "../../stock.ts"
 import { webhookStatus } from "./connect.ts"
 import { liveProblem } from "./config.ts"
 import { payingOf, payOptions } from "./payments.ts"
+import { lineTexts } from "./performance.ts"
 import type { Choice } from "./words.ts"
 import { eligible, mayRewrite, unreadSince, windowMs } from "./inbox.ts"
 import { alertCounts, chatCounts, chatPage, chatRow, recent, searchChats, upNext, type Cursor } from "./list.ts"
@@ -57,7 +58,7 @@ async function returnedOf(chatId: number, state: string, cart: LiveCart): Promis
   if (state === "agent") return null
   const session = await db.waStoreSession.findFirst({ where: { chatId, state: "returned", finishedAt: { gt: recent() } }, orderBy: { finishedAt: "desc" }, select: { returned: true, finishedAt: true } }), lines = session?.returned as unknown as LiveLine[] | undefined
   if (!lines || cartRevision(lines) === cartRevision(cart.lines) || await db.order.count({ where: { ...ordersOf(chatId), createdAt: { gt: session!.finishedAt! } } })) return null
-  return { at: session!.finishedAt!.toISOString(), lines, text: lines.map(l => lineText(l, l.notes)) }
+  return { at: session!.finishedAt!.toISOString(), lines, text: await lineTexts(lines) }
 }
 const page = 60
 function draftOf(cart: LiveCart): OrderDraft {
@@ -99,7 +100,7 @@ export async function conversation(id: number, mayMatch: boolean, before?: Date)
   const paying = await payingOf(id), online = await db.onlineOrder.findFirst({ where: { storeSession: { chatId: id }, state: { in: ["paying", "submitted"] } }, orderBy: { createdAt: "desc" }, select: { code: true, state: true, totalCents: true } })
   return { ...summary, alerts: chat.mutedAt ? [] : await chatAlerts(id, summary.reason), draft: draftOf(cartOf({ cart })), methods: await methodsOf(), openUntil: !chat.mutedAt && until > Date.now() ? new Date(until).toISOString() : null,
     reading: await readingOf(cartOf({ cart })), returned: await returnedOf(id, summary.state, cartOf({ cart })),
-    cart: ((cart as LiveCart | null)?.lines ?? []).map(l => lineText(l, l.notes)),
+    cart: await lineTexts(cartOf({ cart }).lines),
     online: online && { code: online.code, paying: online.state === "paying", cents: online.totalCents },
     paying: paying?.payBy ? { cents: paying.totalCents, until: paying.payBy.toISOString() } : null,
     quote: quote && { text: quote.summary, expiresAt: quote.expiresAt.toISOString(), totalCents: quote.totalCents }, order, entries: entries.slice(-page), more: entries.length > page,

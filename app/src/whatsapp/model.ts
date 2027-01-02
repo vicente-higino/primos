@@ -179,8 +179,6 @@ export type CorrectionSource = { sure: boolean; said: { at: string; text: string
 export type Correction = { id: number; /** Null once the conversation was erased. */ source: CorrectionSource | null; /** Null once the conversation was erased. */ chatId: number | null; at: string; actor: string; sent: "customer" | "kitchen" | "marked"; before: Shown; after: Shown; changed: string[]; verdict: Verdict | null; /** Said by the manager, or the first guess while nobody did. */ kind: MistakeKind; example: string }
 export type Performance = { days: ({ day: string } & DayFigures)[]; corrections: Correction[]; /** Ready to download. */ examples: number }
 export const changedText: Record<string, string> = { items: "itens", type: "entrega ou retirada", method: "pagamento", address: "endereço", name: "nome", notes: "observação" }
-/** A line of a draft, as the team reads it. */
-export const lineText = ({ name, quantity, changes }: Snapshot["lines"][number], notes?: string) => [quantity + "× " + name, ...Object.entries(changes).map(([k, v]) => k.startsWith("-") ? "sem " + k.slice(1).toLowerCase() : k.startsWith("+") ? "+ " + k.slice(1) : k.startsWith("#") ? "" : v), notes].filter(Boolean).join(" · ")
 /** The days together. */
 export const sumFigures = (days: DayFigures[]): DayFigures => days.reduce((sum, d) => ({ chats: sum.chats + d.chats, orders: sum.orders + d.orders, alone: sum.alone + d.alone, canceled: sum.canceled + d.canceled, corrected: sum.corrected + d.corrected, calls: sum.calls + d.calls, microUsd: sum.microUsd + d.microUsd,
   handoffs: Object.entries(d.handoffs).reduce((all, [reason, n]) => ({ ...all, [reason]: (all[reason] ?? 0) + n }), sum.handoffs), replies: sum.replies.map((n, i) => n + (d.replies[i] ?? 0)) }), noFigures)
