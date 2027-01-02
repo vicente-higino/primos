@@ -3,6 +3,12 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.49
+
+Prepared on 2027-01-02 (owner request) with the two changes below. One migration, `202701010030_whatsapp_replay`, which only adds columns. No new setting. The full set was not asked for (owner decision), but a change of the ignored files made `changed` pick every suite, and they passed. Two store parts failed first while the computer was overloaded and passed alone.
+
+Next: update the restaurant's computer, since only conversations after it have the model's answers. What 0.9.46 left open still applies.
+
 ## WhatsApp · examples that can be replayed
 
 2027-01-01, owner request. **Usar a conversa** brings the answers of the agent too, and the exported example has each turn: what the model answered, the order after it, what was there before, the ways to pay and the versions. The free test plays the same mistake again without the model. `npm run exemplos` reads an export, shows the turn where the order went wrong and who probably did it, replays it and keeps it on this computer, in the ignored `app/data/whatsapp-learned.json`. Exports never go to Git (owner decision, 2027-01-01): each mistake becomes a test with made-up words. See [docs/whatsapp-production.md](docs/whatsapp-production.md). Migration `202701010030_whatsapp_replay` only adds two columns.
