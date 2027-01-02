@@ -9,7 +9,7 @@ import { signature } from "../server/messaging/live/second.ts"
 import { sendDue } from "../server/messaging/live/send.ts"
 import type { MenuItem } from "../src/catalog.ts"
 import { previewLine } from "../src/recipes.ts"
-import { renamed, type Example } from "../src/whatsapp/examples.ts"
+import { renamed, type Answered, type Example, type NamedForm, type WholeReading } from "../src/whatsapp/examples.ts"
 import { orderKinds } from "../src/whatsapp/model.ts"
 import type { world } from "./whatsapp-live-tools.ts"
 
@@ -26,6 +26,8 @@ export type Step = {
   say: string
   /** The stand-in for the model. Only a guess at a real answer: `slip` marks one that is wrong on purpose. */
   model?: Form | Partial<Decision>; slip?: true
+  /** What the real model answered then, in the order it was asked: the form of each call and the readings of the whole conversation. */
+  recorded?: Answered[]; readings?: (WholeReading | null)[]
   /** Calls that fail before the model answers. */
   down?: number
   /** Arrives while the model is still thinking. */
@@ -42,7 +44,7 @@ export type End = {
   /** Made, only written down, or neither. */
   made: boolean; /** More than one, for who comes back for another. */ orders?: number; /** Why the team has it, or that it must not have it. */ hand?: RegExp | false; notes?: RegExp
 }
-export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true; /** From a real conversation: a button the agent no longer shows is written instead. */ loose?: true }
+export type Conversation = { id: string; group: string; steps: Step[]; end: End; ask?: true; /** The draft already there. */ start?: Partial<LiveCart>; /** From a real conversation: a button the agent no longer shows is written instead. */ loose?: true }
 
 /**
  * The file of WhatsApp → Desempenho → Baixar exemplos, as conversations. Only what the mistake was about is checked, since
@@ -51,26 +53,37 @@ export type Conversation = { id: string; group: string; steps: Step[]; end: End;
  */
 export function learnedTalks(rows: Example[], items: MenuItem[], methods: { id: string; name: string }[]) {
   const talks: Conversation[] = [], outside: string[] = [], toRead: string[] = []
-  for (const { id, kind, marked, say, order } of rows) {
-    const name = "apr-" + id, talk = (end: End) => talks.push({ id: name, group: "Aprendidas", loose: true, steps: say.map(text => ({ say: text })), end })
+  const back = (l: Example["order"]["lines"][number], id: string): LiveLine | null => { const product = items.find(p => p.name === l.name); if (!product) return null; const line = { id, productId: product.id, name: l.name, quantity: l.quantity, changes: renamed(l.changes, product, items, true) }; try { previewLine(line, items); return line } catch { return null } }
+  for (const { id, kind, marked, say, order, start, steps } of rows) {
+    const name = "apr-" + id, lines = start?.lines.map((l, i) => back(l, "s" + i)), method = methods.find(m => m.name === start?.method)?.id
+    // What was there then cannot be put there now.
+    if (lines?.some(l => !l)) { outside.push(name); continue }
+    const talk = (end: End) => talks.push({ id: name, group: "Aprendidas", loose: true, end, ...(start ? { start: { lines: lines as LiveLine[], ...(start.type ? { type: start.type } : {}), ...(method ? { method } : {}), ...(start.asked ? { asked: start.asked as LiveCart["asked"] } : {}) } } : {}),
+      steps: steps?.map(s => ({ say: s.say.join(" +++ "), ...(s.model ? { recorded: s.model } : {}), ...(s.second ? { readings: s.second } : {}) })) ?? say.map(text => ({ say: text })) })
     if (kind === "handoff") { talk({ made: false, hand: false }); continue }
     if (marked || !orderKinds.includes(kind)) { toRead.push(name); continue }
     if (kind === "type" && order.type) { talk({ made: false, type: order.type }); continue }
     if (kind === "method" && order.method) { const pay = methods.find(m => m.name === order.method)?.id; if (pay) talk({ made: false, pay }); else outside.push(name); continue }
     if (kind === "type" || kind === "method") { toRead.push(name); continue }
-    const lines = order.lines.flatMap(l => {
-      const product = items.find(p => p.name === l.name)
-      if (!product) return []
-      const line = { id: "l", productId: product.id, name: l.name, quantity: l.quantity, changes: renamed(l.changes, product, items, true) }
-      try { previewLine(line, items); return [line] } catch { return [] }
-    })
-    if (lines.length === order.lines.length) talk({ made: false, lines }); else outside.push(name)
+    const right = order.lines.flatMap(l => back(l, "l") ?? [])
+    if (right.length === order.lines.length) talk({ made: false, lines: right }); else outside.push(name)
   }
   return { talks, outside, toRead }
 }
 export const show = (l: { name: string; quantity: number; changes: Record<string, string> }) => [l.quantity + " " + l.name, ...Object.entries(l.changes).map(([k, v]) => k.startsWith("-") ? k : k + "=" + v).sort()].join(" ")
 const full = (edit: Partial<Decision["edits"][number]>): Decision["edits"][number] => ({ op: "add", line: null, product: null, quantity: null, without: [], choices: [], extras: [], note: null, ...edit })
 const empty: Decision = { intent: "order", team: null, edits: [], type: null, address: null, payment: null, change: null, name: null, doubt: null, category: null }
+/** What the model answered then, in the positions of this call. Null when it speaks of something this menu no longer has. */
+export function recordedForm({ edits, doubt, payment, category, ...d }: NamedForm, products: MenuItem[], payments: string[]): Decision | null {
+  const at = (names: string[], name: string) => { const found = names.indexOf(name); if (found < 0) throw new Error(name); return found + 1 }, names = products.map(p => p.name), categories = [...new Set(products.map(p => p.category))]
+  try {
+    return { ...d, payment: payment === null ? null : payments.indexOf(payment) + 1 || null, category: category === null ? null : at(categories, category), doubt: doubt && { ...doubt, products: doubt.products.map(n => at(names, n)) },
+      edits: edits.map(({ product: name, choices, extras, ...e }) => {
+        const n = name === null ? null : at(names, name), product = n === null ? undefined : products[n - 1]
+        return { ...e, product: n, choices: choices.map(c => { const group = at(product?.groups.map(g => g.label) ?? [], c.group); return { ...c, group, option: at(product!.groups[group - 1].options.map(o => o.label), c.option) } }), extras: extras.map(x => ({ ...x, extra: at(product?.extras.map(y => y.label) ?? [], x.extra) })) }
+      }) } as Decision
+  } catch { return null }
+}
 /** Names to the positions of this call, as the real form has them. */
 export function answerOf(form: Form | Partial<Decision>, products: MenuItem[], payments: string[]): Decision {
   const at = (name: string) => { const found = products.findIndex(p => p.name === name); if (found < 0) throw new Error("not on sale: " + name); return found }
@@ -104,20 +117,22 @@ const buttons = (text: string) => [...text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
 /** Asks for something the customer has to settle, and not whether to confirm. */
 export const asks = (reply: string) => /\?/.test(reply) && !/Posso confirmar/.test(reply)
 let phones = 0
+const completed = (form: object) => Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(form) }] }] })
 type World = Awaited<ReturnType<typeof world>>
 /** One customer with a number of their own, from the first message to the last. With `ask`, the real model answers. */
 export async function converse(w: World, talk: Conversation, ask?: (body: string) => Promise<Response>, follow?: (reply: string, count: number, last: string | undefined, /** Steps of the script already said. */ done: number) => string | undefined, /** The stand-in's answer to these words and to the order it is sent, when the steps have none. */ answer?: (say: string, input: { cart: { lines: Record<string, unknown>[] } }) => Form | Partial<Decision> | undefined, /** The second reading of the whole conversation: asked of the model, or what it answered then. */ second?: ((body: string) => Promise<Response>) | unknown[]): Promise<Result> {
   const phone = "+55119" + String(70_000_000 + ++phones), { items } = await currentMenu(), turns: Told[] = [], wrong: string[] = []
   let calls = 0, missing = 0, bytes = 0, down = 0, step: Step = talk.steps[0], form: Decision[] = [], during: string | undefined, spent = 0
   const confirms: string[] = [], read2: unknown[] = []
-  let seconds = 0
+  let seconds = 0, asked = 0, reread = 0
   const chat = () => db.waChat.findUnique({ where: { account_phone: { account: "account-1", phone } } })
-  const deps: Deps = { ...w.deps, askAlways: undefined, second: second ? true : undefined, noLookup: process.env.WA_LOOKUP === "1" ? undefined : true, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
+  const deps: Deps = { ...w.deps, askAlways: undefined, second: second || talk.steps.some(s => s.readings) ? true : undefined, noLookup: process.env.WA_LOOKUP === "1" ? undefined : true, read: async () => ({ ...w.config, phones: null, askConsent: !!talk.ask, dailySends: 1e6, budgetMicroUsd: 1e12 }),
     fetch: async (url, init) => {
       if (new URL(String(url)).hostname !== "api.openai.com") return w.deps.fetch(url, init)
       const body = String(init?.body)
       if (JSON.parse(body).text.format.name === "conferencia") {
-        const answered = typeof second === "function" ? await second(body) : seconds < (second?.length ?? 0) ? Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(second![seconds]) }] }] }) : new Response("{}", { status: 400 })
+        const then = second ? undefined : step.readings?.[reread++]
+        const answered = then ? completed(then) : typeof second === "function" ? await second(body) : seconds < (second?.length ?? 0) ? Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(second![seconds]) }] }] }) : new Response("{}", { status: 400 })
         seconds++
         const copy = await answered.clone().json().catch(() => null)
         spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0, copy?.usage?.input_tokens_details)
@@ -130,12 +145,17 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
       if (down > 0) { down--; return new Response("{}", { status: 503 }) }
       if (ask) { const answered = await ask(body), copy = await answered.clone().json().catch(() => null); spent += cost(copy?.usage?.input_tokens ?? 0, copy?.usage?.output_tokens ?? 0, copy?.usage?.input_tokens_details); try { form.push(JSON.parse(copy.output.find((o: { type: string }) => o.type === "message").content[0].text)) } catch { /* A tool call has no form until the following response. */ } return answered }
       const input = JSON.parse(JSON.parse(body).input[2].content) as { payments: string[]; cart: { lines: Record<string, unknown>[] } }
+      const then = step.recorded?.[asked++]
+      if (then && "failed" in then) return new Response("{}", { status: 400 })
+      const recorded = then && recordedForm(then, sellable(items), input.payments)
+      if (recorded) { form.push(recorded); return completed(recorded) }
       const prepared = step.model ?? answer?.(step.say, input)
       if (!prepared) missing++
       const answered = answerOf(prepared ?? { intent: "unclear" }, sellable(items), input.payments)
       form.push(answered)
       return Response.json({ status: "completed", usage: { input_tokens: 0, output_tokens: 0 }, output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(answered) }] }] })
     } }
+  if (talk.start) { const { cart } = await db.waChat.upsert({ where: { account_phone: { account: "account-1", phone } }, update: {}, create: { account: "account-1", phone, cart: talk.start as object } }); if (!cart) wrong.push("sem o pedido de antes") }
   const pending = [...talk.steps]
   let followups = 0, done = 0
   while (pending.length) {
@@ -148,7 +168,7 @@ export async function converse(w: World, talk: Conversation, ask?: (body: string
     } else done++
     await step.before?.(phone)
     const from = w.state.phone.length, last = turns.at(-1)?.reply ?? "", all = turns.map(t => t.reply).join("\n")
-    calls = missing = bytes = 0; form = []; down = step.down ?? 0; during = step.during
+    calls = missing = bytes = asked = reread = 0; form = []; down = step.down ?? 0; during = step.during
     // The customer has had time to read, and to answer.
     await db.waOutbound.updateMany({ where: { chat: { phone } }, data: { firstTryAt: new Date(Date.now() - 6_000) } })
     if (step.say.includes("@late")) await db.waQuote.updateMany({ where: { chat: { phone }, state: "open" }, data: { expiresAt: new Date(Date.now() - 60_000) } })

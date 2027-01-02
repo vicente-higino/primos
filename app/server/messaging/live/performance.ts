@@ -1,10 +1,10 @@
-import type { Prisma, WaChat } from "../../../generated/prisma/client.ts"
+import { Prisma, type WaChat } from "../../../generated/prisma/client.ts"
 import { shiftDay } from "../../../src/analysis.ts"
 import type { MenuItem } from "../../../src/catalog.ts"
 import { componentChoices } from "../../../src/recipes.ts"
 import { normalize } from "../../../src/search.ts"
-import { publicMenu, renamed, type ExampleFile } from "../../../src/whatsapp/examples.ts"
-import { type CorrectionSource, exampleLimit, kindOf, mistakeKinds, noFigures, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
+import { agentLine, publicMenu, renamed, type ExampleFile, type Replay } from "../../../src/whatsapp/examples.ts"
+import { type CorrectionSource, kindOf, mistakeKinds, noFigures, replyLimits, teamLimits, type MistakeKind, type MoreFigures, type Correction, type DayFigures, type Performance, type Snapshot, type Verdict } from "../../../src/whatsapp/model.ts"
 import { differences, shownText, type Shown } from "../../../src/whatsapp/corrections.ts"
 import { db } from "../../db.ts"
 import { currentMenu } from "../../menu.ts"
@@ -14,7 +14,7 @@ import type { Tx } from "../../stock.ts"
 import { cartOf, type LiveCart, type LiveLine } from "./cart.ts"
 import { conflict, corrected, left, lockChat, note, reasons } from "./inbox.ts"
 import { agentActor } from "./payments.ts"
-import { taps } from "./words.ts"
+import { personal, replayNamed, replayOf, snapshot, talkOf, turnsOf, type Known, type Turn, type Written } from "./replay.ts"
 import { whole } from "./second.ts"
 
 /** The day of the restaurant, which starts three hours after the one of UTC. */
@@ -118,11 +118,6 @@ export async function performance(days: number, now = Date.now()): Promise<Perfo
 /** A mistake with the conversation somebody read and cleaned. */
 const usable = { verdict: "agent", example: { not: "" }, sentAt: { not: null } } satisfies Prisma.WaCorrectionWhereInput
 
-/** What of a draft may be kept: never a name, an address or what was written by hand. */
-async function snapshot(tx: Tx, cart: LiveCart): Promise<Snapshot> {
-  const id = cart.method, named = id && !id.startsWith("now:") ? (await tx.paymentMethod.findUnique({ where: { id }, select: { name: true } }))?.name : undefined
-  return { lines: cart.lines.map(({ name, quantity, changes }) => ({ name, quantity, changes })), type: cart.type ?? null, method: !id ? null : id === "now:pix" ? "Pix agora" : id === "now:card" ? "Cartão agora" : named ?? id }
-}
 /** With the options that come by themselves written out. The agent leaves them unsaid and the editor of the team does not, and it is the same order. */
 function filled(s: Snapshot, items: MenuItem[]): Snapshot {
   return { ...s, lines: s.lines.map(line => {
@@ -245,6 +240,19 @@ async function markedCauses(tx: Tx, chatId: number, kind: MistakeKind): Promise<
   return wrote ? (await tx.waMessage.findMany({ where: { ...read, handledAt: wrote.handledAt }, orderBy: { id: "asc" }, select: { id: true } })).map(m => m.id) : []
 }
 
+/** The whole order until the mistake: since the order before, and for one pointed at no further than what led to it. */
+async function conversationsOf(ids: number[]): Promise<Map<number, Turn[]>> {
+  const rows = await db.waCorrection.findMany({ where: { id: { in: ids }, chatId: { not: null } }, select: { id: true, chat: { select: { id: true, name: true, cart: true, quotes: { select: { cart: true } } } } } })
+  const talks = await db.$queryRaw<(Written & { correction: number })[]>`SELECT c.id AS correction, m.body, m.kind, m.choice, m.draft, m.trace, m."handledAt" FROM "WaCorrection" c JOIN "WaMessage" m ON m."chatId" = c."chatId" AND m.origin = 'customer'
+    AND m."createdAt" <= c."createdAt" AND m."createdAt" > c."createdAt" - interval '12 hours' AND (c.sent <> 'marked' OR cardinality(c.causes) = 0 OR m.id <= (SELECT max(x) FROM unnest(c.causes) x))
+    AND m."createdAt" > COALESCE((SELECT max(q."createdAt") FROM "WaQuote" q WHERE q."chatId" = c."chatId" AND q.state = 'used' AND q."createdAt" < c."createdAt"), '-infinity')
+    WHERE c.id = ANY(${ids}) ORDER BY m.id`
+  const replies = await db.$queryRaw<{ correction: number; body: string; at: Date }[]>`SELECT c.id AS correction, o.body, o."createdAt" AS at FROM "WaCorrection" c JOIN "WaOutbound" o ON o."chatId" = c."chatId" AND o.kind IN ('agent', 'handoff') AND o.state = ANY(${sent})
+    AND o."createdAt" <= c."createdAt" AND o."createdAt" > c."createdAt" - interval '12 hours' WHERE c.id = ANY(${ids}) ORDER BY o.id`
+  const of = <T extends { correction: number }>(all: T[]) => { const found = new Map<number, T[]>(); for (const x of all) found.set(x.correction, [...found.get(x.correction) ?? [], x]); return found }, said = of(talks), told = of(replies)
+  return new Map(rows.map(({ id, chat }) => [id, turnsOf(said.get(id) ?? [], told.get(id) ?? [], { name: chat!.name, carts: [cartOf(chat!), ...chat!.quotes.map(q => cartOf(q))] })]))
+}
+
 /** The words behind each correction, read from the conversation every time and never kept with it. */
 async function sourcesOf(ids: number[]): Promise<Map<number, CorrectionSource>> {
   const found = new Map<number, CorrectionSource>(), said = await db.$queryRaw<{ correction: number; sure: boolean; id: number; body: string; at: Date }[]>`SELECT c.id AS correction, cardinality(c.causes) > 0 AS sure, m.id, left(m.body, 400) AS body, m."createdAt" AS at FROM "WaCorrection" c
@@ -253,58 +261,29 @@ async function sourcesOf(ids: number[]): Promise<Map<number, CorrectionSource>> 
   const last = new Map(said.map(m => [m.correction, m.id]))
   const replies = new Map((await db.$queryRaw<{ id: number; body: string }[]>`SELECT m.id, left(o.body, 400) AS body FROM "WaMessage" m JOIN LATERAL (SELECT body FROM "WaOutbound" x WHERE x."chatId" = m."chatId" AND x.kind IN ('agent', 'handoff') AND x.state = ANY(${sent})
     AND x."createdAt" >= m."handledAt" AND x."createdAt" < m."handledAt" + interval '1 minute' ORDER BY x.id LIMIT 1) o ON true WHERE m.id = ANY(${[...last.values()]})`).map(r => [r.id, r.body]))
-  // The whole order until the mistake: since the order before, and for one pointed at no further than what led to it.
-  const talks = await db.$queryRaw<(Written & { correction: number })[]>`SELECT c.id AS correction, m.body, m.kind, m.choice, m.draft FROM "WaCorrection" c JOIN "WaMessage" m ON m."chatId" = c."chatId" AND m.origin = 'customer'
-    AND m."createdAt" <= c."createdAt" AND m."createdAt" > c."createdAt" - interval '12 hours' AND (c.sent <> 'marked' OR cardinality(c.causes) = 0 OR m.id <= (SELECT max(x) FROM unnest(c.causes) x))
-    AND m."createdAt" > COALESCE((SELECT max(q."createdAt") FROM "WaQuote" q WHERE q."chatId" = c."chatId" AND q.state = 'used' AND q."createdAt" < c."createdAt"), '-infinity')
-    WHERE c.id = ANY(${ids}) ORDER BY m.id`
-  const chats = new Map<number, Known>()
-  for (const { id, chat } of await db.waCorrection.findMany({ where: { id: { in: [...last.keys()] }, chatId: { not: null } }, select: { id: true, chat: { select: { id: true, name: true, cart: true, quotes: { select: { cart: true } } } } } })) if (chat) chats.set(id, { name: chat.name, carts: [cartOf(chat), ...chat.quotes.map(q => cartOf(q))] })
+  const talks = await conversationsOf([...last.keys()])
   for (const { correction, sure, body, at } of said) {
-    const source = found.get(correction) ?? { sure, said: [], reply: replies.get(last.get(correction)!) ?? null, talk: cleaned(talks.filter(m => m.correction === correction), chats.get(correction)!) }
+    const source = found.get(correction) ?? { sure, said: [], reply: replies.get(last.get(correction)!) ?? null, talk: talkOf(talks.get(correction) ?? []) }
     source.said.push({ at: at.toISOString(), text: body }); found.set(correction, source)
   }
   return found
 }
 
-type Known = { name: string; /** The draft and the summaries shown, since the draft is gone once the order is made. */ carts: LiveCart[] }
 async function knownOf(tx: Pick<Tx, "waQuote">, chat: Pick<WaChat, "id" | "name" | "cart"> | null): Promise<Known | null> {
   return chat && { name: chat.name, carts: [cartOf(chat), ...(await tx.waQuote.findMany({ where: { chatId: chat.id }, select: { cart: true } })).map(q => cartOf(q))] }
 }
-/** Words that say who or where they are. */
-const telling = ({ name, carts }: Known) => new Set([name, ...carts.flatMap(c => [c.name ?? "", c.address?.street ?? ""])].flatMap(value => normalize(value).split(/[^a-z0-9]+/)).filter(w => w.length > 2 && !/^(rua|avenida|travessa|estrada|dos|das|casa|teste|centro)$/.test(w)))
-
-/** An example goes into the project's tests, so it may say nothing of anybody. A person rewrites it, and this catches a slip. */
-export function personal(text: string, known: Known | null): boolean {
-  return text.split("\n").some(line => {
-    const said = normalize(line)
-    return /@|https?:|www\./.test(said) || /\d{7,}/.test(said.replace(/[\s().+-]/g, "")) || /\b(rua|r|av|avenida|travessa|estrada)\b\.? +(?!teste\b)[a-z0-9]/.test(said)
-      || !!known && said.split(/[^a-z0-9]+/).some(w => telling(known).has(w))
-  })
+/** What goes with the example is taken from the conversation when it is saved. Once that is gone, what was saved with the same words stays. */
+async function withReplay(id: number, example: string, old: { example: string; replay: Prisma.JsonValue }): Promise<Prisma.InputJsonValue | typeof Prisma.DbNull> {
+  const turns = example ? (await conversationsOf([id])).get(id) ?? [] : []
+  const found = turns.length ? replayOf(example, turns, (await currentMenu()).items) : example === old.example ? old.replay : null
+  return found as Prisma.InputJsonValue | null ?? Prisma.DbNull
 }
-type Written = { body: string; kind: string; choice: string | null; draft: Prisma.JsonValue }
-/** A first version of the conversation for the manager to read, one message in each line, without what can be told to be personal. Never kept until they save it. */
-function cleaned(messages: Written[], known: Known): string {
-  const words = telling(known), lines = messages.flatMap(({ body, kind, choice, draft }) => {
-    if (kind !== "text" || choice === taps.agree.id) return []
-    const changed = (draft as Read | null)?.changed ?? []
-    // A message that only gave the address or the name says nothing else of use.
-    if (changed.length && changed.every(c => c === "address" || c === "name")) return [changed.includes("address") ? "Rua Teste 12, Centro" : "Fulano"]
-    const text = body.replace(/\s+/g, " ").replace(/\S*(@|https?:|www\.)\S*/gi, "").replace(/\+?\d(?:[\s().+-]*\d){6,}/g, "").replace(/\b(rua|r|av|avenida|travessa|estrada)\b\.? +(?!teste\b)[^,\d]{1,40}/gi, "Rua Teste ")
-      .replace(/[\p{L}\p{N}]+/gu, w => words.has(normalize(w)) ? "Teste" : w).replace(/ +/g, " ").trim()
-    return !text || personal(text, known) ? [] : [choice ? "[" + text + "]" : text]
-  })
-  // The end is where the mistake is.
-  while (lines.join("\n").length > exampleLimit) lines.shift()
-  return lines.join("\n")
-}
-
 export async function reviewCorrection({ id, verdict, kind, example }: { id: number; verdict: Verdict; kind?: MistakeKind; example: string }, actor: string) {
   const row = await db.waCorrection.findFirst({ where: { id, sentAt: { not: null } }, include: { chat: { select: { id: true, name: true, cart: true } } } }) ?? conflict("Esta correção não existe mais.")
   const text = verdict === "agent" ? example.trim() : ""
   if (text && personal(text, await knownOf(db, row.chat))) throw new InputError("Tire nome, telefone e endereço do exemplo. Se precisar de um endereço, use Rua Teste.", 409)
   const said = verdict === "agent" ? kind ?? kindOf(row.before as Snapshot, row.after as Snapshot, row.changed) : ""
-  await db.waCorrection.update({ where: { id }, data: { verdict, kind: said, example: text, reviewedBy: actor } })
+  await db.waCorrection.update({ where: { id }, data: { verdict, kind: said, example: text, replay: await withReplay(id, text, row), reviewedBy: actor } })
 }
 
 /** A mistake that left no correction behind, such as a question for nothing or a person called for nothing. Said by a manager, looking at the conversation. */
@@ -324,11 +303,11 @@ export async function markMistake({ chatId, kind, example }: { chatId: number; k
 
 /** For tests/whatsapp-learned.json. Only what a manager called a mistake of the agent and cleaned of anybody's data. */
 export async function examples(): Promise<ExampleFile> {
-  const rows = await db.waCorrection.findMany({ where: usable, orderBy: { id: "asc" } }), { items } = await currentMenu()
+  const rows = await db.waCorrection.findMany({ where: usable, orderBy: { id: "asc" } }), { items, version } = await currentMenu()
   const named = (s: Snapshot): Snapshot => ({ ...s, lines: s.lines.map(l => ({ ...l, changes: renamed(l.changes, items.find(p => p.name === l.name), items) })) })
   const found = rows.map(r => {
     const before = r.before as Snapshot, after = r.after as Snapshot
-    return { id: r.id, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(filled(before, items), filled(after, items), r.changed), marked: r.sent === "marked", say: r.example.split("\n").map(l => l.trim()).filter(Boolean), order: named(after), was: named(before) }
+    return { id: r.id, kind: r.kind in mistakeKinds ? r.kind as MistakeKind : kindOf(filled(before, items), filled(after, items), r.changed), marked: r.sent === "marked", say: r.example.split("\n").map(l => l.trim()).filter(l => l && !agentLine.test(l)), order: named(after), was: named(before), ...(r.replay ? replayNamed(r.replay as unknown as Replay, items) : {}) }
   })
-  return { menu: found.length ? publicMenu(items) : [], examples: found }
+  return { ...(found.length ? { revision: version } : {}), menu: found.length ? publicMenu(items) : [], examples: found }
 }

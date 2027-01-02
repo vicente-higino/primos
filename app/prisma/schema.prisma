@@ -3105,6 +3105,8 @@ model WaMessage {
   handledAt DateTime? @db.Timestamptz(3)
   /// Items, type and method the agent had written after reading it, and what that reading changed. Only when it changed something.
   draft     Json?
+  /// How the agent got there: the order before and after, and the model's forms by the names of the menu, without an address or a name. On the first message of each turn.
+  trace     Json?
 
   @@index([chatId, id])
   @@index([handledAt, chatId])
@@ -3254,6 +3256,8 @@ model WaCorrection {
   example    String    @default("")
   /// Ids of the messages that made the agent write it. Their words stay in the conversation and go with it.
   causes     Int[]     @default([])
+  /// The turns behind the example, with what the model answered. Only what the manager read or is on the menu.
+  replay     Json?
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
 
   @@index([chatId])

@@ -98,7 +98,7 @@ function Review({ row, open, done }: { row: Correction; open: (chatId: number) =
     <form onSubmit={save} className="grid gap-3">
       <ChoiceGroup label="O que houve" options={Object.entries(verdicts) as [Verdict, string][]} value={verdict} change={setVerdict} />
       {verdict === "agent" && <ChoiceGroup label="Tipo de erro" options={Object.entries(mistakeKinds) as [MistakeKind, string][]} value={kind} change={setKind} />}
-      {verdict === "agent" && <Field label="Exemplo para os testes (opcional)" hint="Uma mensagem por linha, sem nome, telefone ou endereço." value={example} multiline maxRows={12} input={{ maxLength: exampleLimit }} onChange={event => setExample(event.target.value)} />}
+      {verdict === "agent" && <Field label="Exemplo para os testes (opcional)" hint="Uma mensagem por linha, sem nome, telefone ou endereço. As respostas começam com Atendente:" value={example} multiline maxRows={16} input={{ maxLength: exampleLimit }} onChange={event => setExample(event.target.value)} />}
       {verdict === "agent" && row.source?.talk && !example && <Button variant="outlined" className="justify-self-start" onClick={() => setExample(row.source!.talk)}>Usar a conversa</Button>}
       {error && <p role="alert" className="m-0 text-danger!">{error}</p>}
       {verdict && !saved && <Button type="submit" variant="contained" color="primary" className="justify-self-start" disabled={busy || !online}>{busy ? "Salvando…" : "Salvar revisão"}</Button>}

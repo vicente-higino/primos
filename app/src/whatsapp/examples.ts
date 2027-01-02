@@ -1,15 +1,39 @@
 import type { MenuItem, Option, Portion } from "../catalog.ts"
+import { normalize } from "../search.ts"
 import type { MistakeKind, Snapshot } from "./model.ts"
 
+/** A phone, an e-mail, a link or a street other than Rua Teste. */
+export function looksPersonal(text: string) {
+  const said = normalize(text)
+  return /@|https?:|www\./.test(said) || /\d{7,}/.test(said.replace(/[\s().+-]/g, "")) || /\b(rua|r|av|avenida|travessa|estrada)\b\.? +(?!teste\b)[a-z0-9]/.test(said)
+}
 /** One mistake a manager confirmed and wrote without anybody's data, in the file of Baixar exemplos. Options are named, since their ids mean nothing on another menu. */
 export type Example = {
-  id: number; kind: MistakeKind; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
+  id: number; kind: MistakeKind; /** Checked by whoever fixed it, in the tests only: from then on it may not come back. */ fixed?: true; /** Pointed at in the conversation, so nobody said what the order should be. */ marked: boolean
   /** One message of the customer each. [Retirada] is a button they tapped. */ say: string[]
   /** As the team left it, and as the agent had written it. */ order: Snapshot; was: Snapshot
+} & Partial<Replay>
+
+/** A line of an example that the agent wrote. Every other one is a message of the customer. */
+export const agentLine = /^atendente: */i
+export type CartState = Snapshot & { /** What the agent had just asked. */ asked?: string }
+type Half = "both" | "first" | "second"
+/** What the model answered, by the names of the menu instead of its positions. An address is always Rua Teste and a name Fulano. */
+export type NamedForm = {
+  intent: string; team?: string | null; type: "Delivery" | "Pickup" | null; payment: string | null; change: string | null; name: string | null; category: string | null
+  address: Record<"street" | "number" | "complement" | "district" | "reference", string | null> | null
+  doubt: { about: string; products: string[]; text: string | null } | null
+  edits: { op: "add" | "set" | "remove"; line: number | null; product: string | null; quantity: number | null; without: string[]; note: string | null; choices: { group: string; option: string; quantity: number; half: Half }[]; extras: { extra: string; quantity: number; half: Half }[] }[]
 }
+export type Answered = NamedForm | { failed: true }
+/** The second reading of the whole conversation, which already comes in names. */
+export type WholeReading = { items: { product: string; quantity: number; without: string[]; choices: { group: string; option: string; quantity: number; half: Half }[]; extras: { extra: string; half: Half }[] }[] }
+/** Messages read together, and what came of them. */
+export type ExampleStep = { say: string[]; reply?: string; model?: Answered[]; second?: (WholeReading | null)[]; /** answered, ordered, or handed with the reason. */ ended?: string; /** The draft after it. */ order?: CartState }
+export type Replay = { /** Primos, revision of the menu and ways to pay at that moment. */ from: { version: string; menu: number; pay: string[] }; /** What was already there. */ start?: CartState; steps: ExampleStep[] }
 
 /** The file of Baixar exemplos. The menu goes with them, as it is then, so the tests never fall behind it. */
-export type ExampleFile = { menu: MenuItem[]; examples: Example[] }
+export type ExampleFile = { /** Revision of this menu. Another one in an example means that it changed since. */ revision?: number; menu: MenuItem[]; examples: Example[] }
 /** The menu without what customers cannot see: weights, ingredient links, packaging, stock and the prices of other channels. The file goes to a public repository. */
 export function publicMenu(items: MenuItem[]): MenuItem[] {
   const parts = (list: Portion[]) => list.map(({ name, amount, unit, station, removable }) => ({ name, amount: unit === "un" ? amount : 1, unit, station, ...(removable ? { removable } : {}) }))

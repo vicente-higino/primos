@@ -37,6 +37,7 @@ import { asksThenOrders, confirmsRecipe, firstThenChange, plainAddress, plainOrd
 import { agreed, another, brief, disputed, written, reading, secondBody, signature } from "./second.ts"
 import { courtesy, howItGoes, isThanks, spelled, whichShown } from "./speech.ts"
 import { noteRead } from "./performance.ts"
+import { formOf, noteTurn, nothingHeard, type Heard } from "./replay.ts"
 import { lastOrder, lastPlace, repeatAsk, samePlace } from "./repeat.ts"
 import { readyIn } from "./ready.ts"
 import { restaurantPoint } from "../../../src/settings.ts"
@@ -175,7 +176,7 @@ export function activeOrder(tx: Tx | typeof db, chatId: number) {
   return tx.order.findFirst({ where: { ...ordersOf(chatId), canceledAt: null, status: { not: "completed" } }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, promisedAt: true, delivery: { select: { arrival: true, state: true } } } })
 }
 
-type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>>; shelf: Shelf }
+type Claim = { chat: WaChat; lease: string; messages: WaMessage[]; text: string; open: Awaited<ReturnType<typeof openNow>>; order: Awaited<ReturnType<typeof activeOrder>>; shelf: Shelf; /** What the model answers on the way, for whoever looks into a mistake. */ heard: Heard }
 /** Takes the chat for this process, or null when there is nothing to do or another one has it. */
 function claim(chatId: number, config: LiveConfig, now: number, settle?: number) {
   return db.$transaction(async (tx): Promise<Claim | null> => {
@@ -190,7 +191,7 @@ function claim(chatId: number, config: LiveConfig, now: number, settle?: number)
     // It waited here, through a stop or a failure. The answer would come out of nowhere.
     if (now - +last.at > lateAfter) { await pauseChat(tx, config, { ...row, waitingSince: row.waitingSince ?? last.at }, reasons.late, undefined, now); return null }
     const lease = randomUUID(), chat = await tx.waChat.update({ where: { id: chatId }, data: { leaseId: lease, leaseUntil: new Date(now + leaseMs) } })
-    return { chat, lease, messages, text: messages.filter(m => m.kind === "text").map(m => m.body).join("\n"), open: await openNow(tx, now), order: await activeOrder(tx, chatId), shelf: shelf() }
+    return { chat, lease, messages, text: messages.filter(m => m.kind === "text").map(m => m.body).join("\n"), open: await openNow(tx, now), order: await activeOrder(tx, chatId), shelf: shelf(), heard: nothingHeard() }
   })
 }
 
@@ -217,8 +218,17 @@ async function reserveCall(chatId: number, body: string, budget: number, now: nu
 }
 const aiProblem = (text: string, now: number) => db.waState.update({ where: { id: 1 }, data: { aiProblem: text, aiProblemAt: text ? new Date(now) : null } })
 
+async function interpret(deps: Deps, config: LiveConfig, claimed: Claim, text: string, cart: LiveCart, history: Turn[]) {
+  const { shelf, heard } = claimed, d = await consult(deps, config, claimed, text, cart, history)
+  if ("failed" in d) { heard.model.push({ failed: true }); return d }
+  // Read once for each answer, so these are the very ones the model was sent.
+  const current = await shelf.sale()
+  heard.pay = (await shelf.ways(cart.type)).map(m => m.name); heard.menu = current.menu.version
+  heard.model.push(formOf(d, current, heard.pay))
+  return d
+}
 /** `passing`: the next message may well be read, so the customer is asked to send it again before anybody is called. */
-async function interpret(deps: Deps, config: LiveConfig, { chat, shelf, lease }: Claim, text: string, cart: LiveCart, history: Turn[]): Promise<Decision | { failed: string; passing?: true }> {
+async function consult(deps: Deps, config: LiveConfig, { chat, shelf, lease }: Claim, text: string, cart: LiveCart, history: Turn[]): Promise<Decision | { failed: string; passing?: true }> {
   const state = await db.waState.findUniqueOrThrow({ where: { id: 1 } })
   // Out of credit or with a refused key, the next call fails the same way. One in five minutes finds out when it is back.
   if (state.aiProblem && state.aiProblemAt && deps.now() - +state.aiProblemAt < 5 * minute) return { failed: state.aiProblem }
@@ -299,6 +309,7 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
   if ("full" in room) return unchecked
   try {
     const { usage, choice } = await askModel(config.modelKey, body, deps.signal, deps.ask ?? deps.fetch, reading)
+    claimed.heard.second.push(choice)
     await db.waUsage.update({ where: { id: room.id }, data: { state: "settled", microUsd: cost(usage.input_tokens, usage.output_tokens, usage.input_tokens_details), inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } })
     const both = !lost && choice && form && outcome.do === "order" ? written(cart.lines, form, choice, products, conversation) : null
     // Nothing the server knows about words may change what both readings wrote and the order already says.
@@ -329,6 +340,7 @@ async function readTwice(deps: Deps, config: LiveConfig, claimed: Claim, outcome
     return { ...outcome, cart: { ...cart, pair }, answer: { body: words.pair(cart.lines.map(l => brief(l, products)), other.map(l => brief(l, products))), asked: "pair", choices: taps.pair(pair.key) } }
   } catch (error) {
     if (!(error instanceof ModelError)) throw error
+    claimed.heard.second.push(null)
     if (error.blocking) await db.waUsage.delete({ where: { id: room.id } })
     // Asked again once. A summary nobody read twice is the one that can be wrong without a question.
     if (error.retry && again && !deps.signal.aborted && Date.now() - began < 5_000) return readTwice(deps, config, claimed, outcome, false)
@@ -1081,7 +1093,7 @@ async function leaveOpen(tx: Tx, chatId: number, cart: LiveCart, messages: WaMes
 }
 
 /** Writes the outcome, unless the chat changed while it was being worked out. */
-async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outcome: Outcome) {
+async function finish(deps: Deps, { chat: before, lease, messages, heard }: Claim, outcome: Outcome) {
   const config = await deps.read(), now = deps.now()
   return db.$transaction(async tx => {
     // Held until the end, so a stop asked for now waits for this answer and then drops it.
@@ -1161,6 +1173,7 @@ async function finish(deps: Deps, { chat: before, lease, messages }: Claim, outc
     } }
     const result = await write()
     await noteRead(tx, chat, messages.map(m => m.id))
+    await noteTurn(tx, chat, messages[0]?.id, heard, result)
     return result
   }, { timeout: 20_000, maxWait: 15_000 })
 }
@@ -1211,7 +1224,7 @@ export async function goOn(deps: Deps) {
       // Asked again with the chat held: a message, a person or another process may have come first.
       if (!chat || chat.state !== "agent" || chat.withdrawnAt || (chat.leaseUntil && +chat.leaseUntil >= now) || (config.phones && !config.phones.has(chat.phone))
         || await tx.waMessage.count({ where: { chatId, handledAt: null, origin: "customer" } }) || !await tx.waStoreSession.count({ where: { chatId, continueAt: { not: null } } })) return null
-      return { chat: await tx.waChat.update({ where: { id: chatId }, data: { leaseId: lease, leaseUntil: new Date(now + leaseMs) } }), lease, messages: [], text: "", open: await openNow(tx, now), order: null, shelf: shelf() }
+      return { chat: await tx.waChat.update({ where: { id: chatId }, data: { leaseId: lease, leaseUntil: new Date(now + leaseMs) } }), lease, messages: [], text: "", open: await openNow(tx, now), order: null, shelf: shelf(), heard: nothingHeard() }
     })
     if (!claimed) continue
     const cart = structuredClone(cartOf(claimed.chat))

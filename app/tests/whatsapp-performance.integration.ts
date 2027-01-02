@@ -4,7 +4,10 @@ import { db } from "../server/db.ts"
 import { createApp } from "../server/http/app.ts"
 import { correct } from "../server/messaging/live/correct.ts"
 import { command, eraseChats, forgetConversations } from "../server/messaging/live/inbox.ts"
-import { closeDays, examples, performance, personal, reviewCorrection } from "../server/messaging/live/performance.ts"
+import { closeDays, examples, performance, reviewCorrection } from "../server/messaging/live/performance.ts"
+import { personal } from "../server/messaging/live/replay.ts"
+import { causeOf, culprit, personalIn, readLearned } from "../scripts/learnedFile.ts"
+import { converse, learnedTalks } from "./whatsapp-quality-tools.ts"
 import { conversation } from "../server/messaging/live/view.ts"
 import type { ExampleFile } from "../src/whatsapp/examples.ts"
 import { differences } from "../src/whatsapp/corrections.ts"
@@ -16,7 +19,7 @@ import { ana, codeOf, item, rui, world } from "./whatsapp-live-tools.ts"
 
 test("the agent's figures and what the team corrected", { skip: !isolated }, async t => {
   t.after(() => db.$disconnect())
-  const w = await world(), app = createApp({ demo: false, tls: true, checkDatabase: async () => {} }), by = { ...audit, assign: true }
+  const w = await world({ WA_LIVE_PHONES: "todos" }), app = createApp({ demo: false, tls: true, checkDatabase: async () => {} }), by = { ...audit, assign: true }
   const totals = async () => sumFigures((await performance(7)).days)
   const saved = () => db.waCorrection.findMany({ orderBy: { id: "asc" } })
   /** What the editor sends back, changed by the team. */
@@ -103,7 +106,7 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     // The strip of the open chat names it too.
     assert.deepEqual((await conversation((await w.chat()).id, false))!.cart, ["1× X-tudo · " + option.label])
     // The whole order as an example, one message in each line, and the meats by name in the file.
-    assert.equal((await last()).source?.talk, "me ve um x-tudo\nretirada\npix")
+    assert.deepEqual((await last()).source?.talk.split("\n").filter(l => !l.startsWith("Atendente: ")), ["me ve um x-tudo", "retirada", "pix"]); assert.match((await last()).source!.talk, /^me ve um x-tudo\nAtendente: É para entrega ou retirada\?/)
     await reviewCorrection({ id: (await last()).id, verdict: "agent", example: "me ve um x-tudo" }, "gerente")
     assert.deepEqual((await examples()).examples.find(e => e.say[0] === "me ve um x-tudo")?.order.lines[0].changes, { ["#Carne: " + option.label]: usual[key] })
     const chatId = (await w.chat()).id, told = async (...bodies: [string, object?][]) => { await db.waMessage.deleteMany({ where: { chatId, createdAt: { gte: started } } }); for (const [body, more] of bodies) await db.waMessage.create({ data: { chatId, key: crypto.randomUUID(), origin: "customer", body, at: new Date(), createdAt: started, ...more } }); return (await last()).source!.talk }
@@ -126,6 +129,48 @@ test("the agent's figures and what the team corrected", { skip: !isolated }, asy
     await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
     // The figures after this count its questions otherwise.
     await db.waOutbound.deleteMany({ where: { chatId: (await w.chat()).id, createdAt: { gte: started } } })
+    w.state.script = script
+  })
+
+  await t.test("an example is played again exactly as it went, with what the model answered then", async () => {
+    await db.waCorrection.updateMany({ data: { createdAt: new Date(Date.now() - 1000) } })
+    const started = new Date(), script = w.state.script, kept = (await db.waCorrection.findMany({ select: { id: true } })).map(r => r.id)
+    await again(ana)
+    // What the test before left in this conversation.
+    await db.waMessage.deleteMany({ where: { chatId: (await w.chat()).id } })
+    w.state.script = (_, at) => ({ edits: [item(at("X-tudo"))], address: { street: "Rua das Acácias", number: "9", complement: null, district: null, reference: null }, name: "Joana" })
+    await w.say("opa bora naquele x-tudo hoje"); await w.say("retirada"); await w.say("pix")
+    await take(ana); await edited(ana, "customer", o => { o.lines[0].quantity = 2 })
+    const row = (await performance(7)).corrections[0], talk = row.source!.talk, first = await db.waMessage.findFirstOrThrow({ where: { chatId: (await w.chat()).id, createdAt: { gte: started } }, orderBy: { id: "asc" } })
+    // Neither is kept, whatever the model wrote.
+    assert.ok(first.trace); assert.doesNotMatch(JSON.stringify(first.trace), /Ac[áa]cias|Joana/); assert.match(JSON.stringify(first.trace), /X-tudo/)
+    await reviewCorrection({ id: row.id, verdict: "agent", kind: "quantity", example: talk }, "gerente")
+    const raw = JSON.parse(JSON.stringify(await examples())), { file, problems } = readLearned(raw), one = file.examples.find(e => e.id === row.id)!
+    assert.deepEqual(problems, []); assert.deepEqual(one.say, ["opa bora naquele x-tudo hoje", "retirada", "pix"]); assert.deepEqual(personalIn(one), [])
+    assert.ok(one.from!.version && one.from!.menu && one.from!.pay.includes("Pix")); assert.equal(file.revision, one.from!.menu)
+    const [step] = one.steps!, form = step.model![0]
+    assert.ok(!("failed" in form)); assert.deepEqual([form.edits[0].product, form.name, form.address?.street], ["X-tudo", "Fulano", "Rua Teste"])
+    assert.match(step.reply!, /entrega ou retirada/i); assert.equal(step.order?.lines[0].quantity, 1)
+    assert.deepEqual([culprit(one)?.at, causeOf(one, file.menu)], [0, "model"])
+    // Right away, without the real model: it still makes the mistake, and what it wrote then comes out the same.
+    const { items } = await currentMenu(), methods = await db.paymentMethod.findMany({ select: { id: true, name: true } }), play = async (e: typeof one) => { const { talks: [again_] } = learnedTalks([e], items, methods); return converse(w, again_) }
+    const wrong = await play(one), same = await play({ ...one, order: one.was })
+    assert.match(wrong.wrong.join(), /itens/); assert.deepEqual(same.wrong, []); assert.equal(same.turns.reduce((n, x) => n + x.missing, 0), 0)
+    // In the middle of an order, what was there comes first.
+    const middle = await play({ ...one, say: one.say.slice(1), start: one.steps![0].order, steps: one.steps!.slice(1), order: one.was })
+    assert.deepEqual(middle.wrong, [])
+    // What the manager wrote instead has only its words, and the conversation may be gone.
+    await reviewCorrection({ id: row.id, verdict: "agent", kind: "quantity", example: "dois sucos de uva gelados" }, "gerente"); assert.equal((await examples()).examples.find(e => e.id === row.id)!.steps, undefined)
+    await reviewCorrection({ id: row.id, verdict: "agent", kind: "quantity", example: talk }, "gerente"); await db.waCorrection.update({ where: { id: row.id }, data: { chatId: null } })
+    await reviewCorrection({ id: row.id, verdict: "agent", kind: "product", example: talk }, "gerente"); assert.equal((await examples()).examples.find(e => e.id === row.id)!.steps?.length, 3)
+    await reviewCorrection({ id: row.id, verdict: "customer", example: "" }, "gerente"); assert.equal((await db.waCorrection.findUniqueOrThrow({ where: { id: row.id } })).replay, null)
+    await db.waCorrection.deleteMany({ where: { id: { notIn: kept } } })
+    await take(ana)
+    const chat = await w.chat()
+    await command({ action: "discardDraft", chatId: chat.id, version: chat.version }, { actor: audit.actor, assign: true }, w.config)
+    await db.waQuote.updateMany({ where: { state: "open" }, data: { state: "void" } })
+    await db.waOutbound.deleteMany({ where: { createdAt: { gte: started } } })
+    await db.waChat.deleteMany({ where: { phone: { startsWith: "+55119700" } } })
     w.state.script = script
   })
 

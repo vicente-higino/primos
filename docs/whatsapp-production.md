@@ -707,11 +707,24 @@ Measured on 2026-12-29 with 20,000 conversations, 200,000 messages and 10,000 cu
 - **Mais opções → Apontar erro do atendente**, in a conversation, records a mistake that left no correction, such as a question or a handoff for nothing.
 - For a mistake, **Usar a conversa** fills the example with the order so far, one message in each line and tapped buttons in brackets (owner request, 2027-01-01). Phones, e-mails, links, streets, and the customer's name and street as known from the draft and summaries are taken out first, and nothing is kept until the manager saves. The server refuses an example that still has any of them, or a street other than Rua Teste. **No filter is perfect: read each example before it goes to Git.**
 
-**Baixar exemplos** gives `whatsapp-learned.json`, every kind of mistake with an example: what the customer wrote, the order as the agent had it and as the team left it, with options by name. Read it, put it in `app/tests/` and run `npm run eval:quality`.
+**Baixar exemplos** gives `whatsapp-learned.json`, every kind of mistake with an example: what the customer wrote, the order as the agent had it and as the team left it, with options by name. To look into it, from `app`:
 
+| Command | What it does |
+|---|---|
+| `npm run exemplos -- arquivo.json` | Shows each conversation with the model's forms and the order after each turn, marks the turn where it went wrong, and guesses whether the model or the server did it. Repeated mistakes come first |
+| `npm run exemplos -- arquivo.json --replay` | Plays them again on a new database, with what the model answered then. Free |
+| `npm run exemplos -- arquivo.json --add` | Puts them in `tests/whatsapp-learned.json`. One that seems to have a phone, link or street stays out. **Read each one before it goes to Git** |
+| `npm run exemplos -- --fixed 12` | From now on the tests fail if that one comes back. The others are only reported |
+
+Numbers after the file choose some of the examples. Files of any version are read, and a broken example or menu is reported and left out.
+
+- **What goes with each example (owner request, 2027-01-01):** `WaMessage.trace` keeps, on the first message of each turn, the order before and after, what the model answered in both readings, the ways to pay, the menu revision and the version of Primos. Forms are kept by the names of the menu, and never with an address or a name: `formOf` in `live/replay.ts` writes Rua Teste and Fulano. It is erased with the conversation.
+- **Saving the review copies it** to `WaCorrection.replay`, kept for a year as the correction is, only for turns whose messages are all still in the example. Words that the model copied from the customer stay only if they are in the text the manager approved. Saving again after the conversation is gone keeps the copy.
+- The answers of the agent are in the example as **Atendente:** lines, for the manager to read and clean.
+- A replay has the same words, answers, order and menu. It does not have the customer's earlier orders, the online payment provider or what the team wrote in between. Examples saved before this have no answers of the model, and need a paid run.
 - **The menu goes with it**, as it is at the download, so the tests never fall behind the restaurant's. `publicMenu` in `src/whatsapp/examples.ts` leaves out weights, ingredient links, packaging, stock and the prices of other channels, since the repository is public. Download again after changing the menu: an example that needs something no longer sold is listed under **Fora do cardápio dos testes**, and never fails.
 - **Only what the mistake was about is checked:** the items, delivery or pickup, or the payment method. For a handoff for nothing, that nobody is called. Addresses, questions, other mistakes, and mistakes of the order pointed at without a correction are listed under **Só para ler**.
-- The ones only the model can read are listed apart, and count only in a paid run.
+- The ones with no answer from then, which only the model can read, are listed apart and count only in a paid run.
 - Nothing here teaches the agent by itself. An example shows a mistake until somebody fixes it, and keeps it from coming back.
 
 ## Words of the customers

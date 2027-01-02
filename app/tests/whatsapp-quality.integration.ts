@@ -6,10 +6,11 @@ import { db } from "../server/db.ts"
 import { cost, worstCost, type Decision } from "../server/messaging/live/model.ts"
 import { currentMenu, identifyAll, resolveIngredients } from "../server/menu.ts"
 import { menuItems } from "../src/catalog.ts"
-import { publicMenu, type Example, type ExampleFile } from "../src/whatsapp/examples.ts"
+import { publicMenu, type Example } from "../src/whatsapp/examples.ts"
 import { audit, isolated } from "./operations.ts"
 import { world } from "./whatsapp-live-tools.ts"
 import { challenges } from "./whatsapp-challenges.ts"
+import { readLearned } from "../scripts/learnedFile.ts"
 import { converse, learnedTalks, queries, summary, type Conversation, type Result } from "./whatsapp-quality-tools.ts"
 
 type Saved = { id: number; group: string; want: string; script: string[]; model: Record<string, Partial<Decision>>
@@ -56,6 +57,7 @@ test("conversations replayed", { skip: !isolated }, async t => {
     return response
   } : undefined
   const wanted = process.env.WA_QUALITY?.split(","), failures: Result[] = [], report: Record<string, ReturnType<typeof summary>> = {}, all: Result[] = []
+  const fixed = new Set<string>()
   const run = async (name: string, set: Conversation[]) => {
     const results: Result[] = [], waiting = set.filter(talk => !wanted || wanted.some(id => talk.id === id || talk.group === id || name === id))
     if (!waiting.length) return results
@@ -63,16 +65,22 @@ test("conversations replayed", { skip: !isolated }, async t => {
     await Promise.all(Array.from({ length: 4 }, async () => { for (let talk = waiting.shift(); talk; talk = waiting.shift()) results.push(await converse(w, talk, ask, undefined, undefined, measure ? ask : undefined)) }))
     report[name] = summary(results, queries.count)
     t.diagnostic(name + " " + JSON.stringify(report[name]))
-    // Without the real model, one the server does not read by itself proves nothing.
-    const unread = name === "aprendidas" && !key ? results.filter(r => r.turns.some(x => x.missing)) : []
+    // Without the real model, one the server does not read by itself and with no answer from then proves nothing.
+    const learned = name === "aprendidas" && !key, unread = learned ? results.filter(r => r.turns.some(x => x.missing)) : []
     if (unread.length) t.diagnostic("Só o modelo real responde: " + unread.map(r => r.id).join(", "))
-    failures.push(...results.filter(r => r.wrong.length && !unread.includes(r)))
+    // One still to be fixed is shown, and only one already fixed stops a release. What the model itself read wrong may stay open.
+    const open_ = learned ? results.filter(r => r.wrong.length && !unread.includes(r) && !fixed.has(r.id)) : []
+    if (learned) for (const r of results.filter(r => !unread.includes(r))) t.diagnostic(r.id + (r.wrong.length ? " ainda erra: " + r.wrong.join(" · ") : " certo"))
+    failures.push(...results.filter(r => r.wrong.length && !unread.includes(r) && !open_.includes(r)))
     all.push(...results)
     return results
   }
   await run("base", talks); await run("novas", challenges)
   // What managers called a mistake of the agent, downloaded from WhatsApp → Desempenho, on the menu that came with them. Without any, on the restaurant's of src/catalog.ts.
-  const file = JSON.parse(await readFile("tests/whatsapp-learned.json", "utf8")) as ExampleFile
+  const { file, problems } = readLearned(JSON.parse((await readFile(process.env.WA_LEARNED_FILE ?? "tests/whatsapp-learned.json", "utf8")).replace(/^\uFEFF/, "")))
+  for (const problem of problems) t.diagnostic(problem)
+  if (!process.env.WA_LEARNED_FILE) assert.deepEqual(problems, [])
+  for (const e of file.examples) if (e.fixed) fixed.add("apr-" + e.id)
   await db.$transaction(async tx => { const { version } = await currentMenu(tx); await tx.menuRevision.create({ data: { version: version + 1, items: await resolveIngredients(tx, file.menu.length ? file.menu : identifyAll(menuItems)) } }) })
   const { items } = await currentMenu(), methods = await db.paymentMethod.findMany({ select: { id: true, name: true } }), learned = learnedTalks(file.examples, items, methods)
   await run("aprendidas", learned.talks)

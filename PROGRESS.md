@@ -3,6 +3,16 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## WhatsApp · examples that can be replayed
+
+2027-01-01, owner request. **Usar a conversa** brings the answers of the agent too, and the exported example has each turn: what the model answered, the order after it, what was there before, the ways to pay and the versions. The free test plays the same mistake again without the model. `npm run exemplos` reads an export, shows the turn where the order went wrong and who probably did it, replays it and adds it to the tests. See [docs/whatsapp-production.md](docs/whatsapp-production.md). Migration `202701010030_whatsapp_replay` only adds two columns.
+
+My defaults, not the owner's: the model's answers are erased with the conversation and the copy in an example after a year, as its correction; an example has up to 6000 letters; only examples marked as fixed can fail the tests.
+
+Known limits: a replay lacks the customer's earlier orders, the online payment provider and what the team wrote in between. The cause is a guess. Checked with fictional conversations only.
+
+Next: update the restaurant's computer, since only conversations after it have the model's answers.
+
 ## WhatsApp · first mistakes learned
 
 2027-01-01, owner request, from the first two real examples. No migration and no new setting.
