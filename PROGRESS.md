@@ -3,9 +3,17 @@
 Current state and open work. Finished milestones, verification notes and the full history are in [PROGRESS-archive.md](PROGRESS-archive.md). Physical checks are in [ON-SITE-CHECKS.md](ON-SITE-CHECKS.md).
 
 
+## Release 0.9.46
+
+Prepared on 2027-01-01 (owner request) with the change below: the message behind each WhatsApp correction and the ranked mistakes. One migration, which only adds columns.
+
+The full set was skipped (owner decision). The suites that the change could affect had passed.
+
+Next: update the restaurant's computer and review a few real corrections. What 0.9.45 left open still applies.
+
 ## WhatsApp · where each mistake came from
 
-2027-01-01, owner request, unreleased. **Desempenho → Correções da equipe** shows the customer's message behind each correction, the agent's answer and only what changed. **O que melhorar primeiro** ranks the confirmed mistakes by type and item, in place of **Erros por tipo**. One migration, which only adds columns.
+2027-01-01, owner request. **Desempenho → Correções da equipe** shows the customer's message behind each correction, the agent's answer and only what changed. **O que melhorar primeiro** ranks the confirmed mistakes by type and item, in place of **Erros por tipo**. One migration, which only adds columns.
 
 Also fixed: options counted by unit, such as the meats of a burger, were missing from both sides, so two different orders looked equal. Sending an order as it was could count as a correction, because the editor writes the usual options out.
 
